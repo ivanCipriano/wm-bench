@@ -1,7 +1,8 @@
 # P7: confronto di metrics_long.csv, zip dell'account di Simone (vecchio) contro il report
 # $WMB/report_tesi_20261128 (nuovo, scripts/report.py --with-p7a --with-capacity, 6350759).
-# Comando (28 novembre 2026, in locale): python -I docs/da_lanciare/confronta_metrics_long.py
+# Comando (28 novembre 2026, in locale): python -I scripts/confronta_metrics_long.py
 #   <zip>/tables/metrics_long.csv <report_tesi_20261128>/tables/metrics_long.csv
+#   (lanciato da docs/da_lanciare/; stesso codice committato poi in scripts/, cambia solo il commento d'uso)
 # Output del comando invariato qui sotto.
 
 # old: 9850 rows, 0 duplicated keys
