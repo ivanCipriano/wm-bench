@@ -111,4 +111,33 @@ ADR-017), nessun commit di codice nuovo.
   correzione si applica (anche sulle 164 canoniche, `M10_canonical_attacks.txt`: UNCHANGED
   164/164). Inoltre 16 `DeprecationWarning` di NumPy da matplotlib in `test_report.py`.
 - **e8aa553**: barre d'errore passate come liste (niente avviso con una sola barra) e un test
-  con gli avvisi trattati come errori. Log atteso: `$WMB/logs/P7_report_tests_e8aa553.txt`.
+  con gli avvisi trattati come errori. **Correzione:** qui era scritto «log atteso
+  `P7_report_tests_e8aa553.txt`», ma i test sono stati lanciati dopo i commit 7fba4f2
+  (annotazione R6) e 6350759 (documenti), quindi il log porta il nome di 6350759 (sotto). Un log
+  con il nome di e8aa553 non esiste.
+- **6350759** (codice uguale a 7fba4f2), log `$WMB/logs/P7_report_tests_6350759.txt`: tutto
+  passato, exit 0, log con il nome definitivo. Il comando
+  (`docs/da_lanciare/test_report_p7.sh`) lancia ruff e `mypy --strict`, i test del report con i
+  `DeprecationWarning` trattati come errori e `pytest tests/unit` con un solo test deselezionato,
+  `test_external_tools[T1.2-javascript-eslint]` (difetto noto, R6 di `docs/results_notes.md`),
+  eseguito a parte e riportato senza contare nell'esito.
+
+## Report della tesi e confronto con lo zip dell'account di Simone (28 novembre 2026)
+
+- **Report:** `$WMB/report_tesi_20261128`, da `scripts/report.py --with-p7a --with-capacity` a
+  6350759, dopo il ricalcolo delle metriche di MCGMark.
+- **Confronto** di `tables/metrics_long.csv` con quello dello zip dell'account di Simone (report
+  dei cinque metodi prima di P7.a e del ricalcolo), con
+  `docs/da_lanciare/confronta_metrics_long.py`; output in
+  `docs/milestone_logs/P7_confronto_zip_simone.txt`.
+  - **Righe comuni: 9.850, 0 valori diversi** (`value`, `ci_low`, `ci_high`, `n`). Anche `source`,
+    `ci_method` e `contamination_risk` sono identiche; `deviations` cambia solo su 18 righe (SWEET,
+    T1.2, JavaScript, 2 modelli × 9 metriche: `D9,D19,D31` → `D9,D19,D31,R6`). Nessuna riga dello
+    zip manca nel report nuovo.
+  - **Righe solo nel report nuovo: 1.034, tutte attese.** P7.a (T1.6 e T2.5 su L1 e L2, 20 righe
+    per metrica e metodo): ACW 180 (9 metriche delle celle con attacco), STONE 220 (le stesse più
+    `tpr_at_fpr_z_official` e `auroc_z_official`), MCGMark 260 (le stesse 9 più le 4 di
+    capacità). Capacità di MCGMark sulle 98 celle ricalcolate: `message_accuracy_detected` 98
+    (6 senza attacco, 52 attacchi di L1, 40 di T2.4k), `message_accuracy`, `bit_accuracy` ed
+    `embedding_success_rate` 92 ciascuna (le celle con attacco). Totale 660 + 374 = 1.034; niente
+    per SWEET e PromptMark, niente di P7.a su L3.

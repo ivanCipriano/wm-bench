@@ -1,0 +1,50 @@
+# P7: confronto di metrics_long.csv, zip dell'account di Simone (vecchio) contro il report
+# $WMB/report_tesi_20261128 (nuovo, scripts/report.py --with-p7a --with-capacity, 6350759).
+# Comando (28 novembre 2026, in locale): python -I docs/da_lanciare/confronta_metrics_long.py
+#   <zip>/tables/metrics_long.csv <report_tesi_20261128>/tables/metrics_long.csv
+# Output del comando invariato qui sotto.
+
+# old: 9850 rows, 0 duplicated keys
+# new: 10884 rows, 0 duplicated keys
+# rows in both 9850, only old 0, only new 1034
+
+## only in old, by method and metric
+
+## only in new, by method and metric
+  acw        auroc                                        20
+  acw        changed_fraction                             20
+  acw        codebleu_distance                            20
+  acw        delta_pass_at_1_pp                           20
+  acw        delta_pass_at_1_pp_vs_marked                 20
+  acw        pass_at_1                                    20
+  acw        pass_at_1_baseline                           20
+  acw        tool_error_fraction                          20
+  acw        tpr_at_fpr                                   20
+  mcgmark    auroc                                        20
+  mcgmark    bit_accuracy                                 112
+  mcgmark    changed_fraction                             20
+  mcgmark    codebleu_distance                            20
+  mcgmark    delta_pass_at_1_pp                           20
+  mcgmark    delta_pass_at_1_pp_vs_marked                 20
+  mcgmark    embedding_success_rate                       112
+  mcgmark    message_accuracy                             112
+  mcgmark    message_accuracy_detected                    118
+  mcgmark    pass_at_1                                    20
+  mcgmark    pass_at_1_baseline                           20
+  mcgmark    tool_error_fraction                          20
+  mcgmark    tpr_at_fpr                                   20
+  stone      auroc                                        20
+  stone      auroc_z_official                             20
+  stone      changed_fraction                             20
+  stone      codebleu_distance                            20
+  stone      delta_pass_at_1_pp                           20
+  stone      delta_pass_at_1_pp_vs_marked                 20
+  stone      pass_at_1                                    20
+  stone      pass_at_1_baseline                           20
+  stone      tool_error_fraction                          20
+  stone      tpr_at_fpr                                   20
+  stone      tpr_at_fpr_z_official                        20
+
+## values that differ (|old - new| > 1e-09, or NaN on one side only)
+
+## summary: 0 differing values on 9850 common rows
