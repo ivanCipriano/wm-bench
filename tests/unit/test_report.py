@@ -388,3 +388,76 @@ def test_r6_marks_only_t1_2_javascript_of_sweet() -> None:
     assert not r6.applies("stone", "L1", "T1.2", "metrics", "javascript")
     assert not r6.applies("sweet", "L1", "T1.2", "imperceptibility", "javascript")
     assert "attacco nullo" in r6.note
+
+
+def _capture_figures(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
+    """Sostituisce ``save_figure`` e tiene le figure per nome (senza scrivere file)."""
+    import bench.report
+
+    figures: dict[str, object] = {}
+    monkeypatch.setattr(bench.report, "save_figure",
+                        lambda fig, out, name: figures.__setitem__(name, fig))  # fmt: skip
+    return figures
+
+
+def test_line_figures_one_panel_per_method(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """k_curve e tpr_vs_intensity: un pannello per metodo, colore per modello, tratto o simbolo
+    per linguaggio, una sola legenda fuori dai pannelli (prima: 20 serie in un pannello)."""
+    from bench.report import line_figures
+
+    rows = []
+    for method in ("acw", "stone", "sweet"):
+        for model in ("qwen", "deepseek"):
+            for lang in ("python", "java"):
+                for k in (1, 2, 3):
+                    base = {"source": "metrics", "method": method, "model_id": model,
+                            "language": lang, "level": "L2", "attack": "T2.4k",
+                            "params": f'{{"k": {k}}}', "metric": "tpr_at_fpr"}  # fmt: skip
+                    rows.append({**base, "value": 0.1 * k})
+                base = {
+                    "source": "metrics",
+                    "method": method,
+                    "model_id": model,
+                    "language": lang,
+                    "level": "L1",
+                    "attack": "T1.4",
+                    "params": "{}",
+                }
+                rows += [{**base, "metric": "tpr_at_fpr", "value": 0.5},
+                         {**base, "metric": "codebleu_distance", "value": 0.2}]  # fmt: skip
+    figures = _capture_figures(monkeypatch)
+    assert sorted(line_figures(pd.DataFrame(rows), tmp_path)) == [
+        "k_curve_L2",
+        "tpr_vs_intensity_T1.4",
+    ]
+    for name, fig in figures.items():
+        axes = fig.axes  # type: ignore[attr-defined]
+        assert [ax.get_title() for ax in axes] == ["acw", "stone", "sweet"], name
+        assert len(fig.legends) == 1 and not any(ax.get_legend() for ax in axes), name  # type: ignore[attr-defined]
+        labels = [t.get_text() for t in fig.legends[0].get_texts()]  # type: ignore[attr-defined]
+        assert labels == ["deepseek", "qwen", "java", "python"], name
+    k_lines = figures["k_curve_L2"].axes[0].get_lines()  # type: ignore[attr-defined]
+    assert len(k_lines) == 4  # 2 modelli x 2 linguaggi nel pannello di ACW
+    assert len({ln.get_color() for ln in k_lines}) == 2
+    assert len({ln.get_linestyle() for ln in k_lines}) == 2
+
+
+def test_capacity_figures_write_n_above_each_point(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from bench.metrics.capacity_bands import MCGMARK_SITE_BANDS, band_rows
+    from bench.report import capacity_figures
+    from tests.unit.test_capacity_bands import _table
+
+    frame = pd.DataFrame([
+        {"method": "mcgmark", "model_id": model, "level": "L1", "language": "python",
+         "kind": "sites", **row}
+        for model in ("qwen", "deepseek")
+        for row in band_rows(_table(), "n_sites", MCGMARK_SITE_BANDS, 12, 10.0, seed=1)
+    ])  # fmt: skip
+    figures = _capture_figures(monkeypatch)
+    assert capacity_figures(frame, tmp_path) == ["capacity_by_sites_mcgmark_L1"]
+    fig = figures["capacity_by_sites_mcgmark_L1"]
+    for ax in fig.axes:  # type: ignore[attr-defined]
+        texts = sorted(t.get_text() for t in ax.texts)
+        assert texts == sorted(["n=2", "n=3", "n=1", "n=1"] * 2)  # 4 fasce x 2 modelli

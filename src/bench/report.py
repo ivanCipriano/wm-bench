@@ -478,8 +478,63 @@ def roc_figures(
     return written
 
 
+LANG_STYLE = {"python": "-", "java": "--", "cpp": ":", "javascript": "-."}
+LANG_MARKER = {"python": "o", "java": "s", "cpp": "^", "javascript": "D"}
+
+
+def _panel_figure(
+    wide: pd.DataFrame, x_of: Any, kind: str, xlabel: str, title: str
+) -> tuple[Any, Any]:
+    """Un pannello per metodo (per metodo ed etichetta nei report con i post-hoc), colore per
+    modello, tratto (``line``) o simbolo (``scatter``) per linguaggio, legenda sotto i pannelli:
+    con più di 10 serie in un solo pannello i colori di matplotlib si ripetevano e la legenda
+    copriva i dati. ``x_of(frame)`` dà le ascisse delle righe di ``frame``; ordinate
+    ``tpr_at_fpr``."""
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+
+    panel_keys = _keys(wide)
+    panels = sorted({tuple(map(str, r)) for r in wide[panel_keys].itertuples(index=False)})
+    models = sorted(map(str, wide["model_id"].unique()))
+    langs = sorted(map(str, wide["language"].unique()))
+    colors = {m: f"C{i % 10}" for i, m in enumerate(models)}
+    fig, axes = plt.subplots(1, len(panels), figsize=(2.6 * len(panels) + 0.6, 2.8),
+                             sharey=True, squeeze=False)  # fmt: skip
+    for ax, panel in zip(axes[0], panels, strict=True):
+        sel = np.ones(len(wide), dtype=bool)
+        for key, value in zip(panel_keys, panel, strict=True):
+            sel &= wide[key].astype(str).to_numpy() == value
+        for (model, lang), sub in wide[sel].groupby(["model_id", "language"], sort=True):
+            xs = np.asarray(x_of(sub), dtype=float)
+            ys = sub["tpr_at_fpr"].to_numpy(dtype=float)
+            order = np.argsort(xs, kind="stable")
+            color = colors[str(model)]
+            if kind == "line":
+                ax.plot(xs[order], ys[order], ls=LANG_STYLE.get(str(lang), "-"), marker="o",
+                        ms=2.5, lw=1.0, color=color)  # fmt: skip
+            else:
+                ax.scatter(xs, ys, s=10, marker=LANG_MARKER.get(str(lang), "o"), color=color)
+        ax.set(title=" ".join(panel), xlabel=xlabel, ylim=(0.0, 1.0))
+    axes[0][0].set_ylabel("TPR at 1% FPR")
+    handles = [Line2D([], [], color=colors[m], lw=1.5, label=m) for m in models]
+    for lang in langs:
+        if kind == "line":
+            handles.append(Line2D([], [], color="black", lw=1.0, ls=LANG_STYLE.get(lang, "-"),
+                                  label=lang))  # fmt: skip
+        else:
+            handles.append(Line2D([], [], color="black", ls="", marker=LANG_MARKER.get(lang, "o"),
+                                  label=lang))  # fmt: skip
+    fig.suptitle(title, fontsize=9)
+    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.94))  # spazio per il titolo, etichette nella figura
+    fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.0),
+               ncol=len(handles), fontsize=6, frameon=False)  # fmt: skip
+    return fig, axes
+
+
 def line_figures(long: pd.DataFrame, out: Path) -> list[str]:
-    """TPR contro intensità (per attacco, L1) e curva in k (T2.4k, L2 e L3)."""
+    """TPR contro intensità (per attacco, L1) e curva in k (T2.4k, L2 e L3): un pannello per
+    metodo, colore per modello, tratto o simbolo per linguaggio, legenda fuori dai dati
+    (:func:`_panel_figure`)."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -496,19 +551,15 @@ def line_figures(long: pd.DataFrame, out: Path) -> list[str]:
         ).reset_index()
         if attack_id == "T2.4k":
             for level, sub in wide.groupby("level"):
-                fig, ax = plt.subplots(figsize=(4, 3))
-                for key, s in sub.groupby(_keys(sub, "model_id", "language")):
-                    ks = [json.loads(p)["k"] for p in s["params"]]
-                    order = np.argsort(ks)
-                    ax.plot(
-                        np.array(ks)[order],
-                        s["tpr_at_fpr"].to_numpy()[order],
-                        marker="o",
-                        ms=3,
-                        label=" ".join(map(str, key)),
-                    )
-                ax.set(xlabel="k (functions kept)", ylabel="TPR at 1% FPR", title=f"T2.4k {level}")
-                ax.legend(fontsize=5)
+                if "tpr_at_fpr" not in sub:
+                    continue
+                fig, _ = _panel_figure(
+                    sub,
+                    lambda f: [json.loads(p)["k"] for p in f["params"]],
+                    "line",
+                    "k (functions kept)",
+                    f"T2.4k {level}",
+                )
                 name = f"k_curve_{level}"
                 save_figure(fig, out, name)
                 plt.close(fig)
@@ -516,11 +567,9 @@ def line_figures(long: pd.DataFrame, out: Path) -> list[str]:
             continue
         if "codebleu_distance" not in wide or "tpr_at_fpr" not in wide:
             continue
-        fig, ax = plt.subplots(figsize=(4, 3))
-        for key, s in wide.groupby(_keys(wide, "model_id")):
-            ax.scatter(s["codebleu_distance"], s["tpr_at_fpr"], s=8, label=" ".join(map(str, key)))
-        ax.set(xlabel="1 - CodeBLEU (intensity)", ylabel="TPR at 1% FPR", title=str(attack_id))
-        ax.legend(fontsize=5)
+        fig, _ = _panel_figure(
+            wide, lambda f: f["codebleu_distance"], "scatter", "1 - CodeBLEU", str(attack_id)
+        )
         name = f"tpr_vs_intensity_{attack_id}"
         save_figure(fig, out, name)
         plt.close(fig)
@@ -608,9 +657,10 @@ def capacity_rows(store: ArtifactStore, cfg: Any, methods: Sequence[str] = METHO
 
 def capacity_figures(rows: pd.DataFrame, out: Path) -> list[str]:
     """Una figura per (metodo, ``kind``, livello): TPR, ``message_accuracy`` e ``bit_accuracy``
-    per fascia, una linea per modello, con l'intervallo di :func:`capacity_rows`. La riga dei
-    campioni fuori dalle fasce resta solo nella tabella; senza campioni nelle fasce (es.
-    ``loc_to_generate`` assente) la figura non si scrive."""
+    per fascia, una linea per modello, con l'intervallo di :func:`capacity_rows` e il numero di
+    campioni ``n`` scritto sopra ogni punto (un modello sopra l'altro, nel colore della
+    linea). La riga dei campioni fuori dalle fasce resta solo nella tabella; senza
+    campioni nelle fasce (es. ``loc_to_generate`` assente) la figura non si scrive."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -627,18 +677,31 @@ def capacity_figures(rows: pd.DataFrame, out: Path) -> list[str]:
         x = np.arange(len(labels))
         fig, axes = plt.subplots(1, len(CAPACITY_PANELS), figsize=(9, 2.8), sharey=True)
         for ax, (metric, title) in zip(axes, CAPACITY_PANELS, strict=True):
-            for model, sub in part.groupby("model_id", sort=True):
+            for i, (model, sub) in enumerate(part.groupby("model_id", sort=True)):
                 cur = sub.set_index("band").reindex(labels)
                 value = cur[metric].to_numpy(dtype=float)
                 low = cur[f"{metric}_low"].to_numpy(dtype=float)
                 high = cur[f"{metric}_high"].to_numpy(dtype=float)
                 err = _yerr(value, low, high)
-                ax.errorbar(x, value, yerr=err, marker="o", ms=3, capsize=2, label=str(model))
+                bars = ax.errorbar(x, value, yerr=err, marker="o", ms=3, capsize=2,
+                                   label=str(model))  # fmt: skip
+                color = bars.lines[0].get_color()
+                counts = cur["n"].to_numpy(dtype=float)
+                for xi, yi, ni in zip(x, value, counts, strict=True):
+                    if np.isnan(yi) or np.isnan(ni):
+                        continue
+                    lift = 6 + 8 * i  # un modello sopra l'altro: niente sovrapposizioni
+                    ax.annotate(f"n={int(ni)}", (float(xi), float(yi)), xytext=(0, lift),
+                                textcoords="offset points", ha="center", fontsize=5,
+                                color=color)  # fmt: skip
             ax.set_xticks(x, labels, fontsize=7)
-            ax.set(title=title, ylim=(0.0, 1.0))
+            ax.set(title=title, ylim=(0.0, 1.15))
             ax.set_xlabel("n_sites" if kind == "sites" else "loc_to_generate")
         axes[0].set_ylabel(f"{method} {level} test")
-        axes[0].legend(fontsize=6)
+        handles, names = axes[0].get_legend_handles_labels()
+        fig.tight_layout()
+        fig.legend(handles, names, loc="upper center", bbox_to_anchor=(0.5, 0.0),
+                   ncol=len(names), fontsize=6, frameon=False)  # fmt: skip
         name = f"capacity_by_{kind}_{method}_{level}"
         save_figure(fig, out, name)
         plt.close(fig)
