@@ -128,7 +128,7 @@ ADR-017), nessun commit di codice nuovo.
   6350759, dopo il ricalcolo delle metriche di MCGMark.
 - **Confronto** di `tables/metrics_long.csv` con quello dello zip dell'account di Simone (report
   dei cinque metodi prima di P7.a e del ricalcolo), con
-  `docs/da_lanciare/confronta_metrics_long.py`; output in
+  `scripts/confronta_metrics_long.py` (lanciato da `docs/da_lanciare/`, committato in e84d544); output in
   `docs/milestone_logs/P7_confronto_zip_simone.txt`.
   - **Righe comuni: 9.850, 0 valori diversi** (`value`, `ci_low`, `ci_high`, `n`). Anche `source`,
     `ci_method` e `contamination_risk` sono identiche; `deviations` cambia solo su 18 righe (SWEET,
