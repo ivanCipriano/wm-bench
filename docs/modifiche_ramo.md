@@ -38,7 +38,7 @@ override e dipendenze; il ramo aggiunge solo i 234 passi di `mcss` e `multimark`
 | 16 | `metrics` sul test: scelta della cella congelata per `config_hash` quando il record ha più configurazioni; seconda chiave (`detect_k2`, `calibrate_k2`, `metrics_remark`) per configurazione | Estensione | Nessuno: con una sola configurazione per (modello, linguaggio) si prende l'unica cella, come prima; stessi controlli (soglia definitiva, `config_hash`, sha256 della soglia) | c3ebf6f; ADR-019 §2, §4 |
 | 17 | Script: `report_metrics.py` (`--config`, soglia teorica `score >= 2`), `estimate_closing_cost.py --methods`, `check_test.py` e `freeze_method.py` estesi ai post-hoc, `report_aggregated.py`, `run_p6.sh` | Estensione | Nessuno: per i cinque gli script si comportano come prima (il rifiuto del repository «sporco» in `freeze_method.py` vale solo per i post-hoc) | b499905, c3ebf6f, 60c6a9d |
 | 18 | Catene: passi di test di `mcss` e `multimark` (fermi fino al congelamento) | Estensione | Nessuno: i 159 passi dei cinque sono identici (verificato confrontando `all_steps` di a64f4ea e del ramo) | c3ebf6f |
-| 19 | Report della tesi (28 novembre 2026): `scripts/report.py --with-p7a` (T1.6 e T2.5 di ACW, STONE e MCGMark su L1 e L2 in `metrics_long` e nella tabella `attacks_P7a`) e `--with-capacity` (colonne `message_accuracy`, `bit_accuracy`, `message_accuracy_detected` nelle tabelle degli attacchi, solo MCGMark; curve `capacity_by_sites_mcgmark_<livello>` con fasce a giri 1–23, 24–47, 48–95, 96+ e `capacity_by_loc_mcgmark_<livello>`); guardia: una cartella `--out` esistente si rifiuta; fasce e tabella della cella spostate da `scripts/report_capacity.py` a `bench.metrics.capacity_bands` | Estensione (report) | Nessuno sui dati; senza le opzioni il report è lo stesso byte per byte (test) | 075b7eb, e8aa553 |
+| 19 | Report della tesi (28 novembre 2026): `scripts/report.py --with-p7a` (T1.6 e T2.5 di ACW, STONE e MCGMark su L1 e L2 in `metrics_long` e nella tabella `attacks_P7a`) e `--with-capacity` (colonne `message_accuracy`, `bit_accuracy`, `message_accuracy_detected` nelle tabelle degli attacchi, solo MCGMark; curve `capacity_by_sites_mcgmark_<livello>` con fasce a giri 1–23, 24–47, 48–95, 96+ e `capacity_by_loc_mcgmark_<livello>`); guardia: una cartella `--out` esistente si rifiuta; fasce e tabella della cella spostate da `scripts/report_capacity.py` a `bench.metrics.capacity_bands` | Estensione (report) | Nessuno sui dati; senza le opzioni il report è lo stesso byte per byte (test) | 075b7eb, e8aa553, 48df67f (figure) |
 
 ## Avvisi per chi lavora sui cinque metodi
 
@@ -141,3 +141,22 @@ ADR-017), nessun commit di codice nuovo.
     (6 senza attacco, 52 attacchi di L1, 40 di T2.4k), `message_accuracy`, `bit_accuracy` ed
     `embedding_success_rate` 92 ciascuna (le celle con attacco). Totale 660 + 374 = 1.034; niente
     per SWEET e PromptMark, niente di P7.a su L3.
+
+## Report finale per la tesi (29 novembre 2026)
+
+- **Report finale:** `$WMB/report_tesi_20261128_v2`, da `scripts/report.py --with-p7a
+  --with-capacity` a 24d349b (`docs/da_lanciare/report_tesi_v2.sh`); log
+  `$WMB/logs/P7_report_tesi_20261128_v2.txt`, exit 0. È il report da usare nella tesi;
+  `$WMB/report_tesi_20261128` resta com'è (non cancellato né sovrascritto).
+- **Differenze dal primo report: solo le figure** (48df67f: un pannello per metodo, colore per
+  modello, tratto o simbolo per linguaggio, legenda fuori dai pannelli; `n` sopra ogni punto delle
+  curve di capacità). Confronto di `tables/metrics_long.csv` fra `report_tesi_20261128` e `_v2` con
+  `scripts/confronta_metrics_long.py`: 10.884 righe in entrambi, **0 differenze**.
+- **Test di 24d349b passati:** `$WMB/logs/P7_report_tests_24d349b.txt` (stesso comando di prima,
+  `docs/da_lanciare/test_report_p7.sh`, con `test_external_tools[T1.2-javascript-eslint]`
+  deselezionato e riportato a parte, R6).
+- **Da sistemare più avanti, in un unico giro** (solo figure, i dati non cambiano):
+  - curve di capacità (`capacity_by_{sites,loc}_mcgmark_<livello>`): le etichette `n` dei due
+    modelli si sovrappongono ancora in alcuni punti;
+  - `tpr_vs_intensity_<attacco>`: la scala dell'asse x è diversa fra i pannelli dei metodi, quindi
+    i pannelli non si confrontano a colpo d'occhio (serve un asse x condiviso).
