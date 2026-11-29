@@ -117,7 +117,7 @@ ADR-017), nessun commit di codice nuovo.
   con il nome di e8aa553 non esiste.
 - **6350759** (codice uguale a 7fba4f2), log `$WMB/logs/P7_report_tests_6350759.txt`: tutto
   passato, exit 0, log con il nome definitivo. Il comando
-  (`docs/da_lanciare/test_report_p7.sh`) lancia ruff e `mypy --strict`, i test del report con i
+  (`scripts/cluster/test_report_p7.sh`) lancia ruff e `mypy --strict`, i test del report con i
   `DeprecationWarning` trattati come errori e `pytest tests/unit` con un solo test deselezionato,
   `test_external_tools[T1.2-javascript-eslint]` (difetto noto, R6 di `docs/results_notes.md`),
   eseguito a parte e riportato senza contare nell'esito.
@@ -145,7 +145,7 @@ ADR-017), nessun commit di codice nuovo.
 ## Report finale per la tesi (29 novembre 2026)
 
 - **Report finale:** `$WMB/report_tesi_20261128_v2`, da `scripts/report.py --with-p7a
-  --with-capacity` a 24d349b (`docs/da_lanciare/report_tesi_v2.sh`); log
+  --with-capacity` a 24d349b (`scripts/cluster/report_tesi_v2.sh`); log
   `$WMB/logs/P7_report_tesi_20261128_v2.txt`, exit 0. È il report da usare nella tesi;
   `$WMB/report_tesi_20261128` resta com'è (non cancellato né sovrascritto).
 - **Differenze dal primo report: solo le figure** (48df67f: un pannello per metodo, colore per
@@ -153,7 +153,7 @@ ADR-017), nessun commit di codice nuovo.
   curve di capacità). Confronto di `tables/metrics_long.csv` fra `report_tesi_20261128` e `_v2` con
   `scripts/confronta_metrics_long.py`: 10.884 righe in entrambi, **0 differenze**.
 - **Test di 24d349b passati:** `$WMB/logs/P7_report_tests_24d349b.txt` (stesso comando di prima,
-  `docs/da_lanciare/test_report_p7.sh`, con `test_external_tools[T1.2-javascript-eslint]`
+  `scripts/cluster/test_report_p7.sh`, con `test_external_tools[T1.2-javascript-eslint]`
   deselezionato e riportato a parte, R6).
 - **Da sistemare più avanti, in un unico giro** (solo figure, i dati non cambiano):
   - curve di capacità (`capacity_by_{sites,loc}_mcgmark_<livello>`): le etichette `n` dei due
