@@ -33,7 +33,7 @@ PY_WRAPPED = (
 PY_OK = "def count_pairs(items, limit):\n    return 1\n"
 B1 = {
     "contract": "b1",
-    "prompts_sha256": "a093ad5d2bbe17200e39bdb95564cbead0986ed73664bcdc40ca260435e0e1ec",
+    "prompts_sha256": "84b6e012b9eb7931aefd563f5e171e98f45fa17abdefbf336f50c63c40325870",
 }
 V1 = {
     "system_sha256": "ae75394a279ef124e4eb9366dd8fea843a8cdc88b00d236cdb2c335277c7f961",

@@ -59,7 +59,6 @@
 
 [target_javascript]
 - Write plain JavaScript for Node.js (no TypeScript, no `export`). Define functions with `function name(...) { ... }` or `const name = (...) => { ... };`.
-- Use `BigInt` only where values may exceed `Number.MAX_SAFE_INTEGER`.
 
 [repair_intro]
 Your reply does not meet these requirements:
