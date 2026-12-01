@@ -432,8 +432,9 @@ def all_function_names(code: str, lang: Language, parsers: ParserService | None 
                 and left.type == "identifier"
                 and right is not None
                 and right.type == "lambda"
+                and (lambda_name := _text(left))
             ):
-                names.add(_text(left))
+                names.add(lambda_name)
         elif lang is Language.JAVASCRIPT and node.type == "variable_declarator":
             value = node.child_by_field_name("value")
             name = _text(node.child_by_field_name("name"))

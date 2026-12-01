@@ -1,24 +1,21 @@
 # T2.3 traduzione andata e ritorno (SPEC §12), condizionale: py→java→py, java→py→java,
 # cpp→java→cpp, js→py→js; stesso LLM e decoding di T2.2.
-# BOZZA PER IL PILOTA P1 (decision log «TR», 2026-12-01): un punto per braccio.
-#   - v1: bozza originale del benchmark, braccio di riferimento (R3). Parametri identici alla
-#     versione precedente di questo file, quindi stesso hash di cella;
-#   - b1: contratto di traduzione; b2: b1 + un esempio sintetico per direzione.
-#   - b3 (= il migliore fra b1 e b2, con repair: true) si aggiunge dopo, con la regola di scelta.
-# negative_control: tutti i punti girano anche sulla baseline non marcata (D34): è lì che si
-# misura il pilota, sul solo L1 dev. Dopo P1 resta un solo punto, con i testi congelati.
+# TESTI CONGELATI dopo il pilota P1 (decision log «TR» di wm, 2026-12-01): braccio b3 = contratto
+# di traduzione b2 (un esempio sintetico per direzione, configs/prompt/attacks/translate_b/) più un
+# turno di correzione (repair). Promosso dalla regola di scelta su L1 dev, baseline non marcata.
+# Il percorso v1 (system_translate/translate, sha256 ae75…/d34e…) resta nel codice ma non è più un
+# punto. enabled resta false fino al rilancio da zero di T2.3 (dopo P2 e P3).
+# negative_control: il punto gira anche sulla baseline non marcata (D34).
 attack_id: T2.3
 enabled: false
 fixed:
   attacker: llama31_8b_attacker
   max_new_tokens: 2048
   batch_size: 8
+  contract: b2
+  prompts_sha256: 05edf6798ba713bae7952b9bdc22e9a595a5d420057a101e1e031ace9a22280f
+  repair: true
 points:
-  - system_sha256: ae75394a279ef124e4eb9366dd8fea843a8cdc88b00d236cdb2c335277c7f961
-    prompt_sha256: d34ec15ebeb389f92cb2dd701b98a6878269952144aab5d4f92a3eee70659a50
-  - contract: b1
-    prompts_sha256: 84b6e012b9eb7931aefd563f5e171e98f45fa17abdefbf336f50c63c40325870
-  - contract: b2
-    prompts_sha256: 05edf6798ba713bae7952b9bdc22e9a595a5d420057a101e1e031ace9a22280f
+  - {}
 negative_control:
   - {}

@@ -170,7 +170,10 @@ def load_bundle(folder: Path, expected_sha256: str, oneshot: bool) -> PromptBund
     actual = bundle_sha256(folder, names)
     if actual != expected_sha256:
         raise ValueError(f"{folder}: sha256 {actual} != {expected_sha256} (approved texts)")
-    read = lambda n: (folder / n).read_text(encoding="utf-8")  # noqa: E731
+
+    def read(name: str) -> str:
+        return (folder / name).read_text(encoding="utf-8")
+
     return PromptBundle(
         system=read("system.txt").strip(),
         user=read("user.txt"),

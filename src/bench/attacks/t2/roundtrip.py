@@ -116,9 +116,12 @@ class RoundTripAttack(Attack):
     def bundle(self) -> PromptBundle:
         """Testi del contratto, bloccati da ``prompts_sha256``."""
         folder = config_dir() / "prompt" / "attacks" / PROMPT_FOLDER
+        contract = self.contract
+        if not isinstance(contract, str):
+            raise ConfigError("T2.3: the v1 path has no contract texts")
         try:
             return load_bundle(
-                folder, str(self.params["prompts_sha256"]), oneshot=CONTRACTS[self.contract]
+                folder, str(self.params["prompts_sha256"]), oneshot=CONTRACTS[contract]
             )
         except ValueError as e:
             raise ConfigError(str(e)) from e
