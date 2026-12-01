@@ -20,6 +20,12 @@ sample_id)`` fra tutti i campioni ``APPLIED`` (non selezionati a mano).
 Con ``--regressions`` conta e mostra solo i campioni ``APPLIED`` il cui esito d'esecuzione cambia
 rispetto al marcato (es. ``PASSED`` → ``COMPILE_ERROR``), con il dettaglio dell'attacco (tipi
 applicati) e la coda dello stderr: serve per T2.1, che deve preservare la semantica.
+
+**T2.3** (traduzione): il confronto riga per riga non serve (cambiano tutte le righe, tutto
+sarebbe ``body``). Le categorie sono gli stati di ``bench.attacks.translation_status``,
+**ricalcolati dal codice** marcato e attaccato (valgono anche per le celle prodotte prima del
+contratto di traduzione): ``interface_ok``, ``entry_wrapped`` (funzione chiusa in una classe),
+``entry_renamed``, ``entry_missing``, ``syntax_error``, ``stray_toplevel`` e gli altri.
 """
 
 from __future__ import annotations
@@ -34,7 +40,9 @@ from dataclasses import replace
 from typing import Any
 
 from bench.attacks.base import grid_attacks
+from bench.attacks.translation_status import STATES, translation_status
 from bench.config.builder import load_experiment
+from bench.domain.enums import Language
 from bench.domain.ids import derive_seed
 from bench.hpo.freeze import load_freeze
 from bench.pipeline.stage import Cell
@@ -83,6 +91,24 @@ def classify(original: str, attacked: str, entry: str) -> str:
     if Counter(removed) == Counter(added):
         return "cosmetic_body"
     return "body"
+
+
+def classify_translation(original: str, row: dict[str, Any], entry: str, language: str) -> str:
+    """T2.3: stato della traduzione, ricalcolato dal codice (``bench.attacks.translation_status``).
+
+    Il codice attaccato è quello dopo D4 (il prompt anteposto, se c'è, resta: lo stato lo vede).
+    """
+    raw = row.get("attack_detail")
+    detail = json.loads(raw) if isinstance(raw, str) and raw else (raw or {})
+    pivot = detail.get("pivot")
+    status = translation_status(
+        original, Language(language), str(row["code"]), Language(language),
+        truncated=bool(detail.get("forward_truncated") or detail.get("truncated")),
+        intermediate=detail.get("intermediate"),
+        pivot=Language(pivot) if pivot else None,
+        entry_point=entry or None,
+    )  # fmt: skip
+    return status.state
 
 
 def main() -> int:
@@ -141,7 +167,11 @@ def main() -> int:
         for row in rows:
             original = marked[row["parent_id"]]
             entry = str(entries.get(row["problem_key"]) or "")
-            category = classify(original, row["code"], entry)
+            category = (
+                classify_translation(original, row, entry, args.language)
+                if args.attack == "T2.3"
+                else classify(original, row["code"], entry)
+            )
             counts[category] += 1
             applied.append(
                 {**{str(k): v for k, v in row.items()}, "original": original, "category": category}
@@ -151,7 +181,7 @@ def main() -> int:
             f"\n=== {cell.model_id}: {n} campioni, "
             f"{'APPLIED con esito cambiato' if args.regressions else 'APPLIED'} {len(rows)}\n"
         )
-        for category in CATEGORIES:
+        for category in STATES if args.attack == "T2.3" else CATEGORIES:
             k = counts[category]
             share = k / len(rows) if rows else 0.0
             sys.stdout.write(f"  {category:<20} {k:>5}  ({share:.1%} degli APPLIED)\n")

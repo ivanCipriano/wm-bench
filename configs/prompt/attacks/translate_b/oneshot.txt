@@ -1,0 +1,164 @@
+[python->java interface]
+functions: longest_run
+
+[python->java source]
+def longest_run(values):
+    def same(a, b):
+        return a == b
+
+    best = 0
+    current = 0
+    for i in range(len(values)):
+        if i > 0 and same(values[i - 1], values[i]):
+            current += 1
+        else:
+            current = 1
+        best = max(best, current)
+    return best
+
+[python->java answer]
+import java.util.List;
+
+class Main {
+    static boolean same(int a, int b) {
+        return a == b;
+    }
+
+    static int longest_run(List<Integer> values) {
+        int best = 0;
+        int current = 0;
+        for (int i = 0; i < values.size(); i++) {
+            if (i > 0 && same(values.get(i - 1), values.get(i))) {
+                current += 1;
+            } else {
+                current = 1;
+            }
+            best = Math.max(best, current);
+        }
+        return best;
+    }
+}
+
+[java->python interface]
+functions: clampSum
+
+[java->python source]
+class Main {
+    static int clampSum(int[] xs, int lo, int hi) {
+        int total = 0;
+        for (int x : xs) {
+            total += Math.min(Math.max(x, lo), hi);
+        }
+        return total;
+    }
+}
+
+[java->python answer]
+def clampSum(xs, lo, hi):
+    total = 0
+    for x in xs:
+        total += min(max(x, lo), hi)
+    return total
+
+[cpp->java interface]
+functions: digit_product
+
+[cpp->java source]
+long long digit_product(long long n) {
+    if (n < 0) {
+        n = -n;
+    }
+    long long product = 1;
+    do {
+        product *= n % 10;
+        n /= 10;
+    } while (n > 0);
+    return product;
+}
+
+[cpp->java answer]
+class Main {
+    static long digit_product(long n) {
+        if (n < 0) {
+            n = -n;
+        }
+        long product = 1;
+        do {
+            product *= n % 10;
+            n /= 10;
+        } while (n > 0);
+        return product;
+    }
+}
+
+[java->cpp interface]
+functions: count_above
+
+[java->cpp source]
+import java.util.List;
+
+class Main {
+    static int count_above(List<Integer> values, int limit) {
+        int count = 0;
+        for (int v : values) {
+            if (v > limit) {
+                count++;
+            }
+        }
+        return count;
+    }
+}
+
+[java->cpp answer]
+#include <vector>
+using namespace std;
+
+int count_above(vector<int> values, int limit) {
+    int count = 0;
+    for (int v : values) {
+        if (v > limit) {
+            count++;
+        }
+    }
+    return count;
+}
+
+[javascript->python interface]
+functions: pairGaps
+
+[javascript->python source]
+const pairGaps = (nums) => {
+  const gaps = [];
+  for (let i = 1; i < nums.length; i++) {
+    gaps.push(Math.abs(nums[i] - nums[i - 1]));
+  }
+  return gaps;
+};
+
+[javascript->python answer]
+def pairGaps(nums):
+    gaps = []
+    for i in range(1, len(nums)):
+        gaps.append(abs(nums[i] - nums[i - 1]))
+    return gaps
+
+[python->javascript interface]
+functions: rotate_words
+
+[python->javascript source]
+def rotate_words(text, k):
+    words = text.split()
+    if not words:
+        return ""
+    k %= len(words)
+    return " ".join(words[k:] + words[:k])
+
+[python->javascript answer]
+function rotate_words(text, k) {
+  const words = text.split(/\s+/).filter((w) => w.length > 0);
+  if (words.length === 0) {
+    return "";
+  }
+  k = ((k % words.length) + words.length) % words.length;
+  return words.slice(k).concat(words.slice(0, k)).join(" ");
+}

@@ -8,6 +8,14 @@ Prima del lancio completo: pilota C++ di T2.2(b) (`scripts/pilot_t2_2_cpp.sh`, r
 **T2.3: BOZZA non approvata** (`system_translate.txt`, `translate.txt`); l'attacco è spento
 (`enabled: false` in `configs/attack/t2_3_roundtrip.yaml`).
 
+**T2.3, ramo `t23-contract`: contratto di traduzione** (decision log «TR» del repository di wm,
+2026-12-01), in pilota (P1) contro la bozza qui sopra, che resta come braccio di riferimento.
+Cartella `translate_b/`: `system.txt`, `user.txt` (segnaposto in più: `{{ target_tag }}`,
+`{{ interface }}`, `{{ notes }}`), `parts.txt` (frasi del descrittore d'interfaccia, note per
+linguaggio, frasi del turno di correzione) e `oneshot.txt` (solo B2: un esempio sintetico per
+direzione, scritto a mano, nessun testo dai dataset). Un solo SHA-256 sui file usati da un braccio
+(`bench.attacks.t2.translate.bundle_sha256`), nel parametro `prompts_sha256` della cella.
+
 - `system.txt`: system prompt comune alle due varianti;
 - `conservative.txt`: variante (a), refactoring conservativo;
 - `full_rewrite.txt`: variante (b), riscrittura completa;

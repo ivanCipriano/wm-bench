@@ -1,0 +1,227 @@
+"""Contratto di traduzione (``bench.attacks.t2.translate``): testi, richiesta, turno di correzione.
+
+L'LLM è finto (risposte scritte qui) e l'estrattore è una versione minima del passo 1 di D4: si
+prova la logica senza GPU. ``roundtrip.py`` si prova sul ramo di ``wm-bench`` (serve l'ambiente
+del benchmark).
+"""
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+from bench.attacks.t2.contract import Interface, check, describe
+from bench.attacks.t2.translate import (
+    BASE_FILES,
+    ONESHOT_FILE,
+    REPAIRABLE,
+    Job,
+    bundle_sha256,
+    conversation,
+    load_bundle,
+    render_interface,
+    repair_message,
+    translate_many,
+    user_message,
+)
+from bench.domain.enums import Language
+
+PY, JAVA, CPP, JS = Language.PYTHON, Language.JAVA, Language.CPP, Language.JAVASCRIPT
+_REL = Path("configs", "prompt", "attacks", "translate_b")
+# bench_t23/configs/... in wm-dev; <repo>/configs/... sul ramo di wm-bench (tests/unit/)
+FOLDER = next(p / _REL for p in Path(__file__).resolve().parents if (p / _REL).is_dir())
+B1_SHA = bundle_sha256(FOLDER, BASE_FILES)
+B2_SHA = bundle_sha256(FOLDER, (*BASE_FILES, ONESHOT_FILE))
+DIRECTIONS = [(PY, JAVA), (JAVA, PY), (CPP, JAVA), (JAVA, CPP), (JS, PY), (PY, JS)]
+
+PY_SRC = "def count_pairs(items, limit):\n    return sum(1 for a in items if a < limit)\n"
+EXPECTED = Interface(functions=("count_pairs",))
+JAVA_OK = (
+    "class Main {\n    static int count_pairs(int[] items, int limit) {\n"
+    "        return 0;\n    }\n}\n"
+)
+PY_WRAPPED = (
+    "class Main:\n    @staticmethod\n    def count_pairs(items, limit):\n        return 0\n"
+)
+PY_OK = "def count_pairs(items, limit):\n    return 0\n"
+PY_CAMEL = "def countPairs(items, limit):\n    return 0\n"
+
+
+def fence(code, tag):
+    return f"Here it is:\n```{tag}\n{code}```\n"
+
+
+def select(text, lang):
+    """Passo 1 di D4, ridotto: primo blocco con il tag del linguaggio."""
+    m = re.search(r"```" + re.escape(str(lang)) + r"\n(.*?)```", text, re.S)
+    return m.group(1) if m else None
+
+
+@dataclass
+class Fake:
+    text: str
+    new_tokens: int = 10
+    truncated: bool = False
+
+
+class FakeLLM:
+    """Restituisce, per ogni chiamata, le risposte in coda; registra le conversazioni."""
+
+    def __init__(self, *batches):
+        self.batches = list(batches)
+        self.calls = []
+
+    def generate(self, convs):
+        self.calls.append(list(convs))
+        return [Fake(t) if isinstance(t, str) else t for t in self.batches.pop(0)]
+
+
+@pytest.fixture(scope="module")
+def b1():
+    return load_bundle(FOLDER, B1_SHA, oneshot=False)
+
+
+@pytest.fixture(scope="module")
+def b2():
+    return load_bundle(FOLDER, B2_SHA, oneshot=True)
+
+
+# ----------------------------------------------------------------------------------- testi
+
+
+def test_bundle_is_locked_by_sha256():
+    assert B1_SHA != B2_SHA
+    with pytest.raises(ValueError, match="sha256"):
+        load_bundle(FOLDER, B1_SHA, oneshot=True)
+    with pytest.raises(ValueError, match="sha256"):
+        load_bundle(FOLDER, "0" * 64, oneshot=False)
+
+
+def test_parts_cover_every_language_and_defect(b1):
+    for lang in ("python", "java", "cpp", "javascript"):
+        assert f"source_{lang}" in b1.parts and f"target_{lang}" in b1.parts
+    for defect in REPAIRABLE:
+        assert f"repair_{defect}" in b1.parts, defect
+
+
+def test_oneshot_examples_are_valid_and_follow_their_interface(b2):
+    assert sorted(b2.examples) == sorted(DIRECTIONS)
+    for (src, tgt), ex in b2.examples.items():
+        assert check(ex.source, src, ex.interface).ok, (src, tgt)
+        assert check(ex.answer, tgt, ex.interface).ok, (src, tgt)
+
+
+# ------------------------------------------------------------------------------- richiesta
+
+
+def test_interface_backward_to_python_asks_for_top_level_functions(b1):
+    text = render_interface(EXPECTED, PY, b1.parts)
+    assert "at the top level, not inside a class" in text and "`count_pairs`" in text
+    assert "runs nothing at the top level" in text
+
+
+def test_interface_to_java_asks_for_static_methods(b1):
+    text = render_interface(EXPECTED, JAVA, b1.parts)
+    assert "static methods of a single class" in text
+
+
+def test_interface_of_a_class_and_of_a_program(b1):
+    iface = Interface(classes=(("Solution", ("hasCloseElements",)),))
+    text = render_interface(iface, PY, b1.parts)
+    assert "class `Solution`" in text and "`hasCloseElements`" in text
+    prog = render_interface(Interface(program=True), JAVA, b1.parts)
+    assert "runs statements at the top level" in prog and "class named `Main`" in prog
+
+
+def test_user_message_inserts_code_last(b1):
+    code = 'print("{{ language }} {{ interface }}")\n'
+    text = user_message(b1, code, PY, JS, Interface(program=True))
+    assert 'print("{{ language }} {{ interface }}")' in text
+    assert "```python\n" in text and "```javascript block" in text
+
+
+def test_forward_request_is_the_one_way_request(b1):
+    """La richiesta di andata di T2.3 è la richiesta della sola andata: M6 riusa l'intermedio."""
+    js = "const f = (x) => x + 1;\n"
+    forward = conversation(b1, js, JS, PY, describe(js, JS))
+    one_way = conversation(b1, js, JS, PY, describe(js, JS))
+    assert forward == one_way and len(forward) == 2
+
+
+def test_b2_adds_one_example_exchange(b2):
+    msgs = conversation(b2, PY_SRC, PY, JAVA, EXPECTED)
+    assert [m["role"] for m in msgs] == ["system", "user", "assistant", "user"]
+    assert msgs[2]["content"].startswith("```java\n")
+
+
+# ------------------------------------------------------------------------ turno di correzione
+
+
+def test_repair_message_names_the_defects(b1):
+    result = check(PY_WRAPPED, PY, EXPECTED)
+    text = repair_message(b1, result.defects, result, PY)
+    assert "not inside a class or another function: `count_pairs`" in text
+    assert "`Main`" in text and "```python block" in text
+    camel = check(PY_CAMEL, PY, EXPECTED)
+    assert "`countPairs` must be `count_pairs`" in repair_message(b1, camel.defects, camel, PY)
+
+
+def test_without_repair_one_call_and_defects_recorded(b1):
+    llm = FakeLLM([fence(PY_WRAPPED, "python")])
+    [leg] = translate_many(llm.generate, select, b1, [Job(JAVA_OK, JAVA, PY, EXPECTED)])
+    assert len(llm.calls) == 1
+    assert leg.defects == ("entry_wrapped", "extra_class") and not leg.repair_used
+
+
+def test_repair_is_accepted_only_when_strictly_better(b1):
+    llm = FakeLLM(
+        [fence(PY_WRAPPED, "python"), fence(PY_OK, "python"), fence(PY_CAMEL, "python")],
+        [fence(PY_OK, "python"), fence(PY_WRAPPED, "python")],
+    )
+    jobs = [Job(JAVA_OK, JAVA, PY, EXPECTED)] * 3
+    legs = translate_many(llm.generate, select, b1, jobs, repair=True)
+    assert len(llm.calls) == 2 and len(llm.calls[1]) == 2  # solo i due con difetti
+    fixed, untouched, worse = legs
+    assert fixed.repair_accepted and fixed.code == PY_OK and fixed.defects == ()
+    assert fixed.first_defects == ("entry_wrapped", "extra_class")
+    assert not untouched.repair_used
+    assert worse.repair_used and not worse.repair_accepted and worse.code == PY_CAMEL
+    roles = [m["role"] for m in llm.calls[1][0]]
+    assert roles == ["system", "user", "assistant", "user"]
+
+
+def test_extraction_failure_is_repaired(b1):
+    llm = FakeLLM(["I cannot do that."], [fence(PY_OK, "python")])
+    [leg] = translate_many(
+        llm.generate, select, b1, [Job(JAVA_OK, JAVA, PY, EXPECTED)], repair=True
+    )
+    assert "does not contain a Python code block" in llm.calls[1][0][-1]["content"]
+    assert leg.code == PY_OK and leg.first_defects == ("extract_fail",)
+
+
+def test_repair_never_introduces_a_fatal_defect(b1):
+    """Prima: wrapped + extra_class + stray (3 difetti, nessuno fatale). Correzione: solo
+    syntax_error (1 difetto, ma fatale e nuovo) -> si tiene la prima."""
+    first = PY_WRAPPED + "\nprint(Main.count_pairs([1], 2))\n"
+    broken = "def count_pairs(items, limit)\n    return 1\n"
+    llm = FakeLLM([fence(first, "python")], [fence(broken, "python")])
+    [leg] = translate_many(
+        llm.generate, select, b1, [Job(JAVA_OK, JAVA, PY, EXPECTED)], repair=True
+    )
+    assert leg.first_defects == ("entry_wrapped", "extra_class", "stray_toplevel")
+    assert leg.repair_used and not leg.repair_accepted and leg.code == first
+
+
+def test_repair_may_keep_a_fatal_defect_already_there(b1):
+    """Prima: troncata e senza blocco (truncated + extract_fail). Correzione: troncata ma valida
+    (solo truncated, già presente) -> si tiene la correzione."""
+    llm = FakeLLM(
+        [Fake("```python\ndef count_pairs(", truncated=True)],
+        [Fake(fence(PY_OK, "python"), truncated=True)],
+    )
+    [leg] = translate_many(
+        llm.generate, select, b1, [Job(JAVA_OK, JAVA, PY, EXPECTED)], repair=True
+    )
+    assert leg.first_defects == ("truncated", "extract_fail")
+    assert leg.repair_accepted and leg.defects == ("truncated",)

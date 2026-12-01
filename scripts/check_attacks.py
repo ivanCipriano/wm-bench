@@ -20,7 +20,9 @@ Con ``--report`` stampa, per cella, l'intensità dell'attacco (dal manifest dell
 stati, frazione modificata, 1 − CodeBLEU, medie dei conteggi) e le metriche (TPR, AUROC, Pass@1,
 ΔPass@1 rispetto alla baseline e al marcato non attaccato), con la frazione di campioni
 ``UNCHANGED`` accanto al TPR; per gli attacchi con LLM anche attaccante, decoding e SHA-256
-dei prompt.
+dei prompt. Per T2.3 anche gli stati della traduzione (``translation_state``: interfaccia
+conservata, funzione chiusa in una classe, rinominata, mancante, sintassi, istruzioni in più),
+su tutti i campioni e su quelli che non passano i test.
 """
 
 from __future__ import annotations
@@ -57,6 +59,9 @@ from bench.store.artifact_store import ArtifactStore
 
 LEVEL, SPLIT = "L1", "test"
 LLM_REWRITES = frozenset({"T2.2", "T3.1"})  # riscritture con LLM: funzione d'ingresso rinominata?
+# Traduzioni (T2.3): classificazione per interfaccia (decision log «TR» di wm, 2026-12-01) al posto
+# di ``entry_status``, che usa ``defines()`` a qualunque profondità (``class Main`` = ``kept``).
+TRANSLATIONS = frozenset({"T2.3"})
 REPORT_METRICS = (
     "tpr_at_fpr", "auroc", "pass_at_1", "delta_pass_at_1_pp", "delta_pass_at_1_pp_vs_marked",
     "changed_fraction", "tool_error_fraction", "codebleu_distance",
@@ -268,6 +273,8 @@ def _write_report(
             _write_outcomes(store, attacked, ref, exe, det, adapter)
             if extra.get("attack_id") in LLM_REWRITES and store.exists(exe):
                 _write_entry(store, attacked, exe)
+            if extra.get("attack_id") in TRANSLATIONS:
+                _write_translation(store, attacked, exe)
 
 
 def _write_entry(store: ArtifactStore, attacked: Any, exe: Any) -> None:
@@ -288,6 +295,42 @@ def _write_entry(store: ArtifactStore, attacked: Any, exe: Any) -> None:
         f"  pass@1 failures {got['failed']}/{got['n']}: entry point renamed {got['renamed']}, "
         f"missing {got['missing']}, other {got['other']}; entry lost in "
         f"{lost}/{applied} APPLIED ({lost / max(1, applied):.4f})\n"
+    )
+
+
+def _write_translation(store: ArtifactStore, attacked: Any, exe: Any) -> None:
+    """T2.3: stato della traduzione per campione (``translation_state`` nel ``detail``, calcolato
+    dall'attacco con ``bench.attacks.translation_status``), su tutti i campioni e sui soli che non
+    passano i test; intermedio non valido e turni di correzione. Celle prodotte prima del
+    contratto (senza ``translation_state``): ``n/a`` (usare ``show_attack_diffs.py``, che lo
+    ricalcola dal codice)."""
+    samples = store.read_table(attacked)
+    details = [json.loads(d) if isinstance(d, str) and d else {} for d in samples["attack_detail"]]
+    if not any("translation_state" in d for d in details):
+        sys.stdout.write("  translation states n/a (cell produced before the contract)\n")
+        return
+    status: dict[str, str] = {}
+    if store.exists(exe):
+        runs = store.read_table(exe)
+        status = {str(k): str(v) for k, v in zip(runs["sample_id"], runs["status"], strict=True)}
+    states: Counter[str] = Counter()
+    failing: Counter[str] = Counter()
+    pivot_bad = repaired = accepted = 0
+    for sid, d in zip(samples["sample_id"], details, strict=True):
+        state = str(d.get("translation_state", "n/a"))
+        states[state] += 1
+        if status and status.get(str(sid)) != "PASSED":
+            failing[state] += 1
+        pivot_bad += bool(d.get("pivot_syntax_error"))
+        for leg in ("forward_", "backward_"):
+            repaired += bool(d.get(f"{leg}repair_used"))
+            accepted += bool(d.get(f"{leg}repair_accepted"))
+    sys.stdout.write(f"  translation states {dict(states.most_common())}\n")
+    if status:
+        sys.stdout.write(f"  translation states of failing samples {dict(failing.most_common())}\n")
+    sys.stdout.write(
+        f"  pivot syntax errors {pivot_bad}/{len(details)}  repair turns {repaired}"
+        f" (accepted {accepted})\n"
     )
 
 

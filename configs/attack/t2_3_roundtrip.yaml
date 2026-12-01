@@ -1,14 +1,24 @@
 # T2.3 traduzione andata e ritorno (SPEC §12), condizionale: py→java→py, java→py→java,
-# cpp→java→cpp, js→py→js; stesso LLM e decoding di T2.2. Spento (SPEC attack.t2_3.enabled = false):
-# i prompt configs/prompt/attacks/{system_translate,translate}.txt sono una BOZZA non approvata.
-# Per accenderlo serve l'approvazione dei testi e poi enabled: true.
+# cpp→java→cpp, js→py→js; stesso LLM e decoding di T2.2.
+# BOZZA PER IL PILOTA P1 (decision log «TR», 2026-12-01): un punto per braccio.
+#   - v1: bozza originale del benchmark, braccio di riferimento (R3). Parametri identici alla
+#     versione precedente di questo file, quindi stesso hash di cella;
+#   - b1: contratto di traduzione; b2: b1 + un esempio sintetico per direzione.
+#   - b3 (= il migliore fra b1 e b2, con repair: true) si aggiunge dopo, con la regola di scelta.
+# negative_control: tutti i punti girano anche sulla baseline non marcata (D34): è lì che si
+# misura il pilota, sul solo L1 dev. Dopo P1 resta un solo punto, con i testi congelati.
 attack_id: T2.3
 enabled: false
 fixed:
   attacker: llama31_8b_attacker
   max_new_tokens: 2048
   batch_size: 8
-  system_sha256: ae75394a279ef124e4eb9366dd8fea843a8cdc88b00d236cdb2c335277c7f961
-  prompt_sha256: d34ec15ebeb389f92cb2dd701b98a6878269952144aab5d4f92a3eee70659a50
 points:
+  - system_sha256: ae75394a279ef124e4eb9366dd8fea843a8cdc88b00d236cdb2c335277c7f961
+    prompt_sha256: d34ec15ebeb389f92cb2dd701b98a6878269952144aab5d4f92a3eee70659a50
+  - contract: b1
+    prompts_sha256: f1a9ab892ad14134e3c31c953ed44f76e4acbe5f905b54bd46d0fef72177d4a5
+  - contract: b2
+    prompts_sha256: bbadef6e52c8553119ae33ef6d4c186c1fc3dbd928c6d09cdfea2e14e7788cab
+negative_control:
   - {}

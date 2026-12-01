@@ -1,0 +1,87 @@
+[functions]
+- Define these functions at the top level, not inside a class, with exactly these names: {names}.
+
+[functions_java]
+- Java has no top-level functions: define these functions as static methods of a single class, with exactly these names: {names}.
+
+[class]
+- Define the class `{class}` with these methods, with exactly these names: {methods}.
+
+[class_no_methods]
+- Define the class `{class}`.
+
+[no_other_class]
+- Do not define any class that is not required here.
+
+[toplevel]
+- The original code runs statements at the top level (for example, it reads input or prints output): the translation must run the same statements, in the same order, reading the same input and writing exactly the same output.
+
+[toplevel_java]
+- Put those statements in `public static void main(String[] args)` inside a class named `Main`.
+
+[toplevel_cpp]
+- Put those statements in `int main()`.
+
+[no_toplevel]
+- The original code runs nothing at the top level: do not add a main function, top-level statements, print statements, tests or example usage.
+
+[source_python]
+- Python's `//` and `%` round toward negative infinity, and Python integers have no size limit: keep the same results.
+
+[source_java]
+- Integer `/` and `%` truncate toward zero in Java: keep the same results.
+
+[source_cpp]
+- Integer `/` and `%` truncate toward zero in C++: keep the same results.
+
+[source_javascript]
+- JavaScript numbers are floating-point: `/` never truncates, and `%` keeps the sign of the dividend.
+
+[target_python]
+- Write Python 3. A function defined inside another function may stay nested.
+
+[target_java]
+- A Java method cannot be defined inside another method: turn nested functions into separate static methods of the same class.
+- Do not declare any class `public`.
+- Use `long` or `java.math.BigInteger` where values may not fit in an `int`.
+
+[target_cpp]
+- A C++ function cannot be defined inside another function: turn nested functions into separate functions or into lambdas.
+- Use `long long` where values may not fit in an `int`.
+
+[target_javascript]
+- Write plain JavaScript for Node.js (no TypeScript, no `export`). Define functions with `function name(...) { ... }` or `const name = (...) => { ... };`.
+- Use `BigInt` only where values may exceed `Number.MAX_SAFE_INTEGER`.
+
+[repair_intro]
+Your reply does not meet these requirements:
+
+[repair_extract_fail]
+- It does not contain a {target} code block.
+
+[repair_truncated]
+- It was cut off before the end. Keep the reply short: only the code.
+
+[repair_syntax_error]
+- The code is not valid {target}: it has a syntax error.
+
+[repair_entry_wrapped]
+- These functions must be defined at the top level, not inside a class or another function: {names}.
+
+[repair_entry_renamed]
+- These names were changed and must be written exactly as in the original code: {pairs}.
+
+[repair_entry_missing]
+- These functions or methods are missing: {names}.
+
+[repair_class_missing]
+- These classes are missing: {names}.
+
+[repair_extra_class]
+- These classes are not in the original code and must not be defined: {names}.
+
+[repair_stray_toplevel]
+- Remove the statements that run at the top level (example usage, print statements, tests or a main function): the original code has none.
+
+[repair_outro]
+Fix only these problems, without changing anything else, and reply with the complete {target} code in a single ```{target_tag} block.

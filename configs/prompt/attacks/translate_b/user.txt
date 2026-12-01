@@ -1,0 +1,13 @@
+Translate the following {{ language }} code into {{ target_language }}.
+
+```{{ tag }}
+{{ code }}
+```
+
+Interface requirements:
+{{ interface }}
+
+Notes for this translation:
+{{ notes }}
+
+Reply with the complete {{ target_language }} code in a single ```{{ target_tag }} block.
