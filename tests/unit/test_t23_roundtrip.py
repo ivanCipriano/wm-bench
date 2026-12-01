@@ -33,7 +33,7 @@ PY_WRAPPED = (
 PY_OK = "def count_pairs(items, limit):\n    return 1\n"
 B1 = {
     "contract": "b1",
-    "prompts_sha256": "f1a9ab892ad14134e3c31c953ed44f76e4acbe5f905b54bd46d0fef72177d4a5",
+    "prompts_sha256": "a093ad5d2bbe17200e39bdb95564cbead0986ed73664bcdc40ca260435e0e1ec",
 }
 V1 = {
     "system_sha256": "ae75394a279ef124e4eb9366dd8fea843a8cdc88b00d236cdb2c335277c7f961",
@@ -121,3 +121,20 @@ def test_bad_parameters():
         roundtrip.RoundTripAttack({**LLM_PARAMS, **V1, "repair": True})
     with pytest.raises(ConfigError):
         roundtrip.RoundTripAttack({**LLM_PARAMS, "contract": "b9", "prompts_sha256": "0"})
+
+
+def test_contract_backward_keeps_signatures_of_a_java_original():
+    java = (
+        "import java.util.*;\n\nclass Solution {\n"
+        "    public int countOdd(List<Integer> xs) {\n        return 0;\n    }\n}\n"
+    )
+    py = "class Solution:\n    def countOdd(self, xs):\n        return 0\n"
+    llm = FakeLLM([fence(py, "python")], [fence(java, "java")])
+    attack = roundtrip.RoundTripAttack({**LLM_PARAMS, **B1})
+    [res] = attack.apply_many([java], JAVA, [ctx(llm)])
+    forward_request = llm.calls[0][0][-1]["content"]
+    back_request = llm.calls[1][0][-1]["content"]
+    assert "Keep exactly these signatures" not in forward_request
+    assert "`public int countOdd(List<Integer> xs)`" in back_request
+    assert "`import java.util.*;`" in back_request
+    assert res.detail["translation_state"] == "interface_ok"

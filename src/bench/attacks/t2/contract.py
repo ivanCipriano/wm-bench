@@ -14,6 +14,10 @@ sono le due parti deterministiche, senza LLM:
   ripristinare.
 - :func:`check`: i **controlli statici di accettazione** di una traduzione rispetto al descrittore
   atteso (sintassi, troncamento, nomi, classi in più, istruzioni in più). Non eseguono mai i test.
+- :func:`keep_of` e :func:`check_kept` (solo **al ritorno** di T2.3, opzione A del decision log
+  «TR»): le righe di import dell'originale e, in Java e C++, le firme con i tipi, da conservare.
+  Il passaggio nel linguaggio intermedio cancella i tipi [L], e i test di HumanEvalPack chiamano i
+  metodi con tipi precisi e usano gli import del codice generato [B].
 
 Regole per linguaggio [L]:
 
@@ -47,9 +51,12 @@ ENTRY_MISSING = "entry_missing"
 CLASS_MISSING = "class_missing"
 EXTRA_CLASS = "extra_class"
 STRAY_TOPLEVEL = "stray_toplevel"
+# Solo al ritorno di T2.3 (stesso linguaggio dell'originale; opzione A, decision log «TR»).
+SIGNATURE_CHANGED = "signature_changed"
+IMPORT_MISSING = "import_missing"
 DEFECTS = (
     TRUNCATED, SYNTAX_ERROR, ENTRY_WRAPPED, ENTRY_RENAMED, ENTRY_MISSING, CLASS_MISSING,
-    EXTRA_CLASS, STRAY_TOPLEVEL,
+    EXTRA_CLASS, STRAY_TOPLEVEL, SIGNATURE_CHANGED, IMPORT_MISSING,
 )  # fmt: skip
 
 _PY_DEFS = frozenset({"function_definition", "class_definition", "decorated_definition"})
@@ -595,3 +602,143 @@ def check(
         tuple(missing_classes),
         tuple(extra[allowed:]) if len(extra) > allowed else (),
     )
+
+
+# ------------------------------------------------- ritorno di T2.3: import e firme dell'originale
+
+_IMPORT_TYPES = {
+    Language.PYTHON: _PY_IMPORTS,
+    Language.JAVA: frozenset({"import_declaration"}),
+    Language.CPP: frozenset({"preproc_include", "using_declaration"}),
+    Language.JAVASCRIPT: frozenset({"import_statement"}),
+}
+# Linguaggi con i tipi nelle firme [L]: solo qui le firme si conservano.
+_TYPED = frozenset({Language.JAVA, Language.CPP})
+
+
+@dataclass(frozen=True)
+class Keep:
+    """Che cosa il ritorno di T2.3 conserva dell'originale, oltre al descrittore (opzione A).
+
+    Attributes:
+        imports: righe di import (``#include``, ``using``) di primo livello, testo esatto.
+        signatures: Java e C++, intestazioni dei metodi e delle funzioni fino al corpo escluso,
+            testo esatto (vanno nella richiesta).
+        signature_keys: per il controllo, tipo + nome + parametri senza spazi né modificatori
+            (``public``, ``static``: non cambiano la chiamata dei test).
+    """
+
+    imports: tuple[str, ...] = ()
+    signatures: tuple[str, ...] = ()
+    signature_keys: tuple[str, ...] = ()
+
+    def __bool__(self) -> bool:
+        return bool(self.imports or self.signatures)
+
+
+@dataclass(frozen=True)
+class KeptCheck:
+    """Esito di :func:`check_kept`: difetti e che cosa manca (per il turno di correzione)."""
+
+    defects: tuple[str, ...] = ()
+    signatures: tuple[str, ...] = ()
+    imports: tuple[str, ...] = ()
+
+
+def _squash(text: str) -> str:
+    return "".join(text.split())
+
+
+def _imports(root: Node, lang: Language) -> list[str]:
+    types = _IMPORT_TYPES[lang]
+    return [(_text(c) or "").strip() for c in root.named_children if c.type in types]
+
+
+def _header(node: Node, body: Node) -> str:
+    data = node.text or b""
+    return " ".join(data[: body.start_byte - node.start_byte].decode("utf-8", "replace").split())
+
+
+def _java_headers(root: Node) -> list[tuple[str, str]]:
+    out = []
+    for cls in root.named_children:
+        body = cls.child_by_field_name("body") if cls.type in _JAVA_CLASSES else None
+        for m in body.named_children if body is not None else ():
+            mbody = m.child_by_field_name("body")
+            if m.type not in ("method_declaration", "constructor_declaration") or mbody is None:
+                continue
+            key = "".join(
+                _text(m.child_by_field_name(f)) or "" for f in ("type", "name", "parameters")
+            )
+            out.append((_header(m, mbody), _squash(key)))
+    return out
+
+
+def _cpp_headers(root: Node) -> list[tuple[str, str]]:
+    nodes = []
+    for node in _cpp_top_nodes(root):
+        if node.type == "function_definition":
+            nodes.append(node)
+            continue
+        spec = _cpp_class(node)
+        body = spec.child_by_field_name("body") if spec is not None else None
+        nodes += [m for m in (body.named_children if body is not None else ())
+                  if m.type == "function_definition"]  # fmt: skip
+    out = []
+    for f in nodes:
+        fbody = f.child_by_field_name("body")
+        if fbody is None:
+            continue
+        key = "".join(_text(f.child_by_field_name(x)) or "" for x in ("type", "declarator"))
+        out.append((_header(f, fbody), _squash(key)))
+    return out
+
+
+def _headers(root: Node, lang: Language) -> list[tuple[str, str]]:
+    if lang is Language.JAVA:
+        return _java_headers(root)
+    if lang is Language.CPP:
+        return _cpp_headers(root)
+    return []
+
+
+def keep_of(code: str, lang: Language, parsers: ParserService | None = None) -> Keep:
+    """Import e (Java, C++) firme dell'originale, dal solo codice."""
+    lang = Language(lang)
+    root = (parsers or default_parsers()).parse(code, lang).root_node
+    headers: list[tuple[str, str]] = []
+    for pair in _headers(root, lang) if lang in _TYPED else []:
+        if pair not in headers:
+            headers.append(pair)
+    return Keep(
+        imports=_unique(_imports(root, lang)),
+        signatures=tuple(h for h, _ in headers),
+        signature_keys=tuple(k for _, k in headers),
+    )
+
+
+def check_kept(
+    code: str, lang: Language, keep: Keep | None, parsers: ParserService | None = None
+) -> KeptCheck:
+    """Il codice del ritorno conserva import e firme dell'originale? (mai i test).
+
+    Le firme si confrontano senza spazi né modificatori; gli import senza spazi.
+    """
+    if not keep or not code.strip():
+        return KeptCheck()
+    lang = Language(lang)
+    root = (parsers or default_parsers()).parse(code, lang).root_node
+    have_imports = {_squash(i) for i in _imports(root, lang)}
+    have_keys = {k for _, k in _headers(root, lang)}
+    imports = tuple(i for i in keep.imports if _squash(i) not in have_imports)
+    signatures = tuple(
+        s for s, k in zip(keep.signatures, keep.signature_keys, strict=True) if k not in have_keys
+    )
+    defects = ((SIGNATURE_CHANGED,) if signatures else ()) + ((IMPORT_MISSING,) if imports else ())
+    return KeptCheck(defects, signatures, imports)
+
+
+def merge_defects(*groups: Iterable[str]) -> tuple[str, ...]:
+    """Difetti di più controlli, senza ripetizioni, nell'ordine di :data:`DEFECTS`."""
+    order = {d: i for i, d in enumerate(DEFECTS)}
+    return tuple(sorted({d for g in groups for d in g}, key=lambda d: order.get(d, len(order))))

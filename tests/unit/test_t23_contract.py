@@ -6,7 +6,7 @@ esempio, Java non valido per un helper annidato; più i casi che non devono esse
 (classi vere, programmi completi, contenitore Java).
 """
 
-from bench.attacks.t2.contract import Interface, check, describe, syntax_ok
+from bench.attacks.t2.contract import Interface, check, check_kept, describe, keep_of, syntax_ok
 from bench.attacks.translation_status import translation_status
 from bench.domain.enums import Language
 
@@ -326,3 +326,104 @@ def test_wrapped_and_renamed_together():
     result = check(code, PY, Interface(functions=("count_pairs",)))
     assert result.defects == ("entry_wrapped", "entry_renamed", "extra_class")
     assert result.wrapped == ("count_pairs",) and result.renamed == {"count_pairs": "countPairs"}
+
+
+# ------------------------------------------ ritorno: import e firme dell'originale (opzione A)
+# Casi sintetici che riproducono i difetti visti nella prova breve di P1 (Java -> Python -> Java):
+# tipi cambiati nella firma (int -> BigInteger, int -> boolean) e `import java.util.*;` perso.
+
+JAVA_ORIG = """import java.util.*;
+import java.lang.*;
+
+class Solution {
+    public boolean isOdd(int n) {
+        return n % 2 != 0;
+    }
+
+    public int countOdd(List<Integer> xs) {
+        int c = 0;
+        for (int x : xs) {
+            if (isOdd(x)) {
+                c++;
+            }
+        }
+        return c;
+    }
+}
+"""
+
+JAVA_BACK_OK = """import java.util.*;
+import java.lang.*;
+
+class Solution {
+    boolean isOdd(int n) {
+        return n % 2 != 0;
+    }
+
+    static int countOdd(List<Integer> xs) {
+        return (int) xs.stream().filter(x -> x % 2 != 0).count();
+    }
+}
+"""
+
+JAVA_BACK_BAD = """import java.math.BigInteger;
+
+class Solution {
+    boolean isOdd(BigInteger n) {
+        return n.testBit(0);
+    }
+
+    boolean countOdd(List<Integer> xs) {
+        return true;
+    }
+}
+"""
+
+CPP_ORIG = """#include<stdio.h>
+#include<vector>
+using namespace std;
+long long total(vector<int> xs){
+    long long s = 0;
+    for (int x : xs) s += x;
+    return s;
+}
+"""
+
+
+def test_keep_of_java_imports_and_signatures():
+    keep = keep_of(JAVA_ORIG, JAVA)
+    assert keep.imports == ("import java.util.*;", "import java.lang.*;")
+    assert keep.signatures == (
+        "public boolean isOdd(int n)",
+        "public int countOdd(List<Integer> xs)",
+    )
+
+
+def test_check_kept_ignores_modifiers_and_spaces():
+    assert check_kept(JAVA_BACK_OK, JAVA, keep_of(JAVA_ORIG, JAVA)).defects == ()
+
+
+def test_check_kept_finds_changed_types_and_lost_imports():
+    got = check_kept(JAVA_BACK_BAD, JAVA, keep_of(JAVA_ORIG, JAVA))
+    assert got.defects == ("signature_changed", "import_missing")
+    assert got.signatures == (
+        "public boolean isOdd(int n)",
+        "public int countOdd(List<Integer> xs)",
+    )
+    assert got.imports == ("import java.util.*;", "import java.lang.*;")
+
+
+def test_keep_of_cpp_and_python():
+    keep = keep_of(CPP_ORIG, CPP)
+    assert keep.imports == ("#include<stdio.h>", "#include<vector>", "using namespace std;")
+    assert keep.signatures == ("long long total(vector<int> xs)",)
+    back = CPP_ORIG.replace("long long total(vector<int> xs)", "int total(vector<long> xs)")
+    assert check_kept(back, CPP, keep).defects == ("signature_changed",)
+    py = keep_of("from typing import List\n\n\ndef f(xs: List[int]) -> int:\n    return 0\n", PY)
+    assert py.imports == ("from typing import List",) and py.signatures == ()  # Python: no firme
+
+
+def test_status_reports_kept_defects_only_in_the_same_language():
+    status = translation_status(JAVA_ORIG, JAVA, JAVA_BACK_BAD, JAVA)
+    assert "signature_changed" in status.defects and "import_missing" in status.defects
+    assert translation_status(JAVA_ORIG, JAVA, JAVA_BACK_OK, JAVA).state == "interface_ok"

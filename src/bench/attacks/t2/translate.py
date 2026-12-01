@@ -42,12 +42,18 @@ from bench.attacks.t2.contract import (
     ENTRY_RENAMED,
     ENTRY_WRAPPED,
     EXTRA_CLASS,
+    IMPORT_MISSING,
+    SIGNATURE_CHANGED,
     STRAY_TOPLEVEL,
     SYNTAX_ERROR,
     TRUNCATED,
     Check,
     Interface,
+    Keep,
+    KeptCheck,
     check,
+    check_kept,
+    merge_defects,
 )
 from bench.domain.enums import Language
 from bench.lang.parsers import ParserService, default_parsers
@@ -62,6 +68,7 @@ BASE_FILES = ("system.txt", "user.txt", "parts.txt")
 ONESHOT_FILE = "oneshot.txt"
 # Difetto in più, solo per il turno di correzione: nessun blocco di codice estratto.
 EXTRACT_FAIL = "extract_fail"
+NL = chr(10)
 _HEADER = re.compile(r"^\[([a-z_]+(?:->[a-z_]+)?(?: [a-z]+)?)\]$")
 
 
@@ -180,8 +187,17 @@ def _names(names: Sequence[str]) -> str:
     return ", ".join(f"`{n}`" for n in names)
 
 
-def render_interface(iface: Interface, target: Language, parts: dict[str, str]) -> str:
-    """Requisiti d'interfaccia, una riga per requisito (frasi di ``parts.txt``)."""
+def _lines(items: Sequence[str]) -> str:
+    return NL.join(f"  `{x}`" for x in items)
+
+
+def render_interface(
+    iface: Interface, target: Language, parts: dict[str, str], keep: Keep | None = None
+) -> str:
+    """Requisiti d'interfaccia, una riga per requisito (frasi di ``parts.txt``).
+
+    ``keep`` (solo al ritorno di T2.3): firme e righe di import dell'originale da conservare.
+    """
     target = Language(target)
     lines = []
     if iface.functions:
@@ -195,6 +211,10 @@ def render_interface(iface: Interface, target: Language, parts: dict[str, str]) 
         lines.append(line.replace("{class}", cname))
     if iface.functions or iface.classes:
         lines.append(parts["no_other_class"])
+    if keep is not None and keep.signatures:
+        lines.append(parts["keep_signatures"].replace("{lines}", _lines(keep.signatures)))
+    if keep is not None and keep.imports:
+        lines.append(parts["keep_imports"].replace("{lines}", _lines(keep.imports)))
     if iface.program:
         lines.append(parts["toplevel"])
         extra = parts.get(f"toplevel_{target.value}")
@@ -215,7 +235,12 @@ def render_notes(source: Language, target: Language, parts: dict[str, str]) -> s
 
 
 def user_message(
-    bundle: PromptBundle, code: str, source: Language, target: Language, iface: Interface
+    bundle: PromptBundle,
+    code: str,
+    source: Language,
+    target: Language,
+    iface: Interface,
+    keep: Keep | None = None,
 ) -> str:
     """Richiesta di traduzione. Il codice si inserisce per ultimo: un ``{{ ... }}`` dentro il
     codice non viene mai sostituito."""
@@ -225,7 +250,7 @@ def user_message(
         .replace("{{ target_language }}", LANGUAGE_NAMES[target])
         .replace("{{ tag }}", source.value)
         .replace("{{ target_tag }}", target.value)
-        .replace("{{ interface }}", render_interface(iface, target, bundle.parts))
+        .replace("{{ interface }}", render_interface(iface, target, bundle.parts, keep))
         .replace("{{ notes }}", render_notes(source, target, bundle.parts))
     )
     return text.replace("{{ code }}", code.rstrip("\n"))
@@ -236,7 +261,12 @@ def fenced(code: str, lang: Language) -> str:
 
 
 def conversation(
-    bundle: PromptBundle, code: str, source: Language, target: Language, iface: Interface
+    bundle: PromptBundle,
+    code: str,
+    source: Language,
+    target: Language,
+    iface: Interface,
+    keep: Keep | None = None,
 ) -> list[dict[str, str]]:
     """Messaggi della prima chiamata: system, (esempio di B2), richiesta."""
     msgs = [{"role": "system", "content": bundle.system}]
@@ -250,12 +280,18 @@ def conversation(
                 }
             )
             msgs.append({"role": "assistant", "content": fenced(ex.answer, target)})
-    msgs.append({"role": "user", "content": user_message(bundle, code, source, target, iface)})
+    msgs.append(
+        {"role": "user", "content": user_message(bundle, code, source, target, iface, keep)}
+    )
     return msgs
 
 
 def repair_message(
-    bundle: PromptBundle, defects: Sequence[str], result: Check | None, target: Language
+    bundle: PromptBundle,
+    defects: Sequence[str],
+    result: Check | None,
+    target: Language,
+    kept: KeptCheck | None = None,
 ) -> str:
     """Messaggio del turno di correzione (B3), costruito solo dai difetti statici trovati."""
     target = Language(target)
@@ -275,6 +311,11 @@ def repair_message(
                 line = line.replace("{names}", _names(result.missing_classes))
             elif d == EXTRA_CLASS:
                 line = line.replace("{names}", _names(result.extra_classes))
+        if kept is not None:
+            if d == SIGNATURE_CHANGED:
+                line = line.replace("{names}", _names(kept.signatures))
+            elif d == IMPORT_MISSING:
+                line = line.replace("{names}", _names(kept.imports))
         lines.append(line)
     lines.append(p["repair_outro"])
     text = "\n".join(lines)
@@ -286,12 +327,14 @@ def repair_message(
 
 @dataclass(frozen=True)
 class Job:
-    """Una traduzione da fare: codice, linguaggi e descrittore atteso."""
+    """Una traduzione da fare: codice, linguaggi, descrittore atteso e (solo al ritorno di T2.3)
+    che cosa conservare dell'originale."""
 
     code: str
     source: Language
     target: Language
     expected: Interface
+    keep: Keep | None = None
 
 
 @dataclass
@@ -317,6 +360,7 @@ class Leg:
     repair_used: bool = False
     repair_accepted: bool = False
     check: Check | None = field(default=None, repr=False)
+    kept: KeptCheck | None = field(default=None, repr=False)
 
     def detail(self, prefix: str) -> dict[str, Any]:
         """Campi per il ``detail`` dell'attacco (nessun codice, solo diagnostica)."""
@@ -332,12 +376,15 @@ class Leg:
 
 def _assess(
     text: str, truncated: bool, job: Job, select: Select, parsers: ParserService
-) -> tuple[str | None, tuple[str, ...], Check | None]:
+) -> tuple[str | None, tuple[str, ...], Check | None, KeptCheck | None]:
     code = select(text, job.target)
     if code is None:
-        return None, ((TRUNCATED,) if truncated else ()) + (EXTRACT_FAIL,), None
+        return None, ((TRUNCATED,) if truncated else ()) + (EXTRACT_FAIL,), None, None
     result = check(code, job.target, job.expected, truncated=truncated, parsers=parsers)
-    return code, result.defects, result
+    if result.found is None or not job.keep:  # sintassi non valida: niente altri controlli
+        return code, result.defects, result, None
+    kept = check_kept(code, job.target, job.keep, parsers)
+    return code, merge_defects(result.defects, kept.defects), result, kept
 
 
 # Difetti fatali: il turno di correzione non deve mai introdurne di nuovi (guardia di Simone).
@@ -366,12 +413,14 @@ def translate_many(
     """Traduce ``jobs`` in un lotto; con ``repair`` fa un turno di correzione, in un secondo lotto,
     per le sole risposte con almeno un difetto statico."""
     parsers = parsers or default_parsers()
-    convs = [conversation(bundle, j.code, j.source, j.target, j.expected) for j in jobs]
+    convs = [conversation(bundle, j.code, j.source, j.target, j.expected, j.keep) for j in jobs]
     first = list(generate(convs)) if jobs else []
     legs: list[Leg] = []
     for job, c in zip(jobs, first, strict=True):
-        code, defects, result = _assess(c.text, c.truncated, job, select, parsers)
-        legs.append(Leg(code, c.text, c.new_tokens, c.truncated, defects, defects, check=result))
+        code, defects, result, kept = _assess(c.text, c.truncated, job, select, parsers)
+        legs.append(
+            Leg(code, c.text, c.new_tokens, c.truncated, defects, defects, check=result, kept=kept)
+        )
     if not repair:
         return legs
     todo = [i for i, leg in enumerate(legs) if leg.defects]
@@ -386,7 +435,9 @@ def translate_many(
                 {"role": "assistant", "content": leg.text},
                 {
                     "role": "user",
-                    "content": repair_message(bundle, leg.defects, leg.check, jobs[i].target),
+                    "content": repair_message(
+                        bundle, leg.defects, leg.check, jobs[i].target, leg.kept
+                    ),
                 },
             ]
         )
@@ -394,7 +445,7 @@ def translate_many(
     for i, c in zip(todo, second, strict=True):
         leg = legs[i]
         leg.repair_used = True
-        code, defects, result = _assess(c.text, c.truncated, jobs[i], select, parsers)
+        code, defects, result, kept = _assess(c.text, c.truncated, jobs[i], select, parsers)
         if _better(defects, leg.defects):
             legs[i] = Leg(
                 code,
@@ -406,6 +457,7 @@ def translate_many(
                 repair_used=True,
                 repair_accepted=True,
                 check=result,
+                kept=kept,
             )
     return legs
 
@@ -413,5 +465,5 @@ def translate_many(
 # Nomi dei difetti che il turno di correzione sa descrivere (tutti quelli di ``check``).
 REPAIRABLE = (
     EXTRACT_FAIL, TRUNCATED, SYNTAX_ERROR, ENTRY_WRAPPED, ENTRY_RENAMED, ENTRY_MISSING,
-    CLASS_MISSING, EXTRA_CLASS, STRAY_TOPLEVEL,
+    CLASS_MISSING, EXTRA_CLASS, STRAY_TOPLEVEL, SIGNATURE_CHANGED, IMPORT_MISSING,
 )  # fmt: skip

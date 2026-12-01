@@ -13,6 +13,14 @@
 [no_other_class]
 - Do not define any class that is not required here.
 
+[keep_signatures]
+- Keep exactly these signatures of the original code, with the same parameter types and return types:
+{lines}
+
+[keep_imports]
+- Keep these lines of the original code at the top of the code, exactly as written:
+{lines}
+
 [toplevel]
 - The original code runs statements at the top level (for example, it reads input or prints output): the translation must run the same statements, in the same order, reading the same input and writing exactly the same output.
 
@@ -26,7 +34,7 @@
 - The original code runs nothing at the top level: do not add a main function, top-level statements, print statements, tests or example usage.
 
 [source_python]
-- Python's `//` and `%` round toward negative infinity, and Python integers have no size limit: keep the same results.
+- Python's `//` and `%` round toward negative infinity: keep the same results.
 
 [source_java]
 - Integer `/` and `%` truncate toward zero in Java: keep the same results.
@@ -43,11 +51,11 @@
 [target_java]
 - A Java method cannot be defined inside another method: turn nested functions into separate static methods of the same class.
 - Do not declare any class `public`.
-- Use `long` or `java.math.BigInteger` where values may not fit in an `int`.
+- Use `long` only where values may not fit in an `int`.
 
 [target_cpp]
 - A C++ function cannot be defined inside another function: turn nested functions into separate functions or into lambdas.
-- Use `long long` where values may not fit in an `int`.
+- Use `long long` only where values may not fit in an `int`.
 
 [target_javascript]
 - Write plain JavaScript for Node.js (no TypeScript, no `export`). Define functions with `function name(...) { ... }` or `const name = (...) => { ... };`.
@@ -82,6 +90,12 @@ Your reply does not meet these requirements:
 
 [repair_stray_toplevel]
 - Remove the statements that run at the top level (example usage, print statements, tests or a main function): the original code has none.
+
+[repair_signature_changed]
+- These signatures of the original code were changed and must be written exactly as in the original code: {names}.
+
+[repair_import_missing]
+- These lines of the original code are missing at the top of the code: {names}.
 
 [repair_outro]
 Fix only these problems, without changing anything else, and reply with the complete {target} code in a single ```{target_tag} block.

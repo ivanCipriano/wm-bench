@@ -17,8 +17,8 @@ points:
   - system_sha256: ae75394a279ef124e4eb9366dd8fea843a8cdc88b00d236cdb2c335277c7f961
     prompt_sha256: d34ec15ebeb389f92cb2dd701b98a6878269952144aab5d4f92a3eee70659a50
   - contract: b1
-    prompts_sha256: f1a9ab892ad14134e3c31c953ed44f76e4acbe5f905b54bd46d0fef72177d4a5
+    prompts_sha256: a093ad5d2bbe17200e39bdb95564cbead0986ed73664bcdc40ca260435e0e1ec
   - contract: b2
-    prompts_sha256: bbadef6e52c8553119ae33ef6d4c186c1fc3dbd928c6d09cdfea2e14e7788cab
+    prompts_sha256: bcfe1c81812b943f64df30c1a36a38a15df56b0da446da46d57848f35747c3de
 negative_control:
   - {}

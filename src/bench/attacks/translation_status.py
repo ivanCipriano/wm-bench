@@ -12,7 +12,9 @@ Lo **stato** è uno solo per campione, il primo vero in quest'ordine:
 3. ``syntax_error``: il codice finale non si analizza (tree-sitter, più ``ast.parse`` in Python);
 4. ``entry_wrapped``, ``entry_renamed``, ``entry_missing``, ``class_missing``: interfaccia persa;
 5. ``extra_class``, ``stray_toplevel``: classe o istruzioni di primo livello in più;
-6. ``interface_ok``: nessun difetto statico (un test fallito è allora un errore di significato).
+6. ``signature_changed``, ``import_missing``: solo se il codice finale è nel linguaggio
+   dell'originale (T2.3): firma con tipi diversi (Java, C++) o riga di import persa;
+7. ``interface_ok``: nessun difetto statico (un test fallito è allora un errore di significato).
 
 ``pivot_syntax_error`` (intermedio non valido) è un'**indicazione a parte**, non uno stato: il
 ritorno può aver prodotto lo stesso codice valido.
@@ -24,7 +26,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from bench.attacks.t2.contract import DEFECTS, Interface, check, describe, syntax_ok
+from bench.attacks.t2.contract import (
+    DEFECTS,
+    Interface,
+    check,
+    check_kept,
+    describe,
+    keep_of,
+    merge_defects,
+    syntax_ok,
+)
 from bench.domain.enums import Language
 from bench.lang.parsers import ParserService, default_parsers
 
@@ -106,6 +117,10 @@ def translation_status(
         return TranslationStatus(EXTRACT_FAIL_BACKWARD, pivot_syntax_error=pivot_error)
     expected = describe(original, original_lang, parsers)
     result = check(final, final_lang, expected, truncated=truncated, parsers=parsers)
+    defects = result.defects
+    if Language(final_lang) is Language(original_lang) and result.found is not None:
+        kept = check_kept(final, final_lang, keep_of(original, original_lang, parsers), parsers)
+        defects = merge_defects(defects, kept.defects)
     entry = _entry_state(final, final_lang, entry_point, parsers) if entry_point else None
-    state = result.defects[0] if result.defects else INTERFACE_OK
-    return TranslationStatus(state, result.defects, result.renamed or None, pivot_error, entry)
+    state = defects[0] if defects else INTERFACE_OK
+    return TranslationStatus(state, defects, result.renamed or None, pivot_error, entry)

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from bench.attacks.t2.contract import Interface, check, describe
+from bench.attacks.t2.contract import Interface, check, describe, keep_of
 from bench.attacks.t2.translate import (
     BASE_FILES,
     ONESHOT_FILE,
@@ -225,3 +225,39 @@ def test_repair_may_keep_a_fatal_defect_already_there(b1):
     )
     assert leg.first_defects == ("truncated", "extract_fail")
     assert leg.repair_accepted and leg.defects == ("truncated",)
+
+
+# ------------------------------------------ ritorno: import e firme dell'originale (opzione A)
+
+JAVA_ORIG_KEEP = (
+    "import java.util.*;\n\nclass Solution {\n"
+    "    public int countOdd(List<Integer> xs) {\n        return 0;\n    }\n}\n"
+)
+JAVA_BACK_TYPES = (
+    "class Solution {\n    boolean countOdd(List<Integer> xs) {\n        return true;\n    }\n}\n"
+)
+
+
+def test_keep_lines_only_on_the_backward_request(b1):
+    keep = keep_of(JAVA_ORIG_KEEP, JAVA)
+    iface = describe(JAVA_ORIG_KEEP, JAVA)
+    back = render_interface(iface, JAVA, b1.parts, keep)
+    assert "Keep exactly these signatures" in back
+    assert "  `public int countOdd(List<Integer> xs)`" in back
+    assert "  `import java.util.*;`" in back
+    assert "Keep exactly" not in render_interface(iface, PY, b1.parts)  # andata: niente
+
+
+def test_repair_names_changed_signatures_and_missing_imports(b1):
+    job = Job(
+        "def countOdd(xs):\n    return 0\n", PY, JAVA, describe(JAVA_ORIG_KEEP, JAVA),
+        keep_of(JAVA_ORIG_KEEP, JAVA),
+    )  # fmt: skip
+    fixed = JAVA_ORIG_KEEP.replace("return 0", "return 1")
+    llm = FakeLLM([fence(JAVA_BACK_TYPES, "java")], [fence(fixed, "java")])
+    [leg] = translate_many(llm.generate, select, b1, [job], repair=True)
+    assert leg.first_defects == ("signature_changed", "import_missing")
+    text = llm.calls[1][0][-1]["content"]
+    assert "were changed and must be written exactly" in text
+    assert "`public int countOdd(List<Integer> xs)`" in text and "`import java.util.*;`" in text
+    assert leg.repair_accepted and leg.defects == () and leg.code == fixed

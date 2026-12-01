@@ -37,7 +37,7 @@ from bench.attacks.t2.common import (
     render,
     require_llm_params,
 )
-from bench.attacks.t2.contract import describe
+from bench.attacks.t2.contract import describe, keep_of
 from bench.attacks.t2.translate import Job, PromptBundle, load_bundle, translate_many
 from bench.attacks.translation_status import translation_status
 from bench.config.builder import config_dir
@@ -247,7 +247,9 @@ class RoundTripAttack(Attack):
                 back_todo.append((i, leg.code, {**detail, "intermediate": leg.code}))
         backward = translate_many(
             llm.generate, select, bundle,
-            [Job(mid, pivot, language, expected[i]) for i, mid, _ in back_todo],
+            # al ritorno anche import e firme dell'originale (opzione A, decision log «TR»)
+            [Job(mid, pivot, language, expected[i], keep_of(codes[i], language, parsers))
+             for i, mid, _ in back_todo],
             repair=self.repair, parsers=parsers,
         )  # fmt: skip
         for (i, mid, forward_detail), leg in zip(back_todo, backward, strict=True):
