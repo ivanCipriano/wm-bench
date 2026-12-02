@@ -1,0 +1,278 @@
+##### P7.b L3  node tnode04  HEAD 19fe0f9a6e39  dirty 0  job 831725  cpus 16
+##### python scripts/human_code_experiment.py --level L3 --out /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p7b_human_code 
+# P7.b human code  2026-12-02T19:08:05  HEAD 19fe0f9a6e39 dirty=0
+global_seed 20261001  n_bootstrap 1000  language python  split test
+out /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p7b_human_code  WMB_WRITE_ROOT='/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p7b_human_code'  limit None
+executor: timeouts_s {'python': 10.0, 'java': 20.0, 'cpp': 20.0, 'javascript': 10.0}  compile_timeout_s 30.0  mem_mb {'python': 8192, 'cpp': 4096, 'java': None, 'javascript': None}  evalplus {'min_time_limit': 1.0, 'gt_time_limit_factor': 4.0}  sandbox apptainer  node_local True  max_workers(cfg) None  TIMEOUT retried once alone (ADR-007)
+## frozen views (check_frozen OK; threshold not provisional, config_hash and sha256 = freeze record)
+  mcss/main (1d3087c73439) model qwen25_coder_7b: threshold 1.26211  secondary nreg16 2.10721  nreg1024 3.34174  decode 0.375  score>=2
+      thresholds/mcss/qwen25_coder_7b/python/L1L2/1d3087c73439.json  sha256 8d58f821addcff9621e664fadc3fcd0c8b0777e2881f5981b05850593a7f6fa6 (verified)
+  mcss/main (1d3087c73439) model deepseek_coder_6p7b: threshold 1.26211  secondary nreg16 2.10721  nreg1024 3.34174  decode 0.416667  score>=2
+      thresholds/mcss/deepseek_coder_6p7b/python/L1L2/1d3087c73439.json  sha256 2601b2ac3a1bfbd9c747343096c74e7c12ea878cef54ef1ac40625324f86b956 (verified)
+  multimark/prudent (e52b040770df) model qwen25_coder_7b: threshold 1.22742  secondary nreg16 2.23215  nreg1024 3.61236  decode 0.458333  score>=2
+      thresholds/multimark/qwen25_coder_7b/python/L1L2/e52b040770df.json  sha256 983a6e6a2981c3ef5b9a1d07265d245a1d91851b919f12601e673f8e0591f7c6 (verified)
+  multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: threshold 1.54232  secondary nreg16 2.42378  nreg1024 4.04578  decode 0.541667  score>=2
+      thresholds/multimark/qwen25_coder_7b/python/L1L2/3fed1f1c1e24.json  sha256 b21f5192610568e761b0374680372ce62e405d09f0b0dba225966f8a723eac7f (verified)
+  multimark/prudent (e52b040770df) model deepseek_coder_6p7b: threshold 1.3359  secondary nreg16 2.23215  nreg1024 3.61236  decode 0.458333  score>=2
+      thresholds/multimark/deepseek_coder_6p7b/python/L1L2/e52b040770df.json  sha256 dff590803c15e2315540454dc1c6e23cd33d5bd69380b71e3fba3718c8b71395 (verified)
+  multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: threshold 1.61046  secondary nreg16 2.42378  nreg1024 4.04578  decode 0.5  score>=2
+      thresholds/multimark/deepseek_coder_6p7b/python/L1L2/3fed1f1c1e24.json  sha256 961fdf3e3d82b234447ff29659d6e191043d84f2354358c868278c1081b6eea1 (verified)
+/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/scripts/human_code_experiment.py:200: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+  order = table.assign(_i=table["sample_index"].fillna(0).astype(int))
+## level L3
+  source data/negatives/L3_python_native.parquet: 22267 rows, by split {'test': 22267}
+  source   split test: 22267 rows, by dataset {'classeval': 94, 'codesearchnet': 22173}; kept dataset ['classeval']: 94 rows
+  items (split test) 94  by dataset {'classeval': 94}
+  with tests (Pass@1) 91  by dataset {'classeval': 91}
+  excluded from Pass@1 (D41): 3 items ['classeval/ClassEval_17', 'classeval/ClassEval_48', 'classeval/ClassEval_58']
+  P6 neg_human mcss/main/qwen25_coder_7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  P6 neg_human mcss/main/deepseek_coder_6p7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  P6 neg_human multimark/prudent/qwen25_coder_7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  P6 neg_human multimark/high_capacity/qwen25_coder_7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  P6 neg_human multimark/prudent/deepseek_coder_6p7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  P6 neg_human multimark/high_capacity/deepseek_coder_6p7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  ClassEval count: 94 = rows with split test and dataset classeval in data/negatives/L3_python_native.parquet; same sample_ids as the classeval rows of the P6 neg_human detection (fpr_human|classeval)
+  executor workers 8  sandbox image befbe98d95d2d1f1a0499d7f311a9adbd04a3a411600fca55aa8a904ad19324e
+  originals executed: 91 in 9.4s
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+  mcss/main (1d3087c73439) model qwen25_coder_7b: 94 items, executed 90, inherited 1  embed_s 6.7  detect_s 2.9  codebleu_s 1.1  exec_s 5.4
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+  mcss/main (1d3087c73439) model deepseek_coder_6p7b: 94 items, executed 90, inherited 1  embed_s 6.7  detect_s 3.0  codebleu_s 1.1  exec_s 5.5
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+  multimark/prudent (e52b040770df) model qwen25_coder_7b: 94 items, executed 89, inherited 2  embed_s 6.7  detect_s 2.8  codebleu_s 1.1  exec_s 5.3
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+  multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: 94 items, executed 90, inherited 1  embed_s 7.2  detect_s 3.1  codebleu_s 1.1  exec_s 5.5
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+  multimark/prudent (e52b040770df) model deepseek_coder_6p7b: 94 items, executed 86, inherited 5  embed_s 6.7  detect_s 2.9  codebleu_s 1.1  exec_s 5.5
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+WARNING:root:WARNING: There is no reference data-flows extracted from the whole corpus, and the data-flow match score degenerates to 0. Please consider ignoring this score.
+  multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: 94 items, executed 90, inherited 1  embed_s 7.2  detect_s 3.0  codebleu_s 1.2  exec_s 5.4
+## report L3
+/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/scripts/human_code_experiment.py:200: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+  order = table.assign(_i=table["sample_index"].fillna(0).astype(int))
+## level L3
+  source data/negatives/L3_python_native.parquet: 22267 rows, by split {'test': 22267}
+  source   split test: 22267 rows, by dataset {'classeval': 94, 'codesearchnet': 22173}; kept dataset ['classeval']: 94 rows
+  items (split test) 94  by dataset {'classeval': 94}
+  with tests (Pass@1) 91  by dataset {'classeval': 91}
+  excluded from Pass@1 (D41): 3 items ['classeval/ClassEval_17', 'classeval/ClassEval_48', 'classeval/ClassEval_58']
+  P6 neg_human mcss/main/qwen25_coder_7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  P6 neg_human mcss/main/deepseek_coder_6p7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  P6 neg_human multimark/prudent/qwen25_coder_7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  P6 neg_human multimark/high_capacity/qwen25_coder_7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  P6 neg_human multimark/prudent/deepseek_coder_6p7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  P6 neg_human multimark/high_capacity/deepseek_coder_6p7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  ClassEval count: 94 = rows with split test and dataset classeval in data/negatives/L3_python_native.parquet; same sample_ids as the classeval rows of the P6 neg_human detection (fpr_human|classeval)
+  originals (unmarked human code) Pass@1 by dataset (control):
+    classeval    items    91  problems   91  pass@1 0.9121 [0.8569, 0.9670]  originals failing 8 {'RUNTIME_ERROR': 7, 'FAILED': 1}
+    ALL          items    91  problems   91  pass@1 0.9121 [0.8462, 0.9670]  originals failing 8 {'RUNTIME_ERROR': 7, 'FAILED': 1}
+### mcss/main (1d3087c73439) model qwen25_coder_7b  level L3
+  embedding:
+    embed status {'PARTIAL': 59, 'OK': 34, 'FAILED': 1}  (n=94)
+    reasons (not OK, top 8) {'None': 59, 'no_sites': 1}
+    n_sites mean 27.5745  median 25.0000  zero 1  missing 0
+    code changed 93/94
+    1-CodeBLEU mean all 0.3593  OK+PARTIAL 0.3632  (n=93)
+    classeval            n    91  status {'PARTIAL': 58, 'OK': 32, 'FAILED': 1}
+    classeval_no_tests   n     3  status {'OK': 2, 'PARTIAL': 1}
+  detection: TPR on marked human code; FPR on the same code unmarked (P6 neg_human)
+    tpr main >= 1.26211                 0.9787  [0.9468, 1.0000]  92/94  cluster_bootstrap
+    fpr_human main (P6)                 0.0319  [0.0066, 0.0904]  3/94  clopper_pearson
+    tpr nreg16 >= 2.10721               0.9787  [0.9468, 1.0000]  92/94  cluster_bootstrap
+    fpr_human nreg16 (P6)               0.0851  [0.0375, 0.1608]  8/94  clopper_pearson
+    tpr nreg1024 >= 3.34174             0.8723  [0.7979, 0.9362]  82/94  cluster_bootstrap
+    fpr_human nreg1024 (P6)             0.0745  [0.0305, 0.1474]  7/94  clopper_pearson
+    tpr decode >= 0.375                 0.8723  [0.7979, 0.9362]  82/94  cluster_bootstrap
+    fpr_human decode (P6)               0.1170  [0.0599, 0.1997]  11/94  clopper_pearson
+    tpr score >= 2                      0.9787  [0.9468, 1.0000]  92/94  cluster_bootstrap
+    fpr_human score >= 2 (P6)           0.0000  [0.0000, 0.0385]  0/94  clopper_pearson
+      tpr main classeval            89/91
+      tpr main classeval_no_tests   3/3
+  capacity (24-bit message of the view's model):
+    message_accuracy                    0.4787  [0.3806, 0.5785]  45/94  wilson
+    bit_accuracy                        0.7491  [0.6933, 0.8067]  n=94  cluster_bootstrap
+    embedding_success_rate              0.3617  [0.2718, 0.4625]  34/94  wilson
+    message_accuracy_detected           0.4891  [0.3895, 0.5896]  45/92  wilson
+  Pass@1 (items with tests; executed 90, inherited from the original 1):
+    classeval    items    91  pass@1 orig 0.9121  wm 0.8791 [0.8132, 0.9451]  delta -0.0330 [-0.0769, 0.0000]
+                 orig passing    83  delta -0.0361 [-0.0843, 0.0000]  broken by marking 3  fixed by marking 0
+    ALL          items    91  pass@1 orig 0.9121  wm 0.8791 [0.8132, 0.9451]  delta -0.0330 [-0.0769, 0.0000]
+                 orig passing    83  delta -0.0361 [-0.0723, 0.0000]  broken by marking 3  fixed by marking 0
+### mcss/main (1d3087c73439) model deepseek_coder_6p7b  level L3
+  embedding:
+    embed status {'PARTIAL': 59, 'OK': 34, 'FAILED': 1}  (n=94)
+    reasons (not OK, top 8) {'None': 59, 'no_sites': 1}
+    n_sites mean 27.5745  median 25.0000  zero 1  missing 0
+    code changed 93/94
+    1-CodeBLEU mean all 0.3461  OK+PARTIAL 0.3498  (n=93)
+    classeval            n    91  status {'PARTIAL': 58, 'OK': 32, 'FAILED': 1}
+    classeval_no_tests   n     3  status {'OK': 2, 'PARTIAL': 1}
+  detection: TPR on marked human code; FPR on the same code unmarked (P6 neg_human)
+    tpr main >= 1.26211                 0.9787  [0.9468, 1.0000]  92/94  cluster_bootstrap
+    fpr_human main (P6)                 0.0319  [0.0066, 0.0904]  3/94  clopper_pearson
+    tpr nreg16 >= 2.10721               0.9787  [0.9468, 1.0000]  92/94  cluster_bootstrap
+    fpr_human nreg16 (P6)               0.0851  [0.0375, 0.1608]  8/94  clopper_pearson
+    tpr nreg1024 >= 3.34174             0.8723  [0.8085, 0.9362]  82/94  cluster_bootstrap
+    fpr_human nreg1024 (P6)             0.0745  [0.0305, 0.1474]  7/94  clopper_pearson
+    tpr decode >= 0.416667              0.8511  [0.7766, 0.9149]  80/94  cluster_bootstrap
+    fpr_human decode (P6)               0.0426  [0.0117, 0.1054]  4/94  clopper_pearson
+    tpr score >= 2                      0.9787  [0.9468, 1.0000]  92/94  cluster_bootstrap
+    fpr_human score >= 2 (P6)           0.0000  [0.0000, 0.0385]  0/94  clopper_pearson
+      tpr main classeval            89/91
+      tpr main classeval_no_tests   3/3
+  capacity (24-bit message of the view's model):
+    message_accuracy                    0.4787  [0.3806, 0.5785]  45/94  wilson
+    bit_accuracy                        0.7491  [0.6919, 0.8085]  n=94  cluster_bootstrap
+    embedding_success_rate              0.3617  [0.2718, 0.4625]  34/94  wilson
+    message_accuracy_detected           0.4891  [0.3895, 0.5896]  45/92  wilson
+  Pass@1 (items with tests; executed 90, inherited from the original 1):
+    classeval    items    91  pass@1 orig 0.9121  wm 0.8901 [0.8242, 0.9451]  delta -0.0220 [-0.0549, 0.0000]
+                 orig passing    83  delta -0.0241 [-0.0602, 0.0000]  broken by marking 2  fixed by marking 0
+    ALL          items    91  pass@1 orig 0.9121  wm 0.8901 [0.8242, 0.9560]  delta -0.0220 [-0.0549, 0.0000]
+                 orig passing    83  delta -0.0241 [-0.0602, 0.0000]  broken by marking 2  fixed by marking 0
+### multimark/prudent (e52b040770df) model qwen25_coder_7b  level L3
+  embedding:
+    embed status {'PARTIAL': 73, 'OK': 20, 'FAILED': 1}  (n=94)
+    reasons (not OK, top 8) {'None': 73, 'no_sites': 1}
+    n_sites mean 20.0532  median 16.5000  zero 1  missing 0
+    code changed 92/94
+    1-CodeBLEU mean all 0.2305  OK+PARTIAL 0.2330  (n=93)
+    classeval            n    91  status {'PARTIAL': 71, 'OK': 19, 'FAILED': 1}
+    classeval_no_tests   n     3  status {'PARTIAL': 2, 'OK': 1}
+  detection: TPR on marked human code; FPR on the same code unmarked (P6 neg_human)
+    tpr main >= 1.22742                 0.9362  [0.8830, 0.9787]  88/94  cluster_bootstrap
+    fpr_human main (P6)                 0.0213  [0.0026, 0.0748]  2/94  clopper_pearson
+    tpr nreg16 >= 2.23215               0.8191  [0.7340, 0.8936]  77/94  cluster_bootstrap
+    fpr_human nreg16 (P6)               0.0319  [0.0066, 0.0904]  3/94  clopper_pearson
+    tpr nreg1024 >= 3.61236             0.6915  [0.5957, 0.7872]  65/94  cluster_bootstrap
+    fpr_human nreg1024 (P6)             0.0213  [0.0026, 0.0748]  2/94  clopper_pearson
+    tpr decode >= 0.458333              0.4362  [0.3402, 0.5319]  41/94  cluster_bootstrap
+    fpr_human decode (P6)               0.0319  [0.0066, 0.0904]  3/94  clopper_pearson
+    tpr score >= 2                      0.8617  [0.7872, 0.9255]  81/94  cluster_bootstrap
+    fpr_human score >= 2 (P6)           0.0000  [0.0000, 0.0385]  0/94  clopper_pearson
+      tpr main classeval            86/91
+      tpr main classeval_no_tests   2/3
+  capacity (24-bit message of the view's model):
+    message_accuracy                    0.1064  [0.0588, 0.1849]  10/94  wilson
+    bit_accuracy                        0.4663  [0.4162, 0.5266]  n=94  cluster_bootstrap
+    embedding_success_rate              0.2128  [0.1422, 0.3059]  20/94  wilson
+    message_accuracy_detected           0.1136  [0.0629, 0.1967]  10/88  wilson
+  Pass@1 (items with tests; executed 89, inherited from the original 2):
+    classeval    items    91  pass@1 orig 0.9121  wm 0.9121 [0.8462, 0.9563]  delta 0.0000 [0.0000, 0.0000]
+                 orig passing    83  delta 0.0000 [0.0000, 0.0000]  broken by marking 0  fixed by marking 0
+    ALL          items    91  pass@1 orig 0.9121  wm 0.9121 [0.8462, 0.9670]  delta 0.0000 [0.0000, 0.0000]
+                 orig passing    83  delta 0.0000 [0.0000, 0.0000]  broken by marking 0  fixed by marking 0
+### multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b  level L3
+  embedding:
+    embed status {'PARTIAL': 56, 'OK': 37, 'FAILED': 1}  (n=94)
+    reasons (not OK, top 8) {'None': 56, 'no_sites': 1}
+    n_sites mean 29.8085  median 26.0000  zero 1  missing 0
+    code changed 93/94
+    1-CodeBLEU mean all 0.3318  OK+PARTIAL 0.3353  (n=93)
+    classeval            n    91  status {'PARTIAL': 55, 'OK': 35, 'FAILED': 1}
+    classeval_no_tests   n     3  status {'OK': 2, 'PARTIAL': 1}
+  detection: TPR on marked human code; FPR on the same code unmarked (P6 neg_human)
+    tpr main >= 1.54232                 0.9894  [0.9681, 1.0000]  93/94  cluster_bootstrap
+    fpr_human main (P6)                 0.0213  [0.0026, 0.0748]  2/94  clopper_pearson
+    tpr nreg16 >= 2.42378               0.9787  [0.9468, 1.0000]  92/94  cluster_bootstrap
+    fpr_human nreg16 (P6)               0.0532  [0.0175, 0.1198]  5/94  clopper_pearson
+    tpr nreg1024 >= 4.04578             0.8617  [0.7872, 0.9255]  81/94  cluster_bootstrap
+    fpr_human nreg1024 (P6)             0.0426  [0.0117, 0.1054]  4/94  clopper_pearson
+    tpr decode >= 0.541667              0.5957  [0.4894, 0.6915]  56/94  cluster_bootstrap
+    fpr_human decode (P6)               0.0319  [0.0066, 0.0904]  3/94  clopper_pearson
+    tpr score >= 2                      0.9894  [0.9681, 1.0000]  93/94  cluster_bootstrap
+    fpr_human score >= 2 (P6)           0.0213  [0.0026, 0.0748]  2/94  clopper_pearson
+      tpr main classeval            90/91
+      tpr main classeval_no_tests   3/3
+  capacity (24-bit message of the view's model):
+    message_accuracy                    0.2660  [0.1871, 0.3632]  25/94  wilson
+    bit_accuracy                        0.6263  [0.5709, 0.6764]  n=94  cluster_bootstrap
+    embedding_success_rate              0.3936  [0.3009, 0.4947]  37/94  wilson
+    message_accuracy_detected           0.2688  [0.1892, 0.3668]  25/93  wilson
+  Pass@1 (items with tests; executed 90, inherited from the original 1):
+    classeval    items    91  pass@1 orig 0.9121  wm 0.8791 [0.8132, 0.9451]  delta -0.0330 [-0.0769, 0.0000]
+                 orig passing    83  delta -0.0361 [-0.0843, 0.0000]  broken by marking 3  fixed by marking 0
+    ALL          items    91  pass@1 orig 0.9121  wm 0.8791 [0.8022, 0.9341]  delta -0.0330 [-0.0769, 0.0000]
+                 orig passing    83  delta -0.0361 [-0.0843, 0.0000]  broken by marking 3  fixed by marking 0
+### multimark/prudent (e52b040770df) model deepseek_coder_6p7b  level L3
+  embedding:
+    embed status {'PARTIAL': 73, 'OK': 20, 'FAILED': 1}  (n=94)
+    reasons (not OK, top 8) {'None': 73, 'no_sites': 1}
+    n_sites mean 20.0532  median 16.5000  zero 1  missing 0
+    code changed 89/94
+    1-CodeBLEU mean all 0.2392  OK+PARTIAL 0.2418  (n=93)
+    classeval            n    91  status {'PARTIAL': 71, 'OK': 19, 'FAILED': 1}
+    classeval_no_tests   n     3  status {'PARTIAL': 2, 'OK': 1}
+  detection: TPR on marked human code; FPR on the same code unmarked (P6 neg_human)
+    tpr main >= 1.3359                  0.9362  [0.8830, 0.9787]  88/94  cluster_bootstrap
+    fpr_human main (P6)                 0.0213  [0.0026, 0.0748]  2/94  clopper_pearson
+    tpr nreg16 >= 2.23215               0.8191  [0.7340, 0.8936]  77/94  cluster_bootstrap
+    fpr_human nreg16 (P6)               0.0319  [0.0066, 0.0904]  3/94  clopper_pearson
+    tpr nreg1024 >= 3.61236             0.6915  [0.5957, 0.7766]  65/94  cluster_bootstrap
+    fpr_human nreg1024 (P6)             0.0213  [0.0026, 0.0748]  2/94  clopper_pearson
+    tpr decode >= 0.458333              0.4362  [0.3404, 0.5319]  41/94  cluster_bootstrap
+    fpr_human decode (P6)               0.0426  [0.0117, 0.1054]  4/94  clopper_pearson
+    tpr score >= 2                      0.8617  [0.7872, 0.9362]  81/94  cluster_bootstrap
+    fpr_human score >= 2 (P6)           0.0000  [0.0000, 0.0385]  0/94  clopper_pearson
+      tpr main classeval            86/91
+      tpr main classeval_no_tests   2/3
+  capacity (24-bit message of the view's model):
+    message_accuracy                    0.1064  [0.0588, 0.1849]  10/94  wilson
+    bit_accuracy                        0.4663  [0.4104, 0.5182]  n=94  cluster_bootstrap
+    embedding_success_rate              0.2128  [0.1422, 0.3059]  20/94  wilson
+    message_accuracy_detected           0.1136  [0.0629, 0.1967]  10/88  wilson
+  Pass@1 (items with tests; executed 86, inherited from the original 5):
+    classeval    items    91  pass@1 orig 0.9121  wm 0.9121 [0.8462, 0.9670]  delta 0.0000 [0.0000, 0.0000]
+                 orig passing    83  delta 0.0000 [0.0000, 0.0000]  broken by marking 0  fixed by marking 0
+    ALL          items    91  pass@1 orig 0.9121  wm 0.9121 [0.8569, 0.9670]  delta 0.0000 [0.0000, 0.0000]
+                 orig passing    83  delta 0.0000 [0.0000, 0.0000]  broken by marking 0  fixed by marking 0
+### multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b  level L3
+  embedding:
+    embed status {'PARTIAL': 56, 'OK': 37, 'FAILED': 1}  (n=94)
+    reasons (not OK, top 8) {'None': 56, 'no_sites': 1}
+    n_sites mean 29.8085  median 26.0000  zero 1  missing 0
+    code changed 93/94
+    1-CodeBLEU mean all 0.3404  OK+PARTIAL 0.3441  (n=93)
+    classeval            n    91  status {'PARTIAL': 55, 'OK': 35, 'FAILED': 1}
+    classeval_no_tests   n     3  status {'OK': 2, 'PARTIAL': 1}
+  detection: TPR on marked human code; FPR on the same code unmarked (P6 neg_human)
+    tpr main >= 1.61046                 0.9894  [0.9681, 1.0000]  93/94  cluster_bootstrap
+    fpr_human main (P6)                 0.0319  [0.0066, 0.0904]  3/94  clopper_pearson
+    tpr nreg16 >= 2.42378               0.9787  [0.9468, 1.0000]  92/94  cluster_bootstrap
+    fpr_human nreg16 (P6)               0.0532  [0.0175, 0.1198]  5/94  clopper_pearson
+    tpr nreg1024 >= 4.04578             0.8617  [0.7872, 0.9255]  81/94  cluster_bootstrap
+    fpr_human nreg1024 (P6)             0.0426  [0.0117, 0.1054]  4/94  clopper_pearson
+    tpr decode >= 0.5                   0.6809  [0.5851, 0.7766]  64/94  cluster_bootstrap
+    fpr_human decode (P6)               0.0532  [0.0175, 0.1198]  5/94  clopper_pearson
+    tpr score >= 2                      0.9894  [0.9681, 1.0000]  93/94  cluster_bootstrap
+    fpr_human score >= 2 (P6)           0.0000  [0.0000, 0.0385]  0/94  clopper_pearson
+      tpr main classeval            90/91
+      tpr main classeval_no_tests   3/3
+  capacity (24-bit message of the view's model):
+    message_accuracy                    0.2660  [0.1871, 0.3632]  25/94  wilson
+    bit_accuracy                        0.6263  [0.5705, 0.6822]  n=94  cluster_bootstrap
+    embedding_success_rate              0.3936  [0.3009, 0.4947]  37/94  wilson
+    message_accuracy_detected           0.2688  [0.1892, 0.3668]  25/93  wilson
+  Pass@1 (items with tests; executed 90, inherited from the original 1):
+    classeval    items    91  pass@1 orig 0.9121  wm 0.9011 [0.8352, 0.9560]  delta -0.0110 [-0.0330, 0.0000]
+                 orig passing    83  delta -0.0120 [-0.0361, 0.0000]  broken by marking 1  fixed by marking 0
+    ALL          items    91  pass@1 orig 0.9121  wm 0.9011 [0.8352, 0.9670]  delta -0.0110 [-0.0330, 0.0000]
+                 orig passing    83  delta -0.0120 [-0.0361, 0.0000]  broken by marking 1  fixed by marking 0
+## done
