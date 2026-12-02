@@ -141,6 +141,40 @@ def test_limit_items_deterministic_and_spread() -> None:
     assert hce.limit_items(table, None) is table and hce.limit_items(table, 5000) is table
 
 
+class _TableStore:
+    """Store che restituisce la stessa tabella dei nativi per ogni riferimento."""
+
+    def __init__(self, table: pd.DataFrame) -> None:
+        self.table = table
+
+    def read_table(self, ref: Any) -> pd.DataFrame:
+        return self.table
+
+
+def test_l3_only_classeval() -> None:
+    """Su L3 entrano solo le canoniche di ClassEval della parte di test (PIPELINE v1.3.18): mai
+    CodeSearchNet, né nei nativi né nel confronto con la rilevazione ``neg_human`` di P6."""
+    natives = pd.DataFrame(
+        {
+            "sample_id": ["ce1", "ce2", "csn1", "csn2", "ce_dev"],
+            "problem_key": ["classeval/A", "classeval/B", "csn/x", "csn/y", "classeval/C"],
+            "dataset": ["classeval", "classeval", "codesearchnet", "codesearchnet", "classeval"],
+            "split": ["test", "test", "test", "test", "dev"],
+            "sample_index": [None, None, None, None, None],
+        }
+    )
+    cfg = SimpleNamespace(negatives=SimpleNamespace(sources={}))
+    items = hce.human_table(cfg, _TableStore(natives), "L3")
+    assert items["sample_id"].tolist() == ["ce1", "ce2"]
+    assert set(items["dataset"]) == {"classeval"}
+    l2 = hce.human_table(cfg, _TableStore(natives), "L2")  # gli altri livelli: tutti i nativi
+    assert len(l2) == 4
+    p6 = natives[natives["split"] == "test"]
+    assert set(hce.level_subset(p6, "L3")["sample_id"]) == set(items["sample_id"])
+    lines = hce.human_sources(cfg, _TableStore(natives), "L3")
+    assert "kept dataset ['classeval']: 2 rows" in lines[1]
+
+
 def test_with_tests_excludes_untested_and_d41() -> None:
     items = pd.DataFrame({"problem_key": ["humaneval/0", "mbpp/2", "mbpp/999", "classeval/X"]})
     problems = {"humaneval/0": 1, "mbpp/2": 1, "classeval/X": 1}

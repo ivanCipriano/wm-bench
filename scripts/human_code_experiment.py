@@ -75,6 +75,9 @@ ORIGINALS_FILE = "originals_exec.parquet"
 VIEW_FILE = "items.parquet"
 WRITE_ROOT_ENV = "WMB_WRITE_ROOT"
 PASSED = "PASSED"
+# Dataset di un livello (PIPELINE v1.3.18, P7.b): su L3 solo le canoniche di ClassEval, come le
+# celle di test di P6 (CodeSearchNet escluso); gli altri livelli prendono tutti i nativi.
+LEVEL_DATASETS: dict[str, tuple[str, ...]] = {"L3": ("classeval",)}
 
 
 def out(line: str = "") -> None:
@@ -169,9 +172,18 @@ def frozen_views(cfg: Any, store: Any, configs: Sequence[str] | None) -> list[Vi
 
 
 # ---------------------------------------------------------------------------- item
+def level_subset(table: pd.DataFrame, level: str) -> pd.DataFrame:
+    """Righe dei dataset del livello (``LEVEL_DATASETS``; L3: solo ClassEval)."""
+    datasets = LEVEL_DATASETS.get(level)
+    if datasets is None:
+        return table
+    return table[table["dataset"].astype(str).isin(datasets)]
+
+
 def human_table(cfg: Any, store: Any, level: str) -> pd.DataFrame:
     """Codice umano della parte di test: gli stessi riferimenti di ``DetectStage`` per
-    ``neg_human`` (L1: nativi + integrazione della parte se configurata; L2, L3: nativi)."""
+    ``neg_human`` (L1: nativi + integrazione della parte se configurata; L2, L3: nativi), ristretti
+    ai dataset del livello (L3: solo ClassEval)."""
     from bench.domain.enums import Language
     from bench.pipeline.stages.prepare_data import integration_ref, native_ref
 
@@ -184,7 +196,7 @@ def human_table(cfg: Any, store: Any, level: str) -> pd.DataFrame:
         refs = [native_ref(lang, level)]
     frames = [store.read_table(ref) for ref in refs]
     table = pd.concat(frames, ignore_index=True) if len(frames) > 1 else frames[0]
-    table = table[table["split"] == SPLIT]
+    table = level_subset(table[table["split"] == SPLIT], level)
     order = table.assign(_i=table["sample_index"].fillna(0).astype(int))
     order = order.sort_values(["problem_key", "_i", "sample_id"]).drop(columns="_i")
     return order.reset_index(drop=True)
@@ -204,6 +216,14 @@ def human_sources(cfg: Any, store: Any, level: str) -> list[str]:
         table = store.read_table(ref)
         parts = dict(Counter(table["split"].astype(str)))
         lines.append(f"{ref.path}: {len(table)} rows, by split {parts}")
+        test = table[table["split"] == SPLIT]
+        if level in LEVEL_DATASETS:
+            kept = level_subset(test, level)
+            lines.append(
+                f"  split {SPLIT}: {len(test)} rows, by dataset "
+                f"{dict(Counter(test['dataset'].astype(str)))}; kept dataset "
+                f"{list(LEVEL_DATASETS[level])}: {len(kept)} rows"
+            )
     return lines
 
 
@@ -659,7 +679,9 @@ def header(cfg: Any, views: list[View], args: argparse.Namespace) -> None:
         f"global_seed {cfg.global_seed}  n_bootstrap {cfg.detection.n_bootstrap}"
         f"  language {LANGUAGE}  split {SPLIT}"
     )
-    out(f"out {args.out}  {WRITE_ROOT_ENV}={os.environ.get(WRITE_ROOT_ENV)!r}  limit {args.limit}")
+    root = os.environ.get(WRITE_ROOT_ENV)
+    note = "  (not needed: dry run/report write nothing)" if args.dry_run or args.report else ""
+    out(f"out {args.out}  {WRITE_ROOT_ENV}={root!r}{note}  limit {args.limit}")
     out(f"executor: timeouts_s {dict(ex.timeouts_s)}  compile_timeout_s {ex.compile_timeout_s}  "
         f"mem_mb {dict(ex.mem_mb)}  evalplus {ex.evalplus.model_dump(mode='json')}  "
         f"sandbox {ex.sandbox}  node_local {ex.node_local}  max_workers(cfg) {ex.max_workers}  "
@@ -701,18 +723,24 @@ def level_plan(
         out(f"  excluded from Pass@1 (D41): {n_ex} items {sorted(excluded)}")
     ids = set(items["sample_id"])
     for v in views:
-        neg = p6_neg_human(store, v, level)
+        full = p6_neg_human(store, v, level)
+        neg = level_subset(full, level)
         same = set(neg["sample_id"]) == ids
         out(
-            f"  P6 neg_human {v.method}/{v.label}/{v.model_id}: {len(neg)} rows,"
-            f" same sample_ids: {same}"
+            f"  P6 neg_human {v.method}/{v.label}/{v.model_id}: {len(full)} rows,"
+            f" of the level datasets {len(neg)}, same sample_ids: {same}"
         )
         if not same:
             raise ConfigError(f"{level}: P6 neg_human of {v.name()} has different items")
     if level == "L3":
+        from bench.domain.enums import Language
+        from bench.pipeline.stages.prepare_data import native_ref
+
+        n_ce = int((items["dataset"] == "classeval").sum())
         out(
-            f"  ClassEval count: {len(items)} = rows of split {SPLIT} in the L3 natives above, "
-            "identical to the P6 neg_human detection (fpr_human|classeval)"
+            f"  ClassEval count: {n_ce} = rows with split {SPLIT} and dataset classeval in "
+            f"{native_ref(Language(LANGUAGE), level).path}; same sample_ids as the classeval rows "
+            "of the P6 neg_human detection (fpr_human|classeval)"
         )
     if args.limit:
         items = limit_items(items, args.limit)

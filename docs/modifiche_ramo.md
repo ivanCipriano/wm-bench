@@ -172,3 +172,4 @@ ADR-017), nessun commit di codice nuovo.
   `P7b_human_code_L1.txt`, `P7b_human_code_L2.txt`, `P7b_human_code_L3.txt`. La prova su 20 item
   per livello va in un'area separata (`$WMB/p7b_human_code_trial/`) e non si committa.
 - **Stato:** codice e test scritti; prova a vuoto, prova e lanci da fare sul cluster.
+- **Prova a vuoto v1 da non usare:** `P7b_dry_run.txt` (v1, HEAD 866a18f) ha L3 sbagliato: prendeva tutti i 22.267 nativi di test di L3 (ClassEval 94 + CodeSearchNet 22.173) invece delle sole canoniche di ClassEval, e la riga «ClassEval count» contava tutto L3. Corretto nel commit successivo (L3 = solo `dataset == classeval`, controllo dei `sample_id` contro il sottoinsieme ClassEval della rilevazione `neg_human` di P6, test `test_l3_only_classeval`). Vale `P7b_dry_run_v2.txt`; il file v1 resta com'è.
