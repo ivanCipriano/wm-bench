@@ -126,9 +126,19 @@ def test_t2_2_empty_code_is_not_sent() -> None:
     assert len(llm.seen) == 1
 
 
-def test_t2_3_is_disabled_by_default() -> None:
-    with pytest.raises(ConfigError, match="disabled"):
-        attack_grid("T2.3")
+def test_t2_3_is_enabled_with_the_frozen_texts() -> None:
+    """Acceso dopo P1-P3 con un solo punto: b3 = contratto b2 + repair, testi congelati."""
+    from bench.attacks.t2.roundtrip import RoundTripAttack
+
+    grid = attack_grid("T2.3")
+    assert grid.enabled and len(grid.points) == 1
+    (point,) = grid.points
+    assert point["contract"] == "b2" and point["repair"] is True
+    assert point["prompts_sha256"] == (
+        "05edf6798ba713bae7952b9bdc22e9a595a5d420057a101e1e031ace9a22280f"
+    )
+    assert grid.negative_control == ({},)
+    RoundTripAttack(point)  # lo sha256 dei testi su disco coincide con quello congelato
 
 
 def test_t2_3_round_trip_with_pivot() -> None:

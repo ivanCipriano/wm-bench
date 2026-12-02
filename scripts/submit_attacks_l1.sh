@@ -12,11 +12,11 @@
 # espande sulla sua griglia (configs/attack/*.yaml): T1.1 1, T1.2 1, T1.3 2, T1.4 8, T1.5 3, T2.1 4, T2.2 2, T2.4 2
 # celle per (modello, linguaggio). T1, T2.1 e T2.4 su CPU (defq); T2.2 su GPU (gpuq, Llama-3.1-8B-Instruct, D33):
 # prima del lancio completo di T2.2 serve il pilota C++ (bash scripts/pilot_t2_2_cpp.sh). T2.3 è
-# spento (configs/attack/t2_3_roundtrip.yaml, enabled: false).
+# acceso (configs/attack/t2_3_roundtrip.yaml): 1 cella, gpuq, testi congelati b3 (ramo t23-contract).
 # Prima: il metodo congelato con la fase 0 completa (python scripts/check_test.py METODO), i tool
 # installati (bash scripts/setup_tools.sh) e le raccolte (stage attack_pools).
 # Ordine: 1) → 2) e 3) insieme → 4) dopo 2) e 3). Stato: python scripts/check_attacks.py METODO ATTACCO.
-# Controllo negativo (D34, misura aggiuntiva; punti con negative_control, oggi T2.2 full_rewrite):
+# Controllo negativo (D34, misura aggiuntiva; punti con negative_control, oggi T2.2 full_rewrite e T2.3):
 #   bash scripts/submit_attacks_l1.sh control_attack  all   T2.2 1/1  # a) baseline riscritta (gpuq),
 #                                                   # una volta per modello e linguaggio (tutti e 4)
 #   bash scripts/submit_attacks_l1.sh control_detect  stone T2.2 1/1  # b) rilevazione della baseline

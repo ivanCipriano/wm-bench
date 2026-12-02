@@ -4,10 +4,11 @@
 # di traduzione b2 (un esempio sintetico per direzione, configs/prompt/attacks/translate_b/) più un
 # turno di correzione (repair). Promosso dalla regola di scelta su L1 dev, baseline non marcata.
 # Il percorso v1 (system_translate/translate, sha256 ae75…/d34e…) resta nel codice ma non è più un
-# punto. enabled resta false fino al rilancio da zero di T2.3 (dopo P2 e P3).
+# punto. ACCESO (enabled: true) dopo P2 (marcati di L1 dev) e P3 (CodeNet L2 dev, regola d'arresto
+# superata): decision log «TR, P3: chiuso» di wm, 2026-12-02. Si rilancia da zero.
 # negative_control: il punto gira anche sulla baseline non marcata (D34).
 attack_id: T2.3
-enabled: false
+enabled: true
 fixed:
   attacker: llama31_8b_attacker
   max_new_tokens: 2048

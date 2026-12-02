@@ -5,8 +5,8 @@
 `configs/attack/t2_2_llm_rewrite.yaml` e nel manifest di ogni cella: un testo diverso ferma l'attacco.
 Prima del lancio completo: pilota C++ di T2.2(b) (`scripts/pilot_t2_2_cpp.sh`, regola del 10%).
 
-**T2.3: BOZZA non approvata** (`system_translate.txt`, `translate.txt`); l'attacco è spento
-(`enabled: false` in `configs/attack/t2_3_roundtrip.yaml`).
+**T2.3: BOZZA non approvata** (`system_translate.txt`, `translate.txt`): resta nel codice come
+percorso v1, non è più un punto della griglia.
 
 **T2.3, ramo `t23-contract`: contratto di traduzione** (decision log «TR» del repository di wm,
 2026-12-01), in pilota (P1) contro la bozza qui sopra, che resta come braccio di riferimento.
