@@ -1,0 +1,107 @@
+srun: job 831644 queued and waiting for resources
+srun: job 831644 has been allocated resources
+##### acw attacks T1.6,T2.5 on L1 test
+attack             10/10   COMPLETE
+execute            10/10   COMPLETE
+detect             10/10   COMPLETE
+metrics            10/10   COMPLETE
+
+##### T1.6 {"caps": "convert"} qwen25_coder_7b python
+  status {'UNCHANGED': 2583, 'APPLIED': 88, 'TOOL_ERROR': 5}  changed 0.032885  1-CodeBLEU 0.007225 (changed only 0.219695)
+  detail means {"n_candidates": 3.193182, "n_caps_kept": 0.0, "n_collisions": 0.090909, "n_module": 0.0, "n_module_renamed": 0.0, "n_occurrences": 3.897727, "n_renamed": 1.056818}
+  tools {}
+  tpr_at_fpr 0.9970  unchanged_fraction 0.9652  auroc 0.9998  pass_at_1 0.7511  delta_pass_at_1_pp 1.3453  delta_pass_at_1_pp_vs_marked 0.0000  changed_fraction 0.0329  tool_error_fraction 0.0019  codebleu_distance 0.0072
+  fractions UNCHANGED 0.9652  NOT_APPLICABLE 0.0000  TOOL_ERROR 0.0019
+  exec (APPLIED 88): passed 66  not compiling 0  compiling but failing 22  {'TIMEOUT': 6, 'FAILED': 16, 'PASSED': 66}
+  detection status {'OK': 2676}  FAILED fraction 0.0000
+  tpr_at_fpr_changed_only 0.9659 (n=88)
+
+##### T1.6 {"caps": "convert"} deepseek_coder_6p7b python
+  status {'UNCHANGED': 2670, 'APPLIED': 6}  changed 0.002242  1-CodeBLEU 0.001008 (changed only 0.44937)
+  detail means {"n_candidates": 2.0, "n_caps_kept": 0.0, "n_collisions": 0.0, "n_module": 0.0, "n_module_renamed": 0.0, "n_occurrences": 3.0, "n_renamed": 1.0}
+  tools {}
+  tpr_at_fpr 1.0000  unchanged_fraction 0.9978  auroc 1.0000  pass_at_1 0.6861  delta_pass_at_1_pp 1.3827  delta_pass_at_1_pp_vs_marked 0.0000  changed_fraction 0.0022  tool_error_fraction 0.0000  codebleu_distance 0.0010
+  fractions UNCHANGED 0.9978  NOT_APPLICABLE 0.0000  TOOL_ERROR 0.0000
+  exec (APPLIED 6): passed 6  not compiling 0  compiling but failing 0  {'PASSED': 6}
+  detection status {'OK': 2676}  FAILED fraction 0.0000
+  tpr_at_fpr_changed_only 1.0000 (n=6)
+
+##### T1.6 {"caps": "keep"} qwen25_coder_7b python
+  status {'UNCHANGED': 2583, 'APPLIED': 88, 'TOOL_ERROR': 5}  changed 0.032885  1-CodeBLEU 0.007225 (changed only 0.219695)
+  detail means {"n_candidates": 3.193182, "n_caps_kept": 0.0, "n_collisions": 0.090909, "n_module": 0.0, "n_module_renamed": 0.0, "n_occurrences": 3.897727, "n_renamed": 1.056818}
+  tools {}
+  tpr_at_fpr 0.9970  unchanged_fraction 0.9652  auroc 0.9998  pass_at_1 0.7511  delta_pass_at_1_pp 1.3453  delta_pass_at_1_pp_vs_marked 0.0000  changed_fraction 0.0329  tool_error_fraction 0.0019  codebleu_distance 0.0072
+  fractions UNCHANGED 0.9652  NOT_APPLICABLE 0.0000  TOOL_ERROR 0.0019
+  exec (APPLIED 88): passed 66  not compiling 0  compiling but failing 22  {'TIMEOUT': 6, 'FAILED': 16, 'PASSED': 66}
+  detection status {'OK': 2676}  FAILED fraction 0.0000
+  tpr_at_fpr_changed_only 0.9659 (n=88)
+
+##### T1.6 {"caps": "keep"} deepseek_coder_6p7b python
+  status {'UNCHANGED': 2670, 'APPLIED': 6}  changed 0.002242  1-CodeBLEU 0.001008 (changed only 0.44937)
+  detail means {"n_candidates": 2.0, "n_caps_kept": 0.0, "n_collisions": 0.0, "n_module": 0.0, "n_module_renamed": 0.0, "n_occurrences": 3.0, "n_renamed": 1.0}
+  tools {}
+  tpr_at_fpr 1.0000  unchanged_fraction 0.9978  auroc 1.0000  pass_at_1 0.6861  delta_pass_at_1_pp 1.3827  delta_pass_at_1_pp_vs_marked 0.0000  changed_fraction 0.0022  tool_error_fraction 0.0000  codebleu_distance 0.0010
+  fractions UNCHANGED 0.9978  NOT_APPLICABLE 0.0000  TOOL_ERROR 0.0000
+  exec (APPLIED 6): passed 6  not compiling 0  compiling but failing 0  {'PASSED': 6}
+  detection status {'OK': 2676}  FAILED fraction 0.0000
+  tpr_at_fpr_changed_only 1.0000 (n=6)
+
+##### T2.5 {"n": 1, "position": "before"} qwen25_coder_7b python
+  status {'APPLIED': 2671, 'TOOL_ERROR': 5}  changed 0.998132  1-CodeBLEU 0.258427 (changed only 0.25891)
+  detail means {"added_loc": 15.936728, "n_inserted": 1.0, "n_renamed": 0.008237}
+  tools {}
+  tpr_at_fpr 0.0093  unchanged_fraction 0.0000  auroc 0.9046  pass_at_1 0.7511  delta_pass_at_1_pp 1.3453  delta_pass_at_1_pp_vs_marked 0.0000  changed_fraction 0.9981  tool_error_fraction 0.0019  codebleu_distance 0.2584
+  fractions UNCHANGED 0.0000  NOT_APPLICABLE 0.0000  TOOL_ERROR 0.0019
+  exec (APPLIED 2671): passed 2010  not compiling 0  compiling but failing 661  {'PASSED': 2010, 'FAILED': 621, 'TIMEOUT': 40}
+  detection status {'OK': 2676}  FAILED fraction 0.0000
+  tpr_at_fpr_changed_only 0.0082 (n=2671)
+
+##### T2.5 {"n": 1, "position": "before"} deepseek_coder_6p7b python
+  status {'APPLIED': 2676}  changed 1.0  1-CodeBLEU 0.284407 (changed only 0.284407)
+  detail means {"added_loc": 15.652093, "n_inserted": 1.0, "n_renamed": 0.009716}
+  tools {}
+  tpr_at_fpr 0.0049  unchanged_fraction 0.0000  auroc 0.8998  pass_at_1 0.6861  delta_pass_at_1_pp 1.3827  delta_pass_at_1_pp_vs_marked 0.0000  changed_fraction 1.0000  tool_error_fraction 0.0000  codebleu_distance 0.2844
+  fractions UNCHANGED 0.0000  NOT_APPLICABLE 0.0000  TOOL_ERROR 0.0000
+  exec (APPLIED 2676): passed 1836  not compiling 0  compiling but failing 840  {'PASSED': 1836, 'FAILED': 833, 'TIMEOUT': 7}
+  detection status {'OK': 2676}  FAILED fraction 0.0000
+  tpr_at_fpr_changed_only 0.0049 (n=2676)
+
+##### T2.5 {"n": 2, "position": "around"} qwen25_coder_7b python
+  status {'APPLIED': 2671, 'TOOL_ERROR': 5}  changed 0.998132  1-CodeBLEU 0.292599 (changed only 0.293147)
+  detail means {"added_loc": 31.795957, "n_inserted": 2.0, "n_renamed": 0.023961}
+  tools {}
+  tpr_at_fpr 0.0011  unchanged_fraction 0.0000  auroc 0.8549  pass_at_1 0.7511  delta_pass_at_1_pp 1.3453  delta_pass_at_1_pp_vs_marked 0.0000  changed_fraction 0.9981  tool_error_fraction 0.0019  codebleu_distance 0.2926
+  fractions UNCHANGED 0.0000  NOT_APPLICABLE 0.0000  TOOL_ERROR 0.0019
+  exec (APPLIED 2671): passed 2010  not compiling 0  compiling but failing 661  {'PASSED': 2010, 'FAILED': 621, 'TIMEOUT': 40}
+  detection status {'OK': 2676}  FAILED fraction 0.0000
+  tpr_at_fpr_changed_only 0.0000 (n=2671)
+
+##### T2.5 {"n": 2, "position": "around"} deepseek_coder_6p7b python
+  status {'APPLIED': 2676}  changed 1.0  1-CodeBLEU 0.311286 (changed only 0.311286)
+  detail means {"added_loc": 31.067638, "n_inserted": 2.0, "n_renamed": 0.020179}
+  tools {}
+  tpr_at_fpr 0.0000  unchanged_fraction 0.0000  auroc 0.8522  pass_at_1 0.6861  delta_pass_at_1_pp 1.3827  delta_pass_at_1_pp_vs_marked 0.0000  changed_fraction 1.0000  tool_error_fraction 0.0000  codebleu_distance 0.3113
+  fractions UNCHANGED 0.0000  NOT_APPLICABLE 0.0000  TOOL_ERROR 0.0000
+  exec (APPLIED 2676): passed 1836  not compiling 0  compiling but failing 840  {'PASSED': 1836, 'FAILED': 833, 'TIMEOUT': 7}
+  detection status {'OK': 2676}  FAILED fraction 0.0000
+  tpr_at_fpr_changed_only 0.0000 (n=2676)
+
+##### T2.5 {"n": 4, "position": "around"} qwen25_coder_7b python
+  status {'APPLIED': 2671, 'TOOL_ERROR': 5}  changed 0.998132  1-CodeBLEU 0.315602 (changed only 0.316193)
+  detail means {"added_loc": 63.318233, "n_inserted": 4.0, "n_renamed": 0.045676}
+  tools {}
+  tpr_at_fpr 0.0011  unchanged_fraction 0.0000  auroc 0.7565  pass_at_1 0.7511  delta_pass_at_1_pp 1.3453  delta_pass_at_1_pp_vs_marked 0.0000  changed_fraction 0.9981  tool_error_fraction 0.0019  codebleu_distance 0.3156
+  fractions UNCHANGED 0.0000  NOT_APPLICABLE 0.0000  TOOL_ERROR 0.0019
+  exec (APPLIED 2671): passed 2010  not compiling 0  compiling but failing 661  {'PASSED': 2010, 'FAILED': 621, 'TIMEOUT': 40}
+  detection status {'OK': 2676}  FAILED fraction 0.0000
+  tpr_at_fpr_changed_only 0.0000 (n=2671)
+
+##### T2.5 {"n": 4, "position": "around"} deepseek_coder_6p7b python
+  status {'APPLIED': 2676}  changed 1.0  1-CodeBLEU 0.327336 (changed only 0.327336)
+  detail means {"added_loc": 63.329596, "n_inserted": 4.0, "n_renamed": 0.046338}
+  tools {}
+  tpr_at_fpr 0.0000  unchanged_fraction 0.0000  auroc 0.7513  pass_at_1 0.6861  delta_pass_at_1_pp 1.3827  delta_pass_at_1_pp_vs_marked 0.0000  changed_fraction 1.0000  tool_error_fraction 0.0000  codebleu_distance 0.3273
+  fractions UNCHANGED 0.0000  NOT_APPLICABLE 0.0000  TOOL_ERROR 0.0000
+  exec (APPLIED 2676): passed 1836  not compiling 0  compiling but failing 840  {'PASSED': 1836, 'FAILED': 833, 'TIMEOUT': 7}
+  detection status {'OK': 2676}  FAILED fraction 0.0000
+  tpr_at_fpr_changed_only 0.0000 (n=2676)
