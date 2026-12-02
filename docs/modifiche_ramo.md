@@ -39,6 +39,7 @@ override e dipendenze; il ramo aggiunge solo i 234 passi di `mcss` e `multimark`
 | 17 | Script: `report_metrics.py` (`--config`, soglia teorica `score >= 2`), `estimate_closing_cost.py --methods`, `check_test.py` e `freeze_method.py` estesi ai post-hoc, `report_aggregated.py`, `run_p6.sh` | Estensione | Nessuno: per i cinque gli script si comportano come prima (il rifiuto del repository «sporco» in `freeze_method.py` vale solo per i post-hoc) | b499905, c3ebf6f, 60c6a9d |
 | 18 | Catene: passi di test di `mcss` e `multimark` (fermi fino al congelamento) | Estensione | Nessuno: i 159 passi dei cinque sono identici (verificato confrontando `all_steps` di a64f4ea e del ramo) | c3ebf6f |
 | 19 | Report della tesi (28 novembre 2026): `scripts/report.py --with-p7a` (T1.6 e T2.5 di ACW, STONE e MCGMark su L1 e L2 in `metrics_long` e nella tabella `attacks_P7a`) e `--with-capacity` (colonne `message_accuracy`, `bit_accuracy`, `message_accuracy_detected` nelle tabelle degli attacchi, solo MCGMark; curve `capacity_by_sites_mcgmark_<livello>` con fasce a giri 1–23, 24–47, 48–95, 96+ e `capacity_by_loc_mcgmark_<livello>`); guardia: una cartella `--out` esistente si rifiuta; fasce e tabella della cella spostate da `scripts/report_capacity.py` a `bench.metrics.capacity_bands` | Estensione (report) | Nessuno sui dati; senza le opzioni il report è lo stesso byte per byte (test) | 075b7eb, e8aa553, 48df67f (figure) |
+| 20 | Esperimento P7.b (2 dicembre 2026): `scripts/human_code_experiment.py` marca con `mcss` e `multimark` (configurazioni e soglie congelate di P6) il codice umano del test usato da P6 come `neg_human` (L1, L2, L3 ClassEval), due viste per modello, FPR letto dalla rilevazione di P6, Pass@1 degli originali e ΔPass@1 accoppiato; sbatch `scripts/cluster/human_code_experiment.sh` (un job per livello, `WMB_WRITE_ROOT` sull'area `$WMB/p7b_human_code/`) | Estensione (script nuovo) | Nessuno: script a sé, legge lo store e scrive solo nella sua area; codice comune invariato | ADR-018 §6; `docs/deviations.md` (P7.b); `tests/unit/test_human_code_experiment.py` |
 
 ## Avvisi per chi lavora sui cinque metodi
 
@@ -160,3 +161,14 @@ ADR-017), nessun commit di codice nuovo.
     modelli si sovrappongono ancora in alcuni punti;
   - `tpr_vs_intensity_<attacco>`: la scala dell'asse x è diversa fra i pannelli dei metodi, quindi
     i pannelli non si confrontano a colpo d'occhio (serve un asse x condiviso).
+
+## P7.b: codice umano marcato con i post-hoc (2 dicembre 2026)
+
+- **Cosa:** `scripts/human_code_experiment.py` (riga 20 della tabella; ADR-018 §6). Per ogni
+  configurazione congelata e modello marca il codice umano del test con il messaggio di quel
+  modello, lo rileva con la sua soglia L1+L2 e lo esegue con gli executor delle celle.
+- **Uscite:** `$WMB/p7b_human_code/` (tabelle per vista, non committate); log in
+  `docs/milestone_logs/`: `P7b_dry_run.txt` (controlli e piano, nessuna scrittura),
+  `P7b_human_code_L1.txt`, `P7b_human_code_L2.txt`, `P7b_human_code_L3.txt`. La prova su 20 item
+  per livello va in un'area separata (`$WMB/p7b_human_code_trial/`) e non si committa.
+- **Stato:** codice e test scritti; prova a vuoto, prova e lanci da fare sul cluster.

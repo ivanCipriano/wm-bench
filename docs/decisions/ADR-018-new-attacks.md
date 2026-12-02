@@ -195,3 +195,49 @@ dal protocollo, che prevede gli attacchi sul test con la configurazione congelat
   solo con T1.6 e T2.5; per il resto l'uscita non cambia. `src/bench/report.py` non cambia: il
   report di default dei cinque metodi resta lo stesso byte per byte e le celle di P7.a non ci
   entrano (includerle è un passo successivo, da decidere).
+
+## 6. P7.b: codice umano marcato con i post-hoc (2 dicembre 2026)
+
+- **Decisione** (PIPELINE di multimark v1.3.18, P7 ridotta, punto P7.b; decisioni dell'utente del
+  2 dicembre 2026): si marca con `mcss` e `multimark` il **codice umano** della parte di test, con
+  le tre configurazioni congelate di P6 (`mcss` main 1d3087c73439, `multimark` prudent
+  e52b040770df e high_capacity 3fed1f1c1e24; libreria b2b6c18, submodule fermo). Non è un attacco:
+  sta in questo ADR perché fa parte di P7, come §5. Deviazione registrata in `docs/deviations.md`.
+- **Item:** quelli che P6 usa come negativo umano sul test (stessi riferimenti di `DetectStage`
+  per `neg_human`, stessi `sample_id`, controllato contro la rilevazione di P6):
+  - L1: i 928 nativi Python **così come sono** (opzione A): 140 canoniche di HumanEval+, 306
+    soluzioni originali di MBPP per i problemi di MBPP+ del test, 482 soluzioni di MBPP senza test
+    di MBPP+; Pass@1 solo sui 446 item con test;
+  - L2: i nativi CodeNet Python del test;
+  - L3: i nativi ClassEval del test (atteso 94; la prova a vuoto scrive il conteggio e il file da
+    cui viene); Pass@1 senza le 3 classi di D41, come in P6.
+- **Viste:** il messaggio atteso dipende dal modello (`message_bits(global_seed, metodo,
+  problem_key, language, model_id, index)`), quindi per ogni configurazione e modello `m` si marca
+  con il messaggio di `m` e si rileva con la soglia congelata L1+L2 di `m` (6 viste per livello).
+  Le due viste di una configurazione si riportano separate; **nessuna soglia combinata**.
+- **Misure, per vista:** inserimento (`OK`, `PARTIAL`, `FAILED` con i motivi; siti; codice
+  cambiato); 1 − CodeBLEU fra originale e marcato; TPR sul codice marcato alla soglia principale,
+  alle secondarie (`nreg16`, `nreg1024`, `decode`) e a `score >= 2`, con accanto l'FPR dello stesso
+  codice non marcato **letto dalla rilevazione `neg_human` di P6** (nessun ricalcolo); capacità
+  come `MetricsStage._capacity` (`message_accuracy`, `bit_accuracy`, `embedding_success_rate`,
+  `message_accuracy_detected`); Pass@1 degli originali per dataset (controllo, con il numero di
+  originali che falliscono) e ΔPass@1 accoppiato (marcato − originale) su tutti gli item con test
+  e sui soli item il cui originale passa. Intervalli: bootstrap per problema (TPR, Pass@1, ΔPass@1,
+  `bit_accuracy`), Clopper-Pearson (FPR), Wilson (messaggi); semi
+  `bootstrap_seed(global_seed, metrica, "p7b|<vista>|<livello>|python|test")`.
+- **Controllo sul test:** `posthoc_freeze.check_frozen` per ogni metodo, poi per vista soglia non
+  provvisoria, `config_hash` e sha256 della soglia uguali al record di congelamento, valore della
+  soglia uguale a quello congelato, soglie secondarie presenti. Nessuna ricalibrazione.
+- **Esecuzione:** executor delle celle (`ExecuteStage._executors`), quindi stessi timeout
+  (`configs/execution/default.yaml`, scritti nel log), stessa sandbox e ripetizione una volta, da
+  soli, dei campioni in `TIMEOUT` (ADR-007). Gli originali si eseguono una volta per livello; un
+  marcato con codice identico all'originale ne eredita l'esito (conteggio nel log).
+- **Scritture e ripresa:** solo sotto `$WMB/p7b_human_code/` (fuori da `artifacts/`; il job esporta
+  `WMB_WRITE_ROOT` sull'area, quindi lo store si legge soltanto): `<livello>/originals_exec.parquet`
+  e `<livello>/<metodo>/<modello>/<config_hash>/items.parquet`, scritti in un file temporaneo e
+  rinominati, mai sovrascritti; al rilancio le viste già scritte si saltano (un job di `defq` dura
+  al massimo 9 h). Cartelle di lavoro dei worker in `$WMB/p7b_human_code/_runs/`. Si committano solo
+  i log (`P7b_dry_run.txt`, `P7b_human_code_L1.txt`, `P7b_human_code_L2.txt`,
+  `P7b_human_code_L3.txt`), non le tabelle.
+- **Cosa non cambia:** codice comune, configurazioni, soglie, celle e report esistenti; nessuna
+  cella di SWEET o PromptMark. Un job CPU per livello (proponente `static`).
