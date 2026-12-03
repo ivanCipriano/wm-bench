@@ -93,7 +93,8 @@ def test_compare_sites_categories() -> None:
                 _s("h", "operand_order", 0, 1)]  # fmt: skip
     got = {c: _counts(r) for c, r in fr.compare_sites(clean, attacked).items()}
     assert got["square"] == {"common": 2, "voted": 2, "flips": 1, "erased": 0, "clean_sites": 2,
-                             "gone": 0, "attacked_sites": 2, "new": 0, "dup": 0}  # fmt: skip
+                             "gone": 0, "attacked_sites": 2, "new": 0, "dup": 0,
+                             "voted_aligned": 2, "flips_aligned": 1}  # fmt: skip
     assert got["names"]["erased"] == 1 and got["names"]["gone"] == 1
     assert got["names"]["voted"] == 0
     assert got["operand_order"]["gone"] == 1 and got["operand_order"]["new"] == 1
@@ -187,3 +188,14 @@ def test_sample_picks_and_t3_1_label() -> None:
     assert [x[0] for x in fr.sample_picks(flagged)] == ["s1", "s3", "s2"]
     sha = "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7"
     assert fr.short_point("T3.1", {"key_id": "k2", "prompt_sha256": sha}) == "T3.1"
+
+
+def test_compare_sites_aligned_only() -> None:
+    clean = [_s("f", "names", 0, 1), _s("f", "names", 1, 0), _s("g", "square", 0, 1)]
+    # f: un sito aggiunto sposta i ranghi (non allineato); g: stesso numero, voto cambiato
+    attacked = [_s("f", "names", 0, 0), _s("f", "names", 1, 1), _s("f", "names", 2, 0),
+                _s("g", "square", 0, 0)]  # fmt: skip
+    got = {c: _counts(r) for c, r in fr.compare_sites(clean, attacked).items()}
+    assert (got["names"]["flips"], got["names"]["voted"]) == (2, 2)
+    assert (got["names"]["flips_aligned"], got["names"]["voted_aligned"]) == (0, 0)
+    assert (got["square"]["flips_aligned"], got["square"]["voted_aligned"]) == (1, 1)

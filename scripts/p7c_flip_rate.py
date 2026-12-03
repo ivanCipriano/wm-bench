@@ -35,7 +35,9 @@ diversa da quella della rilevazione pulita).
   (``dup``).
 - **Categorie per canale:** comuni con voto in entrambe (``flip`` = voti diversi / comuni con
   voto); comuni con un voto nullo (``erased`` / comuni); spariti (``gone`` / siti della pulita);
-  comparsi (``new`` / siti dell'attaccata). Rapporti di somme sui siti.
+  comparsi (``new`` / siti dell'attaccata). Rapporti di somme sui siti. ``flip_aligned``: il
+  flip dei soli gruppi (funzione, canale) con lo stesso numero di siti nelle due rilevazioni,
+  dove i ranghi non si spostano (aggiunto dopo ``P7c_flip_rate_inspect.txt``; seconda tabella).
 - **Intervalli:** bootstrap per problema (1.000 ricampionamenti, percentile 95 %), seme
   ``bootstrap_seed(global_seed, "flip_rate|<misura>", <cella>)``; nella media dei due modelli
   (T5.7) gli stessi ricampionamenti dei problemi per i due modelli.
@@ -47,7 +49,8 @@ diversa da quella della rilevazione pulita).
 
 Uscite in ``--out`` (cartella nuova o vuota; nessun file si sovrascrive): ``flip_rate_long.csv``
 (tutte le celle, i due modelli e la loro media), ``T5_7_flip_rate.md`` e ``.tex`` (canale ×
-attacco, media semplice dei due modelli, per configurazione e livello), ``T5_7_heatmap_L1.png`` e
+attacco, media semplice dei due modelli, per configurazione e livello; ``flip`` e
+``flip_aligned``), ``T5_7_heatmap_L1.png`` e
 ``.pdf`` (L1, un pannello per configurazione).
 """
 
@@ -240,13 +243,17 @@ def check_sites(store: Any) -> int:
 
 # ---------------------------------------------------------------------------- flip rate
 COUNTS = ("common", "voted", "flips", "erased", "clean_sites", "gone", "attacked_sites", "new",
-          "dup")  # fmt: skip
+          "dup", "voted_aligned", "flips_aligned")  # fmt: skip
 RATIOS = {  # misura: (numeratore, denominatore)
     "flip": ("flips", "voted"),
     "erased": ("erased", "common"),
     "gone": ("gone", "clean_sites"),
     "new": ("new", "attacked_sites"),
+    # solo i gruppi (funzione, canale) con lo stesso numero di siti nelle due rilevazioni, dove i
+    # ranghi non si spostano (ispezione P7c_flip_rate_inspect.txt)
+    "flip_aligned": ("flips_aligned", "voted_aligned"),
 }
+TABLE_VALUES = {"flip": "flip rate", "flip_aligned": "flip rate, aligned groups only"}
 ALL_CHANNELS = "ALL"
 PANEL_TITLES = {"main": "mcss (main)", "prudent": "multimark prudent",
                 "high_capacity": "multimark high_capacity"}  # fmt: skip
@@ -293,8 +300,10 @@ T2_2_VARIANTS = {"84964623": "conservative", "d1aecc0e": "full_rewrite"}
 LIMITS = (
     "rank is positional: an attack that adds or removes a site of the same channel before another"
     " shifts the ranks, and the shift counts as a flip or as gone + new",
-    "T4.1 rename=true renames the functions and changes the fids: its sites count almost all as"
-    " gone + new",
+    "flip_aligned keeps only the (function, channel) groups with the same number of sites in the"
+    " two detections, where ranks do not move (a removal plus an addition still looks aligned)",
+    "T4.1 rename=true is rename_locals: the fids do not change; the names sites of renamed locals"
+    " disappear (corrected after P7c_flip_rate.txt, docs/deviations.md P7.c)",
 )
 
 
@@ -341,6 +350,8 @@ def compare_sites(clean: Any, attacked: Any) -> dict[str, np.ndarray]:
         return out.setdefault(channel, np.zeros(len(COUNTS), dtype=np.int64))
 
     idx = {name: i for i, name in enumerate(COUNTS)}
+    sizes_a = Counter(k[:3] for k in a if k not in dups)
+    sizes_b = Counter(k[:3] for k in b if k not in dups)
     for key in dups:
         row(key[2])[idx["dup"]] += 1
     for key, vote in a.items():
@@ -358,6 +369,9 @@ def compare_sites(clean: Any, attacked: Any) -> dict[str, np.ndarray]:
         else:
             r[idx["voted"]] += 1
             r[idx["flips"]] += int(vote != other)
+            if sizes_a[key[:3]] == sizes_b[key[:3]]:
+                r[idx["voted_aligned"]] += 1
+                r[idx["flips_aligned"]] += int(vote != other)
     for key in b:
         if key in dups:
             continue
@@ -596,13 +610,13 @@ def mean_rows(
     return pd.DataFrame(rows)
 
 
-def t5_7_tables(rows: pd.DataFrame) -> dict[tuple[str, str], pd.DataFrame]:
-    """Canale × attacco (flip rate, media dei due modelli) per (configurazione, livello)."""
+def t5_7_tables(rows: pd.DataFrame, value: str = "flip") -> dict[tuple[str, str], pd.DataFrame]:
+    """Canale × attacco (``value``, media dei due modelli) per (configurazione, livello)."""
     sel = rows[(rows["model"] == "mean") & rows["t5_7"]]
     order = {p: i for i, p in enumerate(dict.fromkeys(sel["point"]))}
     tabs: dict[tuple[str, str], pd.DataFrame] = {}
     for (cfg, level), g in sel.groupby(["config", "level"], sort=False):
-        pivot = g.pivot_table(index="channel", columns="point", values="flip", aggfunc="first")
+        pivot = g.pivot_table(index="channel", columns="point", values=value, aggfunc="first")
         pivot = pivot[sorted(pivot.columns, key=lambda p: order[p])]
         idx = sorted(pivot.index, key=lambda c: (c == ALL_CHANNELS, c))
         tabs[(str(cfg), str(level))] = pivot.loc[idx]
@@ -627,15 +641,19 @@ def write_outputs(rows: pd.DataFrame, out_dir: Path) -> None:
     if any(p.exists() for p in targets):
         raise SystemExit("an output file exists: nothing is overwritten")
     rows.to_csv(targets[0], index=False)
+    md: list[str] = []
+    tex: list[str] = []
+    for value, caption in TABLE_VALUES.items():
+        tabs_v = t5_7_tables(rows, value)
+        out(f"\n# T5.7 ({value}): {caption}, channel x attack (mean of the two models)")
+        md += [f"# {caption}", ""]
+        for (cfg, level), tab in tabs_v.items():
+            title = f"{cfg} {level} ({value})"
+            md += [f"## {title}", "", md_table(tab), ""]
+            tex += [f"% {title}", tab.to_latex(float_format="%.3f", na_rep="--"), ""]
+            out(f"\n## {title}")
+            out(tab.to_string(float_format=lambda v: f"{v:.3f}", na_rep="-"))
     tabs = t5_7_tables(rows)
-    md, tex = [], []
-    out("\n# T5.7: flip rate per channel x attack (mean of the two models)")
-    for (cfg, level), tab in tabs.items():
-        title = f"{cfg} {level}"
-        md += [f"## {title}", "", md_table(tab), ""]
-        tex += [f"% {title}", tab.to_latex(float_format="%.3f", na_rep="--"), ""]
-        out(f"\n## {title}")
-        out(tab.to_string(float_format=lambda v: f"{v:.3f}", na_rep="-"))
     targets[1].write_text("\n".join(md), encoding="utf-8")
     targets[2].write_text("\n".join(tex), encoding="utf-8")
     heatmap({k[0]: v for k, v in tabs.items() if k[1] == "L1"}, targets[3], targets[4])
@@ -655,7 +673,7 @@ def heatmap(tabs: dict[str, pd.DataFrame], png: Path, pdf: Path) -> None:
 
     ramp = ["#f4f9ff", "#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"]
     cmap = LinearSegmentedColormap.from_list("seq_blue", ramp)
-    cmap.set_bad("#e6e6e6")
+    cmap = cmap.with_extremes(bad="#e6e6e6")
     names = list(tabs)
     columns = list(dict.fromkeys(c for t in tabs.values() for c in t.columns))
     tabs = {n: t.reindex(columns=columns) for n, t in tabs.items()}
