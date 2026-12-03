@@ -1,0 +1,101 @@
+srun: job 832248 queued and waiting for resources
+srun: job 832248 has been allocated resources
+# P7.b inspect L1 broken items 2026-12-03T12:17:42+01:00 tnode01 HEAD e6dde0ab5a43 dirty=0
+## pytest tests/unit/test_p7b_inspect_breaks.py
+...                                                                      [100%]
+3 passed in 1.62s
+## pytest exit 0
+## scripts/p7b_inspect_breaks.py --section l1
+# P7.b inspection (l1)  HEAD e6dde0ab5a43 dirty=0  (read only)
+# 3. L1: items broken by marking (P7.b v1; marked stderr and duration are not stored)
+/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/scripts/human_code_experiment.py:200: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+  order = table.assign(_i=table["sample_index"].fillna(0).astype(int))
+  mcss/main (1d3087c73439) model qwen25_coder_7b: broken 0 []
+  mcss/main (1d3087c73439) model deepseek_coder_6p7b: broken 0 []
+  multimark/prudent (e52b040770df) model qwen25_coder_7b: broken 0 []
+  multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: broken 0 []
+  multimark/prudent (e52b040770df) model deepseek_coder_6p7b: broken 1 ['mbpp/300']
+  multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: broken 1 ['mbpp/300']
+
+  original 2e7017514bd4757aa1cdff76b3c4f6bb  mbpp/300  dataset mbpp_original  broken in ['multimark/prudent (e52b040770df) model deepseek_coder_6p7b', 'multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b']
+     original execution: PASSED 1.91s tests 116.0/116 first PASSED retry None
+     original stderr: -
+     --- original 2e7017514bd4757aa1cdff76b3c4f6bb:
+       1 | def count_binary_seq(n): 
+       2 | 	nCr = 1
+       3 | 	res = 1
+       4 | 	for r in range(1, n + 1): 
+       5 | 		nCr = (nCr * (n + 1 - r)) / r 
+       6 | 		res += nCr * nCr 
+       7 | 	return res 
+
+     [ok] mcss/main (1d3087c73439) model qwen25_coder_7b: marked 9b4cee90b5fd608d4d41e62f18b33623  embed PARTIAL reason None  n_sites 8.0  changed True  detection OK score 2.4082399653118496
+       marked exec PASSED  inherited False
+
+     [ok] mcss/main (1d3087c73439) model deepseek_coder_6p7b: marked 9b4cee90b5fd608d4d41e62f18b33623  embed PARTIAL reason None  n_sites 8.0  changed True  detection OK score 2.4082399653118496
+       marked exec PASSED  inherited False
+
+     [ok] multimark/prudent (e52b040770df) model qwen25_coder_7b: marked 76618fd0d3555f90422c6ea6598833bb  embed PARTIAL reason None  n_sites 7.0  changed True  detection OK score 2.1072099696478683
+       marked exec PASSED  inherited False
+
+     [ok] multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: marked 2fd34b9ff9521a16dfd860f9ab9caabf  embed PARTIAL reason None  n_sites 9.0  changed True  detection OK score 2.709269960975831
+       marked exec PASSED  inherited False
+
+     [BROKEN] multimark/prudent (e52b040770df) model deepseek_coder_6p7b: marked 76618fd0d3555f90422c6ea6598833bb  embed PARTIAL reason None  n_sites 7.0  changed True  detection OK score 2.1072099696478683
+       marked exec FAILED  inherited False
+       sites by channel (detection): {'operand_order': 2, 'square': 1, 'names': 2, 'names_b1': 2}
+       detection sites: [['count_binary_seq', 1, 'operand_order', 0, 1, 1], ['count_binary_seq', 1, 'operand_order', 1, 0, 0], ['count_binary_seq', 1, 'square', 0, 1, 0], ['count_binary_seq', 1, 'names', 0, 0, 0], ['count_binary_seq', 1, 'names_b1', 0, 0, 0], ['count_binary_seq', 1, 'names', 1, 3, 1], ['count_binary_seq', 1, 'names_b1', 1, 3, 1]]
+       check_renaming: ok True  violations []  pairs 13  unpaired original 0 marked 0  error None
+       | --- original
+       | +++ marked
+       | @@ -1,7 +1,7 @@
+       |  def count_binary_seq(n): 
+       | -	nCr = 1
+       | -	res = 1
+       | -	for r in range(1, n + 1): 
+       | -		nCr = (nCr * (n + 1 - r)) / r 
+       | -		res += nCr * nCr 
+       | -	return res 
+       | +	new_n_cr = 1
+       | +	outcome = 1
+       | +	for r in range(1, 1 + n): 
+       | +		new_n_cr = (new_n_cr * (n + 1 - r)) / r 
+       | +		outcome += new_n_cr ** 2 
+       | +	return outcome 
+     --- marked 76618fd0d3555f90422c6ea6598833bb (multimark/prudent (e52b040770df) model deepseek_coder_6p7b):
+       1 | def count_binary_seq(n): 
+       2 | 	new_n_cr = 1
+       3 | 	outcome = 1
+       4 | 	for r in range(1, 1 + n): 
+       5 | 		new_n_cr = (new_n_cr * (n + 1 - r)) / r 
+       6 | 		outcome += new_n_cr ** 2 
+       7 | 	return outcome 
+
+     [BROKEN] multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: marked 2fd34b9ff9521a16dfd860f9ab9caabf  embed PARTIAL reason None  n_sites 9.0  changed True  detection OK score 2.709269960975831
+       marked exec FAILED  inherited False
+       sites by channel (detection): {'operand_order': 2, 'square': 1, 'names': 3, 'names_b1': 3}
+       detection sites: [['count_binary_seq', 1, 'operand_order', 0, 1, 1], ['count_binary_seq', 1, 'operand_order', 1, 0, 0], ['count_binary_seq', 1, 'square', 0, 1, 0], ['count_binary_seq', 1, 'names', 0, 0, 0], ['count_binary_seq', 1, 'names_b1', 0, 0, 0], ['count_binary_seq', 1, 'names', 1, 3, 1], ['count_binary_seq', 1, 'names_b1', 1, 3, 1], ['count_binary_seq', 1, 'names', 2, 2, 1], ['count_binary_seq', 1, 'names_b1', 2, 2, 0]]
+       check_renaming: ok True  violations []  pairs 13  unpaired original 0 marked 0  error None
+       | --- original
+       | +++ marked
+       | @@ -1,7 +1,7 @@
+       | -def count_binary_seq(n): 
+       | +def count_binary_seq(n_res): 
+       |  	nCr = 1
+       |  	res = 1
+       | -	for r in range(1, n + 1): 
+       | -		nCr = (nCr * (n + 1 - r)) / r 
+       | -		res += nCr * nCr 
+       | +	for r in range(1, 1 + n_res): 
+       | +		nCr = (nCr * (n_res + 1 - r)) / r 
+       | +		res += nCr ** 2 
+       |  	return res 
+     --- marked 2fd34b9ff9521a16dfd860f9ab9caabf (multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b):
+       1 | def count_binary_seq(n_res): 
+       2 | 	nCr = 1
+       3 | 	res = 1
+       4 | 	for r in range(1, 1 + n_res): 
+       5 | 		nCr = (nCr * (n_res + 1 - r)) / r 
+       6 | 		res += nCr ** 2 
+       7 | 	return res 
+## exit 0
