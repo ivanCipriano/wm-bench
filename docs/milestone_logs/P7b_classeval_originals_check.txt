@@ -1,0 +1,79 @@
+srun: job 831747 queued and waiting for resources
+srun: job 831747 has been allocated resources
+# P7.b ClassEval originals check; rows 91
+code == canonical_solution: 91
+code == canonical_solution after newline normalization: 91
+contains \r: 0
+
+## classeval/ClassEval_34 status RUNTIME_ERROR first RUNTIME_ERROR retry None  canonical exec PASSED  same as canonical True  same after norm True  len 1863 vs 1863
+   stderr tail:   File "<frozen importlib._bootstrap>", line 1176, in _find_and_load
+     File "<frozen importlib._bootstrap>", line 1147, in _find_and_load_unlocked
+     File "<frozen importlib._bootstrap>", line 690, in _load_unlocked
+     File "<frozen importlib._bootstrap_external>", line 940, in exec_module
+     File "<frozen importlib._bootstrap>", line 241, in _call_with_frames_removed
+     File "/work/s_0/main.py", line 1, in <module>
+       from docx import Document
+   ModuleNotFoundError: No module named 'docx'
+
+## classeval/ClassEval_38 status RUNTIME_ERROR first RUNTIME_ERROR retry None  canonical exec PASSED  same as canonical True  same after norm True  len 1353 vs 1353
+   stderr tail:   File "<frozen importlib._bootstrap>", line 1176, in _find_and_load
+     File "<frozen importlib._bootstrap>", line 1147, in _find_and_load_unlocked
+     File "<frozen importlib._bootstrap>", line 690, in _load_unlocked
+     File "<frozen importlib._bootstrap_external>", line 940, in exec_module
+     File "<frozen importlib._bootstrap>", line 241, in _call_with_frames_removed
+     File "/work/s_0/main.py", line 1, in <module>
+       import openpyxl
+   ModuleNotFoundError: No module named 'openpyxl'
+
+## classeval/ClassEval_44 status RUNTIME_ERROR first RUNTIME_ERROR retry None  canonical exec PASSED  same as canonical True  same after norm True  len 2734 vs 2734
+   stderr tail:   File "<frozen importlib._bootstrap>", line 1176, in _find_and_load
+     File "<frozen importlib._bootstrap>", line 1147, in _find_and_load_unlocked
+     File "<frozen importlib._bootstrap>", line 690, in _load_unlocked
+     File "<frozen importlib._bootstrap_external>", line 940, in exec_module
+     File "<frozen importlib._bootstrap>", line 241, in _call_with_frames_removed
+     File "/work/s_0/main.py", line 3, in <module>
+       import gensim
+   ModuleNotFoundError: No module named 'gensim'
+
+## classeval/ClassEval_45 status RUNTIME_ERROR first RUNTIME_ERROR retry None  canonical exec PASSED  same as canonical True  same after norm True  len 718 vs 718
+   stderr tail:   File "<frozen importlib._bootstrap>", line 1176, in _find_and_load
+     File "<frozen importlib._bootstrap>", line 1147, in _find_and_load_unlocked
+     File "<frozen importlib._bootstrap>", line 690, in _load_unlocked
+     File "<frozen importlib._bootstrap_external>", line 940, in exec_module
+     File "<frozen importlib._bootstrap>", line 241, in _call_with_frames_removed
+     File "/work/s_0/main.py", line 1, in <module>
+       from PIL import Image, ImageEnhance, ImageChops
+   ModuleNotFoundError: No module named 'PIL'
+
+## classeval/ClassEval_51 status FAILED first FAILED retry None  canonical exec PASSED  same as canonical True  same after norm True  len 1133 vs 1133
+   stderr tail: Assertion: 3/3 test classes not passed: KappaCalculatorTestKappa: run 5, failures 0, errors 5; KappaCalculatorTestFleissKappa: run 5, failures 0, errors 5; KappaCalculatorTest: run 1, failures 0, errors 1
+
+## classeval/ClassEval_52 status RUNTIME_ERROR first RUNTIME_ERROR retry None  canonical exec PASSED  same as canonical True  same after norm True  len 1464 vs 1464
+   stderr tail:   File "<frozen importlib._bootstrap>", line 1176, in _find_and_load
+     File "<frozen importlib._bootstrap>", line 1147, in _find_and_load_unlocked
+     File "<frozen importlib._bootstrap>", line 690, in _load_unlocked
+     File "<frozen importlib._bootstrap_external>", line 940, in exec_module
+     File "<frozen importlib._bootstrap>", line 241, in _call_with_frames_removed
+     File "/work/s_0/main.py", line 1, in <module>
+       import nltk
+   ModuleNotFoundError: No module named 'nltk'
+
+## classeval/ClassEval_69 status RUNTIME_ERROR first RUNTIME_ERROR retry None  canonical exec PASSED  same as canonical True  same after norm True  len 1281 vs 1281
+   stderr tail:   File "<frozen importlib._bootstrap>", line 1176, in _find_and_load
+     File "<frozen importlib._bootstrap>", line 1147, in _find_and_load_unlocked
+     File "<frozen importlib._bootstrap>", line 690, in _load_unlocked
+     File "<frozen importlib._bootstrap_external>", line 940, in exec_module
+     File "<frozen importlib._bootstrap>", line 241, in _call_with_frames_removed
+     File "/work/s_0/main.py", line 1, in <module>
+       import PyPDF2
+   ModuleNotFoundError: No module named 'PyPDF2'
+
+## classeval/ClassEval_93 status RUNTIME_ERROR first RUNTIME_ERROR retry None  canonical exec PASSED  same as canonical True  same after norm True  len 1474 vs 1474
+   stderr tail:   File "<frozen importlib._bootstrap>", line 1176, in _find_and_load
+     File "<frozen importlib._bootstrap>", line 1147, in _find_and_load_unlocked
+     File "<frozen importlib._bootstrap>", line 690, in _load_unlocked
+     File "<frozen importlib._bootstrap_external>", line 940, in exec_module
+     File "<frozen importlib._bootstrap>", line 241, in _call_with_frames_removed
+     File "/work/s_0/main.py", line 2, in <module>
+       from gensim import matutils
+   ModuleNotFoundError: No module named 'gensim'

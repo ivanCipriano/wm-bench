@@ -1,0 +1,98 @@
+srun: job 832165 queued and waiting for resources
+srun: job 832165 has been allocated resources
+# P7.b dry run v3 2026-12-03T10:24:41+01:00 tnode01 HEAD c9d738e52500 dirty=0
+## pytest tests/unit/test_human_code_experiment.py
+.................                                                        [100%]
+=============================== warnings summary ===============================
+tests/unit/test_human_code_experiment.py::test_l3_only_classeval
+tests/unit/test_human_code_experiment.py::test_l3_only_classeval
+  /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/scripts/human_code_experiment.py:200: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+    order = table.assign(_i=table["sample_index"].fillna(0).astype(int))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+17 passed, 2 warnings in 10.14s
+## pytest exit 0
+## scripts/human_code_experiment.py --dry-run --level all
+# P7.b human code  2026-12-03T10:25:09  HEAD c9d738e52500 dirty=0
+global_seed 20261001  n_bootstrap 1000  language python  split test
+out /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p7b_human_code  WMB_WRITE_ROOT=None  (not needed: dry run/report write nothing)  limit None
+executor: timeouts_s {'python': 10.0, 'java': 20.0, 'cpp': 20.0, 'javascript': 10.0}  compile_timeout_s 30.0  mem_mb {'python': 8192, 'cpp': 4096, 'java': None, 'javascript': None}  evalplus {'min_time_limit': 1.0, 'gt_time_limit_factor': 4.0}  sandbox apptainer  node_local True  max_workers(cfg) None  TIMEOUT retried once alone (ADR-007)
+## frozen views (check_frozen OK; threshold not provisional, config_hash and sha256 = freeze record)
+  mcss/main (1d3087c73439) model qwen25_coder_7b: threshold 1.26211  secondary nreg16 2.10721  nreg1024 3.34174  decode 0.375  score>=2
+      thresholds/mcss/qwen25_coder_7b/python/L1L2/1d3087c73439.json  sha256 8d58f821addcff9621e664fadc3fcd0c8b0777e2881f5981b05850593a7f6fa6 (verified)
+  mcss/main (1d3087c73439) model deepseek_coder_6p7b: threshold 1.26211  secondary nreg16 2.10721  nreg1024 3.34174  decode 0.416667  score>=2
+      thresholds/mcss/deepseek_coder_6p7b/python/L1L2/1d3087c73439.json  sha256 2601b2ac3a1bfbd9c747343096c74e7c12ea878cef54ef1ac40625324f86b956 (verified)
+  multimark/prudent (e52b040770df) model qwen25_coder_7b: threshold 1.22742  secondary nreg16 2.23215  nreg1024 3.61236  decode 0.458333  score>=2
+      thresholds/multimark/qwen25_coder_7b/python/L1L2/e52b040770df.json  sha256 983a6e6a2981c3ef5b9a1d07265d245a1d91851b919f12601e673f8e0591f7c6 (verified)
+  multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: threshold 1.54232  secondary nreg16 2.42378  nreg1024 4.04578  decode 0.541667  score>=2
+      thresholds/multimark/qwen25_coder_7b/python/L1L2/3fed1f1c1e24.json  sha256 b21f5192610568e761b0374680372ce62e405d09f0b0dba225966f8a723eac7f (verified)
+  multimark/prudent (e52b040770df) model deepseek_coder_6p7b: threshold 1.3359  secondary nreg16 2.23215  nreg1024 3.61236  decode 0.458333  score>=2
+      thresholds/multimark/deepseek_coder_6p7b/python/L1L2/e52b040770df.json  sha256 dff590803c15e2315540454dc1c6e23cd33d5bd69380b71e3fba3718c8b71395 (verified)
+  multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: threshold 1.61046  secondary nreg16 2.42378  nreg1024 4.04578  decode 0.5  score>=2
+      thresholds/multimark/deepseek_coder_6p7b/python/L1L2/3fed1f1c1e24.json  sha256 961fdf3e3d82b234447ff29659d6e191043d84f2354358c868278c1081b6eea1 (verified)
+/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/scripts/human_code_experiment.py:200: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+  order = table.assign(_i=table["sample_index"].fillna(0).astype(int))
+## level L1
+  execution image /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/containers/sandbox.sif  sha256 befbe98d95d2d1f1a0499d7f311a9adbd04a3a411600fca55aa8a904ad19324e
+  canonical execution of L1 in the store: images ['befbe98d95d2d1f1a0499d7f311a9adbd04a3a411600fca55aa8a904ad19324e']  same: True
+  source data/negatives/L1_python_native.parquet: 1138 rows, by split {'test': 928, 'dev': 210}
+  items (split test) 928  by dataset {'humanevalplus': 140, 'mbpp_original': 788}
+  with tests (Pass@1) 446  by dataset {'humanevalplus': 140, 'mbpp_original': 306}
+  P6 neg_human mcss/main/qwen25_coder_7b: 928 rows, of the level datasets 928, same sample_ids: True
+  P6 neg_human mcss/main/deepseek_coder_6p7b: 928 rows, of the level datasets 928, same sample_ids: True
+  P6 neg_human multimark/prudent/qwen25_coder_7b: 928 rows, of the level datasets 928, same sample_ids: True
+  P6 neg_human multimark/high_capacity/qwen25_coder_7b: 928 rows, of the level datasets 928, same sample_ids: True
+  P6 neg_human multimark/prudent/deepseek_coder_6p7b: 928 rows, of the level datasets 928, same sample_ids: True
+  P6 neg_human multimark/high_capacity/deepseek_coder_6p7b: 928 rows, of the level datasets 928, same sample_ids: True
+  plan: 6 views x 928 items = 5568 embeddings and detections; originals to execute 446; marked to execute <= 2676 (unchanged codes inherit the original)
+    mcss/main (1d3087c73439) model qwen25_coder_7b: exists (would skip)
+    mcss/main (1d3087c73439) model deepseek_coder_6p7b: exists (would skip)
+    multimark/prudent (e52b040770df) model qwen25_coder_7b: exists (would skip)
+    multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: exists (would skip)
+    multimark/prudent (e52b040770df) model deepseek_coder_6p7b: exists (would skip)
+    multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: exists (would skip)
+## level L2
+  execution image /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/containers/sandbox.sif  sha256 befbe98d95d2d1f1a0499d7f311a9adbd04a3a411600fca55aa8a904ad19324e
+  canonical execution of L2 in the store: images ['befbe98d95d2d1f1a0499d7f311a9adbd04a3a411600fca55aa8a904ad19324e']  same: True
+  source data/negatives/L2_python_native.parquet: 1250 rows, by split {'test': 1000, 'dev': 250}
+  items (split test) 1000  by dataset {'codenet': 1000}
+  with tests (Pass@1) 1000  by dataset {'codenet': 1000}
+  P6 neg_human mcss/main/qwen25_coder_7b: 1000 rows, of the level datasets 1000, same sample_ids: True
+  P6 neg_human mcss/main/deepseek_coder_6p7b: 1000 rows, of the level datasets 1000, same sample_ids: True
+  P6 neg_human multimark/prudent/qwen25_coder_7b: 1000 rows, of the level datasets 1000, same sample_ids: True
+  P6 neg_human multimark/high_capacity/qwen25_coder_7b: 1000 rows, of the level datasets 1000, same sample_ids: True
+  P6 neg_human multimark/prudent/deepseek_coder_6p7b: 1000 rows, of the level datasets 1000, same sample_ids: True
+  P6 neg_human multimark/high_capacity/deepseek_coder_6p7b: 1000 rows, of the level datasets 1000, same sample_ids: True
+  plan: 6 views x 1000 items = 6000 embeddings and detections; originals to execute 1000; marked to execute <= 6000 (unchanged codes inherit the original)
+    mcss/main (1d3087c73439) model qwen25_coder_7b: exists (would skip)
+    mcss/main (1d3087c73439) model deepseek_coder_6p7b: exists (would skip)
+    multimark/prudent (e52b040770df) model qwen25_coder_7b: exists (would skip)
+    multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: exists (would skip)
+    multimark/prudent (e52b040770df) model deepseek_coder_6p7b: exists (would skip)
+    multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: exists (would skip)
+/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/scripts/human_code_experiment.py:200: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+  order = table.assign(_i=table["sample_index"].fillna(0).astype(int))
+## level L3
+  execution image /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/containers/sandbox_l3.sif  sha256 432fd0442437b0292fef315bc4d3adecae83412a4e54f2f45c8ed4e827702be7
+  canonical execution of L3 in the store: images ['432fd0442437b0292fef315bc4d3adecae83412a4e54f2f45c8ed4e827702be7']  same: True
+  source data/negatives/L3_python_native.parquet: 22267 rows, by split {'test': 22267}
+  source   split test: 22267 rows, by dataset {'classeval': 94, 'codesearchnet': 22173}; kept dataset ['classeval']: 94 rows
+  items (split test) 94  by dataset {'classeval': 94}
+  with tests (Pass@1) 91  by dataset {'classeval': 91}
+  excluded from Pass@1 (D41): 3 items ['classeval/ClassEval_17', 'classeval/ClassEval_48', 'classeval/ClassEval_58']
+  P6 neg_human mcss/main/qwen25_coder_7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  P6 neg_human mcss/main/deepseek_coder_6p7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  P6 neg_human multimark/prudent/qwen25_coder_7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  P6 neg_human multimark/high_capacity/qwen25_coder_7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  P6 neg_human multimark/prudent/deepseek_coder_6p7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  P6 neg_human multimark/high_capacity/deepseek_coder_6p7b: 22267 rows, of the level datasets 94, same sample_ids: True
+  ClassEval count: 94 = rows with split test and dataset classeval in data/negatives/L3_python_native.parquet; same sample_ids as the classeval rows of the P6 neg_human detection (fpr_human|classeval)
+  plan: 6 views x 94 items = 564 embeddings and detections; originals to execute 91; marked to execute <= 546 (unchanged codes inherit the original)
+    mcss/main (1d3087c73439) model qwen25_coder_7b: exists (would skip)
+    mcss/main (1d3087c73439) model deepseek_coder_6p7b: exists (would skip)
+    multimark/prudent (e52b040770df) model qwen25_coder_7b: exists (would skip)
+    multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: exists (would skip)
+    multimark/prudent (e52b040770df) model deepseek_coder_6p7b: exists (would skip)
+    multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: exists (would skip)
+## dry run: nothing written, no worker, no execution
+## exit 0
