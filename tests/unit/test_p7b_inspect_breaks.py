@@ -35,3 +35,13 @@ def test_fmt() -> None:
     assert mod.fmt({}) == "-"
     line = mod.fmt({"status": "PASSED", "duration_s": 4.567, "n_tests": 6, "n_passed": 6})
     assert line.startswith("PASSED 4.57s tests 6/6")
+
+
+def test_channel_counts() -> None:
+    sites = [
+        ["f", 1, "names", 0, 1, 1],
+        ["f", 1, "names", 1, 0, 0],
+        ["g", 0, "empty_coll", 0, 1, 1],
+    ]
+    assert mod.channel_counts(sites) == {"names": 2, "empty_coll": 1}
+    assert mod.channel_counts([]) == {}

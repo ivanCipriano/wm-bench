@@ -1,7 +1,9 @@
-"""P7.b, ispezione in sola lettura di due rotture (log ``P7b_inspect_breaks.txt``).
+"""P7.b, ispezione in sola lettura di rotture puntuali (log ``P7b_inspect_breaks.txt`` e
+``P7b_inspect_mbpp.txt``).
 
 Uso (bench-core, qualunque nodo; nessuna esecuzione, nessuna scrittura):
-    python scripts/p7b_inspect_breaks.py --v1 $WMB/p7b_human_code
+    python scripts/p7b_inspect_breaks.py --v1 $WMB/p7b_human_code                # punti 1 e 2
+    python scripts/p7b_inspect_breaks.py --v1 $WMB/p7b_human_code --section l1   # punto 3
 
 1. **L2, codenet/p03157** (originale ``43852adb...``, rotto in tutte le viste di P7.b con
    ``NameError``): codice originale e marcato per intero, siti e motivo dell'inserimento, esito di
@@ -11,6 +13,12 @@ Uso (bench-core, qualunque nodo; nessuna esecuzione, nessuna scrittura):
    (baseline e marcati), per vedere se le rotture stanno vicino al limite di 5 s per classe di
    test di ``classeval_check``; codice intero dei marcati rotti e dei loro originali, con
    ``check_renaming``.
+3. **L1, item rotti dalla marcatura** (``--section l1``; atteso un item di MBPP nelle viste
+   DeepSeek di multimark): per ogni vista gli item con test il cui originale passa e il marcato no;
+   per ognuno inserimento, siti per canale (rilevazione), ``check_renaming``, diff, stato del
+   marcato (P7.b registra solo lo stato dei marcati, non stderr e durata), esecuzione
+   dell'originale (stato, durata, tentativi, stderr) e, per confronto, lo stato dello stesso
+   originale marcato nelle altre viste.
 """
 
 from __future__ import annotations
@@ -135,13 +143,70 @@ def fmt(e: dict[str, Any]) -> str:
             f" first {e.get('first_attempt_status')} retry {e.get('retry_status')}")  # fmt: skip
 
 
+def channel_counts(sites: list[Any]) -> dict[str, int]:
+    """Siti della rilevazione per canale (terzo campo di ogni sito)."""
+    counts: dict[str, int] = {}
+    for site in sites:
+        counts[str(site[2])] = counts.get(str(site[2]), 0) + 1
+    return counts
+
+
+def section_l1(store: Any, views: list[Any], v1: Path) -> None:
+    """Item di L1 rotti dalla marcatura (punto 3 della docstring)."""
+    out("# 3. L1: items broken by marking (P7.b v1; marked stderr and duration are not stored)")
+    cfg = hce.load_level("L1")
+    natives = hce.human_table(cfg, store, "L1").set_index("sample_id")
+    orig = pd.read_parquet(v1 / "L1" / hce.ORIGINALS_FILE)
+    o = orig.set_index("sample_id")
+    tables = {v.name(): pd.read_parquet(v.folder(v1, "L1") / hce.VIEW_FILE) for v in views}
+    parents: dict[str, list[str]] = {}
+    for v in views:
+        broken = delta.ins.broken_rows(tables[v.name()], orig)
+        out(f"  {v.name()}: broken {len(broken)} {sorted(broken['problem_key'])}")
+        for r in broken.itertuples():
+            parents.setdefault(r.parent_id, []).append(v.name())
+    for parent, names in sorted(parents.items()):
+        n = natives.loc[parent]
+        out(f"\n  original {parent}  {n['problem_key']}  dataset {n.get('dataset')}"
+            f"  broken in {names}")  # fmt: skip
+        e = o.loc[parent].to_dict()
+        out(f"     original execution: {fmt(e)}")
+        out(f"     original stderr: {delta.ins.tail(e.get('stderr_tail'), 8) or '-'}")
+        show_code(f"original {parent}", n["code"])
+        for v in views:
+            t = tables[v.name()]
+            row = t[t["parent_id"] == parent].iloc[0]
+            mark = "BROKEN" if v.name() in names else "ok"
+            out(f"\n     [{mark}] {v.name()}: marked {row['sample_id']}"
+                f"  embed {row['embed_status']} reason {row['embed_reason']}"
+                f"  n_sites {row['n_sites']}  changed {row['changed']}"
+                f"  detection {row['status']} score {row['score']}")  # fmt: skip
+            out(f"       marked exec {row['exec_status']}  inherited {row['exec_inherited']}")
+            if v.name() not in names:
+                continue
+            sites = json.loads(row["extra_json"] or "{}").get("sites") or []
+            out(f"       sites by channel (detection): {channel_counts(sites)}")
+            out(f"       detection sites: {sites}")
+            out(f"       check_renaming: {rename_check(str(n['code']), str(row['code']))}")
+            for line in ins_diff(str(n["code"]), str(row["code"])):
+                out(f"       | {line}")
+            show_code(f"marked {row['sample_id']} ({v.name()})", row["code"])
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--v1", required=True, help="first P7.b run area (L2)")
+    parser.add_argument("--v1", required=True, help="first P7.b run area (L1, L2)")
+    parser.add_argument(
+        "--section", choices=("breaks", "l1"), default="breaks",
+        help="breaks: codenet/p03157 and ClassEval_35 (default); l1: L1 items broken by marking",
+    )  # fmt: skip
     args = parser.parse_args(argv)
     cfg, store = hce.load(argparse.Namespace(artifacts=None))
-    out(f"# P7.b inspection of two breaks  HEAD {hce.git_head()}  (read only)")
+    out(f"# P7.b inspection ({args.section})  HEAD {hce.git_head()}  (read only)")
     views = hce.frozen_views(cfg, store, None)
+    if args.section == "l1":
+        section_l1(store, views, Path(args.v1))
+        return 0
     section_l2(store, views, Path(args.v1))
     section_l3(store, views)
     return 0
