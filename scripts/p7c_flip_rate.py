@@ -4,6 +4,14 @@ Uso (bench-core, qualunque nodo; sola lettura dello store, nessuna esecuzione):
     python scripts/p7c_flip_rate.py --check-sites                    # passo 0
     WMB_WRITE_ROOT=$WMB/p7c_flip_rate \
         python scripts/p7c_flip_rate.py --out $WMB/p7c_flip_rate     # flip rate
+    python scripts/p7c_flip_rate.py --inspect                        # ispezione 3b-3d
+
+**Ispezione** (``--inspect``, log ``P7c_flip_rate_inspect.txt``; sola lettura, niente si scrive).
+Per tre casi (T1.4 natural r = 1,0 su ``names`` su L1, L2 e L3; T1.5 k = 5 su ``names`` su L1;
+T2.1 b = all su ``compare_dir`` su L1), in ogni cella, i voti comuni e i flip divisi fra gruppi
+(funzione, canale) **allineati** (stesso numero di siti nelle due rilevazioni) e **spostati**
+(numero diverso, quindi ranghi spostati), e fra modulo e funzioni; per Qwen pochi campioni con i
+siti delle due rilevazioni e la diff fra marcato e attaccato.
 
 **Passo 0, controllo dei siti** (``--check-sites``, log ``P7c_sites_check.txt``). Per ogni tabella
 di rilevazione delle celle di test di P6 dei post-hoc (``mcss`` main, ``multimark`` prudent e
@@ -46,6 +54,7 @@ attacco, media semplice dei due modelli, per configurazione e livello), ``T5_7_h
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import os
 import sys
@@ -292,6 +301,8 @@ LIMITS = (
 def short_point(attack_id: str, params: dict[str, Any]) -> str:
     """Etichetta breve di un punto d'attacco (senza le regole di ruff e i campi fissi di T2.2)."""
     kept: dict[str, Any] = {k: v for k, v in params.items() if k not in DROP_PARAMS}
+    if attack_id == "T3.1":  # il prompt di T3.1 non è una variante di T2.2: solo l'attacco
+        return attack_id
     sha = kept.pop("prompt_sha256", None)
     if sha is not None:
         kept["variant"] = T2_2_VARIANTS.get(str(sha)[:8], str(sha)[:8])
@@ -678,11 +689,171 @@ def heatmap(tabs: dict[str, pd.DataFrame], png: Path, pdf: Path) -> None:
     plt.close(fig)
 
 
+# ---------------------------------------------------------------------------- ispezione
+# Casi dell'ispezione (3b, 3c, 3d del commento al log): (nome, livelli, attacco, parametri,
+# canali). Per 3b anche L1 e L3 come confronto.
+INSPECT_CASES: tuple[tuple[str, tuple[str, ...], str, dict[str, Any], tuple[str, ...]], ...] = (
+    ("3b", ("L1", "L2", "L3"), "T1.4", {"name_kind": "natural", "ratio": 1.0},
+     ("names", "names_b1")),
+    ("3c", ("L1",), "T1.5", {"k": 5}, ("names", "names_b1")),
+    ("3d", ("L1",), "T2.1", {"b": "all"}, ("compare_dir",)),
+)  # fmt: skip
+SPLIT_COUNTS = ("voted_aligned", "flips_aligned", "voted_shifted", "flips_shifted",
+                "voted_module", "flips_module", "voted_function", "flips_function",
+                "groups_aligned", "groups_shifted")  # fmt: skip
+SAMPLES_PER_CONFIG = 3
+SAMPLE_DIFF_LINES = 40
+
+
+def site_groups(sites: Any, channels: Sequence[str]) -> dict[tuple[str, int, str], dict[int, Any]]:
+    """Siti dei canali scelti per (fid_name, n_params, canale): rango → (letto, voto)."""
+    groups: dict[tuple[str, int, str], dict[int, Any]] = {}
+    for s in sites or []:
+        if str(s[2]) in channels:
+            read = s[4] if len(s) > VOTE else None
+            vote = s[VOTE] if len(s) > VOTE else None
+            groups.setdefault((str(s[0]), int(s[1]), str(s[2])), {})[int(s[3])] = (read, vote)
+    return groups
+
+
+def split_flips(clean: Any, attacked: Any, channels: Sequence[str]) -> Counter[str]:
+    """Voti comuni e flip divisi fra gruppi (funzione, canale) **allineati** (stesso numero di
+    siti nelle due rilevazioni: lo stesso rango è con buona probabilità lo stesso costrutto) e
+    **spostati** (numero diverso: un sito aggiunto o tolto sposta i ranghi successivi), e fra
+    unità di modulo (fid ``("", 0)``) e funzioni."""
+    a = site_groups(clean, channels)
+    b = site_groups(attacked, channels)
+    c: Counter[str] = Counter()
+    for key in a.keys() | b.keys():
+        ga, gb = a.get(key, {}), b.get(key, {})
+        tag = "aligned" if len(ga) == len(gb) else "shifted"
+        unit = "module" if key[:2] == ("", 0) else "function"
+        c[f"groups_{tag}"] += 1
+        for rank, (_, vote) in ga.items():
+            other = gb.get(rank, (None, None))[1]
+            if vote is None or other is None:
+                continue
+            flip = int(vote != other)
+            for t in (tag, unit):
+                c[f"voted_{t}"] += 1
+                c[f"flips_{t}"] += flip
+    return c
+
+
+def show_groups(clean: Any, attacked: Any, channels: Sequence[str]) -> list[str]:
+    """Righe dei gruppi con flip o con numero di siti cambiato: (rango, letto, voto) per lato."""
+    a = site_groups(clean, channels)
+    b = site_groups(attacked, channels)
+    lines = []
+    for key in sorted(a.keys() | b.keys()):
+        ga, gb = a.get(key, {}), b.get(key, {})
+        flips = [r for r, (_, v) in ga.items() if r in gb and v is not None
+                 and gb[r][1] is not None and v != gb[r][1]]  # fmt: skip
+        if not flips and len(ga) == len(gb):
+            continue
+        tag = "aligned" if len(ga) == len(gb) else f"shifted {len(ga)}->{len(gb)}"
+        fid = "<module>" if key[:2] == ("", 0) else f"{key[0]}/{key[1]}"
+        lines.append(f"      {fid} {key[2]} [{tag}] flipped ranks {sorted(flips)}")
+        lines.append(f"        clean    {[(r, *ga[r]) for r in sorted(ga)]}")
+        lines.append(f"        attacked {[(r, *gb[r]) for r in sorted(gb)]}")
+    return lines
+
+
+def ratio(c: Counter[str], tag: str) -> str:
+    v = c[f"voted_{tag}"]
+    return f"{c[f'flips_{tag}'] / v:.3f} ({c[f'flips_{tag}']}/{v})" if v else "- (0/0)"
+
+
+def inspect(store: Any) -> int:
+    """Ispezione dei punti 3b-3d: spostamento dei ranghi contro voti cambiati sullo stesso
+    costrutto, su tutta la cella e su pochi campioni con il codice."""
+    from bench.pipeline.stages.attack import attacked_ref
+    from bench.pipeline.stages.watermark import watermarked_ref
+
+    out("# P7.c(1) inspection of 3b-3d: rank shift vs votes changed on the same construct")
+    out("  aligned = same number of sites of the channel in the function on both sides (same rank"
+        " is very likely the same construct; a removal plus an addition would still look aligned);"
+        " shifted = different number (ranks after the change move)."
+        " module = fid ('', 0).")  # fmt: skip
+    all_tables = tables(store)
+    for name, levels, attack_id, match, channels in INSPECT_CASES:
+        out(f"\n# {name}: {attack_id} {match} on {list(channels)}, levels {list(levels)}")
+        for t in all_tables:
+            if (t.level not in levels or t.attack_id != attack_id or t.key_id != "k1"
+                    or not match.items() <= t.params.items()):  # fmt: skip
+                continue
+            clean_t = Table(
+                t.method, t.label, t.cfg_hash, t.model_id, t.level, "positives", "clean"
+            )
+            clean = load_detection(store, clean_t).set_index("sample_id")
+            att = load_detection(store, t)
+            status = attack_status(store, t)
+            total: Counter[str] = Counter()
+            flagged: list[tuple[str, str, Counter[str]]] = []
+            for sid, parent, sites in zip(att["sample_id"], att["parent_id"], att["sites"],
+                                          strict=True):  # fmt: skip
+                if status.get(sid) != "APPLIED" or parent not in clean.index or sites is None:
+                    continue
+                ref = clean.at[parent, "sites"]
+                if ref is None:
+                    continue
+                c = split_flips(ref, sites, channels)
+                total.update(c)
+                if c["flips_aligned"] + c["flips_shifted"]:
+                    flagged.append((str(sid), str(parent), c))
+            fl = total["flips_aligned"] + total["flips_shifted"]
+            share = f"{total['flips_shifted'] / fl:.2f}" if fl else "-"
+            out(f"\n## {t.method}/{t.label} {t.model_id} {t.level}")
+            out(f"  all: flip aligned {ratio(total, 'aligned')}  shifted {ratio(total, 'shifted')}"
+                f"  | module {ratio(total, 'module')}  function {ratio(total, 'function')}"
+                f"  | groups aligned {total['groups_aligned']} shifted {total['groups_shifted']}"
+                f"  | share of flips in shifted groups {share}")  # fmt: skip
+            if t.model_id != "qwen25_coder_7b" or not flagged:
+                continue
+            picks = sample_picks(flagged)
+            codes_m = store.read_table(watermarked_ref(t.method, t.model_id, t.cfg_hash, t.level,
+                                                       LANGUAGE, SPLIT))  # fmt: skip
+            codes_a = store.read_table(attacked_ref(t.attack_id, t.params_hash, t.method,
+                                                    t.model_id, t.cfg_hash, t.level, LANGUAGE,
+                                                    SPLIT))  # fmt: skip
+            code_m = dict(zip(codes_m["sample_id"], codes_m["code"], strict=True))
+            att_sites = dict(zip(att["sample_id"], att["sites"], strict=True))
+            code_a = dict(zip(codes_a["sample_id"], codes_a["code"], strict=True))
+            for sid, parent, c in picks:
+                out(f"    sample {sid[:12]} (marked {parent[:12]}): aligned"
+                    f" {c['flips_aligned']}/{c['voted_aligned']} shifted"
+                    f" {c['flips_shifted']}/{c['voted_shifted']}")  # fmt: skip
+                for line in show_groups(clean.at[parent, "sites"], att_sites[sid], channels):
+                    out(line)
+                diff = list(difflib.unified_diff(str(code_m.get(parent, "")).splitlines(),
+                                                 str(code_a.get(sid, "")).splitlines(), "marked",
+                                                 "attacked", lineterm="", n=0))  # fmt: skip
+                for line in diff[:SAMPLE_DIFF_LINES]:
+                    out(f"      | {line}")
+                if len(diff) > SAMPLE_DIFF_LINES:
+                    out(f"      | ... ({len(diff) - SAMPLE_DIFF_LINES} more diff lines)")
+    return 0
+
+
+def sample_picks(
+    flagged: list[tuple[str, str, Counter[str]]],
+) -> list[tuple[str, str, Counter[str]]]:
+    """Campioni deterministici (ordine di ``sample_id``): fino a due con flip in gruppi spostati e
+    uno con flip in gruppi allineati, poi altri fino a :data:`SAMPLES_PER_CONFIG`."""
+    flagged = sorted(flagged, key=lambda x: x[0])
+    shifted = [f for f in flagged if f[2]["flips_shifted"]][:2]
+    aligned = [f for f in flagged if f[2]["flips_aligned"] and f not in shifted][:1]
+    picks = shifted + aligned
+    picks += [f for f in flagged if f not in picks][: SAMPLES_PER_CONFIG - len(picks)]
+    return picks
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--check-sites", action="store_true", help="step 0: sites availability")
     group.add_argument("--out", help="new or empty folder for tables and heatmap (flip rate)")
+    group.add_argument("--inspect", action="store_true", help="rank shift vs real flips (3b-3d)")
     args = parser.parse_args(argv)
     from bench.config.builder import load_experiment
     from bench.store.artifact_store import ArtifactStore
@@ -691,6 +862,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     store = ArtifactStore(cfg.paths.artifacts)
     if args.check_sites:
         return check_sites(store)
+    if args.inspect:
+        return inspect(store)
     return flip_rate(store, cfg, Path(args.out))
 
 

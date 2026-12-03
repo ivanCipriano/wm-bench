@@ -156,3 +156,34 @@ def test_tables_and_heatmap(tmp_path: Path) -> None:
     assert "| square | 0.000 | 0.200 |" in fr.md_table(tab)
     fr.heatmap({"prudent": tab}, tmp_path / "h.png", tmp_path / "h.pdf")
     assert (tmp_path / "h.png").stat().st_size > 0 and (tmp_path / "h.pdf").stat().st_size > 0
+
+
+def test_split_flips_aligned_shifted_module() -> None:
+    clean = [_s("f", "names", 0, 1), _s("f", "names", 1, 0), ["", 0, "names", 0, 1, 1],
+             _s("g", "names", 0, 1), _s("g", "names", 1, 0)]  # fmt: skip
+    # f: stesso numero di siti, un voto cambiato (allineato); modulo invariato;
+    # g: un sito aggiunto in testa sposta i ranghi (spostato), entrambi i voti cambiano
+    attacked = [_s("f", "names", 0, 0), _s("f", "names", 1, 0), ["", 0, "names", 0, 1, 1],
+                _s("g", "names", 0, 0), _s("g", "names", 1, 1), _s("g", "names", 2, 0)]  # fmt: skip
+    c = fr.split_flips(clean, attacked, ("names",))
+    assert (c["voted_aligned"], c["flips_aligned"]) == (3, 1)
+    assert (c["voted_shifted"], c["flips_shifted"]) == (2, 2)
+    assert (c["voted_module"], c["flips_module"]) == (1, 0)
+    assert (c["voted_function"], c["flips_function"]) == (4, 3)
+    assert (c["groups_aligned"], c["groups_shifted"]) == (2, 1)
+    lines = fr.show_groups(clean, attacked, ("names",))
+    assert any("f/1 names [aligned] flipped ranks [0]" in x for x in lines)
+    assert any("g/1 names [shifted 2->3]" in x for x in lines)
+    assert not any("<module>" in x for x in lines)
+    assert fr.split_flips(clean, attacked, ("square",)) == fr.Counter()
+
+
+def test_sample_picks_and_t3_1_label() -> None:
+    def c(a: int, s: int) -> fr.Counter:
+        return fr.Counter({"flips_aligned": a, "flips_shifted": s})
+
+    flagged = [("s4", "p", c(1, 0)), ("s1", "p", c(0, 1)), ("s3", "p", c(0, 2)),
+               ("s2", "p", c(1, 0))]  # fmt: skip
+    assert [x[0] for x in fr.sample_picks(flagged)] == ["s1", "s3", "s2"]
+    sha = "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7"
+    assert fr.short_point("T3.1", {"key_id": "k2", "prompt_sha256": sha}) == "T3.1"
