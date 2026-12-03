@@ -315,3 +315,73 @@ def test_level_executor_retries_timeouts_once() -> None:
     assert records["s1"].retry_status is None
     table = hce.exec_rows(records)
     assert table["sample_id"].tolist() == ["s1", "s2"]
+
+
+# ---------------------------------------------------------------------- ambiente delle celle
+def test_l3_uses_the_cells_image() -> None:
+    """Su L3 gli stessi override delle catene (immagine ``sandbox_l3``, ADR-016); L1, L2 nessuno."""
+    from bench.chains import _image
+
+    assert hce.level_overrides("L3", "/w") == _image("/w")
+    assert any("sandbox_l3" in o for o in hce.level_overrides("L3", "/w"))
+    assert hce.level_overrides("L1", "/w") == () == hce.level_overrides("L2", "/w")
+
+
+def test_check_image_stops_on_other_image(monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg = SimpleNamespace(execution=SimpleNamespace(sandbox="local", image_sif="x.sif"))
+    monkeypatch.setattr(hce, "canonical_image_hashes", lambda store, level: {"local"})
+    assert hce.check_image(cfg, None, "L3") == "local"
+    monkeypatch.setattr(hce, "canonical_image_hashes", lambda store, level: {"abc"})
+    with pytest.raises(ConfigError, match="differs from the canonical"):
+        hce.check_image(cfg, None, "L3")
+
+
+def test_canonical_mismatch_lists_environment_failures() -> None:
+    """Originale identico alla canonica che passa nello store ma qui no (es. pacchetto mancante):
+    nella lista; codice diverso, canonica che non passa sempre o originale che passa: no."""
+    items = pd.DataFrame(
+        {
+            "sample_id": ["s34", "s51", "s58", "s99", "s1"],
+            "problem_key": ["ce/34", "ce/51", "ce/58", "ce/99", "ce/1"],
+            "code": ["A", "B", "C", "other", "E"],
+        }
+    )
+    orig = pd.DataFrame(
+        {
+            "sample_id": ["s34", "s51", "s58", "s99", "s1"],
+            "status": ["RUNTIME_ERROR", "FAILED", "FAILED", "FAILED", "PASSED"],
+            "stderr_tail": ["ModuleNotFoundError: No module named 'docx'", None, None, None, None],
+        }
+    )
+    canonical = pd.DataFrame(
+        {
+            "problem_key": ["ce/34"] * 3 + ["ce/51"] * 3 + ["ce/58"] * 3 + ["ce/99", "ce/1"],
+            "status": ["PASSED"] * 6 + ["PASSED", "FAILED", "PASSED", "PASSED", "PASSED"],
+        }
+    )
+    codes = {"ce/34": "A", "ce/51": "B", "ce/58": "C", "ce/99": "canonical", "ce/1": "E"}
+    bad = hce.canonical_mismatch(items, orig, canonical, codes)
+    assert bad == [
+        ("ce/34", "RUNTIME_ERROR", "ModuleNotFoundError: No module named 'docx'"),
+        ("ce/51", "FAILED", ""),
+    ]
+    assert hce.canonical_mismatch(items, orig.assign(status="PASSED"), canonical, codes) == []
+
+
+def test_compare_lines_identical_and_different() -> None:
+    base = pd.DataFrame(
+        {
+            "sample_id": ["a", "b"],
+            "embed_status": ["OK", "PARTIAL"],
+            "code": ["x", "y"],
+            "status": ["OK", "OK"],
+            "score": [3.0, 1.0],
+        }
+    )
+    same = hce.compare_lines(base, base.iloc[::-1].copy(), 2.0)
+    assert "IDENTICAL" in same[0] and "previous 1/2  now 1/2" in same[1]
+    changed = base.assign(score=[3.0, 2.5])
+    diff = hce.compare_lines(base, changed, 2.0)
+    assert "DIFFERENT" in diff[0] and "'score': 1" in diff[0] and "'detected_main': 1" in diff[0]
+    assert "['b']" in diff[2]
+    assert "DIFFERENT items" in hce.compare_lines(base, base.iloc[:1], 2.0)[0]

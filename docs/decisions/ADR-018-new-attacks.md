@@ -232,6 +232,11 @@ dal protocollo, che prevede gli attacchi sul test con la configurazione congelat
   (`configs/execution/default.yaml`, scritti nel log), stessa sandbox e ripetizione una volta, da
   soli, dei campioni in `TIMEOUT` (ADR-007). Gli originali si eseguono una volta per livello; un
   marcato con codice identico all'originale ne eredita l'esito (conteggio nel log).
+  Configurazione **per livello** con gli stessi override dell'esecuzione delle catene (su L3
+  l'immagine `sandbox_l3`, ADR-016, da `bench.chains._image`); lo script si ferma se l'hash
+  dell'immagine non è quello delle canoniche del livello nello store, o se un originale identico
+  alla canonica fallisce mentre la canonica passa (correzione del 3 dicembre 2026: il primo giro di
+  L3 usava l'immagine di L1/L2 e il suo Pass@1 non vale, vedi `docs/modifiche_ramo.md`).
 - **Scritture e ripresa:** solo sotto `$WMB/p7b_human_code/` (fuori da `artifacts/`; il job esporta
   `WMB_WRITE_ROOT` sull'area, quindi lo store si legge soltanto): `<livello>/originals_exec.parquet`
   e `<livello>/<metodo>/<modello>/<config_hash>/items.parquet`, scritti in un file temporaneo e

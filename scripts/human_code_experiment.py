@@ -615,6 +615,40 @@ def pass_lines(rows: pd.DataFrame, seed_of: Callable[[str], int], n_boot: int) -
     return lines
 
 
+def compare_lines(old: pd.DataFrame, new: pd.DataFrame, threshold: float) -> list[str]:
+    """Confronto con un giro precedente (stesso seme, stesso codice): inserimento, codice marcato,
+    punteggio e decisione alla soglia principale devono essere identici."""
+    a = old.set_index("sample_id")
+    b = new.set_index("sample_id")
+    if set(a.index) != set(b.index):
+        return [f"  compare with previous run: DIFFERENT items ({len(a)} vs {len(b)})"]
+    a = a.loc[b.index]
+    checks = {
+        "embed_status": (a["embed_status"].astype(str) == b["embed_status"].astype(str)),
+        "code": (a["code"] == b["code"]),
+        "detect_status": (a["status"].astype(str) == b["status"].astype(str)),
+        "score": (a["score"].fillna(-1e9) == b["score"].fillna(-1e9)),
+        "detected_main": pd.Series(
+            hits(a.reset_index(), threshold) == hits(b.reset_index(), threshold), index=b.index
+        ),
+    }
+    n = len(b)
+    diff = {k: int((~v).sum()) for k, v in checks.items()}
+    tpr_old, tpr_new = (
+        int(hits(a.reset_index(), threshold).sum()),
+        int(hits(b.reset_index(), threshold).sum()),
+    )
+    verdict = "IDENTICAL" if not any(diff.values()) else "DIFFERENT"
+    lines = [
+        f"  compare with previous run: {verdict}  (differences per field over {n} items: {diff})",
+        f"    tpr main previous {tpr_old}/{n}  now {tpr_new}/{n}",
+    ]
+    if verdict == "DIFFERENT":
+        keys = sorted({k for v in checks.values() for k in v.index[~v]})[:10]
+        lines.append(f"    first differing sample_ids: {keys}")
+    return lines
+
+
 def embed_lines(table: pd.DataFrame) -> list[str]:
     n = len(table)
     statuses = dict(Counter(table["embed_status"].astype(str)))
@@ -646,13 +680,115 @@ def embed_lines(table: pd.DataFrame) -> list[str]:
 
 
 # ---------------------------------------------------------------------------- comandi
-def load(args: argparse.Namespace) -> tuple[Any, Any]:
+BASE_OVERRIDES = ("paths=cluster", "stage=detect", "splits=[test]",
+                  "detection.threshold_levels=[L1,L2]")  # fmt: skip
+
+
+def level_overrides(level: str, wmb: str) -> tuple[str, ...]:
+    """Override dell'esecuzione delle celle del livello, presi dalle catene (``bench.chains``):
+    su L3 l'immagine ``sandbox_l3`` con le dipendenze dei test di ClassEval (ADR-016)."""
+    from bench.chains import _image
+
+    return _image(wmb) if level == "L3" else ()
+
+
+def load_level(level: str | None) -> Any:
+    """Configurazione con l'ambiente di esecuzione delle celle del livello."""
     from bench.config.builder import load_experiment
+
+    base = load_experiment(list(BASE_OVERRIDES))
+    if level is None:
+        return base
+    extra = level_overrides(level, str(base.paths.wmb))
+    return load_experiment([*BASE_OVERRIDES, *extra]) if extra else base
+
+
+def load(args: argparse.Namespace) -> tuple[Any, Any]:
     from bench.store.artifact_store import ArtifactStore
 
-    cfg = load_experiment(["paths=cluster", "stage=detect", "splits=[test]",
-                           "detection.threshold_levels=[L1,L2]"])  # fmt: skip
+    cfg = load_level(None)
     return cfg, ArtifactStore(Path(args.artifacts or cfg.paths.artifacts))
+
+
+def canonical_image_hashes(store: Any, level: str) -> set[str]:
+    """Hash delle immagini con cui sono state eseguite le canoniche del livello nello store."""
+    from bench.pipeline.stage import Cell
+    from bench.pipeline.stages.execute import execution_ref
+
+    table = store.read_table(
+        execution_ref(Cell(source="canonical", level=level, language=LANGUAGE))
+    )
+    return set(table["sandbox_image_hash"].astype(str))
+
+
+def check_image(cfg: Any, store: Any, level: str) -> str:
+    """L'immagine della configurazione del livello è quella delle canoniche dello store (stessa
+    sandbox delle celle); altrimenti STOP. Restituisce l'hash."""
+    from bench.domain.errors import ConfigError
+    from bench.execution.sandbox import ApptainerSandbox
+
+    ex = cfg.execution
+    image = ApptainerSandbox(ex).image_hash if ex.sandbox == "apptainer" else "local"
+    expected = canonical_image_hashes(store, level)
+    same = expected == {image}
+    out(f"  execution image {ex.image_sif}  sha256 {image}")
+    out(f"  canonical execution of {level} in the store: images {sorted(expected)}  same: {same}")
+    if not same:
+        raise ConfigError(
+            f"{level}: execution image {image} differs from the canonical cells {sorted(expected)}"
+        )
+    return image
+
+
+def canonical_mismatch(
+    items: pd.DataFrame,
+    orig: pd.DataFrame,
+    canonical_exec: pd.DataFrame,
+    canonical_codes: dict[str, str],
+) -> list[tuple[str, str, str]]:
+    """Originali con lo stesso codice della canonica che passa nello store (tutte le ripetizioni)
+    ma non passano qui: (problem_key, stato, coda dello stderr). Lista vuota = coerente."""
+    passed = canonical_exec.groupby("problem_key")["status"].agg(
+        lambda s: bool((s == PASSED).all())
+    )
+    status = orig.set_index("sample_id")
+    bad = []
+    for row in items.itertuples():
+        key = str(row.problem_key)
+        if row.sample_id not in status.index or not passed.get(key, False):
+            continue
+        if canonical_codes.get(key) != row.code:
+            continue
+        got = str(status.loc[row.sample_id, "status"])
+        if got != PASSED:
+            raw = status.loc[row.sample_id].get("stderr_tail")
+            tail = ("" if raw is None or pd.isna(raw) else str(raw)).strip().splitlines()
+            bad.append((key, got, tail[-1] if tail else ""))
+    return bad
+
+
+def check_against_canonical(
+    store: Any, level: str, items: pd.DataFrame, orig: pd.DataFrame, executor: Any
+) -> None:
+    """STOP se un originale identico alla canonica fallisce mentre la canonica passa nello store
+    (ambiente di esecuzione diverso da quello delle celle)."""
+    from bench.domain.errors import ConfigError
+    from bench.pipeline.stage import Cell
+    from bench.pipeline.stages.execute import execution_ref
+
+    ref = execution_ref(Cell(source="canonical", level=level, language=LANGUAGE))
+    canonical_exec = store.read_table(ref)
+    codes = {
+        key: executor.executors[p.dataset].canonical(p) for key, p in executor.problems.items()
+    }
+    same = sum(codes.get(str(r.problem_key)) == r.code for r in items.itertuples())
+    bad = canonical_mismatch(items, orig, canonical_exec, codes)
+    out(f"  originals identical to the canonical: {same}; passing in the store but not here: "
+        f"{len(bad)}")  # fmt: skip
+    if bad:
+        for key, got, tail in bad:
+            out(f"    STOP {key}: {got}  {tail}")
+        raise ConfigError(f"{level}: {len(bad)} originals fail although the canonical passes")
 
 
 def git_head() -> str:
@@ -707,6 +843,7 @@ def level_plan(
 
     items = human_table(cfg, store, level)
     out(f"## level {level}")
+    check_image(cfg, store, level)
     for line in human_sources(cfg, store, level):
         out(f"  source {line}")
     problems = test_problems(store, level)
@@ -751,6 +888,28 @@ def level_plan(
     return items, problems, excluded
 
 
+def run_originals(
+    cfg: Any, store: Any, level: str, problems: dict[str, Any], tested: pd.DataFrame, path: Path
+) -> LevelExecutor | None:
+    """Esegue gli originali con test (una volta per livello) e li scrive dopo il controllo contro
+    le canoniche dello store; se il file c'è già lo riusa (nessun executor)."""
+    from bench.execution.executors import SampleToRun
+
+    if path.exists():
+        out(f"  originals: {path} exists, reused")
+        return None
+    start = time.perf_counter()
+    executor = LevelExecutor(cfg, store, level, problems)
+    out(f"  executor workers {executor.workers}  sandbox image {executor.sandbox.image_hash}")
+    samples = [SampleToRun(r.sample_id, r.problem_key, as_index(r.sample_index), r.code)
+               for r in tested.itertuples()]  # fmt: skip
+    table = exec_rows(executor.run(samples))
+    check_against_canonical(store, level, tested, table, executor)  # prima di scrivere
+    write_new(path, table)
+    out(f"  originals executed: {len(table)} in {time.perf_counter() - start:.1f}s")
+    return executor
+
+
 def run_level(
     cfg: Any, store: Any, views: list[View], level: str, args: argparse.Namespace
 ) -> None:
@@ -759,20 +918,8 @@ def run_level(
     items, problems, _ = level_plan(cfg, store, views, level, args)
     root = Path(args.out)
     tested = items[items["has_tests"]]
-    executor: LevelExecutor | None = None
     orig_path = root / level / ORIGINALS_FILE
-    if orig_path.exists():
-        out(f"  originals: {orig_path} exists, reused")
-    else:
-        start = time.perf_counter()
-        executor = LevelExecutor(cfg, store, level, problems)
-        out(f"  executor workers {executor.workers}  sandbox image {executor.sandbox.image_hash}")
-        samples = [SampleToRun(r.sample_id, r.problem_key, as_index(r.sample_index), r.code)
-                   for r in tested.itertuples()]  # fmt: skip
-        records = executor.run(samples)
-        table = exec_rows(records)
-        write_new(orig_path, table)
-        out(f"  originals executed: {len(table)} in {time.perf_counter() - start:.1f}s")
+    executor = run_originals(cfg, store, level, problems, tested, orig_path)
     orig = pd.read_parquet(orig_path).set_index("sample_id")
     for v in views:
         path = v.folder(root, level) / VIEW_FILE
@@ -824,6 +971,18 @@ def run_level(
             )
 
 
+def compare_view(args: argparse.Namespace, v: View, level: str, table: pd.DataFrame) -> None:
+    """Con ``--compare-with``: confronto della vista con quella del giro precedente."""
+    if not getattr(args, "compare_with", None):
+        return
+    old = v.folder(Path(args.compare_with), level) / VIEW_FILE
+    if not old.exists():
+        out(f"  compare: {old} missing")
+        return
+    for line in compare_lines(pd.read_parquet(old), table, v.threshold):
+        out(line)
+
+
 def report_level(
     cfg: Any, store: Any, views: list[View], level: str, args: argparse.Namespace
 ) -> None:
@@ -864,6 +1023,7 @@ def report_level(
         out("  embedding:")
         for line in embed_lines(table):
             out(line)
+        compare_view(args, v, level, table)
         neg = p6_neg_human(store, v, level)
         neg = neg[neg["sample_id"].isin(set(table["parent_id"]))]
         out("  detection: TPR on marked human code; FPR on the same code unmarked (P6 neg_human)")
@@ -924,6 +1084,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, default=None, help="items per level (trial)")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--report", action="store_true")
+    parser.add_argument(
+        "--compare-with",
+        default=None,
+        help="area of a previous run: embedding and detection must be identical",
+    )
     args = parser.parse_args(argv)
     cfg, store = load(args)
     check_out(Path(args.out), Path(store.root), args.dry_run or args.report)
@@ -932,7 +1097,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     levels = LEVELS if args.level == "all" else (args.level,)
     if args.dry_run:
         for level in levels:
-            items, problems, _ = level_plan(cfg, store, views, level, args)
+            items, problems, _ = level_plan(load_level(level), store, views, level, args)
             n_test = int(items["has_tests"].sum())
             out(f"  plan: {len(views)} views x {len(items)} items = {len(views) * len(items)} "
                 f"embeddings and detections; originals to execute {n_test}; marked to execute "
@@ -944,11 +1109,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.level == "all":
         parser.error("--level L1|L2|L3 is required without --dry-run")
+    lcfg = load_level(args.level)  # ambiente di esecuzione delle celle del livello
     if args.report:
-        report_level(cfg, store, views, args.level, args)
+        report_level(lcfg, store, views, args.level, args)
         return 0
-    run_level(cfg, store, views, args.level, args)
-    report_level(cfg, store, views, args.level, args)
+    run_level(lcfg, store, views, args.level, args)
+    report_level(lcfg, store, views, args.level, args)
     out("## done")
     return 0
 

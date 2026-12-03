@@ -14,6 +14,8 @@
 #   OUT       area d'uscita (default $WMB/p7b_human_code); il job esporta WMB_WRITE_ROOT=$OUT,
 #             quindi lo store degli artefatti si legge soltanto;
 #   LIMIT     item per livello (solo per la prova);
+#   COMPARE   area di un giro precedente: nel report, confronto di inserimento e rilevazione
+#             per vista (devono essere identici: stesso seme, stesso codice);
 #   CPUS, MEM, TIME  risorse del job (default 16, 64G, 540 minuti: defq arriva a 9 h).
 #
 # Il log del job va in $WMB/logs/p7b_human_code_<livello>_<jobid>.log; a job finito si copia in
@@ -36,6 +38,11 @@ HEAD7="$(git -C "$REPO_ROOT" rev-parse --short=7 HEAD)"
 LIMIT_ARG=""
 if [ -n "${LIMIT:-}" ]; then
     LIMIT_ARG="--limit $LIMIT"
+fi
+if [ -n "${COMPARE:-}" ]; then
+    [ -d "$COMPARE" ] || { echo "COMPARE=$COMPARE is not a directory" >&2; exit 2; }
+    [ "$COMPARE" != "$OUT" ] || { echo "COMPARE must differ from OUT" >&2; exit 2; }
+    LIMIT_ARG="$LIMIT_ARG --compare-with $COMPARE"
 fi
 EXCLUDE=()
 if [ -n "${WMB_EXCLUDE_NODES:-}" ]; then
