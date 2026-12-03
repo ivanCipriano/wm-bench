@@ -209,7 +209,7 @@ dal protocollo, che prevede gli attacchi sul test con la configurazione congelat
   `P7b_human_code_L2.txt`, `P7b_human_code_L3.txt` (v1, valida per inserimento, rilevazione e
   capacità), `P7b_human_code_L3_v2.txt` (Pass@1 di L3), `P7b_classeval_originals_check.txt`,
   `P7b_originals_errors_L1_L2.txt` e le ispezioni in sola lettura `P7b_inspect.txt`,
-  `P7b_inspect_p6_delta.txt`, `P7b_inspect_breaks.txt`. Non valgono `P7b_dry_run.txt` (v1) e il
+  `P7b_inspect_p6_delta.txt`, `P7b_inspect_breaks.txt`, `P7b_inspect_mbpp.txt`. Non valgono `P7b_dry_run.txt` (v1) e il
   Pass@1 della v1 di L3.
 - **Decisione** (PIPELINE di multimark v1.3.18, P7 ridotta, punto P7.b; decisioni dell'utente del
   2 dicembre 2026): si marca con `mcss` e `multimark` il **codice umano** della parte di test, con
