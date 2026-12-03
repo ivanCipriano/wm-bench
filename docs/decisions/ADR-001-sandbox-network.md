@@ -1,7 +1,8 @@
 # ADR-001 — Sandbox dei test: immagine, rete, formato, esecuzione
 
-- **Stato:** accettata (Milestone 4, 3 ottobre 2026). L'esito sui nodi `tnode` (defq) va aggiunto dopo
-  `scripts/check_sandbox.sh` (sezione *Verifica sul cluster*).
+- **Stato:** accettata (Milestone 4, 3 ottobre 2026) e verificata sui nodi `tnode` (defq): diagnosi del
+  4 ottobre, correzione con la decisione 10 ed esito di `scripts/check_sandbox.sh` (9/9 il 5 ottobre) nella
+  sezione *Verifica sul cluster* (log `M4_cluster.txt`).
 - **Contesto:** SPEC §11; cluster_info §5 (Apptainer 1.1.9 via modulo, `--fakeroot` e `--network none`
   funzionanti sul nodo di login, **niente squashfuse**), §6 (i nodi di calcolo hanno internet).
 

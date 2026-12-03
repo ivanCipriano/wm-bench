@@ -195,6 +195,12 @@ dal protocollo, che prevede gli attacchi sul test con la configurazione congelat
   solo con T1.6 e T2.5; per il resto l'uscita non cambia. `src/bench/report.py` non cambia: il
   report di default dei cinque metodi resta lo stesso byte per byte e le celle di P7.a non ci
   entrano (includerle è un passo successivo, da decidere).
+- **Aggiornamento (28 novembre 2026, 075b7eb):** il report comprende P7.a con l'opzione
+  `scripts/report.py --with-p7a` (T1.6 e T2.5 di ACW, STONE e MCGMark su L1 e L2 in `metrics_long`
+  e nella tabella separata `attacks_P7a`; le altre tabelle e le figure restano senza). Senza
+  l'opzione il report è lo stesso byte per byte. Il report per la tesi è
+  `$WMB/report_tesi_20261128_v2` (`--with-p7a --with-capacity`, `docs/modifiche_ramo.md`).
+  `--with-p7a` non si combina con `--with-posthoc`: i post-hoc stanno nel report di P6.
 
 ## 6. P7.b: codice umano marcato con i post-hoc (2 dicembre 2026)
 

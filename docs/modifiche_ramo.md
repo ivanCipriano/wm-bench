@@ -1,7 +1,9 @@
 # Modifiche del ramo `posthoc-multimark` rispetto a `main`
 
 Confronto fra `main` (a64f4ea, 10 novembre 2026, punto di partenza del ramo; `main` non è andato
-avanti) e `posthoc-multimark` (9740349, 25 novembre 2026): 92 commit. Il benchmark si descrive in
+avanti) e `posthoc-multimark` (3599c30, 3 dicembre 2026): 135 commit, più il commit di
+documentazione che aggiorna questa intestazione (la prima versione arrivava a 9740349, 25 novembre,
+92 commit; le righe 22–27 aggiungono i commit di codice fra le due). Il benchmark si descrive in
 due parti:
 
 - **Benchmark dei cinque metodi** (SWEET, ACW, STONE, PromptMark, MCGMark): `main` a a64f4ea più
@@ -14,7 +16,8 @@ righe di metriche nuove, valori esistenti identici; **comportamento** = un risul
 I valori identici sono verificati dai test di confronto con le metriche registrate prima delle
 modifiche comuni (`tests/unit/test_metrics_compat.py`, commit 0d175f5, ADR-017). Le catene dei cinque
 metodi (`bench.chains.all_steps`) sono identiche a quelle di `main`: 159 passi con le stesse chiavi,
-override e dipendenze; il ramo aggiunge solo i 234 passi di `mcss` e `multimark`.
+override e dipendenze; il ramo aggiunge solo i 234 passi di `mcss` e `multimark` e, in coda, i passi di
+P7.a (`bench.chains.p7a_steps`, riga 25), che si lanciano solo con `--only`.
 
 ## Tabella
 
@@ -41,6 +44,12 @@ override e dipendenze; il ramo aggiunge solo i 234 passi di `mcss` e `multimark`
 | 19 | Report della tesi (28 novembre 2026): `scripts/report.py --with-p7a` (T1.6 e T2.5 di ACW, STONE e MCGMark su L1 e L2 in `metrics_long` e nella tabella `attacks_P7a`) e `--with-capacity` (colonne `message_accuracy`, `bit_accuracy`, `message_accuracy_detected` nelle tabelle degli attacchi, solo MCGMark; curve `capacity_by_sites_mcgmark_<livello>` con fasce a giri 1–23, 24–47, 48–95, 96+ e `capacity_by_loc_mcgmark_<livello>`); guardia: una cartella `--out` esistente si rifiuta; fasce e tabella della cella spostate da `scripts/report_capacity.py` a `bench.metrics.capacity_bands` | Estensione (report) | Nessuno sui dati; senza le opzioni il report è lo stesso byte per byte (test) | 075b7eb, e8aa553, 48df67f (figure) |
 | 20 | Esperimento P7.b (2 dicembre 2026): `scripts/human_code_experiment.py` marca con `mcss` e `multimark` (configurazioni e soglie congelate di P6) il codice umano del test usato da P6 come `neg_human` (L1, L2, L3 ClassEval), due viste per modello, FPR letto dalla rilevazione di P6, Pass@1 degli originali e ΔPass@1 accoppiato; sbatch `scripts/cluster/human_code_experiment.sh` (un job per livello, `WMB_WRITE_ROOT` sull'area `$WMB/p7b_human_code/`) | Estensione (script nuovo) | Nessuno: script a sé, legge lo store e scrive solo nella sua area; codice comune invariato | 866a18f, 19fe0f9 (L3 solo ClassEval), c9d738e (ambiente di esecuzione per livello, `sandbox_l3`); ADR-018 §6; `docs/deviations.md` (P7.b); `tests/unit/test_human_code_experiment.py` |
 | 21 | Ispezioni in sola lettura di P7.b (3 dicembre 2026): `scripts/p7b_inspect.py` (classi di ClassEval rotte, item di L2, punteggi di prudent, `bit_accuracy`; riesegue con gli executor delle celle e scrive solo in `$WMB/p7b_inspect/`), `scripts/p7b_inspect_p6_delta.py` (rotti e riparati del codice generato di P6, ΔPass@1 ricalcolato) e `scripts/p7b_inspect_breaks.py` (codenet/p03157 e ClassEval_35 per intero, durate di P6, `check_renaming`) | Estensione (script nuovi) | Nessuno: leggono lo store; nessuna cella né log esistente cambia | dcbbc16, 410a17b, 2c01e70; `tests/unit/test_p7b_inspect*.py` |
+| 22 | Report del test esteso ai post-hoc (26 novembre 2026): `scripts/check_attacks.py` (`--level`, punti scelti), `scripts/check_m12.py` e `src/bench/report.py` (`--with-posthoc`, colonna `label` per più configurazioni per modello e linguaggio) | Estensione (report) | Nessuno: senza `--with-posthoc` il report dei cinque metodi è invariato | 7a12a0e; `docs/deviations.md` (P6, «Report del test esteso ai post-hoc») |
+| 23 | T3.1 dei post-hoc multi-bit: inserimento `PARTIAL` contato come riuscito nella ri-marcatura (prima `TOOL_ERROR` su quasi tutto il test); `scripts/set_aside_t3_1_posthoc.py` mette da parte i risultati vecchi (v1, poi anche rilevazione e metriche della v2 con `--stage detect`) | Estensione (correzione dopo il congelamento) | Nessuno: ACW, hash degli attacchi e file congelati invariati | 6695985, 862781c; `docs/deviations.md` (P6, T3.1 rilanciato) |
+| 24 | Esempi di codice per la tesi dal test: `scripts/report_attack_examples.py` (marchio e 16 punti d'attacco, scelta fissata da seme e lunghezza, Markdown e LaTeX) | Estensione (report) | Nessuno: sola lettura | b73170c |
+| 25 | Catene di P7.a: T1.6 e T2.5 su L1 e L2 test, solo python, per ACW, STONE e MCGMark (`bench.chains.p7a_steps`, in coda, solo con `--only`; ACW anche ridotta); `check_attacks.py --level L2` per P7.a; `estimate_closing_cost.py` con la regola delle risorse per metodo e `--only` | Benchmark dei cinque metodi (celle nuove) | **Additivo**, solo ACW, STONE e MCGMark: celle d'attacco nuove sul test; i 393 passi di prima e le celle esistenti sono identici | cf19aa3; ADR-018 §5; `docs/deviations.md` (P7.a) |
+| 26 | Catene più robuste: nessun invio dietro un passo `FAILED` (`DEP_FAILED`, job in attesa cancellati), cancellazioni per dipendenza senza tentativo consumato, timeout dei comandi SLURM (`SubmitTimeout`), stato salvato anche a giro interrotto, avviso sul token di Sourcery oltre 12 giorni | Estensione (correzione tecnica, vale per tutti) | Nessuno sui dati: cambia solo come il ciclo delle catene invia e si ferma | 301ef4b; `docs/deviations.md` (P7.a, «Catene: niente invii dietro un passo fallito») |
+| 27 | Comandi del cluster per i test e il report della tesi in `scripts/cluster/` (`test_report_p7.sh`, `report_tesi_v2.sh`) | Estensione (script) | Nessuno | 8aabf65 |
 
 ## Avvisi per chi lavora sui cinque metodi
 

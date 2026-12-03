@@ -1,87 +1,73 @@
 # Handoff: ripresa del lavoro sul ramo `posthoc-multimark`
 
-Scritto il 28 novembre 2026. Serve a una sessione nuova per riprendere senza perdere niente. Prima di
-qualsiasi lavoro valgono `CLAUDE.md`, `SPEC.md` e `docs/cluster_info.md` (in caso di conflitto prevale
-`docs/cluster_info.md`). Nel file non ci sono token né indirizzi email. Il token di Sourcery sta solo in
-`~/.config/wmb/sourcery_token` sul cluster.
+Scritto il 28 novembre 2026, aggiornato il 3 dicembre 2026 (P7.a e P7.b chiuse). Serve a una sessione
+nuova per riprendere senza perdere niente. Prima di qualsiasi lavoro valgono `CLAUDE.md`, `SPEC.md` e
+`docs/cluster_info.md` (in caso di conflitto prevale `docs/cluster_info.md`). Nel file non ci sono token
+né indirizzi email. Il token di Sourcery sta solo in `~/.config/wmb/sourcery_token` sul cluster.
 
 ## 1. Stato del ramo
 
-- **Ultimo commit:** `301ef4b` (27 novembre 2026), «[P7] chains: niente invii dietro un passo FAILED
-  (DEP_FAILED …), timeout dei comandi SLURM, riga tick start, avviso sul token di Sourcery oltre 12
-  giorni». Il ramo locale coincide con `origin/posthoc-multimark`. **Non ci sono commit locali da
-  pushare**, a parte il commit di questo file, se viene fatto.
+- **Ultimo commit:** quello di questo aggiornamento, dopo `3599c30` (3 dicembre 2026, «[P7] docs: esito
+  di P7.b e rettifica del ΔPass@1 di P6»). Il push lo fa l'utente: i commit locali dopo l'ultimo push
+  vanno controllati con `git status` / `git log origin/posthoc-multimark..`.
 - **Rispetto a `main`:** `main` è fermo ad `a64f4ea` (10 novembre 2026), il punto di partenza del ramo.
-  Il ramo ha 111 commit in più. Il dettaglio, con l'effetto sui cinque metodi, è in
-  `docs/modifiche_ramo.md`, che arriva fino a `9740349` (25 novembre). In sintesi:
+  Il dettaglio dei commit, con l'effetto sui cinque metodi, è in `docs/modifiche_ramo.md` (aggiornato
+  al 3 dicembre). In sintesi:
   - **benchmark dei cinque metodi** (SWEET, ACW, STONE, PromptMark, MCGMark): `main` più D42 (limite
-    di tempo sulle chiamate a Sourcery di ACW). Il codice che corrisponde esattamente è `ed59236`;
+    di tempo sulle chiamate a Sourcery di ACW). Il codice che corrisponde esattamente è `ed59236`. Sul
+    ramo si aggiungono solo celle nuove (P7.a) e righe di metriche nuove (capacità di MCGMark), con
+    i valori esistenti identici;
   - **estensione per il metodo della tesi** (`mcss`, `multimark`): ambiente `posthoc`, adapter e
     shim, metriche multi-bit comuni (ADR-017), attacchi nuovi T1.6 e T2.5 (ADR-018), congelamento
     dei post-hoc e controllo sul test (ADR-019), catene. Il congelamento P6 ha il tag `p6-freeze`.
-- **Dopo `9740349`** (non ancora in `docs/modifiche_ramo.md`):
-  - P6 sul test di `mcss` e `multimark`: report (`7a12a0e`, `92856bc`), correzione di T3.1 dei
-    post-hoc con `PARTIAL` (`6695985`) e rilevazione rifatta con la v3 (`862781c`, `b6a6156`),
-    esempi di codice per la tesi (`b73170c`, `b003255`);
-  - P7.a: catene di T1.6 e T2.5 su L1 e L2 test per ACW, STONE e MCGMark (`cf19aa3`), stime e prova
-    a vuoto (`eac622b`, `8f5588a`), risultati di STONE e MCGMark (`ea26d08`, `3ecc725`);
-  - catene più robuste (`301ef4b`).
-- **Fuori dal controllo di versione:** `docs/da_lanciare/` non è tracciata e contiene
-  `analisi_benchmark.md` (analisi del benchmark ad `a64f4ea`, fatta in una sessione separata),
-  `comando_completo.txt` e `completezza_cinque.py`. Lo script è identico a quello della §3.1.
+- **Fasi chiuse dopo P6:**
+  - **P7.a** (ADR-018 §5): T1.6 e T2.5 sul test di L1 e L2, solo python, per ACW, STONE e MCGMark.
+    Log `P7a_attacks_test_{stone,mcgmark}_L{1,2}.txt`, `P7a_baseline_stone_mcgmark.txt` e, per ACW,
+    il log di `8070a6a`;
+  - **ricalcolo delle metriche di MCGMark** (28 novembre) e **report finale per la tesi**
+    `$WMB/report_tesi_20261128_v2` (29 novembre; `docs/modifiche_ramo.md`);
+  - **P7.b** (ADR-018 §6, chiusa il 3 dicembre): `mcss` e `multimark` sul codice umano del test.
+    Esito e rettifica del ΔPass@1 di P6 in `docs/deviations.md` (voci P6 e P7.b); log `P7b_*`.
+- **Prossimo passo: P7.c** (pipeline di multimark, P7 ridotta):
+  - P7.c(1) flip rate per canale: script in sola lettura; va prima verificato che l'`extra` della
+    rilevazione abbia le letture per sito (`sites`) su tutte le celle;
+  - P7.c(2) T2.1 per singolo canale: tocca `configs/attack/t2_1_refactor.yaml`, congelato dopo P6,
+    quindi serve prima una decisione dell'utente (attacco nuovo o file nuovo).
+- **Fuori dal controllo di versione:** `docs/da_lanciare/` non è tracciata (`analisi_benchmark.md`,
+  `comando_completo.txt`, `completezza_cinque.py` e copie di script ora committati in `scripts/`:
+  possono divergere, vale la versione in `scripts/`). Non va committata.
 
 ## 2. Stato dei risultati sul cluster
 
 Radici: `WMB=/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench` (artefatti in `$WMB/artifacts`, log
 in `$WMB/logs`) e `REPO=/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench`.
 
-**Completo** (da `docs/provenienza_risultati.md`, 25 novembre, e dai log di P6 e P7.a):
+**Completo:**
 
 - **i cinque metodi:** sviluppo, calibrazione, scelta e congelamento; L1 test con gli attacchi
-  della M10–M11 e l'impercettibilità della M12; L2 e L3 test con T2.4k. Fra questi c'è anche ACW
-  su L3, rifatto con D42 dopo il blocco del 5–12 novembre;
+  della M10–M11 e l'impercettibilità della M12; L2 e L3 test con T2.4k (ACW su L3 rifatto con D42).
+  Controllo di completezza del 28 novembre (`$WMB/logs/completezza_cinque.txt`, §3.1): **nessuna
+  cella incompleta** in tutto il benchmark;
+- **P7.a:** tutte le catene `DONE` (`scripts/chains.py status` del 28 novembre; per ACW le 8 catene
+  ridotte e complete rilanciate con il token rinnovato il 27 novembre);
+- **metriche di MCGMark ricalcolate** (98 celle di test, 0 valori cambiati, righe di capacità nuove);
 - **`mcss` e `multimark`:** parte di test P6 su L1, L2 e ClassEval (log `P6_*`), con T3.1 rifatto
   nella v3;
-- **P7.a di STONE e MCGMark:** T1.6 e T2.5 su L1 e L2 test, solo python (log
-  `P7a_attacks_test_{stone,mcgmark}_L{1,2}.txt` e `P7a_baseline_stone_mcgmark.txt`).
+- **P7.b:** tabelle in `$WMB/p7b_human_code/` (v1: L1, L2, L3) e `$WMB/p7b_human_code_v2/L3` (Pass@1
+  di L3 con `sandbox_l3`); riesecuzioni delle ispezioni in `$WMB/p7b_inspect/`. Non si committano.
 
-**Rilanciato:** le rilevazioni P7.a di ACW (T1.6 e T2.5, L1 e L2, varianti ridotta e completa),
-lanciate dall'utente il 27–28 novembre 2026 con il token nuovo. **Non è ancora verificato** che le
-catene siano arrivate a `DONE`: va controllato con `scripts/chains.py status` **prima** del controllo
-di completezza (§3.1).
+**Report:** `$WMB/report_tesi_20261128_v2` (cinque metodi con P7.a e capacità, da usare nella tesi) e
+il report di P6 (v3, post-hoc). `--with-p7a` non si combina con `--with-posthoc`, quindi i report sono
+due; i valori comuni sono gli stessi.
 
-- **Perché:** tutti i 24 job di rilevazione erano falliti al canarino (`FatalShimError`) perché la
-  prova di Sourcery era scaduta. Il token è stato rinnovato il 27 novembre.
-- **Ordine del rilancio:** `git pull`, canarino, `scancel` dei job ACW rimasti, `reset` degli 8 passi
-  e poi il ciclo:
+**Da fare più avanti (solo figure, i dati non cambiano):** etichette `n` sovrapposte nelle curve di
+capacità di MCGMark e asse x condiviso in `tpr_vs_intensity_<attacco>` (`docs/modifiche_ramo.md`).
 
-  ```bash
-  cd "$REPO"; PY="$WMB/bench-core/bin/python"
-  ACW=(); for l in L1 L2; do for a in T1.6 T2.5; do ACW+=(--only "acw/$l/$a-reduced/" --only "acw/$l/$a/"); done; done
-  "$PY" scripts/chains.py reset --owner ivan "${ACW[@]}" --reason "Sourcery token expired (canary), renewed 2026-11-27"
-  "$PY" scripts/chains.py run  --owner ivan --with-acw "${ACW[@]}" --dry-run
-  "$PY" scripts/chains.py loop --owner ivan --with-acw "${ACW[@]}"
-  ```
+## 3. Comandi del 28 novembre (eseguiti, restano come riferimento)
 
-- **Da controllare, nell'ordine:**
-  1. che le 8 catene di ACW siano `DONE`:
-     `"$PY" scripts/chains.py status --owner ivan "${ACW[@]}"`;
-  2. il controllo di completezza (§3.1);
-  3. i risultati, con `scripts/check_attacks.py acw T1.6|T2.5 [--level L2]`.
-
-**Manca:**
-
-- **Ricalcolo delle metriche di MCGMark: necessario.** La tesi mostra la capacità sotto attacco di
-  MCGMark. Basta la fase `metrics` con `force=true` (§3.2). Le celle di M10 e M11 non hanno
-  `message_accuracy_detected` né la capacità sulle celle con attacco, perché sono calcolate prima di
-  ADR-017. Le metriche P7.a di MCGMark invece le hanno: senza il ricalcolo le tabelle di MCGMark
-  restano miste.
-- **Figure della tesi, in PDF.** Vanno generate dal ramo, compresi P7.a e le metriche di MCGMark
-  ricalcolate, in una cartella nuova sotto `$WMB`. Prima va verificato quali figure produce già il
-  report (`scripts/report.py` e gli script `report_*.py`).
-- **Controllo di completezza dei cinque metodi:** `completezza_cinque.txt`, §3.1, mai lanciato.
-
-## 3. Comandi pronti, non ancora lanciati
+Stato al 3 dicembre 2026: §3.1 lanciato il 28 novembre (`completezza_cinque.txt`, nessuna cella
+incompleta); §3.2 superato dal ricalcolo del 28 novembre (`docs/modifiche_ramo.md`); §3.3 già fatto il
+25 novembre (`$WMB/logs/acw_l3_deepseek_failed.txt`, commit 9749ca4 e 7bf23b4). I comandi restano qui solo come riferimento.
 
 Variabili comuni (nodo di accesso, dalla radice del clone):
 
@@ -550,10 +536,12 @@ fi
    - **P7.a** (ADR-018 §5, decisione del 26 novembre 2026) è T1.6 e T2.5 sul test di L1 e L2, solo
      python, per **ACW, STONE e MCGMark** (i metodi del proprietario `ivan`). SWEET e PromptMark
      (account di Simone) restano fuori.
-   - Stato: STONE e MCGMark finiti; ACW rilanciato il 27–28 novembre, ma `DONE` non ancora
-     verificato (§2).
-   - Da confermare con il controllo di completezza.
+   - Stato (aggiornato il 3 dicembre): **chiusa.** STONE e MCGMark finiti; ACW rilanciato il 27–28
+     novembre e arrivato a `DONE` (`chains.py status` del 28 novembre, log di `check_attacks.py` in
+     `8070a6a`); il controllo di completezza del 28 novembre non trova celle incomplete.
 2. **Il token scaduto ha toccato rilevazioni di ACW fuori da P7.a?**
+   - **Aggiornamento del 3 dicembre:** il controllo di completezza del 28 novembre non trova celle
+     mancanti, nemmeno di ACW fuori da P7.a. Il controllo con `sacct` qui sotto non risulta fatto.
    - **Risposta probabile: no.** Il canarino ferma il worker all'avvio (`FatalShimError`), quindi un
      job con il token scaduto non scrive risultati: lascia la cella mancante, non sbagliata. Inoltre
      l'ultimo lavoro di ACW prima di P7.a risulta finito il 13 novembre (L3, T2.4k).
@@ -591,8 +579,8 @@ fi
      - T2.1 con `b = all` colpisce più canali insieme;
      - i negativi non vengono attaccati;
      - il criterio dell'HPO non considera l'impercettibilità.
-   - **Unico seguito pratico per i cinque:** il ricalcolo delle metriche di MCGMark (§3.2), che è
-     necessario perché la tesi mostra la capacità sotto attacco di MCGMark.
+   - **Unico seguito pratico per i cinque:** il ricalcolo delle metriche di MCGMark, **fatto il 28
+     novembre** (`docs/modifiche_ramo.md`, «Ricalcolo delle metriche di MCGMark»).
 
 ## 5. Documenti e log
 
@@ -603,10 +591,11 @@ fi
   ricalcolo di MCGMark, cause dei `FAILED` di DeepSeek);
 - `docs/provenienza_risultati.md`: commit dei risultati per metodo, livello e parte; celle senza
   commit (account di Simone); conteggi di D42;
-- `docs/deviations.md` (D42, P6, P7.a), `docs/results_notes.md` (R1–R5), ADR-017, ADR-018 e
-  ADR-019 in `docs/decisions/`, audit in `docs/audit/`;
-- `docs/milestone_logs/`: log committati (`P6_*`, `P7a_*`, `M10_*`–`M13_*`), da non sovrascrivere
-  mai.
+- `docs/deviations.md` (D42, P6 con la rettifica del ΔPass@1, P7.a, P7.b con l'esito),
+  `docs/results_notes.md` (R1–R9), ADR-017, ADR-018 (§5 P7.a, §6 P7.b) e ADR-019 in
+  `docs/decisions/`, audit in `docs/audit/`;
+- `docs/milestone_logs/`: log committati (`P6_*`, `P7a_*`, `P7b_*`, `P7_*`, `M10_*`–`M13_*`), da non
+  sovrascrivere mai.
 
 **Log già prodotti sul cluster, in `$WMB/logs/`:**
 
@@ -616,7 +605,10 @@ fi
   ha saltato la rilevazione per un percorso sbagliato; vale il v2;
 - `acw_l3_deepseek_failed.txt`: cause dei `FAILED` di DeepSeek su L3;
 - `chains/loop_ivan.log` e i file di stato delle catene (`state_<owner>__<runner>.json`);
-- da produrre: `completezza_cinque.txt` (§3.1).
+- `completezza_cinque.txt` (§3.1, 28 novembre);
+- `mcgmark_metrics_recompute_check_v2.txt` (ricalcolo di MCGMark; il primo controllo, senza `_v2`,
+  non vale);
+- `P7_report_tesi_20261128_v2.txt` e `P7_report_tests_*.txt` (report della tesi e suoi test).
 
 ## 6. Regole da ricordare
 
