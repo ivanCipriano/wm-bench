@@ -199,3 +199,63 @@ def test_compare_sites_aligned_only() -> None:
     assert (got["names"]["flips"], got["names"]["voted"]) == (2, 2)
     assert (got["names"]["flips_aligned"], got["names"]["voted_aligned"]) == (0, 0)
     assert (got["square"]["flips_aligned"], got["square"]["voted_aligned"]) == (1, 1)
+
+
+def test_applied_type() -> None:
+    assert fr.applied_type(json.dumps({"applied": ["comparison_flip"]})) == "comparison_flip"
+    assert fr.applied_type(json.dumps({"applied": []})) is None
+    assert fr.applied_type(json.dumps({"applied": ["a", "b"]})) is None
+    assert fr.applied_type("not json") is None
+    assert fr.applied_type(None) is None
+
+
+def test_hits_follow_metrics_decision() -> None:
+    table = pd.DataFrame({"score": [2.0, 1.0, None, 3.0], "status": ["OK", "OK", "OK", "FAILED"],
+                          "embed_status": ["OK", "OK", "OK", "OK"]})  # fmt: skip
+    assert fr.hits(table, 1.5).tolist() == [True, False, False, False]
+
+
+def test_tpr_table_and_few_samples() -> None:
+    parts = {
+        ("multimark", "prudent", "comparison_flip"): {
+            "deep": np.array([("p1", True), ("p2", False)] * 20, dtype=object),
+            "qwen": np.array([("p1", True), ("p2", True)] * 20, dtype=object),
+        },
+        ("multimark", "prudent", "ruff:use-any"): {
+            "qwen": np.array([("p1", False)] * 5, dtype=object),
+        },
+    }
+    tpr = fr.tpr_table(parts, 1, 50, lambda a, b, c: 3)
+    row = {(r.type, r.model): r for r in tpr.itertuples()}
+    assert row[("comparison_flip", "deep")].tpr == 0.5 and row[("comparison_flip", "qwen")].tpr == 1
+    assert row[("comparison_flip", "mean")].tpr == 0.75 and row[("comparison_flip", "mean")].n == 40
+    assert row[("ruff:use-any", "qwen")].few and not row[("comparison_flip", "deep")].few
+
+
+def test_by_type_tables_and_outputs(tmp_path: Path) -> None:
+    tpr = pd.DataFrame({
+        "method": ["multimark"] * 3, "config": ["prudent"] * 3,
+        "type": ["comparison_flip", "comparison_flip", "ruff:use-any"],
+        "model": ["qwen", "mean", "mean"], "n": [40, 40, 5], "tpr": [0.5, 0.5, 0.0],
+        "tpr_lo": [0.4, 0.4, 0.0], "tpr_hi": [0.6, 0.6, 0.0], "few": [False, False, True],
+    })  # fmt: skip
+    tpr.loc[len(tpr)] = ["multimark", "prudent", "ruff:use-any", "qwen", 5, 0.0, 0.0, 0.0, True]
+    base = {"method": "multimark", "config": "prudent", "model": "mean"}
+    rows = pd.DataFrame([
+        {**base, "type": "comparison_flip", "channel": "compare_dir", "flip_aligned": 0.9},
+        {**base, "type": "comparison_flip", "channel": "ALL", "flip_aligned": 0.2},
+        {**base, "type": "ruff:use-any", "channel": "ALL", "flip_aligned": 0.0},
+    ])  # fmt: skip
+    flip, table = fr.by_type_tables(rows, tpr)
+    tab = flip["prudent"]
+    assert list(tab.columns) == ["compare_dir", "ALL"]
+    assert list(tab.index) == ["comparison_flip", "ruff:use-any *"]
+    assert table.loc["comparison_flip", "prudent"] == "0.500"
+    assert table.loc["ruff:use-any", "prudent"] == "0.000*"
+    for col in ("flip", "gone", "new"):
+        rows[col] = 0.0
+        rows[f"{col}_lo"] = rows[f"{col}_hi"] = 0.0
+    rows["flip_aligned_lo"] = rows["flip_aligned_hi"] = 0.0
+    rows["voted"] = rows["voted_aligned"] = 1
+    fr.write_by_type(rows, tpr, tmp_path / "out")
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == sorted(fr.BY_TYPE_FILES)
