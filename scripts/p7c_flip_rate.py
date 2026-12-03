@@ -496,7 +496,18 @@ def load_detection(store: Any, t: Table) -> pd.DataFrame:
     cols = [c for c in keep if c in table.columns]
     df = table[cols].copy()
     df["sites"] = [parse_sites(x) for x in table["extra_json"]]
+    df["agreement"] = [extra_field(x, "agreement") for x in table["extra_json"]]
     return df
+
+
+def extra_field(extra_json: Any, name: str) -> Any:
+    """Un campo di ``extra_json`` (``None`` se manca o non si legge)."""
+    if not isinstance(extra_json, str) or not extra_json:
+        return None
+    try:
+        return json.loads(extra_json).get(name)
+    except (json.JSONDecodeError, AttributeError):
+        return None
 
 
 def attack_status(store: Any, t: Table) -> dict[str, str]:
@@ -883,17 +894,25 @@ def sample_picks(
 # ---------------------------------------------------------------------------- T2.1 per tipo
 BY_TYPE_ATTACK, BY_TYPE_LEVEL, BY_TYPE_B = "T2.1", "L1", 1
 FEW_SAMPLES = 30
-SAME_TPR = 1e-9  # TPR dell'intera cella uguale a quella di P6
 FEW_MARK = "*"
+SAME_TPR = 1e-9  # TPR dell'intera cella uguale a quella di P6
+SPLIT_MODELS = ("ruff:inline-immediately-returned-variable",)  # i due modelli anche in tabella
+TPR_MEASURES = ("tpr_clean", "tpr_attacked", "delta_tpr")
+CHANCE = 0.5
 BY_TYPE_LIMIT = (
     "the sample subsets change from type to type (a type is drawn among those applicable to the"
-    " sample), so the TPRs of different types are not directly comparable; the flip per channel"
-    " is (it compares each sample with itself)"
+    " sample), so the attacked TPRs of different types are not directly comparable; delta_tpr ="
+    " clean - attacked on the same samples (same frozen threshold, paired bootstrap per problem)"
+    " is, and so is the flip per channel"
 )
+MEAN_N_NOTE = "n of the 'mean' rows = minimum of the two models"
 BY_TYPE_FILES = (
-    "t2_1_by_type_long.csv", "t2_1_by_type_tpr.csv", "T2_1_by_type_flip_aligned.md",
-    "T2_1_by_type_flip_aligned.tex", "T2_1_by_type_tpr.md", "T2_1_by_type_tpr.tex",
+    "t2_1_by_type_long.csv", "t2_1_by_type_tpr.csv", "t2_1_by_type_new_sites.csv",
+    "T2_1_by_type_flip_aligned.md", "T2_1_by_type_flip_aligned.tex", "T2_1_by_type_tpr.md",
+    "T2_1_by_type_tpr.tex",
 )  # fmt: skip
+LIBRARY = Path(__file__).resolve().parent.parent / "third_party" / "multimark"
+AGREE_COUNTS = ("new_votes", "new_agree", "common_votes", "common_agree")
 
 
 def applied_type(detail_json: Any) -> str | None:
@@ -921,30 +940,105 @@ def hits(table: pd.DataFrame, threshold: float) -> np.ndarray:
 def per_problem(problems: Sequence[str], values: np.ndarray, order: list[str]) -> np.ndarray:
     """Matrice 2 × problemi: somma dei valori e numero di campioni per problema."""
     pos = {p: i for i, p in enumerate(order)}
-    out = np.zeros((2, len(order)))
+    out_m = np.zeros((2, len(order)))
     for p, v in zip(problems, values, strict=True):
-        out[0, pos[p]] += float(v)
-        out[1, pos[p]] += 1
-    return out
+        out_m[0, pos[p]] += float(v)
+        out_m[1, pos[p]] += 1
+    return out_m
 
 
+# ------------------------------------------------------------ voti contro il bit atteso
+def library_config(adapter: Any, hp: dict[str, Any]) -> tuple[Any, int]:
+    """``Config`` della libreria e chiave k1 come le costruisce lo shim (``shim_base.setup``)."""
+    try:
+        from multimark.config import Config
+    except ImportError:
+        sys.path.insert(0, str(LIBRARY))
+        from multimark.config import Config
+    native = dict(adapter.to_native_hparams(hp))
+    seed = int(native.pop("registry_seed"))
+    native = {k: v for k, v in native.items() if not k.startswith("names_neural_")}
+    return Config(registry_seed=seed, **native), int(adapter.key("k1"))
+
+
+def vote_agreement(
+    code: str, expected: str, key: int, lib_cfg: Any
+) -> tuple[dict[tuple, int], float] | None:
+    """Voti del codice contro il bit atteso della parola di codice, con gli stessi passi di
+    ``multimark.detect.detect`` (sola lettura, il codice non si esegue).
+
+    Returns:
+        ``None`` se il codice non si analizza; altrimenti (per ogni chiave come i record di
+        ``sites``, con ``names_b1`` per il secondo bit di un nome, 1 se il voto concorda e 0
+        altrimenti, senza le chiavi ripetute; accordo pesato su tutti i voti, da confrontare con
+        ``extra["agreement"]`` della rilevazione).
+    """
+    from multimark._astindex import AstIndex
+    from multimark.codec import encode
+    from multimark.detect import _load_weights
+    from multimark.embed import message_to_bits
+    from multimark.layout import build_layout, read_votes
+
+    try:
+        index = AstIndex.from_code(code)
+    except (SyntaxError, ValueError):
+        return None
+    layout = build_layout(index, lib_cfg, key)
+    votes = read_votes(layout, key, lib_cfg, _load_weights(lib_cfg))
+    cw = encode(message_to_bits(expected, lib_cfg.message_bits), lib_cfg.t, lib_cfg.code_matrix)
+    total = float(sum(v.weight for v in votes if cw[v.index] == v.value))
+    by_slot: dict[int, list[Any]] = {}
+    for v in votes:
+        by_slot.setdefault(id(v.slot), []).append(v)
+    out_d: dict[tuple, int] = {}
+    dups: set[tuple] = set()
+    for slot in layout.slots:
+        unit = slot.site.unit if slot.site is not None else slot.name.unit
+        rank = slot.site.rank if slot.site is not None else slot.name.rank
+        for j, v in enumerate(by_slot.get(id(slot), [])):
+            channel = slot.channel if j == 0 else f"{slot.channel}_b1"
+            k = (str(unit.name), int(unit.n_params), channel, int(rank))
+            if k in out_d:
+                dups.add(k)
+            out_d[k] = int(cw[v.index] == v.value)
+    return {k: v for k, v in out_d.items() if k not in dups}, total
+
+
+def agreement_split(clean_sites: Any, agree: dict[tuple, int]) -> np.ndarray:
+    """Conteggi :data:`AGREE_COUNTS`: voti dei siti nuovi (assenti nella pulita) e dei siti
+    comuni, e quanti concordano con il bit atteso. Le chiavi ripetute si escludono."""
+    keys, dups = site_map(clean_sites)
+    out_a = np.zeros(len(AGREE_COUNTS), dtype=np.int64)
+    for key, ok in agree.items():
+        if key in dups:
+            continue
+        i = 0 if key not in keys else 2
+        out_a[i] += 1
+        out_a[i + 1] += ok
+    return out_a
+
+
+# ------------------------------------------------------------ analisi
 def by_type(store: Any, cfg: Any, out_dir: Path) -> int:  # noqa: PLR0915
     from bench.domain.models import ThresholdSet
     from bench.hpo.freeze import FINAL_LEVELS
     from bench.metrics.uncertainty import bootstrap_seed
     from bench.pipeline.stages.attack import attacked_ref
     from bench.pipeline.stages.calibrate import threshold_ref
-    from bench.pipeline.stages.detect import detection_ref
     from bench.pipeline.stages.metrics import metrics_ref
+    from bench.pipeline.stages.watermark import make_adapter
 
     check_out_dir(out_dir)
     n_boot, seed0 = int(cfg.detection.n_bootstrap), int(cfg.global_seed)
-    out("# P7.c(2) option 0: T2.1 by applied type from the P6 cells T2.1 b=1 (L1 test, read only)")
+    out("# P7.c(2) option 0 (v2): T2.1 by applied type from the P6 cells T2.1 b=1 (L1 test,"
+        " read only)")  # fmt: skip
     out(f"  bootstrap per problem, {n_boot} resamples, 95% percentile; few samples: n < "
-        f"{FEW_SAMPLES} (marked {FEW_MARK})")  # fmt: skip
+        f"{FEW_SAMPLES} (marked {FEW_MARK}); {MEAN_N_NOTE}")  # fmt: skip
     out(f"  LIMIT: {BY_TYPE_LIMIT}")
     for lim in LIMITS[:2]:
         out(f"  LIMIT: {lim}")
+    hce = load_hce()
+    views = {(v.method, v.label, v.model_id): v for v in hce.frozen_views(cfg, store, None)}
     all_tables = tables(store)
     cells = [t for t in all_tables if t.attack_id == BY_TYPE_ATTACK and t.key_id == "k1"
              and t.level == BY_TYPE_LEVEL and t.params.get("b") == BY_TYPE_B]  # fmt: skip
@@ -956,25 +1050,23 @@ def by_type(store: Any, cfg: Any, out_dir: Path) -> int:  # noqa: PLR0915
     out(f"  cells T2.1 b=1 on L1 test: {len(found)} of {len(expected)} expected"
         f"{'' if ok else ' MISSING ' + str(sorted(expected - found))}")  # fmt: skip
     groups: dict[tuple[str, str, str, str, str, str], dict[str, Any]] = {}
-    tpr_rows: list[dict[str, Any]] = []
     tpr_parts: dict[tuple[str, str, str], dict[str, np.ndarray]] = {}
+    agree_parts: dict[tuple[str, str, str], dict[str, dict[str, np.ndarray]]] = {}
     for t in cells:
         name = f"{t.method}/{t.label} {t.model_id}"
-        if not store.exists(attacked_ref(t.attack_id, t.params_hash, t.method, t.model_id,
-                                         t.cfg_hash, t.level, LANGUAGE, SPLIT)):  # fmt: skip
+        aref = attacked_ref(t.attack_id, t.params_hash, t.method, t.model_id, t.cfg_hash,
+                            t.level, LANGUAGE, SPLIT)  # fmt: skip
+        if not store.exists(aref):
             out(f"  {name}: attacked table MISSING")
             ok = False
             continue
-        attacked = store.read_table(attacked_ref(t.attack_id, t.params_hash, t.method, t.model_id,
-                                                 t.cfg_hash, t.level, LANGUAGE, SPLIT))  # fmt: skip
+        attacked = store.read_table(aref)
         applied_rows = attacked[attacked["attack_status"].astype(str) == "APPLIED"]
         types = {str(r.sample_id): applied_type(r.attack_detail)
                  for r in applied_rows.itertuples()}  # fmt: skip
         bad = sum(v is None for v in types.values())
         counts = Counter(v for v in types.values() if v is not None)
         total = sum(counts.values())
-        det_ref = detection_ref(t.method, t.model_id, t.cfg_hash, t.subject, t.level, LANGUAGE,
-                                SPLIT)  # fmt: skip
         att = load_detection(store, t)
         tref = threshold_ref(t.method, t.model_id, LANGUAGE, t.cfg_hash, FINAL_LEVELS)
         thr = float(store.read_model(tref, ThresholdSet).threshold)
@@ -986,67 +1078,157 @@ def by_type(store: Any, cfg: Any, out_dir: Path) -> int:  # noqa: PLR0915
             m = store.read_table(mref)
             p6 = dict(zip(m["name"], m["value"], strict=True)).get("tpr_at_fpr")
         same = p6 is not None and abs(mine - float(p6)) < SAME_TPR
-        ok = ok and bad == 0 and total == len(applied_rows) and same
+        view = views.get((t.method, t.label, t.model_id))
+        hash_ok = view is not None and view.cfg_hash == t.cfg_hash
+        ok = ok and bad == 0 and total == len(applied_rows) and same and hash_ok
         out(f"  {name}: rows {len(attacked)}  APPLIED {len(applied_rows)}  with one type {total}"
             f"  without one type {bad}  sum by type == APPLIED {total == len(applied_rows)}"
             f"  | threshold {thr:.5f}  TPR whole cell {mine:.4f}  P6 tpr_at_fpr {p6}"
-            f" -> {'OK' if same else 'DIFFERENT'}  ({det_ref.path})")  # fmt: skip
+            f" -> {'OK' if same else 'DIFFERENT'}"
+            f"  | frozen view {'OK' if hash_ok else 'MISSING'}")  # fmt: skip
+        if not hash_ok:
+            continue
         clean = load_detection(store, Table(t.method, t.label, t.cfg_hash, t.model_id, t.level,
                                             "positives", "clean"))  # fmt: skip
         status = dict(zip(attacked["sample_id"], attacked["attack_status"].astype(str),
                           strict=True))  # fmt: skip
         att_hits = dict(zip(att["sample_id"], hits(att, thr), strict=True))
-        att_problem = dict(zip(att["sample_id"], att["problem_key"], strict=True))
+        clean_hits = dict(zip(clean["sample_id"], hits(clean, thr), strict=True))
+        clean_sites = dict(zip(clean["sample_id"], clean["sites"], strict=True))
+        parent = dict(zip(att["sample_id"], att["parent_id"], strict=True))
+        problem = dict(zip(att["sample_id"], att["problem_key"], strict=True))
+        agreement = dict(zip(att["sample_id"], att["agreement"], strict=True))
+        code = dict(zip(attacked["sample_id"], attacked["code"], strict=True))
+        message = dict(zip(attacked["sample_id"], attacked["expected_message"], strict=True))
+        lib_cfg, key = library_config(make_adapter(cfg, t.method), view.hp)
+        mismatch = parsed = 0
+        no_parent = sum(parent.get(i) not in clean_hits for i in types)
         for type_name in sorted(counts):
             ids = [sid for sid, v in types.items() if v == type_name]
             sub = att[att["sample_id"].isin(ids)]
             per, _ = pair_counts(clean, sub, status)
-            key = (t.method, t.label, t.cfg_hash, t.level, type_name, type_name)
-            g = groups.setdefault(key, {"attack_id": t.attack_id, "params": {}, "models": {},
-                                        "states": {}})  # fmt: skip
+            gkey = (t.method, t.label, t.cfg_hash, t.level, type_name, type_name)
+            g = groups.setdefault(gkey, {"attack_id": t.attack_id, "params": {}, "models": {},
+                                         "states": {}})  # fmt: skip
             g["models"][t.model_id] = with_all(per)
             tpr_parts.setdefault((t.method, t.label, type_name), {})[t.model_id] = np.array(
-                [(att_problem[i], att_hits[i]) for i in ids], dtype=object
+                [(problem[i], att_hits[i], clean_hits.get(parent[i], False)) for i in ids],
+                dtype=object,
             )
-            tpr_rows.append({"method": t.method, "config": t.label, "type": type_name,
-                             "model": t.model_id, "n": counts[type_name]})  # fmt: skip
+            agree_rows: dict[str, np.ndarray] = {}
+            for i in ids:
+                ref_sites = clean_sites.get(parent[i])
+                if ref_sites is None or not str(message.get(i) or ""):
+                    continue
+                res = vote_agreement(str(code[i]), str(message[i]), key, lib_cfg)
+                if res is None:
+                    continue
+                agree, total_agree = res
+                parsed += 1
+                stored = agreement.get(i)
+                if stored is not None and not pd.isna(stored):
+                    mismatch += abs(total_agree - float(stored)) > SAME_TPR
+                row = agreement_split(ref_sites, agree)
+                agree_rows[str(problem[i])] = agree_rows.get(str(problem[i]), 0) + row
+            agree_parts.setdefault((t.method, t.label, type_name), {})[t.model_id] = agree_rows
+        ok = ok and mismatch == 0 and no_parent == 0
+        out(f"    APPLIED samples without the clean detection of the parent: {no_parent}"
+            f" -> {'OK' if no_parent == 0 else 'MISSING'}")  # fmt: skip
+        out(f"    votes recomputed with the library on {parsed} attacked samples: agreement equal"
+            f" to the stored detection in {parsed - mismatch}, different in {mismatch}"
+            f" -> {'OK' if mismatch == 0 else 'DIFFERENT'}")  # fmt: skip
     if not ok:
         out("\n# STOP: a check failed (see above); nothing computed")
         return 1
     out("  all checks OK")
     tpr = tpr_table(tpr_parts, seed0, n_boot, bootstrap_seed)
-    rows = mean_rows(groups, seed0, n_boot, bootstrap_seed)
-    rows = rows.rename(columns={"point": "type"})
-    n_by = {(r["config"], r["type"], r["model"]): r["n"] for r in tpr_rows}
+    new_sites = agreement_table(agree_parts, seed0, n_boot, bootstrap_seed)
+    rows = mean_rows(groups, seed0, n_boot, bootstrap_seed).rename(columns={"point": "type"})
+    n_by = {(r.config, r.type, r.model): r.n for r in tpr.itertuples() if r.model != "mean"}
     keys = zip(rows["config"], rows["type"], rows["model"], strict=True)
     rows["n"] = [n_by.get((c, ty, m)) if m != "mean" else None for c, ty, m in keys]
-    write_by_type(rows, tpr, out_dir)
+    write_by_type(rows, tpr, new_sites, out_dir)
     return 0
+
+
+def load_hce() -> Any:
+    """``scripts/human_code_experiment.py`` (viste congelate di P7.b, con il controllo sul test)."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parent / "human_code_experiment.py"
+    spec = importlib.util.spec_from_file_location("wmb_human_code_experiment", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def tpr_table(
     parts: dict[tuple[str, str, str], dict[str, np.ndarray]], seed0: int, n_boot: int,
     seed_fn: Any,
 ) -> pd.DataFrame:  # fmt: skip
-    """TPR per (configurazione, tipo): i due modelli e la media (stessi ricampionamenti dei
-    problemi), con il numero di campioni."""
+    """Per (configurazione, tipo): TPR pulita e attaccata sugli stessi campioni e ΔTPR = pulita −
+    attaccata, per i due modelli e la media; stessi ricampionamenti dei problemi per le tre misure
+    e per i modelli (bootstrap appaiato). Righe ``(problema, colpo attaccato, colpo pulito)``."""
     rows = []
     for (method, label, type_name), by_model in sorted(parts.items()):
         models = sorted(by_model)
         order = sorted({str(p) for m in models for p in by_model[m][:, 0]})
-        mats = [per_problem([str(p) for p in by_model[m][:, 0]],
-                            by_model[m][:, 1].astype(float), order) for m in models]  # fmt: skip
-        num = np.array([x[0] for x in mats])
-        den = np.array([x[1] for x in mats])
+        mats = {
+            measure: [per_problem([str(p) for p in by_model[m][:, 0]],
+                                  values(by_model[m], measure), order) for m in models]
+            for measure in TPR_MEASURES
+        }  # fmt: skip
         key = f"{method}/{label}|T2.1b1|{type_name}"
         seed = seed_fn(seed0, "t2_1_by_type|tpr", key)
         for which, idx in [*[(m, [i]) for i, m in enumerate(models)],
                            ("mean", list(range(len(models))))]:  # fmt: skip
-            v, lo, hi = ratio_ci(num[idx], den[idx], seed, n_boot)
-            n = int(den[idx].sum()) if which != "mean" else min(int(den[i].sum()) for i in idx)
+            den = np.array([mats["tpr_attacked"][i][1] for i in idx])
+            n = int(den.sum()) if which != "mean" else min(int(d.sum()) for d in den)
+            row: dict[str, Any] = {"method": method, "config": label, "type": type_name,
+                                   "model": which, "n": n, "few": n < FEW_SAMPLES}  # fmt: skip
+            for measure in TPR_MEASURES:
+                num = np.array([mats[measure][i][0] for i in idx])
+                v, lo, hi = ratio_ci(num, den, seed, n_boot)
+                row.update({measure: v, f"{measure}_lo": lo, f"{measure}_hi": hi})
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def values(arr: np.ndarray, measure: str) -> np.ndarray:
+    """Valore per campione di una misura: colpo attaccato, colpo pulito o loro differenza."""
+    attacked = arr[:, 1].astype(float)
+    clean = arr[:, 2].astype(float)
+    return {"tpr_attacked": attacked, "tpr_clean": clean, "delta_tpr": clean - attacked}[measure]
+
+
+def agreement_table(
+    parts: dict[tuple[str, str, str], dict[str, dict[str, np.ndarray]]], seed0: int,
+    n_boot: int, seed_fn: Any,
+) -> pd.DataFrame:  # fmt: skip
+    """Frazione dei voti dei siti nuovi (e, per confronto, dei comuni) che concorda con il bit
+    atteso, per modello e media, con bootstrap per problema; ``chance`` = l'intervallo dei nuovi
+    contiene 0,5."""
+    rows = []
+    for (method, label, type_name), by_model in sorted(parts.items()):
+        models = sorted(by_model)
+        order = sorted({p for m in models for p in by_model[m]})
+        zero = np.zeros(len(AGREE_COUNTS), dtype=np.int64)
+        mat = np.array([[by_model[m].get(p, zero) for p in order] for m in models])
+        if mat.size == 0:
+            continue
+        seed = seed_fn(seed0, "t2_1_by_type|new_sites", f"{method}/{label}|{type_name}")
+        for which, idx in [*[(m, [i]) for i, m in enumerate(models)],
+                           ("mean", list(range(len(models))))]:  # fmt: skip
+            sub = mat[idx]
+            nv, na, cv, ca = (sub[:, :, i] for i in range(len(AGREE_COUNTS)))
+            v, lo, hi = ratio_ci(na, nv, seed, n_boot)
+            c, _, _ = ratio_ci(ca, cv, seed, n_boot)
             rows.append({"method": method, "config": label, "type": type_name, "model": which,
-                         "n": n, "tpr": v, "tpr_lo": lo, "tpr_hi": hi,
-                         "few": n < FEW_SAMPLES})  # fmt: skip
+                         "new_votes": int(nv.sum()), "new_agree": v, "new_agree_lo": lo,
+                         "new_agree_hi": hi, "common_votes": int(cv.sum()), "common_agree": c,
+                         "chance": None if np.isnan(lo) else bool(lo <= CHANCE <= hi)})  # fmt: skip
     return pd.DataFrame(rows)
 
 
@@ -1062,43 +1244,71 @@ def by_type_tables(
     rows: pd.DataFrame, tpr: pd.DataFrame
 ) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
     """Tipo × canale (``flip_aligned``, media dei modelli) per configurazione; tipo ×
-    configurazione (TPR media, ``*`` = pochi campioni con almeno un modello)."""
+    (configurazione, misura) con TPR pulita, attaccata e ΔTPR (media dei modelli; per i tipi di
+    :data:`SPLIT_MODELS` anche una riga per modello; ``*`` = pochi campioni con almeno un
+    modello)."""
     flip: dict[str, pd.DataFrame] = {}
     few = tpr[tpr["model"] != "mean"].groupby(["config", "type"])["few"].any()
     for cfg, g in rows[rows["model"] == "mean"].groupby("config", sort=False):
         pivot = g.pivot_table(index="type", columns="channel", values="flip_aligned",
                               aggfunc="first")  # fmt: skip
-        cols = sorted(pivot.columns, key=lambda c: (c == ALL_CHANNELS, c))
-        pivot = pivot[cols]
+        pivot = pivot[sorted(pivot.columns, key=lambda c: (c == ALL_CHANNELS, c))]
         pivot.index = [f"{ty} {FEW_MARK}" if few.get((cfg, ty), False) else ty
                        for ty in pivot.index]  # fmt: skip
         flip[str(cfg)] = pivot
-    mean = tpr[tpr["model"] == "mean"].copy()
-    mean["cell"] = [
-        "-" if np.isnan(v) else f"{v:.3f}{FEW_MARK if few.get((c, ty), False) else ''}"
-        for v, c, ty in zip(mean["tpr"], mean["config"], mean["type"], strict=True)
-    ]
-    table = mean.pivot_table(index="type", columns="config", values="cell", aggfunc="first")
+    sel = tpr[(tpr["model"] == "mean") | tpr["type"].isin(SPLIT_MODELS)].copy()
+    sel["row"] = [ty if m == "mean" else f"{ty} [{m}]"
+                  for ty, m in zip(sel["type"], sel["model"], strict=True)]  # fmt: skip
+    cells: dict[tuple[str, str], dict[str, str]] = {}
+    for r in sel.itertuples():
+        mark = (
+            FEW_MARK if (r.few if r.model != "mean" else few.get((r.config, r.type), False)) else ""
+        )
+        for measure in TPR_MEASURES:
+            v = getattr(r, measure)
+            cells.setdefault((r.config, measure), {})[r.row] = (
+                "-" if np.isnan(v) else f"{v:.3f}{mark}"
+            )
+    order = list(dict.fromkeys(sorted(sel["row"])))
+    table = pd.DataFrame({k: pd.Series(v) for k, v in sorted(cells.items(), key=lambda kv: (
+        kv[0][0], TPR_MEASURES.index(kv[0][1])))}).reindex(order)  # fmt: skip
+    table.columns = pd.MultiIndex.from_tuples(table.columns, names=["config", "measure"])
     return flip, table.fillna("-")
 
 
-def write_by_type(rows: pd.DataFrame, tpr: pd.DataFrame, out_dir: Path) -> None:
+def write_by_type(
+    rows: pd.DataFrame, tpr: pd.DataFrame, new_sites: pd.DataFrame, out_dir: Path
+) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     targets = [out_dir / n for n in BY_TYPE_FILES]
     if any(p.exists() for p in targets):
         raise SystemExit("an output file exists: nothing is overwritten")
-    out("\n# Per type, configuration and model: n, TPR [CI], flip per channel (ALL row)")
+    out("\n# Per type, configuration and model: n, TPR clean / attacked on the same samples,"
+        f" delta_tpr = clean - attacked [paired CI], ALL flip ({MEAN_N_NOTE})")  # fmt: skip
     for r in tpr.itertuples():
         flag = f" {FEW_MARK} few samples" if r.few else ""
         sel = rows[(rows["config"] == r.config) & (rows["type"] == r.type)
                    & (rows["model"] == r.model) & (rows["channel"] == ALL_CHANNELS)]  # fmt: skip
         f = sel.iloc[0] if len(sel) else None
         flips = ("-" if f is None else
-                 f"flip {fmt_ci(f['flip'], f['flip_lo'], f['flip_hi'])}  flip_aligned "
-                 f"{fmt_ci(f['flip_aligned'], f['flip_aligned_lo'], f['flip_aligned_hi'])}  gone "
-                 f"{f['gone']:.3f}  new {f['new']:.3f}")  # fmt: skip
-        out(f"  {r.method}/{r.config} {r.type:<44} {r.model:<20} n {r.n:>5}  TPR "
-            f"{fmt_ci(r.tpr, r.tpr_lo, r.tpr_hi)}  | ALL {flips}{flag}")  # fmt: skip
+                 "flip_aligned "
+                 f"{fmt_ci(f['flip_aligned'], f['flip_aligned_lo'], f['flip_aligned_hi'])}"
+                 f"  gone {f['gone']:.3f}  new {f['new']:.3f}")  # fmt: skip
+        out(f"  {r.method}/{r.config} {r.type:<44} {r.model:<20} n {r.n:>5}  clean"
+            f" {fmt_ci(r.tpr_clean, r.tpr_clean_lo, r.tpr_clean_hi)}  attacked"
+            f" {fmt_ci(r.tpr_attacked, r.tpr_attacked_lo, r.tpr_attacked_hi)}  delta"
+            f" {fmt_ci(r.delta_tpr, r.delta_tpr_lo, r.delta_tpr_hi)}"
+            f"  | ALL {flips}{flag}")  # fmt: skip
+    out("\n# New sites (present only in the attacked detection): fraction of their votes that"
+        " agrees with the expected bit of the message; common sites for comparison."
+        " chance = the CI of the new sites contains 0.5")  # fmt: skip
+    for r in new_sites.itertuples():
+        if r.new_votes == 0:
+            continue
+        verdict = {True: "chance (votes at random)", False: "NOT chance", None: "-"}[r.chance]
+        out(f"  {r.method}/{r.config} {r.type:<44} {r.model:<20} new votes {r.new_votes:>6}"
+            f"  agree {fmt_ci(r.new_agree, r.new_agree_lo, r.new_agree_hi)}  | common votes"
+            f" {r.common_votes:>6} agree {r.common_agree:.3f}  -> {verdict}")  # fmt: skip
     out("\n# Per channel (mean of the two models): flip, flip_aligned, gone, new")
     for r in rows[rows["model"] == "mean"].itertuples():
         out(f"  {r.method}/{r.config} {r.type:<44} {r.channel:<14} flip"
@@ -1109,6 +1319,7 @@ def write_by_type(rows: pd.DataFrame, tpr: pd.DataFrame, out_dir: Path) -> None:
             f"  (voted {r.voted}, aligned {r.voted_aligned})")  # fmt: skip
     rows.to_csv(targets[0], index=False)
     tpr.to_csv(targets[1], index=False)
+    new_sites.to_csv(targets[2], index=False)
     flip, table = by_type_tables(rows, tpr)
     md, tex = [], []
     out("\n# Table: type x channel, flip_aligned (mean of the two models)")
@@ -1117,15 +1328,17 @@ def write_by_type(rows: pd.DataFrame, tpr: pd.DataFrame, out_dir: Path) -> None:
         tex += [f"% {cfg}", tab.to_latex(float_format="%.3f", na_rep="--"), ""]
         out(f"\n## {cfg}")
         out(tab.to_string(float_format=lambda v: f"{v:.3f}", na_rep="-"))
-    targets[2].write_text("\n".join(md), encoding="utf-8")
-    targets[3].write_text("\n".join(tex), encoding="utf-8")
-    out("\n# Table: type x configuration, TPR at the frozen threshold (mean of the two models)")
+    targets[3].write_text("\n".join(md), encoding="utf-8")
+    targets[4].write_text("\n".join(tex), encoding="utf-8")
+    out("\n# Table: type x configuration, TPR clean / attacked on the same samples and"
+        " delta_tpr (mean of the two models; [model] rows for"
+        f" {', '.join(SPLIT_MODELS)})")  # fmt: skip
     out(table.to_string())
-    head = ["type", *map(str, table.columns)]
+    head = ["type", *[f"{c} {m}" for c, m in table.columns]]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     lines += ["| " + " | ".join([str(i), *map(str, r)]) + " |" for i, r in table.iterrows()]
-    targets[4].write_text("\n".join(lines), encoding="utf-8")
-    targets[5].write_text(table.to_latex(), encoding="utf-8")
+    targets[5].write_text("\n".join(lines), encoding="utf-8")
+    targets[6].write_text(table.to_latex(), encoding="utf-8")
     out("\n# Outputs")
     for p in targets:
         out(f"  {p}")

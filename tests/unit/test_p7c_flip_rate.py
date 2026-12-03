@@ -215,31 +215,89 @@ def test_hits_follow_metrics_decision() -> None:
     assert fr.hits(table, 1.5).tolist() == [True, False, False, False]
 
 
-def test_tpr_table_and_few_samples() -> None:
+def test_tpr_table_paired_delta_and_few_samples() -> None:
     parts = {
         ("multimark", "prudent", "comparison_flip"): {
-            "deep": np.array([("p1", True), ("p2", False)] * 20, dtype=object),
-            "qwen": np.array([("p1", True), ("p2", True)] * 20, dtype=object),
+            "deep": np.array([("p1", True, True), ("p2", False, True)] * 20, dtype=object),
+            "qwen": np.array([("p1", True, True), ("p2", True, True)] * 20, dtype=object),
         },
         ("multimark", "prudent", "ruff:use-any"): {
-            "qwen": np.array([("p1", False)] * 5, dtype=object),
+            "qwen": np.array([("p1", False, True)] * 5, dtype=object),
         },
     }
     tpr = fr.tpr_table(parts, 1, 50, lambda a, b, c: 3)
     row = {(r.type, r.model): r for r in tpr.itertuples()}
-    assert row[("comparison_flip", "deep")].tpr == 0.5 and row[("comparison_flip", "qwen")].tpr == 1
-    assert row[("comparison_flip", "mean")].tpr == 0.75 and row[("comparison_flip", "mean")].n == 40
-    assert row[("ruff:use-any", "qwen")].few and not row[("comparison_flip", "deep")].few
+    deep, mean = row[("comparison_flip", "deep")], row[("comparison_flip", "mean")]
+    assert deep.tpr_attacked == 0.5 and deep.tpr_clean == 1 and deep.delta_tpr == 0.5
+    assert row[("comparison_flip", "qwen")].delta_tpr == 0
+    assert mean.tpr_attacked == 0.75 and mean.delta_tpr == 0.25 and mean.n == 40
+    assert mean.delta_tpr_lo <= mean.delta_tpr <= mean.delta_tpr_hi
+    assert row[("ruff:use-any", "qwen")].few and not deep.few
+    assert row[("ruff:use-any", "qwen")].delta_tpr == 1
+
+
+def test_agreement_split_and_table() -> None:
+    clean = [["f", 1, "compare_dir", 0, 1, 1], ["f", 1, "names", 0, None, None]]
+    agree = {("f", 1, "compare_dir", 0): 1, ("f", 1, "names", 0): 0, ("f", 1, "loop", 0): 1,
+             ("f", 1, "loop", 1): 0, ("f", 1, "loop", 2): 1}  # fmt: skip
+    counts = fr.agreement_split(clean, agree)
+    assert counts.tolist() == [3, 2, 2, 1]  # nuovi 3 (2 concordi), comuni 2 (1 concorde)
+    parts = {("multimark", "prudent", "for_to_while"): {
+        "deep": {"p1": counts, "p2": np.array([1, 0, 0, 0])},
+        "qwen": {"p1": np.array([4, 2, 1, 1])},
+    }}  # fmt: skip
+    tab = fr.agreement_table(parts, 1, 50, lambda a, b, c: 3)
+    row = {r.model: r for r in tab.itertuples()}
+    assert row["deep"].new_votes == 4 and row["deep"].new_agree == 0.5
+    assert row["mean"].new_votes == 8 and row["mean"].new_agree == 0.5
+    assert row["deep"].common_agree == 0.5 and row["mean"].chance is True
+
+
+def test_vote_agreement_matches_library_detect() -> None:
+    lib = REPO_ROOT / "third_party" / "multimark"
+    if str(lib) not in sys.path:
+        sys.path.insert(0, str(lib))
+    from multimark.config import Config
+    from multimark.detect import detect
+    from multimark.embed import default_proposer, embed
+
+    cfg = Config(registry_seed=1, message_bits=24)
+    message = "1" * 12 + "0" * 12
+    code = (
+        "def f(a, b):\n    total = 0\n    for i in range(len(a)):\n        if a[i] > b:\n"
+        "            total += a[i]\n    return total\n"
+    )
+    marked = embed(code, message, 7, cfg, default_proposer(cfg)).code
+    for text in (marked, code):
+        res = detect(text, message, 7, cfg, registry_sizes=(1,))
+        agree, total = fr.vote_agreement(text, message, 7, cfg)
+        assert total == res.extra["agreement"] == sum(agree.values())
+        keys = {(str(s[0]), int(s[1]), str(s[2]), int(s[3])) for s in res.extra["sites"]
+                if s[5] is not None}  # fmt: skip
+        assert set(agree) == keys
+    assert fr.vote_agreement("def broken(:\n", message, 7, cfg) is None
+
+
+def _tpr_frame() -> pd.DataFrame:
+    rows = []
+    for ty, model, n, few in [("comparison_flip", "qwen", 40, False),
+                              ("comparison_flip", "deep", 40, False),
+                              ("comparison_flip", "mean", 40, False),
+                              ("ruff:use-any", "qwen", 5, True), ("ruff:use-any", "mean", 5, True),
+                              ("ruff:inline-immediately-returned-variable", "qwen", 300, False),
+                              ("ruff:inline-immediately-returned-variable", "deep", 37, False),
+                              ("ruff:inline-immediately-returned-variable", "mean", 37,
+                               False)]:  # fmt: skip
+        row = {"method": "multimark", "config": "prudent", "type": ty, "model": model, "n": n,
+               "few": few}  # fmt: skip
+        for m, v in zip(fr.TPR_MEASURES, (0.9, 0.5, 0.4), strict=True):
+            row.update({m: v, f"{m}_lo": v - 0.1, f"{m}_hi": v + 0.1})
+        rows.append(row)
+    return pd.DataFrame(rows)
 
 
 def test_by_type_tables_and_outputs(tmp_path: Path) -> None:
-    tpr = pd.DataFrame({
-        "method": ["multimark"] * 3, "config": ["prudent"] * 3,
-        "type": ["comparison_flip", "comparison_flip", "ruff:use-any"],
-        "model": ["qwen", "mean", "mean"], "n": [40, 40, 5], "tpr": [0.5, 0.5, 0.0],
-        "tpr_lo": [0.4, 0.4, 0.0], "tpr_hi": [0.6, 0.6, 0.0], "few": [False, False, True],
-    })  # fmt: skip
-    tpr.loc[len(tpr)] = ["multimark", "prudent", "ruff:use-any", "qwen", 5, 0.0, 0.0, 0.0, True]
+    tpr = _tpr_frame()
     base = {"method": "multimark", "config": "prudent", "model": "mean"}
     rows = pd.DataFrame([
         {**base, "type": "comparison_flip", "channel": "compare_dir", "flip_aligned": 0.9},
@@ -250,12 +308,21 @@ def test_by_type_tables_and_outputs(tmp_path: Path) -> None:
     tab = flip["prudent"]
     assert list(tab.columns) == ["compare_dir", "ALL"]
     assert list(tab.index) == ["comparison_flip", "ruff:use-any *"]
-    assert table.loc["comparison_flip", "prudent"] == "0.500"
-    assert table.loc["ruff:use-any", "prudent"] == "0.000*"
+    assert list(table.columns.get_level_values(1)) == list(fr.TPR_MEASURES)
+    assert table.loc["comparison_flip", ("prudent", "delta_tpr")] == "0.400"
+    assert table.loc["ruff:use-any", ("prudent", "tpr_clean")] == "0.900*"
+    inline = "ruff:inline-immediately-returned-variable"
+    assert {inline, f"{inline} [qwen]", f"{inline} [deep]"} <= set(table.index)
+    assert "comparison_flip [qwen]" not in table.index
     for col in ("flip", "gone", "new"):
         rows[col] = 0.0
         rows[f"{col}_lo"] = rows[f"{col}_hi"] = 0.0
     rows["flip_aligned_lo"] = rows["flip_aligned_hi"] = 0.0
     rows["voted"] = rows["voted_aligned"] = 1
-    fr.write_by_type(rows, tpr, tmp_path / "out")
+    new_sites = pd.DataFrame([{"method": "multimark", "config": "prudent",
+                               "type": "for_to_while", "model": "mean", "new_votes": 8,
+                               "new_agree": 0.5, "new_agree_lo": 0.4, "new_agree_hi": 0.6,
+                               "common_votes": 4, "common_agree": 0.9,
+                               "chance": True}])  # fmt: skip
+    fr.write_by_type(rows, tpr, new_sites, tmp_path / "out")
     assert sorted(p.name for p in (tmp_path / "out").iterdir()) == sorted(fr.BY_TYPE_FILES)
