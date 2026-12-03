@@ -1,0 +1,581 @@
+srun: job 832180 queued and waiting for resources
+srun: job 832180 has been allocated resources
+# P7.b inspect P6 delta 2026-12-03T11:05:35+01:00 tnode01 HEAD 410a17b71402 dirty=0
+## pytest tests/unit/test_p7b_inspect_p6_delta.py
+...                                                                      [100%]
+3 passed in 2.20s
+## pytest exit 0
+## scripts/p7b_inspect_p6_delta.py
+# P7.b inspection of P6 delta  HEAD 410a17b71402 dirty=0  (read only)
+# 1. L3 (ClassEval), P6 generated code: flips, delta, renamed parameters
+  Pass@1 exclusions (D41): ['classeval/ClassEval_17', 'classeval/ClassEval_48', 'classeval/ClassEval_58']
+
+  mcss/main (1d3087c73439) model qwen25_coder_7b: samples 564 (Pass@1 set 546); broken 0 (in Pass@1 set 0), fixed 0 (in Pass@1 set 0); recomputed delta_pass_at_1_pp 0.0000
+     samples with a renamed parameter (signatures) 511; by function kind {'method': 511}; with the old name used by the tests as keyword 21
+
+  mcss/main (1d3087c73439) model deepseek_coder_6p7b: samples 564 (Pass@1 set 546); broken 1 (in Pass@1 set 1), fixed 0 (in Pass@1 set 0); recomputed delta_pass_at_1_pp 0.1832
+     samples with a renamed parameter (signatures) 519; by function kind {'method': 519}; with the old name used by the tests as keyword 15
+
+     broken classeval/ClassEval_35 marked cd2ff59680bf parent 76e1b4857b13  in D41 False  P6 marked status FAILED
+     param method find_blank: state -> STATE_VAL  used by tests as -
+     param method move: state -> state_val  used by tests as -
+     param method move: direction -> directionVal  used by tests as -
+     param method get_possible_moves: state -> StateVal  used by tests as -
+     P6 stderr: Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, failures 0, errors 1
+     failing test classes: ['EightPuzzleTestSolve']
+     | --- original
+     | +++ marked
+     | @@ -14,3 +14,3 @@
+     |  
+     | -    def find_blank(self, state):
+     | +    def find_blank(self, STATE_VAL):
+     |          """
+     | @@ -25,6 +25,6 @@
+     |              for j in range(3):
+     | -                if state[i][j] == 0:
+     | +                if STATE_VAL[i][j] == 0:
+     |                      return i, j
+     |  
+     | -    def move(self, state, direction):
+     | +    def move(self, state_val, directionVal):
+     |          """
+     | @@ -37,19 +37,19 @@
+     |          """
+     | -        i, j = self.find_blank(state)
+     | -        new_state = [row[:] for row in state]
+     | -        if direction == 'up':
+     | -            if i > 0:
+     | -                new_state[i][j], new_state[i-1][j] = new_state[i-1][j], new_state[i][j]
+     | -        elif direction == 'down':
+     | -            if i < 2:
+     | -                new_state[i][j], new_state[i+1][j] = new_state[i+1][j], new_state[i][j]
+     | -        elif direction == 'left':
+     | -            if j > 0:
+     | -                new_state[i][j], new_state[i][j-1] = new_state[i][j-1], new_state[i][j]
+     | -        elif direction == 'right':
+     | -            if j < 2:
+     | -                new_state[i][j], new_state[i][j+1] = new_state[i][j+1], new_state[i][j]
+     | -        return new_state
+     | +        i_val, J_VAL = self.find_blank(state_val)
+     | +        NEW_STATE = [row[:] for row in state_val]
+     | +        if 'up' == directionVal:
+     | +            if 0 < i_val:
+     | +                NEW_STATE[i_val][J_VAL], NEW_STATE[i_val-1][J_VAL] = NEW_STATE[i_val-1][J_VAL], NEW_STATE[i_val][J_VAL]
+     | +        elif 'down' == directionVal:
+     | +            if i_val < 2:
+     | +                NEW_STATE[i_val][J_VAL], NEW_STATE[i_val+1][J_VAL] = NEW_STATE[i_val+1][J_VAL], NEW_STATE[i_val][J_VAL]
+     | +        elif directionVal == 'left':
+     | +            if J_VAL > 0:
+     | +                NEW_STATE[i_val][J_VAL], NEW_STATE[i_val][J_VAL-1] = NEW_STATE[i_val][J_VAL-1], NEW_STATE[i_val][J_VAL]
+     | +        elif directionVal == 'right':
+     | +            if 2 > J_VAL:
+     | +                NEW_STATE[i_val][J_VAL], NEW_STATE[i_val][1+J_VAL] = NEW_STATE[i_val][J_VAL+1], NEW_STATE[i_val][J_VAL]
+     | +        return NEW_STATE
+     |  
+     | -    def get_possible_moves(self, state):
+     | +    def get_possible_moves(self, StateVal):
+     |          """
+     | @@ -61,13 +61,13 @@
+     |          """
+     | -        i, j = self.find_blank(state)
+     | -        moves = []
+     | -        if i > 0:
+     | -            moves.append('up')
+     | -        if i < 2:
+     | -            moves.append('down')
+     | ... (41 more diff lines)
+     --- source of EightPuzzleTestSolve:
+     > class EightPuzzleTestSolve(unittest.TestCase):
+     >     def test_solve_1(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [7, 0, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_2(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 0, 6], [7, 5, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['down', 'right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_3(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [0, 4, 5], [6, 7, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['right', 'right', 'down', 'left', 'left', 'up', 'right', 'down', 'right', 'up', 'left', 'left', 'down', 'right', 'right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_4(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [7, 8, 0]])
+     >         result = eightPuzzle.solve()
+     >         expected = []
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_5(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [0, 7, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['right', 'right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_6(self):
+     >         eightPuzzle = EightPuzzle([[0, 0, 0], [0, 0, 0], [0, 0, 0]])
+     >         result = eightPuzzle.solve()
+     >         expected = None
+     >         self.assertEqual(result, expected)
+
+  multimark/prudent (e52b040770df) model qwen25_coder_7b: samples 564 (Pass@1 set 546); broken 0 (in Pass@1 set 0), fixed 0 (in Pass@1 set 0); recomputed delta_pass_at_1_pp 0.0000
+     samples with a renamed parameter (signatures) 0; by function kind {}; with the old name used by the tests as keyword 0
+
+  multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: samples 564 (Pass@1 set 546); broken 0 (in Pass@1 set 0), fixed 0 (in Pass@1 set 0); recomputed delta_pass_at_1_pp 0.0000
+     samples with a renamed parameter (signatures) 497; by function kind {'method': 497}; with the old name used by the tests as keyword 16
+
+  multimark/prudent (e52b040770df) model deepseek_coder_6p7b: samples 564 (Pass@1 set 546); broken 3 (in Pass@1 set 3), fixed 0 (in Pass@1 set 0); recomputed delta_pass_at_1_pp 0.5495
+     samples with a renamed parameter (signatures) 0; by function kind {}; with the old name used by the tests as keyword 0
+
+     broken classeval/ClassEval_35 marked d00789cebfcc parent 817d1053f6ac  in D41 False  P6 marked status FAILED
+     P6 stderr: Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, failures 0, errors 1
+     failing test classes: ['EightPuzzleTestSolve']
+     | --- original
+     | +++ marked
+     | @@ -6,5 +6,5 @@
+     |      def find_blank(self, state):
+     | -        for i in range(3):
+     | -            for j in range(3):
+     | -                if state[i][j] == 0:
+     | +        for i in range(0, 3):
+     | +            for j in range(0, 3):
+     | +                if 0 == state[i][j]:
+     |                      return i, j
+     | @@ -13,4 +13,6 @@
+     |          i, j = self.find_blank(state)
+     | -        new_state = [row[:] for row in state]
+     | -        if direction == 'up' and i > 0:
+     | +        new_state = []
+     | +        for row in state:
+     | +            new_state.append(row[:])
+     | +        if 'up' == direction and 0 < i:
+     |              new_state[i][j], new_state[i-1][j] = new_state[i-1][j], new_state[i][j]
+     | @@ -18,6 +20,6 @@
+     |              new_state[i][j], new_state[i+1][j] = new_state[i+1][j], new_state[i][j]
+     | -        elif direction == 'left' and j > 0:
+     | +        elif 'left' == direction and 0 < j:
+     |              new_state[i][j], new_state[i][j-1] = new_state[i][j-1], new_state[i][j]
+     | -        elif direction == 'right' and j < 2:
+     | -            new_state[i][j], new_state[i][j+1] = new_state[i][j+1], new_state[i][j]
+     | +        elif direction == 'right' and 2 > j:
+     | +            new_state[i][j], new_state[i][j+1] = new_state[i][1+j], new_state[i][j]
+     |          return new_state
+     | @@ -26,24 +28,24 @@
+     |          i, j = self.find_blank(state)
+     | -        moves = []
+     | -        if i > 0:
+     | -            moves.append('up')
+     | -        if i < 2:
+     | -            moves.append('down')
+     | +        moves_val = []
+     | +        if 0 < i:
+     | +            moves_val.append('up')
+     | +        if 2 > i:
+     | +            moves_val.append('down')
+     |          if j > 0:
+     | -            moves.append('left')
+     | +            moves_val.append('left')
+     |          if j < 2:
+     | -            moves.append('right')
+     | -        return moves
+     | +            moves_val.append('right')
+     | +        return moves_val
+     |  
+     |      def solve(self):
+     | -        open_list = [(self.initial_state, [])]
+     | -        closed_list = []
+     | +        open_list = [(self.initial_state, list())]
+     | +        closed_list_value = list()
+     |          while open_list:
+     | -            state, path = open_list.pop(0)
+     | -            if state == self.goal_state:
+     | -                return path
+     | ... (11 more diff lines)
+     --- source of EightPuzzleTestSolve:
+     > class EightPuzzleTestSolve(unittest.TestCase):
+     >     def test_solve_1(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [7, 0, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_2(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 0, 6], [7, 5, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['down', 'right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_3(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [0, 4, 5], [6, 7, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['right', 'right', 'down', 'left', 'left', 'up', 'right', 'down', 'right', 'up', 'left', 'left', 'down', 'right', 'right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_4(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [7, 8, 0]])
+     >         result = eightPuzzle.solve()
+     >         expected = []
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_5(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [0, 7, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['right', 'right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_6(self):
+     >         eightPuzzle = EightPuzzle([[0, 0, 0], [0, 0, 0], [0, 0, 0]])
+     >         result = eightPuzzle.solve()
+     >         expected = None
+     >         self.assertEqual(result, expected)
+
+     broken classeval/ClassEval_35 marked 1a337195ce86 parent 76e1b4857b13  in D41 False  P6 marked status FAILED
+     P6 stderr: Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, failures 0, errors 1
+     failing test classes: ['EightPuzzleTestSolve']
+     | --- original
+     | +++ marked
+     | @@ -24,4 +24,4 @@
+     |          for i in range(3):
+     | -            for j in range(3):
+     | -                if state[i][j] == 0:
+     | +            for j in range(0, 3):
+     | +                if 0 == state[i][j]:
+     |                      return i, j
+     | @@ -38,16 +38,15 @@
+     |          i, j = self.find_blank(state)
+     | -        new_state = [row[:] for row in state]
+     | -        if direction == 'up':
+     | -            if i > 0:
+     | -                new_state[i][j], new_state[i-1][j] = new_state[i-1][j], new_state[i][j]
+     | +        new_state_item = [row[:] for row in state]
+     | +        if 'up' == direction:
+     | +            if 0 < i:
+     | +                new_state_item[i][j], new_state_item[i-1][j] = new_state_item[i-1][j], new_state_item[i][j]
+     |          elif direction == 'down':
+     | -            if i < 2:
+     | -                new_state[i][j], new_state[i+1][j] = new_state[i+1][j], new_state[i][j]
+     | +            if 2 > i:
+     | +                new_state_item[i][j], new_state_item[i+1][j] = new_state_item[1+i][j], new_state_item[i][j]
+     |          elif direction == 'left':
+     |              if j > 0:
+     | -                new_state[i][j], new_state[i][j-1] = new_state[i][j-1], new_state[i][j]
+     | -        elif direction == 'right':
+     | -            if j < 2:
+     | -                new_state[i][j], new_state[i][j+1] = new_state[i][j+1], new_state[i][j]
+     | -        return new_state
+     | +                new_state_item[i][j], new_state_item[i][j-1] = new_state_item[i][j-1], new_state_item[i][j]
+     | +        elif 'right' == direction and 2 > j:
+     | +            new_state_item[i][j], new_state_item[i][j+1] = new_state_item[i][j+1], new_state_item[i][j]
+     | +        return new_state_item
+     |  
+     | @@ -62,12 +61,12 @@
+     |          i, j = self.find_blank(state)
+     | -        moves = []
+     | -        if i > 0:
+     | -            moves.append('up')
+     | +        moves_res = []
+     | +        if 0 < i:
+     | +            moves_res.append('up')
+     |          if i < 2:
+     | -            moves.append('down')
+     | +            moves_res.append('down')
+     |          if j > 0:
+     | -            moves.append('left')
+     | -        if j < 2:
+     | -            moves.append('right')
+     | -        return moves
+     | +            moves_res.append('left')
+     | +        if 2 > j:
+     | +            moves_res.append('right')
+     | +        return moves_res
+     |  
+     | @@ -85,12 +84,14 @@
+     |          """
+     | -        open_list = [(self.initial_state, [])]
+     | ... (23 more diff lines)
+     --- source of EightPuzzleTestSolve:
+     > class EightPuzzleTestSolve(unittest.TestCase):
+     >     def test_solve_1(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [7, 0, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_2(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 0, 6], [7, 5, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['down', 'right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_3(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [0, 4, 5], [6, 7, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['right', 'right', 'down', 'left', 'left', 'up', 'right', 'down', 'right', 'up', 'left', 'left', 'down', 'right', 'right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_4(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [7, 8, 0]])
+     >         result = eightPuzzle.solve()
+     >         expected = []
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_5(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [0, 7, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['right', 'right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_6(self):
+     >         eightPuzzle = EightPuzzle([[0, 0, 0], [0, 0, 0], [0, 0, 0]])
+     >         result = eightPuzzle.solve()
+     >         expected = None
+     >         self.assertEqual(result, expected)
+
+     broken classeval/ClassEval_35 marked 5344934fc533 parent f89b0e2daed8  in D41 False  P6 marked status FAILED
+     P6 stderr: Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, failures 0, errors 1
+     failing test classes: ['EightPuzzleTestSolve']
+     | --- original
+     | +++ marked
+     | @@ -6,5 +6,5 @@
+     |      def find_blank(self, state):
+     | -        for i in range(3):
+     | -            for j in range(3):
+     | -                if state[i][j] == 0:
+     | +        for i in range(0, 3):
+     | +            for j in range(0, 3):
+     | +                if 0 == state[i][j]:
+     |                      return i, j
+     | @@ -13,12 +13,15 @@
+     |          i, j = self.find_blank(state)
+     | -        new_state = [row[:] for row in state]
+     | -        if direction == 'up' and i > 0:
+     | -            new_state[i][j], new_state[i-1][j] = new_state[i-1][j], new_state[i][j]
+     | -        elif direction == 'down' and i < 2:
+     | -            new_state[i][j], new_state[i+1][j] = new_state[i+1][j], new_state[i][j]
+     | -        elif direction == 'left' and j > 0:
+     | -            new_state[i][j], new_state[i][j-1] = new_state[i][j-1], new_state[i][j]
+     | -        elif direction == 'right' and j < 2:
+     | -            new_state[i][j], new_state[i][j+1] = new_state[i][j+1], new_state[i][j]
+     | -        return new_state
+     | +        new_state_list = []
+     | +        for row in state:
+     | +            new_state_list.append(row[:])
+     | +        if 'up' == direction and i > 0:
+     | +            new_state_list[i][j], new_state_list[i-1][j] = new_state_list[i-1][j], new_state_list[i][j]
+     | +        elif 'down' == direction and i < 2:
+     | +            new_state_list[i][j], new_state_list[1+i][j] = new_state_list[1+i][j], new_state_list[i][j]
+     | +        elif 'left' == direction and 0 < j:
+     | +            new_state_list[i][j], new_state_list[i][j-1] = new_state_list[i][j-1], new_state_list[i][j]
+     | +        elif direction == 'right':
+     | +            if 2 > j:
+     | +                new_state_list[i][j], new_state_list[i][j+1] = new_state_list[i][j+1], new_state_list[i][j]
+     | +        return new_state_list
+     |  
+     | @@ -26,20 +29,20 @@
+     |          i, j = self.find_blank(state)
+     | -        moves = []
+     | -        if i > 0: moves.append('up')
+     | -        if i < 2: moves.append('down')
+     | -        if j > 0: moves.append('left')
+     | -        if j < 2: moves.append('right')
+     | -        return moves
+     | +        moves_value = []
+     | +        if i > 0: moves_value.append('up')
+     | +        if i < 2: moves_value.append('down')
+     | +        if j > 0: moves_value.append('left')
+     | +        if 2 > j: moves_value.append('right')
+     | +        return moves_value
+     |  
+     |      def solve(self):
+     | -        open_list = [(self.initial_state, [])]
+     | -        closed_list = []
+     | -        while open_list:
+     | -            state, path = open_list.pop(0)
+     | -            if state == self.goal_state:
+     | -                return path
+     | -            closed_list.append(state)
+     | ... (15 more diff lines)
+     --- source of EightPuzzleTestSolve:
+     > class EightPuzzleTestSolve(unittest.TestCase):
+     >     def test_solve_1(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [7, 0, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_2(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 0, 6], [7, 5, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['down', 'right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_3(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [0, 4, 5], [6, 7, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['right', 'right', 'down', 'left', 'left', 'up', 'right', 'down', 'right', 'up', 'left', 'left', 'down', 'right', 'right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_4(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [7, 8, 0]])
+     >         result = eightPuzzle.solve()
+     >         expected = []
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_5(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [0, 7, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['right', 'right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_6(self):
+     >         eightPuzzle = EightPuzzle([[0, 0, 0], [0, 0, 0], [0, 0, 0]])
+     >         result = eightPuzzle.solve()
+     >         expected = None
+     >         self.assertEqual(result, expected)
+
+  multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: samples 564 (Pass@1 set 546); broken 1 (in Pass@1 set 1), fixed 0 (in Pass@1 set 0); recomputed delta_pass_at_1_pp 0.1832
+     samples with a renamed parameter (signatures) 494; by function kind {'method': 494}; with the old name used by the tests as keyword 17
+
+     broken classeval/ClassEval_35 marked e6498e4b5f1c parent 76e1b4857b13  in D41 False  P6 marked status FAILED
+     param method move: state -> state_tmp  used by tests as -
+     param method move: direction -> heading  used by tests as -
+     param method get_possible_moves: state -> state_tmp  used by tests as -
+     P6 stderr: Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, failures 0, errors 1
+     failing test classes: ['EightPuzzleTestSolve']
+     | --- original
+     | +++ marked
+     | @@ -24,7 +24,7 @@
+     |          for i in range(3):
+     | -            for j in range(3):
+     | -                if state[i][j] == 0:
+     | +            for j in range(0, 3):
+     | +                if 0 == state[i][j]:
+     |                      return i, j
+     |  
+     | -    def move(self, state, direction):
+     | +    def move(self, state_tmp, heading):
+     |          """
+     | @@ -37,19 +37,18 @@
+     |          """
+     | -        i, j = self.find_blank(state)
+     | -        new_state = [row[:] for row in state]
+     | -        if direction == 'up':
+     | -            if i > 0:
+     | -                new_state[i][j], new_state[i-1][j] = new_state[i-1][j], new_state[i][j]
+     | -        elif direction == 'down':
+     | -            if i < 2:
+     | -                new_state[i][j], new_state[i+1][j] = new_state[i+1][j], new_state[i][j]
+     | -        elif direction == 'left':
+     | -            if j > 0:
+     | -                new_state[i][j], new_state[i][j-1] = new_state[i][j-1], new_state[i][j]
+     | -        elif direction == 'right':
+     | -            if j < 2:
+     | -                new_state[i][j], new_state[i][j+1] = new_state[i][j+1], new_state[i][j]
+     | -        return new_state
+     | +        pos, jdx = self.find_blank(state_tmp)
+     | +        new_state_list = [row[:] for row in state_tmp]
+     | +        if 'up' == heading:
+     | +            if 0 < pos:
+     | +                new_state_list[pos][jdx], new_state_list[pos-1][jdx] = new_state_list[pos-1][jdx], new_state_list[pos][jdx]
+     | +        elif heading == 'down':
+     | +            if 2 > pos:
+     | +                new_state_list[pos][jdx], new_state_list[pos+1][jdx] = new_state_list[1+pos][jdx], new_state_list[pos][jdx]
+     | +        elif heading == 'left':
+     | +            if jdx > 0:
+     | +                new_state_list[pos][jdx], new_state_list[pos][jdx-1] = new_state_list[pos][jdx-1], new_state_list[pos][jdx]
+     | +        elif 'right' == heading and 2 > jdx:
+     | +            new_state_list[pos][jdx], new_state_list[pos][jdx+1] = new_state_list[pos][jdx+1], new_state_list[pos][jdx]
+     | +        return new_state_list
+     |  
+     | -    def get_possible_moves(self, state):
+     | +    def get_possible_moves(self, state_tmp):
+     |          """
+     | @@ -61,13 +60,13 @@
+     |          """
+     | -        i, j = self.find_blank(state)
+     | -        moves = []
+     | -        if i > 0:
+     | -            moves.append('up')
+     | -        if i < 2:
+     | -            moves.append('down')
+     | -        if j > 0:
+     | -            moves.append('left')
+     | -        if j < 2:
+     | -            moves.append('right')
+     | ... (39 more diff lines)
+     --- source of EightPuzzleTestSolve:
+     > class EightPuzzleTestSolve(unittest.TestCase):
+     >     def test_solve_1(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [7, 0, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_2(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 0, 6], [7, 5, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['down', 'right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_3(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [0, 4, 5], [6, 7, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['right', 'right', 'down', 'left', 'left', 'up', 'right', 'down', 'right', 'up', 'left', 'left', 'down', 'right', 'right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_4(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [7, 8, 0]])
+     >         result = eightPuzzle.solve()
+     >         expected = []
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_5(self):
+     >         eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [0, 7, 8]])
+     >         result = eightPuzzle.solve()
+     >         expected = ['right', 'right']
+     >         self.assertEqual(result, expected)
+     > 
+     >     def test_solve_6(self):
+     >         eightPuzzle = EightPuzzle([[0, 0, 0], [0, 0, 0], [0, 0, 0]])
+     >         result = eightPuzzle.solve()
+     >         expected = None
+     >         self.assertEqual(result, expected)
+
+# 2. L1 and L2, P6 generated code: flips and delta
+  L1 mcss/main (1d3087c73439) model qwen25_coder_7b: samples 2676 broken 0 fixed 0 recomputed delta_pass_at_1_pp 0.0000
+  L1 mcss/main (1d3087c73439) model deepseek_coder_6p7b: samples 2676 broken 0 fixed 0 recomputed delta_pass_at_1_pp 0.0000
+  L1 multimark/prudent (e52b040770df) model qwen25_coder_7b: samples 2676 broken 0 fixed 0 recomputed delta_pass_at_1_pp 0.0000
+  L1 multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: samples 2676 broken 0 fixed 0 recomputed delta_pass_at_1_pp 0.0000
+  L1 multimark/prudent (e52b040770df) model deepseek_coder_6p7b: samples 2676 broken 0 fixed 0 recomputed delta_pass_at_1_pp 0.0000
+  L1 multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: samples 2676 broken 0 fixed 0 recomputed delta_pass_at_1_pp 0.0000
+  L2 mcss/main (1d3087c73439) model qwen25_coder_7b: samples 1200 broken 0 fixed 0 recomputed delta_pass_at_1_pp 0.0000
+  L2 mcss/main (1d3087c73439) model deepseek_coder_6p7b: samples 1200 broken 0 fixed 0 recomputed delta_pass_at_1_pp 0.0000
+  L2 multimark/prudent (e52b040770df) model qwen25_coder_7b: samples 1200 broken 0 fixed 0 recomputed delta_pass_at_1_pp 0.0000
+  L2 multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: samples 1200 broken 0 fixed 0 recomputed delta_pass_at_1_pp 0.0000
+  L2 multimark/prudent (e52b040770df) model deepseek_coder_6p7b: samples 1200 broken 0 fixed 0 recomputed delta_pass_at_1_pp 0.0000
+  L2 multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: samples 1200 broken 0 fixed 0 recomputed delta_pass_at_1_pp 0.0000
+
+# Summary
+  mcss/main/qwen25_c: broken 0 fixed 0 delta 0.0000; renamed params 511 {'method': 511}
+  mcss/main/deepseek: broken 1 fixed 0 delta 0.1832; renamed params 519 {'method': 519}
+  multimark/prudent/qwen25_c: broken 0 fixed 0 delta 0.0000; renamed params 0 {}
+  multimark/high_capacity/qwen25_c: broken 0 fixed 0 delta 0.0000; renamed params 497 {'method': 497}
+  multimark/prudent/deepseek: broken 3 fixed 0 delta 0.5495; renamed params 0 {}
+  multimark/high_capacity/deepseek: broken 1 fixed 0 delta 0.1832; renamed params 494 {'method': 494}
+  L1 mcss/main/qwen25_c: broken 0 fixed 0
+  L1 mcss/main/deepseek: broken 0 fixed 0
+  L1 multimark/prudent/qwen25_c: broken 0 fixed 0
+  L1 multimark/high_capacity/qwen25_c: broken 0 fixed 0
+  L1 multimark/prudent/deepseek: broken 0 fixed 0
+  L1 multimark/high_capacity/deepseek: broken 0 fixed 0
+  L2 mcss/main/qwen25_c: broken 0 fixed 0
+  L2 mcss/main/deepseek: broken 0 fixed 0
+  L2 multimark/prudent/qwen25_c: broken 0 fixed 0
+  L2 multimark/high_capacity/qwen25_c: broken 0 fixed 0
+  L2 multimark/prudent/deepseek: broken 0 fixed 0
+  L2 multimark/high_capacity/deepseek: broken 0 fixed 0
+## exit 0
