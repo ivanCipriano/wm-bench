@@ -5,19 +5,31 @@ Uso (bench-core, qualunque nodo; sola lettura dello store, nessuna esecuzione):
     WMB_WRITE_ROOT=$WMB/p7c_flip_rate \
         python scripts/p7c_flip_rate.py --out $WMB/p7c_flip_rate     # flip rate
     python scripts/p7c_flip_rate.py --inspect                        # ispezione 3b-3d
-    WMB_WRITE_ROOT=$WMB/p7c_t2_1_by_type \
-        python scripts/p7c_flip_rate.py --by-type $WMB/p7c_t2_1_by_type   # T2.1 per tipo
+    WMB_WRITE_ROOT=$WMB/p7c_t2_1_by_type_v2 \
+        python scripts/p7c_flip_rate.py --by-type $WMB/p7c_t2_1_by_type_v2   # T2.1 per tipo
 
-**T2.1 per tipo** (``--by-type``, log ``P7c_t2_1_by_type.txt``; P7.c(2), opzione 0). Nelle celle
-T2.1 b = 1 di P6 su L1 test ogni campione ``APPLIED`` ha ricevuto un solo tipo di regola, estratto
-fra quelli applicabili e registrato in ``attack_detail["applied"]``: i campioni si raggruppano per
-tipo, senza celle nuove. Prima i controlli (celle presenti per le tre configurazioni e i due
-modelli; un solo tipo per ogni ``APPLIED``; somma per tipo = ``APPLIED``; TPR dell'intera cella
-uguale a quella di P6), poi per tipo, configurazione e modello: campioni ``APPLIED``, TPR con la
-soglia congelata sui soli campioni del tipo (bootstrap per problema), flip per canale,
-``flip_aligned``, spariti e comparsi, più la media dei due modelli; meno di
-:data:`FEW_SAMPLES` campioni = «pochi campioni». Limite (nel log): i sottoinsiemi cambiano da tipo
-a tipo, quindi le TPR per tipo non si confrontano fra loro; il flip per canale sì.
+**T2.1 per tipo** (``--by-type``; P7.c(2), opzione 0; log ``P7c_t2_1_by_type.txt`` della prima
+versione, ``P7c_t2_1_by_type_v2.txt`` di questa). Nelle celle T2.1 b = 1 di P6 su L1 test ogni
+campione ``APPLIED`` ha ricevuto un solo tipo di regola, estratto fra quelli applicabili e
+registrato in ``attack_detail["applied"]``: i campioni si raggruppano per tipo, senza celle nuove.
+
+- Controlli (se uno non passa ci si ferma): celle presenti per le tre configurazioni e i due
+  modelli; un solo tipo per ogni ``APPLIED``; somma per tipo = ``APPLIED``; TPR dell'intera cella
+  uguale a quella di P6; vista congelata trovata; ogni ``APPLIED`` ha la rilevazione pulita del
+  genitore; i voti ricalcolati con la libreria danno l'``agreement`` registrato nella rilevazione.
+- Per tipo, configurazione e modello, più la media dei due modelli (``n`` della media = minimo dei
+  due modelli): TPR del marcato pulito e dell'attaccato **sugli stessi campioni** con la soglia
+  congelata e ΔTPR = pulita − attaccata, con bootstrap appaiato per problema (stessi
+  ricampionamenti per le tre misure e per i modelli); flip per canale, ``flip_aligned``, spariti e
+  comparsi; meno di :data:`FEW_SAMPLES` campioni = «pochi campioni». Per i tipi di
+  :data:`SPLIT_MODELS` la tabella riporta anche i due modelli separati.
+- Siti nuovi (presenti solo nella rilevazione attaccata): frazione dei loro voti che concorda con
+  il bit atteso della parola di codice, ricalcolata con ``multimark`` (``build_layout``,
+  ``read_votes``, ``encode``: gli stessi passi di ``detect``, sola lettura), con bootstrap per
+  problema; per confronto la stessa frazione sui siti comuni. Intervallo che contiene 0,5 = i siti
+  nuovi votano a caso.
+- Limite (nel log): i sottoinsiemi cambiano da tipo a tipo, quindi le TPR attaccate per tipo non
+  si confrontano fra loro; ΔTPR sugli stessi campioni e il flip per canale sì.
 
 **Ispezione** (``--inspect``, log ``P7c_flip_rate_inspect.txt``; sola lettura, niente si scrive).
 Per tre casi (T1.4 natural r = 1,0 su ``names`` su L1, L2 e L3; T1.5 k = 5 su ``names`` su L1;
