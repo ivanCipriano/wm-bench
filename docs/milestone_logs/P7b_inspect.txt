@@ -1,0 +1,1097 @@
+srun: Job step's --cpus-per-task value exceeds that of job (4 > 2). Job step may never run.
+srun: job 832174 queued and waiting for resources
+srun: job 832174 has been allocated resources
+# P7.b inspect 2026-12-03T10:42:24+01:00 tnode01 HEAD dcbbc165a228 dirty=0
+## pytest tests/unit/test_p7b_inspect.py
+.....                                                                    [100%]
+5 passed in 1.63s
+## pytest exit 0
+## scripts/p7b_inspect.py
+# P7.b inspection  HEAD dcbbc165a228 dirty=0  v1 /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p7b_human_code  v2 /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p7b_human_code_v2  out /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p7b_inspect
+# 1. ClassEval: classes broken by marking (v2 area, L3)
+  [L3] execution environment of the cells:
+  execution image /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/containers/sandbox_l3.sif  sha256 432fd0442437b0292fef315bc4d3adecae83412a4e54f2f45c8ed4e827702be7
+  canonical execution of L3 in the store: images ['432fd0442437b0292fef315bc4d3adecae83412a4e54f2f45c8ed4e827702be7']  same: True
+/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/scripts/human_code_experiment.py:200: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+  order = table.assign(_i=table["sample_index"].fillna(0).astype(int))
+  a) mcss/main (1d3087c73439) model qwen25_coder_7b: 3 broken ['classeval/ClassEval_2', 'classeval/ClassEval_22', 'classeval/ClassEval_96']
+  a) mcss/main (1d3087c73439) model deepseek_coder_6p7b: 2 broken ['classeval/ClassEval_22', 'classeval/ClassEval_96']
+  a) multimark/prudent (e52b040770df) model qwen25_coder_7b: 0 broken []
+  a) multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: 3 broken ['classeval/ClassEval_2', 'classeval/ClassEval_22', 'classeval/ClassEval_96']
+  a) multimark/prudent (e52b040770df) model deepseek_coder_6p7b: 0 broken []
+  a) multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: 1 broken ['classeval/ClassEval_22']
+     mcss/main: common to both models ['classeval/ClassEval_22', 'classeval/ClassEval_96']
+     multimark/high_capacity: common to both models ['classeval/ClassEval_22']
+     multimark/prudent: common to both models []
+     common to mcss/main and multimark/high_capacity (any model): ['classeval/ClassEval_2', 'classeval/ClassEval_22', 'classeval/ClassEval_96']
+     deepseek_coder_6p7b: broken in every view with breaks ['classeval/ClassEval_22']
+     qwen25_coder_7b: broken in every view with breaks ['classeval/ClassEval_2', 'classeval/ClassEval_22', 'classeval/ClassEval_96']
+
+  b) classeval/ClassEval_2  view mcss/main (1d3087c73439) model qwen25_coder_7b  marked 85f430428488
+     original status in the run: PASSED
+     embed PARTIAL  n_sites 29
+     sites by channel (detection on the marked code): {'names': 11, 'names_b1': 11, 'empty_coll': 2, 'equality_dir': 1, 'compare_dir': 1, 'operand_order': 3}
+     rename arg -> argVal x9  parameter True  used by tests as -
+     rename arg_type -> ArgType x2  parameter True  used by tests as ['keyword']
+     rename args -> ARGS_VAL x4  parameter False  used by tests as -
+     rename key -> keyVal x2  parameter True  used by tests as -
+     rename key -> key_val x3  parameter True  used by tests as -
+     rename key_value -> KeyValue x6  parameter False  used by tests as -
+     rename missing_args -> MISSING_ARGS x3  parameter False  used by tests as ['keyword']
+     rename value -> VALUE_VAL x3  parameter True  used by tests as ['string']
+     | --- original
+     | +++ marked
+     | @@ -2,25 +2,25 @@
+     |      def __init__(self):
+     | -        self.arguments = {}
+     | +        self.arguments = dict()
+     |          self.required = set()
+     | -        self.types = {}
+     | +        self.types = dict()
+     |  
+     |      def parse_arguments(self, command_string):
+     | -        args = command_string.split()[1:]
+     | -        for i in range(len(args)):
+     | -            arg = args[i]
+     | -            if arg.startswith('--'):
+     | -                key_value = arg[2:].split('=')
+     | -                if len(key_value) == 2:
+     | -                    self.arguments[key_value[0]] = self._convert_type(key_value[0], key_value[1])
+     | +        ARGS_VAL = command_string.split()[1:]
+     | +        for i in range(len(ARGS_VAL)):
+     | +            argVal = ARGS_VAL[i]
+     | +            if argVal.startswith('--'):
+     | +                KeyValue = argVal[2:].split('=')
+     | +                if 2 == len(KeyValue):
+     | +                    self.arguments[KeyValue[0]] = self._convert_type(KeyValue[0], KeyValue[1])
+     |                  else:
+     | -                    self.arguments[key_value[0]] = True
+     | -            elif arg.startswith('-'):
+     | -                key = arg[1:]
+     | -                if i + 1 < len(args) and not args[i + 1].startswith('-'):
+     | -                    self.arguments[key] = self._convert_type(key, args[i + 1])
+     | +                    self.arguments[KeyValue[0]] = True
+     | +            elif argVal.startswith('-'):
+     | +                key_val = argVal[1:]
+     | +                if len(ARGS_VAL) > 1 + i and not ARGS_VAL[1 + i].startswith('-'):
+     | +                    self.arguments[key_val] = self._convert_type(key_val, ARGS_VAL[i + 1])
+     |                  else:
+     | -                    self.arguments[key] = True
+     | -        missing_args = self.required - set(self.arguments.keys())
+     | -        if missing_args:
+     | -            return False, missing_args
+     | +                    self.arguments[key_val] = True
+     | +        MISSING_ARGS = self.required - set(self.arguments.keys())
+     | +        if MISSING_ARGS:
+     | +            return False, MISSING_ARGS
+     |  
+     | @@ -28,14 +28,14 @@
+     |  
+     | -    def get_argument(self, key):
+     | -        return self.arguments.get(key)
+     | +    def get_argument(self, keyVal):
+     | +        return self.arguments.get(keyVal)
+     |  
+     | -    def add_argument(self, arg, required=False, arg_type=str):
+     | +    def add_argument(self, argVal, required=False, ArgType=str):
+     |          if required:
+     | -            self.required.add(arg)
+     | -        self.types[arg] = arg_type
+     | +            self.required.add(argVal)
+     | +        self.types[argVal] = ArgType
+     | ... (9 more diff lines)
+  c) reruns (cells' executor, sandbox_l3):
+      marked: ['FAILED', 'FAILED', 'FAILED']  last stderr: Assertion: 3/5 test classes not passed: ArgumentParserTestParseArguments: run 5, failures 0, errors 5; ArgumentParserTestAddArgument: run 5, failures 0, errors 5; ArgumentParserTestMain: run 1, failures 0, errors 1
+      original: ['PASSED', 'PASSED', 'PASSED']  last stderr: 
+     failing test classes: ['ArgumentParserTestParseArguments', 'ArgumentParserTestAddArgument', 'ArgumentParserTestMain']
+     --- source of ArgumentParserTestParseArguments:
+     > class ArgumentParserTestParseArguments(unittest.TestCase):
+     > 
+     >     def setUp(self):
+     >         self.parser = ArgumentParser()
+     > 
+     >     # key value arguments
+     >     def test_parse_arguments_1(self):
+     >         command_str = "script --name=John --age=25"
+     >         self.parser.add_argument("name")
+     >         self.parser.add_argument("age", arg_type=int)
+     > 
+     >         result, missing_args = self.parser.parse_arguments(command_str)
+     > 
+     >         self.assertTrue(result)
+     >         self.assertIsNone(missing_args)
+     >         self.assertEqual(self.parser.get_argument("name"), "John")
+     >         self.assertEqual(self.parser.get_argument("age"), 25)
+     > 
+     >     # switches options
+     >     def test_parse_arguments_2(self):
+     >         command_str = "script --verbose -d"
+     >         self.parser.add_argument("verbose", arg_type=bool)
+     >         self.parser.add_argument("d", arg_type=bool)
+     > 
+     >         result, missing_args = self.parser.parse_arguments(command_str)
+     > 
+     >         self.assertTrue(result)
+     >         self.assertIsNone(missing_args)
+     >         self.assertEqual(self.parser.get_argument("verbose"), True)
+     >         self.assertEqual(self.parser.get_argument("d"), True)
+     > 
+     >     # miss required
+     >     def test_parse_arguments_3(self):
+     >         command_str = "script --name=John"
+     >         self.parser.add_argument("name")
+     >         self.parser.add_argument("age", required=True, arg_type=int)
+     > 
+     >         result, missing_args = self.parser.parse_arguments(command_str)
+     > 
+     >         self.assertFalse(result)
+     > ... (21 more lines)
+     --- source of ArgumentParserTestAddArgument:
+     > class ArgumentParserTestAddArgument(unittest.TestCase):
+     > 
+     >     def setUp(self):
+     >         self.parser = ArgumentParser()
+     > 
+     >     def test_add_argument(self):
+     >         self.parser.add_argument("name")
+     >         self.parser.add_argument("age", required=True, arg_type=int)
+     > 
+     >         self.assertEqual(self.parser.required, {"age"})
+     >         self.assertEqual(self.parser.types, {"name": str, "age": int})
+     > 
+     >     def test_add_argument_2(self):
+     >         self.parser.add_argument("name")
+     >         self.parser.add_argument("age", required=False, arg_type=int)
+     >         self.parser.add_argument("verbose", arg_type=bool)
+     > 
+     >         self.assertEqual(self.parser.required, set())
+     >         self.assertEqual(self.parser.types, {"name": str, "age": int, "verbose": bool})
+     > 
+     >     def test_add_argument_3(self):
+     >         self.parser.add_argument("name")
+     >         self.parser.add_argument("age", required=False, arg_type=int)
+     >         self.parser.add_argument("verbose", arg_type=bool)
+     >         self.parser.add_argument("d")
+     > 
+     >         self.assertEqual(self.parser.required, set())
+     >         self.assertEqual(self.parser.types, {"name": str, "age": int, "verbose": bool, "d": str})
+     > 
+     >     def test_add_argument_4(self):
+     >         self.parser.add_argument("name")
+     >         self.parser.add_argument("age", required=False, arg_type=int)
+     >         self.parser.add_argument("verbose", arg_type=bool)
+     >         self.parser.add_argument("d")
+     >         self.parser.add_argument("option")
+     > 
+     >         self.assertEqual(self.parser.required, set())
+     >         self.assertEqual(self.parser.types, {"name": str, "age": int, "verbose": bool, "d": str, "option": str})
+     > 
+     >     def test_add_argument_5(self):
+     > ... (9 more lines)
+     --- source of ArgumentParserTestMain:
+     > class ArgumentParserTestMain(unittest.TestCase):
+     >     def test_main(self):
+     >         parser = ArgumentParser()
+     >         command = "script --arg1=21 --option1 -arg2 value -option2"
+     > 
+     >         parser.add_argument('arg1', required=True, arg_type=int)
+     >         parser.add_argument('arg2')
+     > 
+     >         self.assertEqual(parser.required, {'arg1'})
+     >         self.assertEqual(parser.types, {'arg1': int, 'arg2': str})
+     >         self.assertEqual(parser.arguments, {})
+     > 
+     >         parser.parse_arguments(command)
+     >         arguments = {'arg1': 21, 'option1': True, 'arg2': 'value', 'option2': True}
+     >         self.assertEqual(parser.arguments, arguments)
+
+  b) classeval/ClassEval_22  view mcss/main (1d3087c73439) model qwen25_coder_7b  marked 1c45d8152a48
+     original status in the run: PASSED
+     embed PARTIAL  n_sites 31
+     sites by channel (detection on the marked code): {'names': 12, 'names_b1': 12, 'empty_coll': 5, 'equality_dir': 2}
+     rename class_list -> ClassList x4  parameter False  used by tests as -
+     rename class_name -> className x3  parameter True  used by tests as ['keyword']
+     rename major -> StudentVal x1  parameter True  used by tests as ['string']
+     rename major -> majorVal x2  parameter True  used by tests as ['string']
+     rename major_list -> majorList x3  parameter False  used by tests as -
+     rename most_popular_class -> mostPopularClass x2  parameter False  used by tests as -
+     rename student -> STUDENT_VAL x3  parameter True  used by tests as -
+     rename student -> StudentVal x3  parameter True  used by tests as -
+     rename student -> major_val x1  parameter True  used by tests as -
+     rename student -> student_val x3  parameter True  used by tests as -
+     rename student_list -> studentList x2  parameter False  used by tests as -
+     rename student_name -> StudentName x5  parameter True  used by tests as ['keyword']
+     | --- original
+     | +++ marked
+     | @@ -4,38 +4,38 @@
+     |          self.students = []
+     | -        self.students_registration_classes = {}
+     | +        self.students_registration_classes = dict()
+     |  
+     | -    def register_student(self, student):
+     | -        if student in self.students:
+     | +    def register_student(self, STUDENT_VAL):
+     | +        if STUDENT_VAL in self.students:
+     |              return 0
+     |          else:
+     | -            self.students.append(student)
+     | +            self.students.append(STUDENT_VAL)
+     |              return 1
+     |  
+     | -    def register_class(self, student_name, class_name):
+     | -        if student_name in self.students_registration_classes:
+     | -            self.students_registration_classes[student_name].append(class_name)
+     | +    def register_class(self, StudentName, className):
+     | +        if StudentName in self.students_registration_classes:
+     | +            self.students_registration_classes[StudentName].append(className)
+     |          else:
+     | -            self.students_registration_classes[student_name] = [class_name]
+     | -        return self.students_registration_classes[student_name]
+     | +            self.students_registration_classes[StudentName] = [className]
+     | +        return self.students_registration_classes[StudentName]
+     |  
+     | -    def get_students_by_major(self, major):
+     | -        student_list = []
+     | -        for student in self.students:
+     | -            if student["major"] == major:
+     | -                student_list.append(student["name"])
+     | -        return student_list
+     | +    def get_students_by_major(self, major_val):
+     | +        studentList = list()
+     | +        for StudentVal in self.students:
+     | +            if major_val == StudentVal["major"]:
+     | +                studentList.append(StudentVal["name"])
+     | +        return studentList
+     |  
+     |      def get_all_major(self):
+     | -        major_list = []
+     | -        for student in self.students:
+     | -            if student["major"] not in major_list:
+     | -                major_list.append(student["major"])
+     | -        return major_list
+     | +        majorList = list()
+     | +        for StudentVal in self.students:
+     | +            if StudentVal["major"] not in majorList:
+     | +                majorList.append(StudentVal["major"])
+     | +        return majorList
+     |  
+     | -    def get_most_popular_class_in_major(self, major):
+     | -        class_list = []
+     | -        for student in self.students:
+     | -            if student["major"] == major:
+     | -                class_list += self.students_registration_classes[student["name"]]
+     | -        most_popular_class = max(set(class_list), key=class_list.count)
+     | ... (8 more diff lines)
+  c) reruns (cells' executor, sandbox_l3):
+      marked: ['FAILED', 'FAILED', 'FAILED']  last stderr: Assertion: 1/6 test classes not passed: ClassRegistrationSystemTestRegisterClass: run 3, failures 0, errors 3
+      original: ['PASSED', 'PASSED', 'PASSED']  last stderr: 
+     failing test classes: ['ClassRegistrationSystemTestRegisterClass']
+     --- source of ClassRegistrationSystemTestRegisterClass:
+     > class ClassRegistrationSystemTestRegisterClass(unittest.TestCase):
+     > 
+     >     def setUp(self):
+     >         self.registration_system = ClassRegistrationSystem()
+     > 
+     >     def test_register_class(self):
+     >         self.assertEqual(self.registration_system.register_class(student_name="John", class_name="CS101"), ["CS101"])
+     > 
+     >     def test_register_class2(self):
+     >         self.registration_system.register_class(student_name="John", class_name="CS101")
+     >         self.registration_system.register_class(student_name="John", class_name="CS102")
+     >         self.assertEqual(self.registration_system.register_class(student_name="John", class_name="CS103"), ["CS101", "CS102", "CS103"])
+     > 
+     >     def test_register_class3(self):
+     >         self.registration_system.register_class(student_name="John", class_name="CS101")
+     >         self.registration_system.register_class(student_name="Tom", class_name="CS102")
+     >         self.assertEqual(self.registration_system.register_class(student_name="John", class_name="CS103"), ["CS101", "CS103"])
+
+  b) classeval/ClassEval_96  view mcss/main (1d3087c73439) model qwen25_coder_7b  marked f8f5e0365337
+     original status in the run: PASSED
+     embed PARTIAL  n_sites 7
+     sites by channel (detection on the marked code): {'names': 1, 'names_b1': 1, 'empty_coll': 1, 'equality_dir': 3, 'operand_order': 1}
+     rename tmp_units -> TmpUnits x2  parameter True  used by tests as ['keyword']
+     | --- original
+     | +++ marked
+     | @@ -7,3 +7,3 @@
+     |      
+     | -    def query(self, weather_list, tmp_units = 'celsius'):
+     | +    def query(self, weather_list, TmpUnits = 'celsius'):
+     |          self.weather_list = weather_list
+     | @@ -14,6 +14,6 @@
+     |              self.weather = self.weather_list[self.city]['weather']
+     | -        if self.weather_list[self.city]['temperature units'] != tmp_units:
+     | -            if tmp_units == 'celsius':
+     | +        if TmpUnits != self.weather_list[self.city]['temperature units']:
+     | +            if 'celsius' == TmpUnits:
+     |                  return self.fahrenheit_to_celsius(), self.weather
+     | -            elif tmp_units == 'fahrenheit':
+     | +            elif 'fahrenheit' == TmpUnits:
+     |                  return self.celsius_to_fahrenheit(), self.weather
+     | @@ -26,3 +26,3 @@
+     |      def celsius_to_fahrenheit(self):
+     | -        return (self.temperature * 9/5) + 32
+     | +        return (9 * self.temperature/5) + 32
+     |  
+  c) reruns (cells' executor, sandbox_l3):
+      marked: ['FAILED', 'FAILED', 'FAILED']  last stderr: Assertion: 1/5 test classes not passed: WeatherSystemTestQuery: run 6, failures 0, errors 2
+      original: ['PASSED', 'PASSED', 'PASSED']  last stderr: 
+     failing test classes: ['WeatherSystemTestQuery']
+     --- source of WeatherSystemTestQuery:
+     > class WeatherSystemTestQuery(unittest.TestCase):
+     >     def test_query(self):
+     >         weatherSystem = WeatherSystem('New York')
+     >         weather_list = {
+     >             'New York': {
+     >                 'weather': 'sunny',
+     >                 'temperature': 27,
+     >                 'temperature units': 'celsius'
+     >             },
+     >             'Beijing': {
+     >                 'weather': 'cloudy',
+     >                 'temperature': 23,
+     >                 'temperature units': 'celsius'
+     >             }
+     >         }
+     >         self.assertEqual(weatherSystem.query(weather_list), (27, 'sunny'))
+     > 
+     >     def test_query_2(self):
+     >         weatherSystem = WeatherSystem('Shanghai')
+     >         weather_list = {
+     >             'New York': {
+     >                 'weather': 'sunny',
+     >                 'temperature': 27,
+     >                 'temperature units': 'celsius'
+     >             },
+     >             'Beijing': {
+     >                 'weather': 'cloudy',
+     >                 'temperature': 23,
+     >                 'temperature units': 'celsius'
+     >             }
+     >         }
+     >         self.assertEqual(weatherSystem.query(weather_list), False)
+     > 
+     >     def test_query_3(self):
+     >         weatherSystem = WeatherSystem('Beijing')
+     >         weather_list = {
+     >             'New York': {
+     >                 'weather': 'sunny',
+     >                 'temperature': 27,
+     >                 'temperature units': 'celsius'
+     > ... (56 more lines)
+
+  b) classeval/ClassEval_22  view mcss/main (1d3087c73439) model deepseek_coder_6p7b  marked 1c45d8152a48
+     original status in the run: PASSED
+     embed PARTIAL  n_sites 31
+     sites by channel (detection on the marked code): {'names': 12, 'names_b1': 12, 'empty_coll': 5, 'equality_dir': 2}
+     rename class_name -> ClassName x3  parameter True  used by tests as ['keyword']
+     rename major -> MAJOR_VAL x1  parameter True  used by tests as ['string']
+     rename major -> MajorVal x2  parameter True  used by tests as ['string']
+     rename major_list -> majorList x4  parameter False  used by tests as -
+     rename most_popular_class -> mostPopularClass x2  parameter False  used by tests as -
+     rename student -> StudentVal x3  parameter True  used by tests as -
+     rename student -> studentVal x2  parameter True  used by tests as -
+     rename student -> student_val x5  parameter True  used by tests as -
+     rename student_list -> STUDENT_LIST x2  parameter False  used by tests as -
+     rename student_name -> studentName x5  parameter True  used by tests as ['keyword']
+     | --- original
+     | +++ marked
+     | @@ -6,36 +6,36 @@
+     |  
+     | -    def register_student(self, student):
+     | -        if student in self.students:
+     | +    def register_student(self, StudentVal):
+     | +        if StudentVal in self.students:
+     |              return 0
+     |          else:
+     | -            self.students.append(student)
+     | +            self.students.append(StudentVal)
+     |              return 1
+     |  
+     | -    def register_class(self, student_name, class_name):
+     | -        if student_name in self.students_registration_classes:
+     | -            self.students_registration_classes[student_name].append(class_name)
+     | +    def register_class(self, studentName, ClassName):
+     | +        if studentName in self.students_registration_classes:
+     | +            self.students_registration_classes[studentName].append(ClassName)
+     |          else:
+     | -            self.students_registration_classes[student_name] = [class_name]
+     | -        return self.students_registration_classes[student_name]
+     | +            self.students_registration_classes[studentName] = [ClassName]
+     | +        return self.students_registration_classes[studentName]
+     |  
+     | -    def get_students_by_major(self, major):
+     | -        student_list = []
+     | -        for student in self.students:
+     | -            if student["major"] == major:
+     | -                student_list.append(student["name"])
+     | -        return student_list
+     | +    def get_students_by_major(self, MAJOR_VAL):
+     | +        STUDENT_LIST = list()
+     | +        for student_val in self.students:
+     | +            if student_val["major"] == MAJOR_VAL:
+     | +                STUDENT_LIST.append(student_val["name"])
+     | +        return STUDENT_LIST
+     |  
+     |      def get_all_major(self):
+     | -        major_list = []
+     | -        for student in self.students:
+     | -            if student["major"] not in major_list:
+     | -                major_list.append(student["major"])
+     | -        return major_list
+     | +        majorList = []
+     | +        for student_val in self.students:
+     | +            if student_val["major"] not in majorList:
+     | +                majorList.append(student_val["major"])
+     | +        return majorList
+     |  
+     | -    def get_most_popular_class_in_major(self, major):
+     | -        class_list = []
+     | -        for student in self.students:
+     | -            if student["major"] == major:
+     | -                class_list += self.students_registration_classes[student["name"]]
+     | -        most_popular_class = max(set(class_list), key=class_list.count)
+     | -        return most_popular_class
+     | +    def get_most_popular_class_in_major(self, MajorVal):
+     | +        class_list = list()
+     | ... (5 more diff lines)
+  c) reruns (cells' executor, sandbox_l3):
+      marked: ['FAILED', 'FAILED', 'FAILED']  last stderr: Assertion: 1/6 test classes not passed: ClassRegistrationSystemTestRegisterClass: run 3, failures 0, errors 3
+     failing test classes: ['ClassRegistrationSystemTestRegisterClass']
+     --- source of ClassRegistrationSystemTestRegisterClass:
+     > class ClassRegistrationSystemTestRegisterClass(unittest.TestCase):
+     > 
+     >     def setUp(self):
+     >         self.registration_system = ClassRegistrationSystem()
+     > 
+     >     def test_register_class(self):
+     >         self.assertEqual(self.registration_system.register_class(student_name="John", class_name="CS101"), ["CS101"])
+     > 
+     >     def test_register_class2(self):
+     >         self.registration_system.register_class(student_name="John", class_name="CS101")
+     >         self.registration_system.register_class(student_name="John", class_name="CS102")
+     >         self.assertEqual(self.registration_system.register_class(student_name="John", class_name="CS103"), ["CS101", "CS102", "CS103"])
+     > 
+     >     def test_register_class3(self):
+     >         self.registration_system.register_class(student_name="John", class_name="CS101")
+     >         self.registration_system.register_class(student_name="Tom", class_name="CS102")
+     >         self.assertEqual(self.registration_system.register_class(student_name="John", class_name="CS103"), ["CS101", "CS103"])
+
+  b) classeval/ClassEval_96  view mcss/main (1d3087c73439) model deepseek_coder_6p7b  marked f8f5e0365337
+     original status in the run: PASSED
+     embed PARTIAL  n_sites 7
+     sites by channel (detection on the marked code): {'names': 1, 'names_b1': 1, 'empty_coll': 1, 'equality_dir': 3, 'operand_order': 1}
+     rename tmp_units -> tmpUnits x4  parameter True  used by tests as ['keyword']
+     | --- original
+     | +++ marked
+     | @@ -7,3 +7,3 @@
+     |      
+     | -    def query(self, weather_list, tmp_units = 'celsius'):
+     | +    def query(self, weather_list, tmpUnits = 'celsius'):
+     |          self.weather_list = weather_list
+     | @@ -14,6 +14,6 @@
+     |              self.weather = self.weather_list[self.city]['weather']
+     | -        if self.weather_list[self.city]['temperature units'] != tmp_units:
+     | -            if tmp_units == 'celsius':
+     | +        if self.weather_list[self.city]['temperature units'] != tmpUnits:
+     | +            if tmpUnits == 'celsius':
+     |                  return self.fahrenheit_to_celsius(), self.weather
+     | -            elif tmp_units == 'fahrenheit':
+     | +            elif 'fahrenheit' == tmpUnits:
+     |                  return self.celsius_to_fahrenheit(), self.weather
+     | @@ -26,3 +26,3 @@
+     |      def celsius_to_fahrenheit(self):
+     | -        return (self.temperature * 9/5) + 32
+     | +        return (9 * self.temperature/5) + 32
+     |  
+  c) reruns (cells' executor, sandbox_l3):
+      marked: ['FAILED', 'FAILED', 'FAILED']  last stderr: Assertion: 1/5 test classes not passed: WeatherSystemTestQuery: run 6, failures 0, errors 2
+     failing test classes: ['WeatherSystemTestQuery']
+     --- source of WeatherSystemTestQuery:
+     > class WeatherSystemTestQuery(unittest.TestCase):
+     >     def test_query(self):
+     >         weatherSystem = WeatherSystem('New York')
+     >         weather_list = {
+     >             'New York': {
+     >                 'weather': 'sunny',
+     >                 'temperature': 27,
+     >                 'temperature units': 'celsius'
+     >             },
+     >             'Beijing': {
+     >                 'weather': 'cloudy',
+     >                 'temperature': 23,
+     >                 'temperature units': 'celsius'
+     >             }
+     >         }
+     >         self.assertEqual(weatherSystem.query(weather_list), (27, 'sunny'))
+     > 
+     >     def test_query_2(self):
+     >         weatherSystem = WeatherSystem('Shanghai')
+     >         weather_list = {
+     >             'New York': {
+     >                 'weather': 'sunny',
+     >                 'temperature': 27,
+     >                 'temperature units': 'celsius'
+     >             },
+     >             'Beijing': {
+     >                 'weather': 'cloudy',
+     >                 'temperature': 23,
+     >                 'temperature units': 'celsius'
+     >             }
+     >         }
+     >         self.assertEqual(weatherSystem.query(weather_list), False)
+     > 
+     >     def test_query_3(self):
+     >         weatherSystem = WeatherSystem('Beijing')
+     >         weather_list = {
+     >             'New York': {
+     >                 'weather': 'sunny',
+     >                 'temperature': 27,
+     >                 'temperature units': 'celsius'
+     > ... (56 more lines)
+
+  b) classeval/ClassEval_2  view multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b  marked 305ef1f6431d
+     original status in the run: PASSED
+     embed PARTIAL  n_sites 31
+     sites by channel (detection on the marked code): {'empty_coll': 2, 'compare_dir': 1, 'equality_dir': 1, 'operand_order': 3, 'range_zero': 1, 'else_return': 1, 'names': 11, 'names_b1': 11}
+     rename arg -> arg_value x2  parameter True  used by tests as -
+     rename arg_type -> arg_type_res x2  parameter True  used by tests as ['keyword']
+     rename command_string -> command_string_value x2  parameter True  used by tests as -
+     rename key -> key_item x4  parameter True  used by tests as -
+     rename key -> name x2  parameter True  used by tests as -
+     rename key_value -> key_value_res x6  parameter False  used by tests as -
+     | --- original
+     | +++ marked
+     | @@ -4,6 +4,6 @@
+     |          self.required = set()
+     | -        self.types = {}
+     | +        self.types = dict()
+     |  
+     | -    def parse_arguments(self, command_string):
+     | -        args = command_string.split()[1:]
+     | +    def parse_arguments(self, command_string_value):
+     | +        args = command_string_value.split()[1:]
+     |          for i in range(len(args)):
+     | @@ -11,13 +11,13 @@
+     |              if arg.startswith('--'):
+     | -                key_value = arg[2:].split('=')
+     | -                if len(key_value) == 2:
+     | -                    self.arguments[key_value[0]] = self._convert_type(key_value[0], key_value[1])
+     | +                key_value_res = arg[2:].split('=')
+     | +                if 2 == len(key_value_res):
+     | +                    self.arguments[key_value_res[0]] = self._convert_type(key_value_res[0], key_value_res[1])
+     |                  else:
+     | -                    self.arguments[key_value[0]] = True
+     | +                    self.arguments[key_value_res[0]] = True
+     |              elif arg.startswith('-'):
+     | -                key = arg[1:]
+     | -                if i + 1 < len(args) and not args[i + 1].startswith('-'):
+     | -                    self.arguments[key] = self._convert_type(key, args[i + 1])
+     | +                key_item = arg[1:]
+     | +                if len(args) > i + 1 and not args[1 + i].startswith('-'):
+     | +                    self.arguments[key_item] = self._convert_type(key_item, args[1 + i])
+     |                  else:
+     | -                    self.arguments[key] = True
+     | +                    self.arguments[key_item] = True
+     |          missing_args = self.required - set(self.arguments.keys())
+     | @@ -28,13 +28,13 @@
+     |  
+     | -    def get_argument(self, key):
+     | -        return self.arguments.get(key)
+     | +    def get_argument(self, name):
+     | +        return self.arguments.get(name)
+     |  
+     | -    def add_argument(self, arg, required=False, arg_type=str):
+     | +    def add_argument(self, arg, required=False, arg_type_res=str):
+     |          if required:
+     |              self.required.add(arg)
+     | -        self.types[arg] = arg_type
+     | +        self.types[arg] = arg_type_res
+     |  
+     | -    def _convert_type(self, arg, value):
+     | +    def _convert_type(self, arg_value, value):
+     |          try:
+     | -            return self.types[arg](value)
+     | +            return self.types[arg_value](value)
+     |          except (ValueError, KeyError):
+  c) reruns (cells' executor, sandbox_l3):
+      marked: ['FAILED', 'FAILED', 'FAILED']  last stderr: Assertion: 3/5 test classes not passed: ArgumentParserTestParseArguments: run 5, failures 0, errors 5; ArgumentParserTestAddArgument: run 5, failures 0, errors 5; ArgumentParserTestMain: run 1, failures 0, errors 1
+     failing test classes: ['ArgumentParserTestParseArguments', 'ArgumentParserTestAddArgument', 'ArgumentParserTestMain']
+     --- source of ArgumentParserTestParseArguments:
+     > class ArgumentParserTestParseArguments(unittest.TestCase):
+     > 
+     >     def setUp(self):
+     >         self.parser = ArgumentParser()
+     > 
+     >     # key value arguments
+     >     def test_parse_arguments_1(self):
+     >         command_str = "script --name=John --age=25"
+     >         self.parser.add_argument("name")
+     >         self.parser.add_argument("age", arg_type=int)
+     > 
+     >         result, missing_args = self.parser.parse_arguments(command_str)
+     > 
+     >         self.assertTrue(result)
+     >         self.assertIsNone(missing_args)
+     >         self.assertEqual(self.parser.get_argument("name"), "John")
+     >         self.assertEqual(self.parser.get_argument("age"), 25)
+     > 
+     >     # switches options
+     >     def test_parse_arguments_2(self):
+     >         command_str = "script --verbose -d"
+     >         self.parser.add_argument("verbose", arg_type=bool)
+     >         self.parser.add_argument("d", arg_type=bool)
+     > 
+     >         result, missing_args = self.parser.parse_arguments(command_str)
+     > 
+     >         self.assertTrue(result)
+     >         self.assertIsNone(missing_args)
+     >         self.assertEqual(self.parser.get_argument("verbose"), True)
+     >         self.assertEqual(self.parser.get_argument("d"), True)
+     > 
+     >     # miss required
+     >     def test_parse_arguments_3(self):
+     >         command_str = "script --name=John"
+     >         self.parser.add_argument("name")
+     >         self.parser.add_argument("age", required=True, arg_type=int)
+     > 
+     >         result, missing_args = self.parser.parse_arguments(command_str)
+     > 
+     >         self.assertFalse(result)
+     > ... (21 more lines)
+     --- source of ArgumentParserTestAddArgument:
+     > class ArgumentParserTestAddArgument(unittest.TestCase):
+     > 
+     >     def setUp(self):
+     >         self.parser = ArgumentParser()
+     > 
+     >     def test_add_argument(self):
+     >         self.parser.add_argument("name")
+     >         self.parser.add_argument("age", required=True, arg_type=int)
+     > 
+     >         self.assertEqual(self.parser.required, {"age"})
+     >         self.assertEqual(self.parser.types, {"name": str, "age": int})
+     > 
+     >     def test_add_argument_2(self):
+     >         self.parser.add_argument("name")
+     >         self.parser.add_argument("age", required=False, arg_type=int)
+     >         self.parser.add_argument("verbose", arg_type=bool)
+     > 
+     >         self.assertEqual(self.parser.required, set())
+     >         self.assertEqual(self.parser.types, {"name": str, "age": int, "verbose": bool})
+     > 
+     >     def test_add_argument_3(self):
+     >         self.parser.add_argument("name")
+     >         self.parser.add_argument("age", required=False, arg_type=int)
+     >         self.parser.add_argument("verbose", arg_type=bool)
+     >         self.parser.add_argument("d")
+     > 
+     >         self.assertEqual(self.parser.required, set())
+     >         self.assertEqual(self.parser.types, {"name": str, "age": int, "verbose": bool, "d": str})
+     > 
+     >     def test_add_argument_4(self):
+     >         self.parser.add_argument("name")
+     >         self.parser.add_argument("age", required=False, arg_type=int)
+     >         self.parser.add_argument("verbose", arg_type=bool)
+     >         self.parser.add_argument("d")
+     >         self.parser.add_argument("option")
+     > 
+     >         self.assertEqual(self.parser.required, set())
+     >         self.assertEqual(self.parser.types, {"name": str, "age": int, "verbose": bool, "d": str, "option": str})
+     > 
+     >     def test_add_argument_5(self):
+     > ... (9 more lines)
+     --- source of ArgumentParserTestMain:
+     > class ArgumentParserTestMain(unittest.TestCase):
+     >     def test_main(self):
+     >         parser = ArgumentParser()
+     >         command = "script --arg1=21 --option1 -arg2 value -option2"
+     > 
+     >         parser.add_argument('arg1', required=True, arg_type=int)
+     >         parser.add_argument('arg2')
+     > 
+     >         self.assertEqual(parser.required, {'arg1'})
+     >         self.assertEqual(parser.types, {'arg1': int, 'arg2': str})
+     >         self.assertEqual(parser.arguments, {})
+     > 
+     >         parser.parse_arguments(command)
+     >         arguments = {'arg1': 21, 'option1': True, 'arg2': 'value', 'option2': True}
+     >         self.assertEqual(parser.arguments, arguments)
+
+  b) classeval/ClassEval_22  view multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b  marked 204b1e4ffac6
+     original status in the run: PASSED
+     embed OK  n_sites 32
+     sites by channel (detection on the marked code): {'empty_coll': 5, 'else_return': 1, 'equality_dir': 2, 'names': 12, 'names_b1': 12}
+     rename class_list -> class_list_count x2  parameter False  used by tests as -
+     rename get_all_major -> get_most_popular_class_in_major x1  parameter False  used by tests as ['attribute']
+     rename major -> major_list_val x1  parameter True  used by tests as ['string']
+     rename most_popular_class -> most_popular_class_val x2  parameter False  used by tests as -
+     rename student -> cur_student x3  parameter True  used by tests as -
+     rename student -> student_val x1  parameter True  used by tests as -
+     rename student_list -> major_list_val x2  parameter False  used by tests as -
+     rename student_name -> student_name_val x5  parameter True  used by tests as ['keyword']
+     | --- original
+     | +++ marked
+     | @@ -6,36 +6,35 @@
+     |  
+     | -    def register_student(self, student):
+     | -        if student in self.students:
+     | +    def register_student(self, cur_student):
+     | +        if cur_student in self.students:
+     |              return 0
+     | +        self.students.append(cur_student)
+     | +        return 1
+     | +
+     | +    def register_class(self, student_name_val, class_name):
+     | +        if student_name_val in self.students_registration_classes:
+     | +            self.students_registration_classes[student_name_val].append(class_name)
+     |          else:
+     | -            self.students.append(student)
+     | -            return 1
+     | +            self.students_registration_classes[student_name_val] = [class_name]
+     | +        return self.students_registration_classes[student_name_val]
+     |  
+     | -    def register_class(self, student_name, class_name):
+     | -        if student_name in self.students_registration_classes:
+     | -            self.students_registration_classes[student_name].append(class_name)
+     | -        else:
+     | -            self.students_registration_classes[student_name] = [class_name]
+     | -        return self.students_registration_classes[student_name]
+     | -
+     | -    def get_students_by_major(self, major):
+     | -        student_list = []
+     | -        for student in self.students:
+     | -            if student["major"] == major:
+     | -                student_list.append(student["name"])
+     | -        return student_list
+     | +    def get_students_by_major(self, major_list):
+     | +        student_list_value = list()
+     | +        for student_val in self.students:
+     | +            if major_list == student_val["major"]:
+     | +                student_list_value.append(student_val["name"])
+     | +        return student_list_value
+     |  
+     |      def get_all_major(self):
+     | -        major_list = []
+     | +        major_list_val = list()
+     |          for student in self.students:
+     | -            if student["major"] not in major_list:
+     | -                major_list.append(student["major"])
+     | -        return major_list
+     | +            if student["major"] not in major_list_val:
+     | +                major_list_val.append(student["major"])
+     | +        return major_list_val
+     |  
+     | -    def get_most_popular_class_in_major(self, major):
+     | -        class_list = []
+     | -        for student in self.students:
+     | -            if student["major"] == major:
+     | -                class_list += self.students_registration_classes[student["name"]]
+     | -        most_popular_class = max(set(class_list), key=class_list.count)
+     | -        return most_popular_class
+     | +    def get_most_popular_class_in_major(self, new_major):
+     | ... (6 more diff lines)
+  c) reruns (cells' executor, sandbox_l3):
+      marked: ['FAILED', 'FAILED', 'FAILED']  last stderr: Assertion: 1/6 test classes not passed: ClassRegistrationSystemTestRegisterClass: run 3, failures 0, errors 3
+     failing test classes: ['ClassRegistrationSystemTestRegisterClass']
+     --- source of ClassRegistrationSystemTestRegisterClass:
+     > class ClassRegistrationSystemTestRegisterClass(unittest.TestCase):
+     > 
+     >     def setUp(self):
+     >         self.registration_system = ClassRegistrationSystem()
+     > 
+     >     def test_register_class(self):
+     >         self.assertEqual(self.registration_system.register_class(student_name="John", class_name="CS101"), ["CS101"])
+     > 
+     >     def test_register_class2(self):
+     >         self.registration_system.register_class(student_name="John", class_name="CS101")
+     >         self.registration_system.register_class(student_name="John", class_name="CS102")
+     >         self.assertEqual(self.registration_system.register_class(student_name="John", class_name="CS103"), ["CS101", "CS102", "CS103"])
+     > 
+     >     def test_register_class3(self):
+     >         self.registration_system.register_class(student_name="John", class_name="CS101")
+     >         self.registration_system.register_class(student_name="Tom", class_name="CS102")
+     >         self.assertEqual(self.registration_system.register_class(student_name="John", class_name="CS103"), ["CS101", "CS103"])
+
+  b) classeval/ClassEval_96  view multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b  marked 25674a5fc884
+     original status in the run: PASSED
+     embed PARTIAL  n_sites 7
+     sites by channel (detection on the marked code): {'empty_coll': 1, 'equality_dir': 3, 'operand_order': 1, 'names': 1, 'names_b1': 1}
+     rename tmp_units -> tmp_units_list x2  parameter True  used by tests as ['keyword']
+     | --- original
+     | +++ marked
+     | @@ -5,5 +5,5 @@
+     |          self.city = city
+     | -        self.weather_list = {}
+     | +        self.weather_list = dict()
+     |      
+     | -    def query(self, weather_list, tmp_units = 'celsius'):
+     | +    def query(self, weather_list, tmp_units_list = 'celsius'):
+     |          self.weather_list = weather_list
+     | @@ -14,6 +14,6 @@
+     |              self.weather = self.weather_list[self.city]['weather']
+     | -        if self.weather_list[self.city]['temperature units'] != tmp_units:
+     | -            if tmp_units == 'celsius':
+     | +        if tmp_units_list != self.weather_list[self.city]['temperature units']:
+     | +            if tmp_units_list == 'celsius':
+     |                  return self.fahrenheit_to_celsius(), self.weather
+     | -            elif tmp_units == 'fahrenheit':
+     | +            elif tmp_units_list == 'fahrenheit':
+     |                  return self.celsius_to_fahrenheit(), self.weather
+     | @@ -26,3 +26,3 @@
+     |      def celsius_to_fahrenheit(self):
+     | -        return (self.temperature * 9/5) + 32
+     | +        return (9 * self.temperature/5) + 32
+     |  
+  c) reruns (cells' executor, sandbox_l3):
+      marked: ['FAILED', 'FAILED', 'FAILED']  last stderr: Assertion: 1/5 test classes not passed: WeatherSystemTestQuery: run 6, failures 0, errors 2
+     failing test classes: ['WeatherSystemTestQuery']
+     --- source of WeatherSystemTestQuery:
+     > class WeatherSystemTestQuery(unittest.TestCase):
+     >     def test_query(self):
+     >         weatherSystem = WeatherSystem('New York')
+     >         weather_list = {
+     >             'New York': {
+     >                 'weather': 'sunny',
+     >                 'temperature': 27,
+     >                 'temperature units': 'celsius'
+     >             },
+     >             'Beijing': {
+     >                 'weather': 'cloudy',
+     >                 'temperature': 23,
+     >                 'temperature units': 'celsius'
+     >             }
+     >         }
+     >         self.assertEqual(weatherSystem.query(weather_list), (27, 'sunny'))
+     > 
+     >     def test_query_2(self):
+     >         weatherSystem = WeatherSystem('Shanghai')
+     >         weather_list = {
+     >             'New York': {
+     >                 'weather': 'sunny',
+     >                 'temperature': 27,
+     >                 'temperature units': 'celsius'
+     >             },
+     >             'Beijing': {
+     >                 'weather': 'cloudy',
+     >                 'temperature': 23,
+     >                 'temperature units': 'celsius'
+     >             }
+     >         }
+     >         self.assertEqual(weatherSystem.query(weather_list), False)
+     > 
+     >     def test_query_3(self):
+     >         weatherSystem = WeatherSystem('Beijing')
+     >         weather_list = {
+     >             'New York': {
+     >                 'weather': 'sunny',
+     >                 'temperature': 27,
+     >                 'temperature units': 'celsius'
+     > ... (56 more lines)
+
+  b) classeval/ClassEval_22  view multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b  marked 204b1e4ffac6
+     original status in the run: PASSED
+     embed OK  n_sites 32
+     sites by channel (detection on the marked code): {'empty_coll': 5, 'else_return': 1, 'equality_dir': 2, 'names': 12, 'names_b1': 12}
+     rename class_name -> class_name_res x3  parameter True  used by tests as ['keyword']
+     rename major -> major_list x1  parameter True  used by tests as ['string']
+     rename major -> major_value x2  parameter True  used by tests as ['string']
+     rename major -> student_val x1  parameter True  used by tests as ['string']
+     rename major_list -> major_list_res x4  parameter False  used by tests as -
+     rename most_popular_class -> the_most_popular_class x2  parameter False  used by tests as -
+     rename student -> major_list x1  parameter True  used by tests as -
+     rename student -> student_num x6  parameter True  used by tests as -
+     rename student -> student_val x2  parameter True  used by tests as -
+     rename student_list -> student_list_count x3  parameter False  used by tests as -
+     | --- original
+     | +++ marked
+     | @@ -3,39 +3,38 @@
+     |      def __init__(self):
+     | -        self.students = []
+     | -        self.students_registration_classes = {}
+     | +        self.students = list()
+     | +        self.students_registration_classes = dict()
+     |  
+     | -    def register_student(self, student):
+     | -        if student in self.students:
+     | +    def register_student(self, student_num):
+     | +        if student_num in self.students:
+     |              return 0
+     | +        self.students.append(student_num)
+     | +        return 1
+     | +
+     | +    def register_class(self, student_name, class_name_res):
+     | +        if student_name in self.students_registration_classes:
+     | +            self.students_registration_classes[student_name].append(class_name_res)
+     |          else:
+     | -            self.students.append(student)
+     | -            return 1
+     | -
+     | -    def register_class(self, student_name, class_name):
+     | -        if student_name in self.students_registration_classes:
+     | -            self.students_registration_classes[student_name].append(class_name)
+     | -        else:
+     | -            self.students_registration_classes[student_name] = [class_name]
+     | +            self.students_registration_classes[student_name] = [class_name_res]
+     |          return self.students_registration_classes[student_name]
+     |  
+     | -    def get_students_by_major(self, major):
+     | -        student_list = []
+     | +    def get_students_by_major(self, major_value):
+     | +        student_list_count = []
+     |          for student in self.students:
+     | -            if student["major"] == major:
+     | -                student_list.append(student["name"])
+     | -        return student_list
+     | +            if student["major"] == major_value:
+     | +                student_list_count.append(student["name"])
+     | +        return student_list_count
+     |  
+     |      def get_all_major(self):
+     | -        major_list = []
+     | -        for student in self.students:
+     | -            if student["major"] not in major_list:
+     | -                major_list.append(student["major"])
+     | -        return major_list
+     | +        major_list_res = []
+     | +        for student_num in self.students:
+     | +            if student_num["major"] not in major_list_res:
+     | +                major_list_res.append(student_num["major"])
+     | +        return major_list_res
+     |  
+     | -    def get_most_popular_class_in_major(self, major):
+     | +    def get_most_popular_class_in_major(self, major_list):
+     |          class_list = []
+     | -        for student in self.students:
+     | ... (9 more diff lines)
+  c) reruns (cells' executor, sandbox_l3):
+      marked: ['FAILED', 'FAILED', 'FAILED']  last stderr: Assertion: 1/6 test classes not passed: ClassRegistrationSystemTestRegisterClass: run 3, failures 0, errors 3
+     failing test classes: ['ClassRegistrationSystemTestRegisterClass']
+     --- source of ClassRegistrationSystemTestRegisterClass:
+     > class ClassRegistrationSystemTestRegisterClass(unittest.TestCase):
+     > 
+     >     def setUp(self):
+     >         self.registration_system = ClassRegistrationSystem()
+     > 
+     >     def test_register_class(self):
+     >         self.assertEqual(self.registration_system.register_class(student_name="John", class_name="CS101"), ["CS101"])
+     > 
+     >     def test_register_class2(self):
+     >         self.registration_system.register_class(student_name="John", class_name="CS101")
+     >         self.registration_system.register_class(student_name="John", class_name="CS102")
+     >         self.assertEqual(self.registration_system.register_class(student_name="John", class_name="CS103"), ["CS101", "CS102", "CS103"])
+     > 
+     >     def test_register_class3(self):
+     >         self.registration_system.register_class(student_name="John", class_name="CS101")
+     >         self.registration_system.register_class(student_name="Tom", class_name="CS102")
+     >         self.assertEqual(self.registration_system.register_class(student_name="John", class_name="CS103"), ["CS101", "CS103"])
+
+  d) name options of the configurations (native hparams):
+     mcss/main (1d3087c73439) model qwen25_coder_7b: {'canonical_same_kind': 'off', 'message_bits': 24, 'names_bits_per_name': 1, 'names_include_params': True, 'names_module_level': True, 'names_single_letter': 'extend_except_loop', 'names_variant': 'V1'}
+     mcss/main (1d3087c73439) model deepseek_coder_6p7b: {'canonical_same_kind': 'off', 'message_bits': 24, 'names_bits_per_name': 1, 'names_include_params': True, 'names_module_level': True, 'names_single_letter': 'extend_except_loop', 'names_variant': 'V1'}
+     multimark/prudent (e52b040770df) model qwen25_coder_7b: {'canonical_same_kind': 'off', 'message_bits': 24, 'names_bits_per_name': 2, 'names_include_params': False, 'names_module_level': True, 'names_single_letter': 'exclude', 'names_variant': 'V2'}
+     multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: {'canonical_same_kind': 'binding_order', 'message_bits': 24, 'names_bits_per_name': 2, 'names_include_params': True, 'names_module_level': True, 'names_single_letter': 'extend_except_loop', 'names_variant': 'V2'}
+     multimark/prudent (e52b040770df) model deepseek_coder_6p7b: {'canonical_same_kind': 'off', 'message_bits': 24, 'names_bits_per_name': 2, 'names_include_params': False, 'names_module_level': True, 'names_single_letter': 'exclude', 'names_variant': 'V2'}
+     multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: {'canonical_same_kind': 'binding_order', 'message_bits': 24, 'names_bits_per_name': 2, 'names_include_params': True, 'names_module_level': True, 'names_single_letter': 'extend_except_loop', 'names_variant': 'V2'}
+
+  e) P6 generated code, ClassEval test (store, read only): renamed parameters and breaks
+     columns: samples | with a renamed parameter | ...used by tests as keyword | broken by marking (baseline PASSED, marked not) | broken with keyword-used renamed parameter
+     mcss/main (1d3087c73439) model qwen25_coder_7b: 564 | 505 | 22 | 0 | 0
+     mcss/main (1d3087c73439) model deepseek_coder_6p7b: 564 | 519 | 16 | 1 | 0
+     multimark/prudent (e52b040770df) model qwen25_coder_7b: 564 | 119 | 14 | 0 | 0
+     multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: 564 | 496 | 19 | 0 | 0
+     multimark/prudent (e52b040770df) model deepseek_coder_6p7b: 564 | 120 | 8 | 3 | 0
+     multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: 564 | 494 | 17 | 1 | 0
+
+# 2. L2: items broken and fixed by marking (v1 area)
+  [L2] execution environment of the cells:
+  execution image /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/containers/sandbox.sif  sha256 befbe98d95d2d1f1a0499d7f311a9adbd04a3a411600fca55aa8a904ad19324e
+  canonical execution of L2 in the store: images ['befbe98d95d2d1f1a0499d7f311a9adbd04a3a411600fca55aa8a904ad19324e']  same: True
+  broken mcss/main (1d3087c73439) model qwen25_coder_7b: marked b4f9d5bf8021 parent 43852adb6c51 codenet/p03157  marked status RUNTIME_ERROR  original PASSED
+  fixed  mcss/main (1d3087c73439) model qwen25_coder_7b: marked 04e5a635cd03 parent 9d361564ea10 codenet/p02386  marked status PASSED  original FAILED
+  broken mcss/main (1d3087c73439) model deepseek_coder_6p7b: marked b4f9d5bf8021 parent 43852adb6c51 codenet/p03157  marked status RUNTIME_ERROR  original PASSED
+  fixed  mcss/main (1d3087c73439) model deepseek_coder_6p7b: marked 04e5a635cd03 parent 9d361564ea10 codenet/p02386  marked status PASSED  original FAILED
+  broken multimark/prudent (e52b040770df) model qwen25_coder_7b: marked c6287aab02ea parent 43852adb6c51 codenet/p03157  marked status RUNTIME_ERROR  original PASSED
+  fixed  multimark/prudent (e52b040770df) model qwen25_coder_7b: marked 1192549c2448 parent 9d361564ea10 codenet/p02386  marked status PASSED  original FAILED
+  broken multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: marked c6a1ff0bd202 parent 43852adb6c51 codenet/p03157  marked status RUNTIME_ERROR  original PASSED
+  broken multimark/prudent (e52b040770df) model deepseek_coder_6p7b: marked c6287aab02ea parent 43852adb6c51 codenet/p03157  marked status RUNTIME_ERROR  original PASSED
+  fixed  multimark/prudent (e52b040770df) model deepseek_coder_6p7b: marked 1192549c2448 parent 9d361564ea10 codenet/p02386  marked status PASSED  original FAILED
+  broken multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: marked c6a1ff0bd202 parent 43852adb6c51 codenet/p03157  marked status RUNTIME_ERROR  original PASSED
+  fixed  multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: marked dd5855105ec3 parent 9d361564ea10 codenet/p02386  marked status PASSED  original FAILED
+  broken parent 43852adb6c51: in 6/6 views
+     original stderr: 
+  fixed parent 9d361564ea10: in 5/6 views
+     original stderr: Assertion: output mismatch | --- expected (2 chars) | No | --- got (3 chars) | Yes
+  reruns (cells' executor, L2 image):
+      original 43852adb6c51: ['PASSED', 'PASSED', 'PASSED']  last stderr: 
+      original 9d361564ea10: ['FAILED', 'FAILED', 'FAILED']  last stderr: No | --- got (3 chars) | Yes
+      marked 04e5a635cd03 (parent 9d361564ea10): ['FAILED', 'FAILED', 'PASSED']  last stderr: 
+      marked 1192549c2448 (parent 9d361564ea10): ['FAILED', 'PASSED', 'PASSED']  last stderr: 
+      marked b4f9d5bf8021 (parent 43852adb6c51): ['RUNTIME_ERROR', 'RUNTIME_ERROR', 'RUNTIME_ERROR']  last stderr:     TinVal=lambda : map(int, inputVal().split()) |                              ^^^^^^^^ | NameError: name 'inputVal' is not defined
+      marked c6287aab02ea (parent 43852adb6c51): ['RUNTIME_ERROR', 'RUNTIME_ERROR', 'RUNTIME_ERROR']  last stderr:     tin=lambda : map(int, input_list().split()) |                           ^^^^^^^^^^ | NameError: name 'input_list' is not defined
+      marked c6a1ff0bd202 (parent 43852adb6c51): ['RUNTIME_ERROR', 'RUNTIME_ERROR', 'RUNTIME_ERROR']  last stderr:     tin=lambda : map(int, input_list().split()) |                           ^^^^^^^^^^ | NameError: name 'input_list' is not defined
+      marked dd5855105ec3 (parent 9d361564ea10): ['PASSED', 'PASSED', 'PASSED']  last stderr: 
+
+# 3. multimark prudent: same TPR with both models
+  L1 qwen25_coder_7b: scores in [1.22742, 1.3359) 0/928; detection OK 795; all votes agree 792/795; distinct scores in [1.0, 1.7]: [1.2041, 1.5051]
+  L1 deepseek_coder_6p7b: scores in [1.22742, 1.3359) 0/928; detection OK 795; all votes agree 792/795; distinct scores in [1.0, 1.7]: [1.2041, 1.5051]
+  L1: identical score in both models' views 924/928
+  L2 qwen25_coder_7b: scores in [1.22742, 1.3359) 0/1000; detection OK 853; all votes agree 849/853; distinct scores in [1.0, 1.7]: [1.2041, 1.5051]
+  L2 deepseek_coder_6p7b: scores in [1.22742, 1.3359) 0/1000; detection OK 853; all votes agree 848/853; distinct scores in [1.0, 1.7]: [1.2041, 1.5051]
+  L2: identical score in both models' views 994/1000
+  L3 qwen25_coder_7b: scores in [1.22742, 1.3359) 0/94; detection OK 93; all votes agree 93/93; distinct scores in [1.0, 1.7]: [1.5051]
+  L3 deepseek_coder_6p7b: scores in [1.22742, 1.3359) 0/94; detection OK 93; all votes agree 93/93; distinct scores in [1.0, 1.7]: [1.5051]
+  L3: identical score in both models' views 94/94
+  all-agree scores n*log10(2): n=3: 0.9031, n=4: 1.2041, n=5: 1.5051, n=6: 1.8062  (none falls in [1.22742, 1.3359))
+
+# 4. bit_accuracy
+  MetricsStage._capacity (P6):
+     src/bench/pipeline/stages/metrics.py:799:         bits = pd.to_numeric(positives["bits_correct"], errors="coerce").fillna(0)
+     src/bench/pipeline/stages/metrics.py:800:         bits = bits.where(positives["status"] == "OK", 0)
+     src/bench/pipeline/stages/metrics.py:804:         table = positives.assign(bit_frac=bits / message_bits)
+     src/bench/pipeline/stages/metrics.py:807:             float(table["bit_frac"].mean()),
+     src/bench/pipeline/stages/metrics.py:809:                 table, "bit_frac", boot("bit_accuracy").seed, boot("bit_accuracy").n_resamples
+  human_code_experiment.capacity_lines (P7.b):
+     scripts/human_code_experiment.py:517:     bits = pd.to_numeric(table["bits_correct"], errors="coerce").fillna(0)
+     scripts/human_code_experiment.py:518:     bits = bits.where(table["status"] == "OK", 0)
+     scripts/human_code_experiment.py:528:     frac = table.assign(bit_frac=(bits / message_bits).to_numpy())
+     scripts/human_code_experiment.py:529:     lo, hi = ratio_interval(frac, "bit_frac", seed, n_boot)
+     scripts/human_code_experiment.py:531:         f"    {'bit_accuracy':<34} {_f(float(frac['bit_frac'].mean())):>7}  [{_f(lo)}, {_f(hi)}]"
+  library (bits_correct, decided bits only):
+     third_party/multimark/multimark/detect.py:198:         bits_correct = sum(1 for d, e in zip(decoded, exp) if d == e)
+     third_party/multimark/multimark/detect.py:200:         bits_correct = sum(
+     third_party/multimark/multimark/detect.py:201:             1 for i in range(cfg.message_bits) if tally[i] != ERASURE and tally[i] == exp[i]
+     third_party/multimark/multimark/detect.py:206:         bits_correct=bits_correct,
+     third_party/multimark/multimark/detect.py:208:         score_decode=bits_correct / cfg.message_bits,
+  mcss/main (1d3087c73439) model qwen25_coder_7b:
+     L1: decoded 7/925, mean erasures 24.6/24, bit_accuracy(OK) 0.236, accuracy on decided bits (undecoded) 3.609, bits_correct+erasures<=24: False
+     L2: decoded 90/988, mean erasures 19.6/24, bit_accuracy(OK) 0.401, accuracy on decided bits (undecoded) 3.123, bits_correct+erasures<=24: False
+     L3: decoded 45/93, mean erasures 8.4/24, bit_accuracy(OK) 0.757, accuracy on decided bits (undecoded) 2.033, bits_correct+erasures<=24: False
+  mcss/main (1d3087c73439) model deepseek_coder_6p7b:
+     L1: decoded 7/925, mean erasures 24.6/24, bit_accuracy(OK) 0.236, accuracy on decided bits (undecoded) 3.607, bits_correct+erasures<=24: False
+     L2: decoded 90/988, mean erasures 19.6/24, bit_accuracy(OK) 0.401, accuracy on decided bits (undecoded) 3.121, bits_correct+erasures<=24: False
+     L3: decoded 45/93, mean erasures 8.4/24, bit_accuracy(OK) 0.757, accuracy on decided bits (undecoded) 2.033, bits_correct+erasures<=24: False
+  multimark/prudent (e52b040770df) model qwen25_coder_7b:
+     L1: decoded 1/795, mean erasures 27.4/24, bit_accuracy(OK) 0.143, accuracy on decided bits (undecoded) 2.830, bits_correct+erasures<=24: False
+     L2: decoded 22/853, mean erasures 24.0/24, bit_accuracy(OK) 0.251, accuracy on decided bits (undecoded) 3.050, bits_correct+erasures<=24: False
+     L3: decoded 10/93, mean erasures 17.4/24, bit_accuracy(OK) 0.471, accuracy on decided bits (undecoded) 2.731, bits_correct+erasures<=24: False
+  multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b:
+     L1: decoded 4/928, mean erasures 24.7/24, bit_accuracy(OK) 0.229, accuracy on decided bits (undecoded) 3.694, bits_correct+erasures<=24: False
+     L2: decoded 62/988, mean erasures 20.2/24, bit_accuracy(OK) 0.372, accuracy on decided bits (undecoded) 3.331, bits_correct+erasures<=24: False
+     L3: decoded 25/93, mean erasures 12.6/24, bit_accuracy(OK) 0.633, accuracy on decided bits (undecoded) 2.152, bits_correct+erasures<=24: False
+  multimark/prudent (e52b040770df) model deepseek_coder_6p7b:
+     L1: decoded 1/795, mean erasures 27.4/24, bit_accuracy(OK) 0.143, accuracy on decided bits (undecoded) 2.829, bits_correct+erasures<=24: False
+     L2: decoded 22/853, mean erasures 24.0/24, bit_accuracy(OK) 0.251, accuracy on decided bits (undecoded) 3.043, bits_correct+erasures<=24: False
+     L3: decoded 10/93, mean erasures 17.4/24, bit_accuracy(OK) 0.471, accuracy on decided bits (undecoded) 2.731, bits_correct+erasures<=24: False
+  multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b:
+     L1: decoded 4/928, mean erasures 24.7/24, bit_accuracy(OK) 0.229, accuracy on decided bits (undecoded) 3.695, bits_correct+erasures<=24: False
+     L2: decoded 62/988, mean erasures 20.2/24, bit_accuracy(OK) 0.372, accuracy on decided bits (undecoded) 3.331, bits_correct+erasures<=24: False
+     L3: decoded 25/93, mean erasures 12.6/24, bit_accuracy(OK) 0.633, accuracy on decided bits (undecoded) 2.152, bits_correct+erasures<=24: False
+
+# Summary
+  1a-c ClassEval: 9 broken (view, class) pairs; reruns reproduce every break and every original pass: True
+  1d   breaks with a renamed parameter used by the tests as keyword argument: 9/9
+  1e   P6 generated ClassEval (renamed param / used as keyword / broken): mcss/main/qwen25_c 505/22/0; mcss/main/deepseek 519/16/1; multimark/prudent/qwen25_c 119/14/0; multimark/high_capacity/qwen25_c 496/19/0; multimark/prudent/deepseek 120/8/3; multimark/high_capacity/deepseek 494/17/1
+  2    L2: 2 (kind, original) pairs: broken 43852adb in 6/6 views; fixed 9d361564 in 5/6 views; reruns stable: False
+  3    prudent: marked scores between 1.22742 and 1.3359: 0 (all levels and models); with all votes agreeing the score is n*log10(2), a function of the sites only
+  4    bit_accuracy = mean(bits_correct/24), failed detection = 0 bits; erased bits are not counted as correct (only decided bits matching the message); same formula as P6
+## exit 0
