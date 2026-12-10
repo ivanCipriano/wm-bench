@@ -18,6 +18,14 @@ L1+L2 esista, non sia provvisoria e non sia ``underpowered``, e che ci siano le 
 rilevazione aggregata (§5.10). Il record ha una cella con etichetta per configurazione, il commit
 e lo sha256 delle patch della libreria, gli sha256 dei file di configurazione e delle soglie
 aggregate (controllati poi da :func:`bench.hpo.posthoc_freeze.check_frozen` sul test).
+
+**Metodi di P8** (``multimark_m4`` … ``multimark_m24``, ADR-020): come i post-hoc del registro,
+senza registro e senza soglie aggregate. Le configurazioni sono le etichette della campagna
+(``P8_CAMPAIGN_LABELS``), con gli hash ricalcolati dagli iperparametri; per ognuna la soglia L1+L2
+definitiva e non ``underpowered``. La copia della libreria deve essere al commit del submodule con
+le patch attuali di ``patches/multimark_p8``. Il record ha commit e patch della copia e gli sha256
+dei file di configurazione del metodo (metodo, griglia, attacchi): ``metrics`` lo usa sul test
+(``_check_test``); il registro di P6 e il suo controllo non cambiano.
 """
 
 from __future__ import annotations
@@ -105,6 +113,11 @@ class FreezeStage(Stage):
 
         if is_registered(method):
             self._run_posthoc(ctx, method)
+            return
+        from bench.domain.enums import P8_METHODS
+
+        if method in P8_METHODS:
+            self._run_p8(ctx, method)
             return
         adapter = self.adapter(method)
         tune = TuneStage(cfg)
@@ -232,6 +245,69 @@ class FreezeStage(Stage):
         )
         logger.info("%s frozen (post-hoc registry): %d cells", method, len(cells))
 
+    def _run_p8(self, ctx: StageContext, method: str) -> None:
+        """Congelamento delle configurazioni della campagna di un metodo di P8 (ADR-020)."""
+        from bench.config.builder import config_dir
+        from bench.hpo.posthoc_freeze import patches_sha256
+        from bench.methods.adapters.multimark_p8 import P8_CAMPAIGN_LABELS, P8_CONFIGS
+
+        adapter = self.adapter(method)
+        labels = {
+            label: adapter.config_hash(P8_CONFIGS[label]) for label in P8_CAMPAIGN_LABELS[method]
+        }
+        problems: list[str] = []
+        commit = adapter.source_commit()
+        patches = patches_sha256(adapter)
+        problems += p8_copy_problems(adapter, commit, patches)
+        cells: list[FrozenCell] = []
+        refs: list[ArtifactRef] = []
+        for model_id, language in self._pairs():
+            if not adapter.supports(language):
+                cells.append(FrozenCell(model_id=model_id, language=language, not_applicable=True))
+                continue
+            for label, h in labels.items():
+                frozen = self._posthoc_cell(ctx, method, model_id, language, label, h, problems)
+                if frozen is not None:
+                    cells.append(frozen)
+                    refs.append(threshold_ref(method, model_id, language, h, FINAL_LEVELS))
+        if problems:
+            raise ConfigError(
+                f"{method} cannot be frozen (P8):\n" + "\n".join(f"  - {p}" for p in problems)
+            )
+        base = config_dir()
+        attacks = sorted(p.relative_to(base).as_posix() for p in (base / "attack").glob("*.yaml"))
+        files = [f"method/{method}.yaml", f"hpo/{method}.yaml", *attacks]
+        record = FreezeRecord(
+            method=method,
+            frozen_at=datetime.now(UTC),
+            levels=list(FINAL_LEVELS),
+            grid_sha256=file_sha256(grid_path(method)),
+            candidate_hashes=sorted(labels.values()),
+            cells=cells,
+            library_commit=commit,
+            library_patches_sha256=patches,
+            files_sha256={name: file_sha256(base / name) or "missing" for name in files},
+        )
+        ref = freeze_ref(method)
+        ctx.store.write_model(
+            ref,
+            record,
+            ctx.make_manifest(
+                ref,
+                inputs=refs,
+                n_rows_in=None,
+                n_rows_out=len(cells),
+                n_rows_expected=len(cells),
+                extra={
+                    "levels": list(FINAL_LEVELS),
+                    "n_cells": len(cells),
+                    "p8": True,
+                    "labels": labels,
+                },  # fmt: skip
+            ),
+        )
+        logger.info("%s frozen (P8): %d cells", method, len(cells))
+
     def _posthoc_cell(
         self,
         ctx: StageContext,
@@ -321,3 +397,33 @@ class FreezeStage(Stage):
             threshold_sha256=data_sha256(ctx.store, thr_ref),
             constraint_satisfied=selected.constraint_satisfied,
         )
+
+
+def p8_copy_problems(adapter: Any, commit: str, patches: str | None) -> list[str]:
+    """Copia della libreria di P8: commit del submodule (gitlink) e patch uguali a quelle di
+    ``patches/<copia>/`` (stesso controllo di ``bench doctor``, ``PatchedCopiesCheck``)."""
+    import hashlib
+
+    from bench.config.builder import repo_root
+    from bench.hpo.posthoc_freeze import load_registry
+
+    problems: list[str] = []
+    expected_commit = load_registry().library_commit
+    if commit != expected_commit:
+        problems.append(f"patched library at {commit}, the submodule is at {expected_commit}")
+    copy = adapter.source().root.name
+    current = {
+        f"patches/{copy}/{p.name}": hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted((repo_root() / "patches" / copy).glob("[0-9][0-9][0-9][0-9]-*.patch"))
+    }
+    recorded = {
+        line.split(maxsplit=1)[1].lstrip("*").strip(): line.split(maxsplit=1)[0]
+        for line in (patches or "").splitlines()
+        if line.strip()
+    }
+    if not current or recorded != current:
+        problems.append(
+            f"build/patched/{copy} was not built from the current patches/{copy}: rerun "
+            f"scripts/apply_patches.sh {copy}"
+        )
+    return problems
