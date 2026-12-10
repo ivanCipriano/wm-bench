@@ -1,0 +1,165 @@
+# P8 phase 2b, freeze (ADR-020, scripts/p8_freeze.py on the login node), 2026-12-10T18:12:57+01:00, lnode01; HEAD 35d407f
+## 1. guards passed: phase 2a check PASSED (## result: PHASE 2a PASSED (88+88 dev cells complete, 44 thr...), no jobs, tracked files clean
+   store /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/artifacts
+   P6 records: multimark.json 9f75d355d3ad3a6d, mcss.json da820e1f15ec9831
+   no freeze/multimark_m*.json of P8 yet
+   P6 copy unchanged (f204ef4b29b88f30a3a46967d9317469bd2eaecca7bdb37816546eb90d63de9b)
+   [OK] build/patched/multimark_p8 identical to patches/multimark_p8/tree_3ffc8ff.txt (86 files)
+## 2. scripts/p8_freeze.py (all six methods; 28 files in freeze/ before)
+##### multimark_m4: frozen now
+frozen_at   2026-12-10T17:13:30.281303+00:00
+commit      35d407f5c47e639fda725d7eb613edc7aed9112f (dirty: False)
+library     b2b6c18ea5303ab134f84f11d8b1de1c2bb5ec5a
+levels      ['L1', 'L2']
+grid_sha256 30dbd00e1f3fcc6c9429f509919e15bee5f292e2dbeb56116ec43c1a27b1d225 (4 configurations)
+record      freeze/multimark_m4.json (sha256 ca922119ed30a3fe9382236a79a02550ada8265a142eccdef974022c628d26d7)
+  qwen25_coder_7b        python     B_names    7961f9ee6936  threshold 1.2391  sha256 afbd8b52d369e041
+  qwen25_coder_7b        python     B_nonames  c1804ed080f9  threshold 0.9247  sha256 10b4792737742e92
+  qwen25_coder_7b        python     D_names    2fae2cb65483  threshold 1.7550  sha256 ed2ed1d47b712fcc
+  qwen25_coder_7b        python     D_nonames  2205ff591dd6  threshold 1.0465  sha256 17b56f7e944a0f78
+  deepseek_coder_6p7b    python     B_names    7961f9ee6936  threshold 1.4156  sha256 3b4c4881fc5dc431
+  deepseek_coder_6p7b    python     B_nonames  c1804ed080f9  threshold 0.9611  sha256 59dca5b0fb72effb
+  deepseek_coder_6p7b    python     D_names    2fae2cb65483  threshold 1.5423  sha256 75ccf802855d046e
+  deepseek_coder_6p7b    python     D_nonames  2205ff591dd6  threshold 0.9611  sha256 0cf44ec2de0e9558
+##### multimark_m8: frozen now
+frozen_at   2026-12-10T17:13:34.548955+00:00
+commit      35d407f5c47e639fda725d7eb613edc7aed9112f (dirty: False)
+library     b2b6c18ea5303ab134f84f11d8b1de1c2bb5ec5a
+levels      ['L1', 'L2']
+grid_sha256 e8ccb900acd3268f15d66d7477f221ebf7992c1f897c7db9ab1f596fb817e4bc (4 configurations)
+record      freeze/multimark_m8.json (sha256 870dbfc683800c62a87bba7e31e10a828e4176c9aa937177f9baf13ed4991790)
+  qwen25_coder_7b        python     B_names    d16384426cab  threshold 1.2274  sha256 8d160ff60a5efce4
+  qwen25_coder_7b        python     B_nonames  f84d684b2c1c  threshold 1.0465  sha256 b476ae47345e32d3
+  qwen25_coder_7b        python     D_names    f02de32093e7  threshold 1.5405  sha256 7b46c1bb53d8a5d7
+  qwen25_coder_7b        python     D_nonames  0a12cdd025be  threshold 1.2041  sha256 3305171d6cdaeb45
+  deepseek_coder_6p7b    python     B_names    d16384426cab  threshold 1.4853  sha256 a626360f1645dfda
+  deepseek_coder_6p7b    python     B_nonames  f84d684b2c1c  threshold 1.0465  sha256 5a39823a139e9194
+  deepseek_coder_6p7b    python     D_names    f02de32093e7  threshold 1.7093  sha256 a8a9470573dd9df4
+  deepseek_coder_6p7b    python     D_nonames  0a12cdd025be  threshold 1.0465  sha256 8f077372f17732c2
+##### multimark_m12: frozen now
+frozen_at   2026-12-10T17:13:37.869991+00:00
+commit      35d407f5c47e639fda725d7eb613edc7aed9112f (dirty: False)
+library     b2b6c18ea5303ab134f84f11d8b1de1c2bb5ec5a
+levels      ['L1', 'L2']
+grid_sha256 5f17031c00aafc7bd8c1b1a8e0196f9cc914e0d5e54f7998805d4ffca522aca6 (4 configurations)
+record      freeze/multimark_m12.json (sha256 7a67c0045b7582dafe4d323f6f229ea8c4688fa5b579f060f098474a40ea2af9)
+  qwen25_coder_7b        python     B_names    cde12757ce95  threshold 1.4156  sha256 e83aa22dc3f25f26
+  qwen25_coder_7b        python     B_nonames  b0094c7f04d9  threshold 0.9611  sha256 5361cc6bad2ef596
+  qwen25_coder_7b        python     D_names    7167fe916b33  threshold 1.4156  sha256 1a9ad6e881fe3275
+  qwen25_coder_7b        python     D_nonames  b1699a8a779a  threshold 0.9611  sha256 06516232b22df0f6
+  deepseek_coder_6p7b    python     B_names    cde12757ce95  threshold 1.4540  sha256 91d0b2c575631292
+  deepseek_coder_6p7b    python     B_nonames  b0094c7f04d9  threshold 0.9786  sha256 7577e81c6e77fa59
+  deepseek_coder_6p7b    python     D_names    7167fe916b33  threshold 1.4853  sha256 065e6ebbabdfa2c1
+  deepseek_coder_6p7b    python     D_nonames  b1699a8a779a  threshold 1.0465  sha256 4e1513dcfb071955
+##### multimark_m16: frozen now
+frozen_at   2026-12-10T17:13:41.447178+00:00
+commit      35d407f5c47e639fda725d7eb613edc7aed9112f (dirty: False)
+library     b2b6c18ea5303ab134f84f11d8b1de1c2bb5ec5a
+levels      ['L1', 'L2']
+grid_sha256 e6c99e1da92157cb63aecd257d62c666ff6cd021d5ba1e7a7818baaa1d262486 (4 configurations)
+record      freeze/multimark_m16.json (sha256 237f536dc5211990c34e7f4d684339d8d8af40679f086648e16ff2a10d3eb9a2)
+  qwen25_coder_7b        python     B_names    6f9a04f5ce1c  threshold 1.2274  sha256 acec544cddd1ea14
+  qwen25_coder_7b        python     B_nonames  64e95af53ec8  threshold 0.9611  sha256 e5fde83705ac4b63
+  qwen25_coder_7b        python     D_names    62302c3cc1cb  threshold 1.4853  sha256 16295c40658d1297
+  qwen25_coder_7b        python     D_nonames  55f6ea84dfb5  threshold 0.9458  sha256 00ce5fb291770604
+  deepseek_coder_6p7b    python     B_names    6f9a04f5ce1c  threshold 1.4978  sha256 6b01eda84d4f278d
+  deepseek_coder_6p7b    python     B_nonames  64e95af53ec8  threshold 1.2621  sha256 94201512dec35968
+  deepseek_coder_6p7b    python     D_names    62302c3cc1cb  threshold 1.7147  sha256 98dfab952acf78eb
+  deepseek_coder_6p7b    python     D_nonames  55f6ea84dfb5  threshold 1.2621  sha256 e8595a5e489be2a8
+##### multimark_m20: frozen now
+frozen_at   2026-12-10T17:13:44.707394+00:00
+commit      35d407f5c47e639fda725d7eb613edc7aed9112f (dirty: False)
+library     b2b6c18ea5303ab134f84f11d8b1de1c2bb5ec5a
+levels      ['L1', 'L2']
+grid_sha256 53786eb69e4a18a20e02ed3bda31251ad871caa3bc1dd41bbbb86d7050df761e (4 configurations)
+record      freeze/multimark_m20.json (sha256 05923ef8d59b58477a556d537fe7d2c0f4ef6952fb365782e341e6c7bc651192)
+  qwen25_coder_7b        python     B_names    74aeff61077a  threshold 1.4853  sha256 61e666d44bb95564
+  qwen25_coder_7b        python     B_nonames  6cce6fd36009  threshold 1.1746  sha256 f43fe0906279ce1e
+  qwen25_coder_7b        python     D_names    37b4199fc5d2  threshold 1.4853  sha256 0aa56c96f3354300
+  qwen25_coder_7b        python     D_nonames  d7d917842c7b  threshold 1.1746  sha256 bfc8e831b9540ac1
+  deepseek_coder_6p7b    python     B_names    74aeff61077a  threshold 1.4540  sha256 fa89aa22f9fcdab5
+  deepseek_coder_6p7b    python     B_nonames  6cce6fd36009  threshold 0.9458  sha256 f57986d8e7fa8d3d
+  deepseek_coder_6p7b    python     D_names    37b4199fc5d2  threshold 1.5423  sha256 2413cc3bf850d547
+  deepseek_coder_6p7b    python     D_nonames  d7d917842c7b  threshold 0.9458  sha256 f27d59b58f3eaa71
+##### multimark_m24: frozen now
+frozen_at   2026-12-10T17:13:47.789970+00:00
+commit      35d407f5c47e639fda725d7eb613edc7aed9112f (dirty: False)
+library     b2b6c18ea5303ab134f84f11d8b1de1c2bb5ec5a
+levels      ['L1', 'L2']
+grid_sha256 c3c3979992327b5f260f1fccd518d355242e7bbe93b43a865f8452c61867b622 (2 configurations)
+record      freeze/multimark_m24.json (sha256 e43029946b1464f43c9af4f48f9da867fb3c3b151d03ecf6f7fb8839ecf7ea0b)
+  qwen25_coder_7b        python     B_nonames  ebeb5a0753cd  threshold 1.1367  sha256 e024e83798756a3b
+  qwen25_coder_7b        python     D_nonames  21aaf172f06d  threshold 1.1367  sha256 cee74ba91630d64f
+  deepseek_coder_6p7b    python     B_nonames  ebeb5a0753cd  threshold 0.9458  sha256 df75e542e725ef7d
+  deepseek_coder_6p7b    python     D_nonames  21aaf172f06d  threshold 1.2041  sha256 abe94633e18cdbfd
+##### P8 freeze: 6/6 methods frozen
+   p8_freeze.py exit 0
+## 3. files of freeze/: the ones before unchanged, new ones only of P8
+   files before: all unchanged (multimark.json and mcss.json of P6 included)
+   new files:
+     ./multimark_m12.json
+     ./multimark_m12.json.manifest.json
+     ./multimark_m16.json
+     ./multimark_m16.json.manifest.json
+     ./multimark_m20.json
+     ./multimark_m20.json.manifest.json
+     ./multimark_m24.json
+     ./multimark_m24.json.manifest.json
+     ./multimark_m4.json
+     ./multimark_m4.json.manifest.json
+     ./multimark_m8.json
+     ./multimark_m8.json.manifest.json
+## 4. P8 records: 22 configurations, thresholds and sha256 of the thresholds
+   multimark_m4   library b2b6c18  levels ['L1', 'L2']  candidates 4  cells 8
+     qwen25_coder_7b      python  B_names    7961f9ee6936  threshold 1.239132  sha256 afbd8b52d369e041  OK
+     qwen25_coder_7b      python  B_nonames  c1804ed080f9  threshold 0.924664  sha256 10b4792737742e92  OK
+     qwen25_coder_7b      python  D_names    2fae2cb65483  threshold 1.755027  sha256 ed2ed1d47b712fcc  OK
+     qwen25_coder_7b      python  D_nonames  2205ff591dd6  threshold 1.046512  sha256 17b56f7e944a0f78  OK
+     deepseek_coder_6p7b  python  B_names    7961f9ee6936  threshold 1.415597  sha256 3b4c4881fc5dc431  OK
+     deepseek_coder_6p7b  python  B_nonames  c1804ed080f9  threshold 0.961082  sha256 59dca5b0fb72effb  OK
+     deepseek_coder_6p7b  python  D_names    2fae2cb65483  threshold 1.542322  sha256 75ccf802855d046e  OK
+     deepseek_coder_6p7b  python  D_nonames  2205ff591dd6  threshold 0.961082  sha256 0cf44ec2de0e9558  OK
+   multimark_m8   library b2b6c18  levels ['L1', 'L2']  candidates 4  cells 8
+     qwen25_coder_7b      python  B_names    d16384426cab  threshold 1.227424  sha256 8d160ff60a5efce4  OK
+     qwen25_coder_7b      python  B_nonames  f84d684b2c1c  threshold 1.046512  sha256 b476ae47345e32d3  OK
+     qwen25_coder_7b      python  D_names    f02de32093e7  threshold 1.540512  sha256 7b46c1bb53d8a5d7  OK
+     qwen25_coder_7b      python  D_nonames  0a12cdd025be  threshold 1.204120  sha256 3305171d6cdaeb45  OK
+     deepseek_coder_6p7b  python  B_names    d16384426cab  threshold 1.485255  sha256 a626360f1645dfda  OK
+     deepseek_coder_6p7b  python  B_nonames  f84d684b2c1c  threshold 1.046512  sha256 5a39823a139e9194  OK
+     deepseek_coder_6p7b  python  D_names    f02de32093e7  threshold 1.709270  sha256 a8a9470573dd9df4  OK
+     deepseek_coder_6p7b  python  D_nonames  0a12cdd025be  threshold 1.046512  sha256 8f077372f17732c2  OK
+   multimark_m12  library b2b6c18  levels ['L1', 'L2']  candidates 4  cells 8
+     qwen25_coder_7b      python  B_names    cde12757ce95  threshold 1.415597  sha256 e83aa22dc3f25f26  OK
+     qwen25_coder_7b      python  B_nonames  b0094c7f04d9  threshold 0.961082  sha256 5361cc6bad2ef596  OK
+     qwen25_coder_7b      python  D_names    7167fe916b33  threshold 1.415597  sha256 1a9ad6e881fe3275  OK
+     qwen25_coder_7b      python  D_nonames  b1699a8a779a  threshold 0.961082  sha256 06516232b22df0f6  OK
+     deepseek_coder_6p7b  python  B_names    cde12757ce95  threshold 1.453997  sha256 91d0b2c575631292  OK
+     deepseek_coder_6p7b  python  B_nonames  b0094c7f04d9  threshold 0.978576  sha256 7577e81c6e77fa59  OK
+     deepseek_coder_6p7b  python  D_names    7167fe916b33  threshold 1.485255  sha256 065e6ebbabdfa2c1  OK
+     deepseek_coder_6p7b  python  D_nonames  b1699a8a779a  threshold 1.046512  sha256 4e1513dcfb071955  OK
+   multimark_m16  library b2b6c18  levels ['L1', 'L2']  candidates 4  cells 8
+     qwen25_coder_7b      python  B_names    6f9a04f5ce1c  threshold 1.227424  sha256 acec544cddd1ea14  OK
+     qwen25_coder_7b      python  B_nonames  64e95af53ec8  threshold 0.961082  sha256 e5fde83705ac4b63  OK
+     qwen25_coder_7b      python  D_names    62302c3cc1cb  threshold 1.485255  sha256 16295c40658d1297  OK
+     qwen25_coder_7b      python  D_nonames  55f6ea84dfb5  threshold 0.945842  sha256 00ce5fb291770604  OK
+     deepseek_coder_6p7b  python  B_names    6f9a04f5ce1c  threshold 1.497791  sha256 6b01eda84d4f278d  OK
+     deepseek_coder_6p7b  python  B_nonames  64e95af53ec8  threshold 1.262112  sha256 94201512dec35968  OK
+     deepseek_coder_6p7b  python  D_names    62302c3cc1cb  threshold 1.714733  sha256 98dfab952acf78eb  OK
+     deepseek_coder_6p7b  python  D_nonames  55f6ea84dfb5  threshold 1.262112  sha256 e8595a5e489be2a8  OK
+   multimark_m20  library b2b6c18  levels ['L1', 'L2']  candidates 4  cells 8
+     qwen25_coder_7b      python  B_names    74aeff61077a  threshold 1.485255  sha256 61e666d44bb95564  OK
+     qwen25_coder_7b      python  B_nonames  6cce6fd36009  threshold 1.174572  sha256 f43fe0906279ce1e  OK
+     qwen25_coder_7b      python  D_names    37b4199fc5d2  threshold 1.485255  sha256 0aa56c96f3354300  OK
+     qwen25_coder_7b      python  D_nonames  d7d917842c7b  threshold 1.174572  sha256 bfc8e831b9540ac1  OK
+     deepseek_coder_6p7b  python  B_names    74aeff61077a  threshold 1.453997  sha256 fa89aa22f9fcdab5  OK
+     deepseek_coder_6p7b  python  B_nonames  6cce6fd36009  threshold 0.945842  sha256 f57986d8e7fa8d3d  OK
+     deepseek_coder_6p7b  python  D_names    37b4199fc5d2  threshold 1.542322  sha256 2413cc3bf850d547  OK
+     deepseek_coder_6p7b  python  D_nonames  d7d917842c7b  threshold 0.945842  sha256 f27d59b58f3eaa71  OK
+   multimark_m24  library b2b6c18  levels ['L1', 'L2']  candidates 2  cells 4
+     qwen25_coder_7b      python  B_nonames  ebeb5a0753cd  threshold 1.136689  sha256 e024e83798756a3b  OK
+     qwen25_coder_7b      python  D_nonames  21aaf172f06d  threshold 1.136689  sha256 cee74ba91630d64f  OK
+     deepseek_coder_6p7b  python  B_nonames  ebeb5a0753cd  threshold 0.945842  sha256 df75e542e725ef7d  OK
+     deepseek_coder_6p7b  python  D_nonames  21aaf172f06d  threshold 1.204120  sha256 abe94633e18cdbfd  OK
+   cells 44 (expected 44), distinct campaign config_hash 22 (expected 22)
+## P6 copy unchanged
+## result: PHASE 2b PASSED (6 records freeze/multimark_m*.json, 22 configurations, 44 cells; P6 records unchanged)

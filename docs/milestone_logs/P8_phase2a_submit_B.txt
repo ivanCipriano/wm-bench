@@ -1,0 +1,82 @@
+# P8 phase 2a, group B submission (ADR-020: dev L1+L2 of multimark_m24, calibrate L1+L2 of all six), 2026-12-10T17:39:45+01:00, lnode01; HEAD 35d407f
+## 1. group A jobs (/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase2a/jobs_A.txt)
+   836142	wmb-watermark.multimark_m4+multimark_m4_L2	COMPLETED	0:0	00:04:42	tnode05
+   836143	wmb-detect.multimark_m4+multimark_m4_L2	COMPLETED	0:0	00:08:22	tnode05
+   836144	wmb-watermark.multimark_m8+multimark_m8_L2	COMPLETED	0:0	00:04:27	tnode01
+   836145	wmb-detect.multimark_m8+multimark_m8_L2	COMPLETED	0:0	00:08:58	tnode01
+   836146	wmb-watermark.multimark_m12+multimark_m12_L2	COMPLETED	0:0	00:04:34	tnode02
+   836147	wmb-detect.multimark_m12+multimark_m12_L2	COMPLETED	0:0	00:10:26	tnode02
+   836148	wmb-watermark.multimark_m16+multimark_m16_L2	COMPLETED	0:0	00:04:02	tnode07
+   836149	wmb-detect.multimark_m16+multimark_m16_L2	COMPLETED	0:0	00:11:00	tnode07
+   836150	wmb-watermark.multimark_m20+multimark_m20_L2	COMPLETED	0:0	00:04:05	tnode07
+   836151	wmb-detect.multimark_m20+multimark_m20_L2	COMPLETED	0:0	00:11:51	tnode07
+## 2. outputs: group A complete, group B not started
+   multimark_m4 watermark: 16/16 cells complete: DONE
+   multimark_m4 detect: 16/16 cells complete: DONE
+   multimark_m4 calibrate: 0/8 cells complete: NOT DONE
+   multimark_m8 watermark: 16/16 cells complete: DONE
+   multimark_m8 detect: 16/16 cells complete: DONE
+   multimark_m8 calibrate: 0/8 cells complete: NOT DONE
+   multimark_m12 watermark: 16/16 cells complete: DONE
+   multimark_m12 detect: 16/16 cells complete: DONE
+   multimark_m12 calibrate: 0/8 cells complete: NOT DONE
+   multimark_m16 watermark: 16/16 cells complete: DONE
+   multimark_m16 detect: 16/16 cells complete: DONE
+   multimark_m16 calibrate: 0/8 cells complete: NOT DONE
+   multimark_m20 watermark: 16/16 cells complete: DONE
+   multimark_m20 detect: 16/16 cells complete: DONE
+   multimark_m20 calibrate: 0/8 cells complete: NOT DONE
+   multimark_m24 watermark: 0/8 cells complete: NOT DONE
+   multimark_m24 detect: 0/8 cells complete: NOT DONE
+   multimark_m24 calibrate: 0/4 cells complete: NOT DONE
+## 3. library copies
+   P6 copy unchanged (f204ef4b29b88f30a3a46967d9317469bd2eaecca7bdb37816546eb90d63de9b)
+   [OK] build/patched/multimark_p8 identical to patches/multimark_p8/tree_3ffc8ff.txt (86 files)
+## 4. dry runs (nothing submitted)
+   watermark multimark_m24: 1 SLURM job(s) for 8 cell(s) planned (dry run)
+   detect multimark_m24: 1 SLURM job(s) for 8 cell(s) planned (dry run)
+   calibrate multimark_m4: 1 SLURM job(s) for 8 cell(s) planned (dry run)
+   calibrate multimark_m8: 1 SLURM job(s) for 8 cell(s) planned (dry run)
+   calibrate multimark_m12: 1 SLURM job(s) for 8 cell(s) planned (dry run)
+   calibrate multimark_m16: 1 SLURM job(s) for 8 cell(s) planned (dry run)
+   calibrate multimark_m20: 1 SLURM job(s) for 8 cell(s) planned (dry run)
+   calibrate multimark_m24: 1 SLURM job(s) for 4 cell(s) planned (dry run)
+   jobs to submit: 8 (max 10, queue empty)
+## 5. submission
+   SLURM job 836167 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 8 cell(s) submitted
+   SLURM job 836168 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 8 cell(s) submitted
+   SLURM job 836169 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 8 cell(s) submitted
+   SLURM job 836170 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 8 cell(s) submitted
+   SLURM job 836171 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 8 cell(s) submitted
+   SLURM job 836172 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 8 cell(s) submitted
+   SLURM job 836173 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 8 cell(s) submitted
+   SLURM job 836174 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 4 cell(s) submitted
+   job ids saved in /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase2a/jobs_B.txt:
+     watermark multimark_m24 836167
+     detect multimark_m24 836168
+     calibrate multimark_m4 836169
+     calibrate multimark_m8 836170
+     calibrate multimark_m12 836171
+     calibrate multimark_m16 836172
+     calibrate multimark_m20 836173
+     calibrate multimark_m24 836174
+   queue now:
+          JOBID                                          NAME    STATE               REASON
+         836174                   wmb-calibrate.multimark_m24  PENDING           Dependency
+         836168     wmb-detect.multimark_m24+multimark_m24_L2  PENDING           Dependency
+         836173                   wmb-calibrate.multimark_m20  RUNNING                 None
+         836172                   wmb-calibrate.multimark_m16  RUNNING                 None
+         836171                   wmb-calibrate.multimark_m12  RUNNING                 None
+         836170                    wmb-calibrate.multimark_m8  RUNNING                 None
+         836169                    wmb-calibrate.multimark_m4  RUNNING                 None
+         836167  wmb-watermark.multimark_m24+multimark_m24_L2  RUNNING                 None
+## result: PHASE 2a GROUP B SUBMITTED (8 jobs: watermark and detect of multimark_m24, calibrate of all six; calibrate m24 after detect m24, afterany)
+   next: wait until squeue is empty, then run the phase 2a check block; no git pull or commit meanwhile

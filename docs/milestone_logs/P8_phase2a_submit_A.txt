@@ -1,0 +1,81 @@
+# P8 phase 2a, group A submission (ADR-020: dev L1+L2 of multimark_m4..m20), 2026-12-10T17:21:17+01:00, lnode01; HEAD 35d407f = origin/posthoc-multimark
+## 1. guards passed: branch posthoc-multimark, tracked files clean, no jobs queued, gitlink and checkout at b2b6c18
+   P6 copy unchanged (f204ef4b29b88f30a3a46967d9317469bd2eaecca7bdb37816546eb90d63de9b)
+   [OK] build/patched/multimark_p8 identical to patches/multimark_p8/tree_3ffc8ff.txt (86 files)
+### campaign configurations (P8_CAMPAIGN_LABELS): 22 distinct config_hash expected
+   multimark_m4   B_names=7961f9ee6936  B_nonames=c1804ed080f9  D_names=2fae2cb65483  D_nonames=2205ff591dd6
+   multimark_m8   B_names=d16384426cab  B_nonames=f84d684b2c1c  D_names=f02de32093e7  D_nonames=0a12cdd025be
+   multimark_m12  B_names=cde12757ce95  B_nonames=b0094c7f04d9  D_names=7167fe916b33  D_nonames=b1699a8a779a
+   multimark_m16  B_names=6f9a04f5ce1c  B_nonames=64e95af53ec8  D_names=62302c3cc1cb  D_nonames=55f6ea84dfb5
+   multimark_m20  B_names=74aeff61077a  B_nonames=6cce6fd36009  D_names=37b4199fc5d2  D_nonames=d7d917842c7b
+   multimark_m24  B_nonames=ebeb5a0753cd  D_nonames=21aaf172f06d
+   total 22, distinct 22
+### outputs must not exist yet
+   multimark_m4 watermark: 0/16 cells complete: NOT DONE
+   multimark_m4 detect: 0/16 cells complete: NOT DONE
+   multimark_m8 watermark: 0/16 cells complete: NOT DONE
+   multimark_m8 detect: 0/16 cells complete: NOT DONE
+   multimark_m12 watermark: 0/16 cells complete: NOT DONE
+   multimark_m12 detect: 0/16 cells complete: NOT DONE
+   multimark_m16 watermark: 0/16 cells complete: NOT DONE
+   multimark_m16 detect: 0/16 cells complete: NOT DONE
+   multimark_m20 watermark: 0/16 cells complete: NOT DONE
+   multimark_m20 detect: 0/16 cells complete: NOT DONE
+## 2. dry runs (nothing submitted): 1 job of 16 cells per method and stage
+   watermark multimark_m4: 1 SLURM job(s) for 16 cell(s) planned (dry run)
+   detect multimark_m4: 1 SLURM job(s) for 16 cell(s) planned (dry run)
+   watermark multimark_m8: 1 SLURM job(s) for 16 cell(s) planned (dry run)
+   detect multimark_m8: 1 SLURM job(s) for 16 cell(s) planned (dry run)
+   watermark multimark_m12: 1 SLURM job(s) for 16 cell(s) planned (dry run)
+   detect multimark_m12: 1 SLURM job(s) for 16 cell(s) planned (dry run)
+   watermark multimark_m16: 1 SLURM job(s) for 16 cell(s) planned (dry run)
+   detect multimark_m16: 1 SLURM job(s) for 16 cell(s) planned (dry run)
+   watermark multimark_m20: 1 SLURM job(s) for 16 cell(s) planned (dry run)
+   detect multimark_m20: 1 SLURM job(s) for 16 cell(s) planned (dry run)
+   jobs to submit: 10 (max 10, queue empty)
+## 3. submission
+   SLURM job 836142 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 16 cell(s) submitted
+   SLURM job 836143 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 16 cell(s) submitted
+   SLURM job 836144 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 16 cell(s) submitted
+   SLURM job 836145 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 16 cell(s) submitted
+   SLURM job 836146 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 16 cell(s) submitted
+   SLURM job 836147 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 16 cell(s) submitted
+   SLURM job 836148 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 16 cell(s) submitted
+   SLURM job 836149 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 16 cell(s) submitted
+   SLURM job 836150 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 16 cell(s) submitted
+   SLURM job 836151 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 16 cell(s) submitted
+   job ids saved in /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase2a/jobs_A.txt:
+     watermark multimark_m4 836142
+     detect multimark_m4 836143
+     watermark multimark_m8 836144
+     detect multimark_m8 836145
+     watermark multimark_m12 836146
+     detect multimark_m12 836147
+     watermark multimark_m16 836148
+     detect multimark_m16 836149
+     watermark multimark_m20 836150
+     detect multimark_m20 836151
+   queue now:
+          JOBID                                          NAME    STATE               REASON
+         836151     wmb-detect.multimark_m20+multimark_m20_L2  PENDING           Dependency
+         836149     wmb-detect.multimark_m16+multimark_m16_L2  PENDING           Dependency
+         836147     wmb-detect.multimark_m12+multimark_m12_L2  PENDING           Dependency
+         836145       wmb-detect.multimark_m8+multimark_m8_L2  PENDING           Dependency
+         836143       wmb-detect.multimark_m4+multimark_m4_L2  PENDING           Dependency
+         836150  wmb-watermark.multimark_m20+multimark_m20_L2  RUNNING                 None
+         836148  wmb-watermark.multimark_m16+multimark_m16_L2  RUNNING                 None
+         836146  wmb-watermark.multimark_m12+multimark_m12_L2  RUNNING                 None
+         836144    wmb-watermark.multimark_m8+multimark_m8_L2  RUNNING                 None
+         836142    wmb-watermark.multimark_m4+multimark_m4_L2  RUNNING                 None
+## result: PHASE 2a GROUP A SUBMITTED (10 jobs: watermark + detect afterany for multimark_m4..m20)
+   next: wait until squeue is empty, then run the group B block; no git pull or commit meanwhile
