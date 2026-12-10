@@ -199,4 +199,43 @@ ADR-017), nessun commit di codice nuovo.
   `p8_freeze.py`; 3 test pulito; 4 attacchi; 5 report (`report_p8.py`).
 - **Uscite:** celle nuove nello store sotto i nomi `multimark_m*`; record `freeze/multimark_mX.json`;
   report in `$WMB/p8_message_length/`; log in `docs/milestone_logs/P8_*.txt`.
-- **Stato:** codice e test pronti il 10 dicembre 2026; fase 0 da lanciare.
+- **Stato:** codice e test pronti il 10 dicembre 2026 (ed9a6be … 6289131); fase 0 passata con la v3 il 10 dicembre 2026; fase 1 (controllo a 24 bit) da lanciare.
+- **Fase 0, tentativi superati (10 dicembre 2026).** Il primo blocco (con fetch e merge da b0ecb03) si
+  è fermato alla prima guardia («HEAD is 6289131, expected b0ecb03»: il pull era già stato fatto e il
+  cluster partiva da 61d9a8b) senza creare nulla. La v1 (senza merge; area
+  `$WMB/p8_message_length/phase0`, log incompleto `$WMB/logs/P8_phase0_6289131.txt.tmp`, diagnosi in
+  `phase0/diag_golden/`) si è fermata ai test della libreria nell'ambiente `posthoc`: golden +
+  `parity_bits` 1 fallito e 29 passati; tutti i test tranne la demo 1 fallito, 835 passati, 1 saltato.
+  Il fallimento è sempre `test_golden_embed_detect`, caso `mcss|codenet/p02911/python/s079035776`,
+  solo in `detect_original`, solo il campo `score`: 0.16272729749769965 (JSON prodotto sul PC,
+  Python 3.13) contro 0.16272729749769987 (cluster, `posthoc`, Python 3.11), differenza relativa
+  1,4e-15; marcatura e rilevazione sul codice marcato identiche; stessa differenza con
+  `PYTHONHASHSEED` libero, 0 e 123. È un arrotondamento dell'ultima cifra dovuto all'ambiente, non al
+  codice. Demo, riportata a parte: 2 falliti (`test_cli_demo_attacks`, T1.2: `ruff` non c'è in
+  `posthoc`), 1 saltato (streamlit). Area, log e diagnosi della v1 restano come sono; la copia
+  `build/patched/multimark_p8` fatta dalla v1 è rifatta dalla v3 (`apply_patches.sh multimark_p8`).
+  La v2 (area `$WMB/p8_message_length/phase0_v2`, log incompleto
+  `$WMB/logs/P8_phase0_v2_6289131.txt.tmp`; `test_golden_embed_detect.py` escluso da pytest e
+  sostituito dal confronto con tolleranza sui float, ADR-020, «Verifiche») è stata interrotta a mano
+  (Ctrl+C) nella sezione 2, con `srun` della foto «prima» in attesa di risorse, senza [STOP]: la
+  sezione 2 scrive solo nell'area, quindi repository, copia di P6 e copia di P8 non sono stati
+  toccati. Area e log della v2 restano come sono. Vale la v3 (area `phase0_v3`, log
+  `P8_phase0_v3_6289131.txt`, copia in `docs/milestone_logs/P8_phase0_v3.txt`), identica alla v2
+  tranne nomi, intestazione e riga del risultato.
+- **Fase 0 v3: PASSATA (10 dicembre 2026, `docs/milestone_logs/P8_phase0_v3.txt`).** In sintesi:
+  v1 fallita sul golden per l'arrotondamento dell'ultima cifra di un float, v2 interrotta a mano,
+  v3 passata. Copia P8 rifatta e uguale a `tree_3ffc8ff.txt` (86 file); test della libreria in
+  `posthoc` (Python 3.11.18): `parity_bits` 27 passati; golden MATCH, con 268 float confrontati e
+  uno solo diverso entro la tolleranza (lo stesso score della v1, differenza relativa 1,365e-15) e
+  nessuna differenza non float; gli altri test 833 passati e 1 saltato (modello neurale non
+  impostato); demo a parte, 2 falliti (`ruff` assente in `posthoc`) e 1 saltato (streamlit). In
+  wm-bench: ruff e mypy puliti, test di P8 31 passati senza salti, `tests/unit` 1111 passati e
+  1 saltato (`test_external_tools[T1.2-javascript-eslint]`, già noto, a parte). Celle pianificate
+  dei metodi esistenti identiche prima (b0ecb03) e dopo (6289131) in 10 insiemi su 10.
+  `method=mcss` e `method=multimark` hanno 9 fasi in errore sia prima sia dopo, con lo stesso testo:
+  l'insieme usa i quattro linguaggi di default su sviluppo e test, il congelamento di P6 ha solo
+  celle Python, quindi `plan_cells` rifiuta le celle Java, C++ e JavaScript delle fasi che le
+  pianificano (testo degli errori in `phase0_v3/plan_before.json` e `plan_after.json`). Fa parte
+  della foto ed è voluto; con
+  `languages=[python]` (`posthoc_test`) gli errori sono 0. Prove a vuoto: 4 celle per la fase 1 e
+  88 per lo sviluppo. Guardia di P6 e copia di P6 invariate.

@@ -120,8 +120,25 @@ Invariati: `multimark.py`, `posthoc_freeze.py`, `metrics.py`, `detect.py`, `cali
 - `scripts/p8_plan_snapshot.py` (aggiunta 1): celle pianificate e hash dei metodi esistenti,
   per fase, con il codice di prima e di dopo (in locale: 10 insiemi su 10 identici).
 - Fase 0 sul cluster: copia uguale a `tree_3ffc8ff.txt`, test della libreria dalla copia P8
-  nell'ambiente `posthoc` (Python 3.9; demo esclusa o riportata a parte), suite unitaria, snapshot,
+  nell'ambiente `posthoc` (Python 3.11; demo riportata a parte), suite unitaria, snapshot,
   prova a vuoto.
+- Golden della libreria (`tests/test_golden_embed_detect.py` della copia P8): il confronto byte per
+  byte vale nell'ambiente in cui il JSON è stato prodotto (PC, Python 3.13); sul cluster si
+  confronta con tolleranza sui float, `math.isclose(rel_tol=1e-12, abs_tol=0)`, e tutto il resto
+  (struttura, chiavi, tipi, codici, stati, siti, messaggi, decisioni) identico (fase 0 v2,
+  decisione dell'utente del 10 dicembre 2026). La prova di identità con P6 nello stesso ambiente è
+  il controllo a 24 bit della fase 1 (`p8_check_m24.py`).
+- Esito della fase 0 (10 dicembre 2026, `docs/milestone_logs/P8_phase0_v3.txt`): la v1 si è fermata
+  sul golden confrontato byte per byte (un solo float diverso nell'ultima cifra, differenza relativa
+  1,4e-15); la v2, con la tolleranza, è stata interrotta a mano prima dei test; la v3, identica alla
+  v2, è passata. Copia P8 uguale a `tree_3ffc8ff.txt` (86 file); `parity_bits` 27 passati; golden
+  MATCH (268 float, 1 diverso entro la tolleranza: lo score di
+  `mcss|codenet/p02911/python/s079035776`, 1,365e-15; nessuna differenza non float); altri test della
+  libreria 833 passati e 1 saltato; demo a parte (2 falliti per `ruff` assente in `posthoc`,
+  1 saltato); ruff e mypy puliti; test di P8 31 passati senza salti; `tests/unit` 1111 passati e
+  1 saltato (eslint noto a parte); celle pianificate identiche prima e dopo in 10 insiemi su 10
+  (comprese le 9 fasi in errore di `method=mcss` e `method=multimark`, uguali prima e dopo);
+  prove a vuoto 4 celle (fase 1) e 88 (sviluppo); guardia di P6 e copia di P6 invariate.
 
 ## Conseguenze
 
