@@ -258,6 +258,56 @@ def test_mcss_follows_the_multimark_copy(cfg: ExperimentConfig, tmp_path: Path) 
     assert isinstance(mcss, MethodAdapter)
 
 
+def test_p8_copy_is_optional_unless_requested(cfg: ExperimentConfig, tmp_path: Path) -> None:
+    """Copia ``multimark_p8`` (ADR-020) assente o vecchia: WARN sui sei metodi di P8 se non sono
+    fra quelli richiesti, e righe ed exit code degli altri metodi identici a quelli del catalogo
+    senza P8 (b0ecb03); FAIL solo se un metodo di P8 è richiesto."""
+    from bench.domain.enums import P8_METHODS
+
+    repo = tmp_path / "repo"
+    links = {
+        m.submodule: hashlib.sha1(m.submodule.encode()).hexdigest()
+        for m in cfg.methods_catalog.values()
+    }
+    for m in cfg.methods_catalog.values():
+        copy = Path(m.patched_dir).name
+        if copy != "multimark_p8" and not (repo / "build" / "patched" / copy).exists():
+            _make_patched(repo, copy, m.submodule, links[m.submodule], f"patch {copy}\n")
+    runner = _git_runner(repo, links, {})
+    old = rebuild(cfg, methods_catalog={
+        k: v.model_dump(mode="json") for k, v in cfg.methods_catalog.items() if k not in P8_METHODS
+    })  # fmt: skip
+
+    def run(c: ExperimentConfig) -> list[CheckResult]:
+        return PatchedCopiesCheck().run(_ctx(c, runner, repo=repo))
+
+    def report(results: list[CheckResult]) -> DoctorReport:
+        return DoctorReport(results=results)
+
+    assert P8_METHODS and not P8_METHODS & set(cfg.methods)
+    before, after = run(old), run(cfg)
+    assert [r for r in after if r.name not in P8_METHODS] == before  # metodi esistenti invariati
+    assert all(r.status is Status.OK for r in before)
+    p8 = {r.name: r for r in after if r.name in P8_METHODS}
+    assert set(p8) == P8_METHODS
+    for r in p8.values():
+        assert r.status is Status.WARN, r
+        assert "apply_patches.sh multimark_p8" in r.detail and "not requested" in r.detail
+    assert report(after).exit_code == report(before).exit_code == 0
+    # copia vecchia (patch cambiate dopo la copia): ancora WARN se P8 non è richiesto
+    _make_patched(repo, "multimark_p8", "third_party/multimark", links["third_party/multimark"],
+                  "p8\n")  # fmt: skip
+    assert all(r.status is Status.OK for r in run(cfg) if r.name in P8_METHODS)
+    (repo / "patches" / "multimark_p8" / "0000-x.patch").write_text("changed\n", encoding="utf-8")
+    assert all(r.status is Status.WARN for r in run(cfg) if r.name in P8_METHODS)
+    # P8 richiesto: la copia vecchia blocca il metodo richiesto
+    p8_run = rebuild(cfg, methods=["multimark_m4"], languages=["python"])
+    by_name = {r.name: r for r in run(p8_run)}
+    assert by_name["multimark_m4"].status is Status.FAIL
+    assert by_name["multimark_m8"].status is Status.WARN
+    assert report(run(p8_run)).exit_code == 1
+
+
 # --------------------------------------------------- apptainer, modelli, dataset
 
 

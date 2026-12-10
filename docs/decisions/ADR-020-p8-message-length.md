@@ -90,8 +90,11 @@ indebolisce, `configs/config.yaml` è condiviso con Simone.
 - `src/bench/pipeline/stages/freeze.py`: ramo `_run_p8` e `p8_copy_problems`, usati solo se il
   metodo è in `P8_METHODS` (il piano prevedeva il solo script; il ramo nella fase dà al record lo
   stesso manifest e la stessa provenienza degli altri congelamenti).
-- `bench doctor` controlla anche la copia `multimark_p8` (perché i metodi di P8 sono nel catalogo):
-  senza `apply_patches.sh multimark_p8` segnala FAIL su quei sei metodi.
+- `src/bench/doctor.py` (`PatchedCopiesCheck`): i metodi di P8 sono nel catalogo, quindi il doctor
+  controlla anche la copia `multimark_p8`. Il controllo non è bloccante per chi non usa P8: se la
+  copia manca o è vecchia, i sei metodi danno **WARN** quando nessuno di loro è fra i `methods`
+  richiesti, e **FAIL** solo quando lo è (per esempio `methods=[multimark_m4]`). Righe ed exit code
+  degli altri metodi restano quelli di b0ecb03 (Simone compreso, che non deve costruire la copia).
 
 Invariati: `multimark.py`, `posthoc_freeze.py`, `metrics.py`, `detect.py`, `calibrate.py`,
 `report.py`, `chains.py`, `base.py`, la copia `build/patched/multimark`, `patches/multimark/`,
@@ -109,6 +112,9 @@ Invariati: `multimark.py`, `posthoc_freeze.py`, `metrics.py`, `detect.py`, `cali
   mancanti, `_check_test` con il record, celle di test di P8 fuori dalla guardia di P6, file della
   guardia di P6 invariati.
 - `tests/unit/test_apply_patches_p8.py`, `tests/unit/test_p8_scripts.py`, `tests/unit/test_config.py`.
+- `tests/unit/test_doctor.py::test_p8_copy_is_optional_unless_requested`: copia `multimark_p8`
+  assente o vecchia → WARN sui metodi di P8 non richiesti, righe degli altri metodi identiche a
+  quelle del catalogo senza P8 ed exit code 0; FAIL solo per il metodo di P8 richiesto.
 - `test_posthoc_config_hashes.py`, `test_posthoc_freeze.py`, `test_posthoc_adapters.py`
   invariati e verdi.
 - `scripts/p8_plan_snapshot.py` (aggiunta 1): celle pianificate e hash dei metodi esistenti,

@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import ClassVar
@@ -26,6 +26,7 @@ from omegaconf import OmegaConf
 from bench.config.builder import config_dir
 from bench.config.resources import ResourceClass, ResourcePolicy, validate_profile
 from bench.config.schema import ClusterProfile, ExperimentConfig
+from bench.domain.enums import P8_METHODS
 from bench.domain.errors import ConfigError
 
 # Valori attesi (fonti: cluster_info §3, §5, §9; ADR-002).
@@ -347,11 +348,33 @@ class PatchedCopiesCheck(DoctorCheck):
     (``<copia>.source_commit``, ``<copia>.patches.sha256``) e le patch (``patches/<copia>/``) hanno
     il nome della copia, non del metodo. Così ``mcss``, che usa ``build/patched/multimark``, si
     controlla sulla copia di ``multimark`` (``bash scripts/apply_patches.sh multimark``).
+
+    Metodi di P8 (``multimark_m4`` … ``multimark_m24``, copia ``build/patched/multimark_p8``,
+    ADR-020): la copia serve solo a P8, quindi se manca o è vecchia il controllo è bloccante (FAIL)
+    solo quando un metodo di P8 è fra quelli richiesti (``methods``); altrimenti dà WARN e l'esito
+    del doctor per gli altri metodi resta quello di prima di P8.
     """
 
     category = "patched"
 
     def run(self, ctx: DoctorContext) -> list[CheckResult]:
+        requested = set(ctx.cfg.methods)
+        return [self._p8_optional(r, requested) for r in self._copies(ctx)]
+
+    @staticmethod
+    def _p8_optional(result: CheckResult, requested: set[str]) -> CheckResult:
+        """FAIL → WARN per i metodi di P8 non richiesti (copia ``multimark_p8`` facoltativa)."""
+        if (
+            result.status is Status.FAIL
+            and result.name in P8_METHODS
+            and result.name not in requested
+        ):
+            return replace(
+                result, status=Status.WARN, detail=f"{result.detail} (P8 only, not requested)"
+            )
+        return result
+
+    def _copies(self, ctx: DoctorContext) -> list[CheckResult]:
         results: list[CheckResult] = []
         links = _gitlinks(ctx)
         for name, method in sorted(ctx.cfg.methods_catalog.items()):
