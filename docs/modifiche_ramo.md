@@ -50,6 +50,7 @@ P7.a (`bench.chains.p7a_steps`, riga 25), che si lanciano solo con `--only`.
 | 25 | Catene di P7.a: T1.6 e T2.5 su L1 e L2 test, solo python, per ACW, STONE e MCGMark (`bench.chains.p7a_steps`, in coda, solo con `--only`; ACW anche ridotta); `check_attacks.py --level L2` per P7.a; `estimate_closing_cost.py` con la regola delle risorse per metodo e `--only` | Benchmark dei cinque metodi (celle nuove) | **Additivo**, solo ACW, STONE e MCGMark: celle d'attacco nuove sul test; i 393 passi di prima e le celle esistenti sono identici | cf19aa3; ADR-018 §5; `docs/deviations.md` (P7.a) |
 | 26 | Catene più robuste: nessun invio dietro un passo `FAILED` (`DEP_FAILED`, job in attesa cancellati), cancellazioni per dipendenza senza tentativo consumato, timeout dei comandi SLURM (`SubmitTimeout`), stato salvato anche a giro interrotto, avviso sul token di Sourcery oltre 12 giorni | Estensione (correzione tecnica, vale per tutti) | Nessuno sui dati: cambia solo come il ciclo delle catene invia e si ferma | 301ef4b; `docs/deviations.md` (P7.a, «Catene: niente invii dietro un passo fallito») |
 | 27 | Comandi del cluster per i test e il report della tesi in `scripts/cluster/` (`test_report_p7.sh`, `report_tesi_v2.sh`) | Estensione (script) | Nessuno | 8aabf65 |
+| 28 | P8 (10 dicembre 2026): sei metodi nuovi `multimark_m4` … `multimark_m24` (`P8_METHODS` in `KNOWN_METHODS`, sei voci in `methods_catalog`, risorse CPU), copia `build/patched/multimark_p8` (b2b6c18 + `patches/multimark_p8`, `apply_patches.sh multimark_p8`), ramo di P8 della fase `freeze` (`_run_p8`, solo per `P8_METHODS`), script `p8_freeze.py`, `p8_check_m24.py`, `p8_plan_snapshot.py`, `p8_copy_check.py` | Estensione | Nessuno: `methods` di default invariato, celle pianificate e hash dei metodi esistenti identici prima e dopo (`p8_plan_snapshot.py`); **`bench doctor` segnala FAIL sui sei metodi di P8 finché non si lancia `bash scripts/apply_patches.sh multimark_p8`** | ADR-020; `docs/deviations.md` voce P8 |
 
 ## Avvisi per chi lavora sui cinque metodi
 
@@ -184,3 +185,18 @@ ADR-017), nessun commit di codice nuovo.
 - **Stato:** chiusa il 3 dicembre 2026. Commit di codice 866a18f, 19fe0f9, c9d738e (esperimento) e dcbbc16, 410a17b, 2c01e70 (ispezioni, riga 21); log committati dall'utente in ea396ac, f6f703b, 7e5fe3c, 82bf90d, 83f4462. Esito in `docs/deviations.md` (voce P7.b, «Esito», e rettifica del ΔPass@1 di P6 nella voce P6); log validi elencati in ADR-018 §6.
 - **Prova a vuoto v1 da non usare:** `P7b_dry_run.txt` (v1, HEAD 866a18f) ha L3 sbagliato: prendeva tutti i 22.267 nativi di test di L3 (ClassEval 94 + CodeSearchNet 22.173) invece delle sole canoniche di ClassEval, e la riga «ClassEval count» contava tutto L3. Corretto nel commit successivo (L3 = solo `dataset == classeval`, controllo dei `sample_id` contro il sottoinsieme ClassEval della rilevazione `neg_human` di P6, test `test_l3_only_classeval`). Vale `P7b_dry_run_v2.txt`; il file v1 resta com'è.
 - **L3 v1: Pass@1 non valido.** `P7b_human_code_L3.txt` (v1, area `$WMB/p7b_human_code/L3`) ha eseguito ClassEval con l'immagine di L1/L2 invece di `sandbox_l3` (lo script non applicava l'override dell'immagine che le catene danno alle celle di L3): 8 originali identici alle canoniche falliscono per pacchetti mancanti (`P7b_classeval_originals_check.txt`). Per Pass@1 e ΔPass@1 di L3 vale la v2 (`$WMB/p7b_human_code_v2/`, `P7b_human_code_L3_v2.txt`); TPR, FPR, inserimento e capacità della v1 restano validi (non dipendono dall'esecuzione; la v2 li confronta con la v1). Correzione: configurazione per livello con gli stessi override delle catene, controllo che l'immagine sia quella delle canoniche dello store e STOP se un originale identico alla canonica fallisce mentre la canonica passa. Log e area della v1 restano come sono.
+
+## P8: lunghezza del messaggio dei post-hoc (10 dicembre 2026)
+
+- **Cosa:** riga 28 della tabella; ADR-020. Sei metodi, uno per m ∈ {4, 8, 12, 16, 20, 24}, con
+  p = 2, 4, 6, 8 bit di controllo; B e D con e senza nomi (22 configurazioni della campagna più B e
+  D con i nomi a 24 bit per il controllo, che hanno gli hash di P6). Libreria: copia separata
+  `build/patched/multimark_p8` (submodule b2b6c18 + 15 patch fino a 3ffc8ff); il submodule e la
+  copia di P6 non cambiano.
+- **Fasi:** 0 prova a vuoto (copia, test della libreria nell'ambiente `posthoc`, suite unitaria,
+  snapshot delle celle prima e dopo, `bench submit --dry-run`); 1 controllo a 24 bit su L1 test
+  (`p8_check_m24.py`, se fallisce ci si ferma); 2 sviluppo L1+L2 e calibrazione, poi
+  `p8_freeze.py`; 3 test pulito; 4 attacchi; 5 report (`report_p8.py`).
+- **Uscite:** celle nuove nello store sotto i nomi `multimark_m*`; record `freeze/multimark_mX.json`;
+  report in `$WMB/p8_message_length/`; log in `docs/milestone_logs/P8_*.txt`.
+- **Stato:** codice e test pronti il 10 dicembre 2026; fase 0 da lanciare.

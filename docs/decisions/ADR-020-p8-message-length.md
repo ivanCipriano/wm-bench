@@ -1,0 +1,128 @@
+# ADR-020 — P8: lunghezza del messaggio dei post-hoc (`multimark_m4` … `multimark_m24`)
+
+**Stato:** accettato (piano P8 approvato dall'utente il 10 dicembre 2026, scelte (a)–(g) e
+aggiunte 1–5). **Contesto:** ADR-002 (copie patchate), ADR-013 (congelamento), ADR-017 (metriche
+multi-bit), ADR-019 (congelamento dei post-hoc e controllo sul test).
+
+## Problema
+
+P6 misura `multimark` solo a m = 24 bit di messaggio (B = m + 4t = 32 posizioni, t = 2). P8 misura
+come cambiano rilevazione, capacità e siti sufficienti al variare di m ∈ {4, 8, 12, 16, 20, 24}, con
+un numero di bit di controllo p proporzionato (2, 4, 6, poi 8). A b2b6c18 la libreria fissa
+p = 4t; il parametro libero (`Config.parity_bits`) e la matrice `maxdist` sono arrivati dopo il
+congelamento di P6 (commit 1f5e835 … 3ffc8ff). Vincoli: il submodule resta a b2b6c18, i file
+congelati di P6 e gli hash delle configurazioni esistenti non cambiano, la guardia di P6 non si
+indebolisce, `configs/config.yaml` è condiviso con Simone.
+
+## Decisione
+
+1. **Un metodo per lunghezza** (strada (A) del piano): `multimark_m4`, `_m8`, `_m12`, `_m16`,
+   `_m20`, `_m24` (`P8_METHODS` in `bench.domain.enums`, adapter in
+   `src/bench/methods/adapters/multimark_p8.py`). Ognuno è una sottoclasse di `MultimarkAdapter`
+   con `message_bits = m` fisso: metriche (`MetricsStage._message_bits`), report e negativi
+   (`DetectStage._input` → `adapter.message_for`) leggono la lunghezza dal metodo senza modifiche.
+
+   | Metodo | m | `parity_bits` (nativo) | `code.matrix` | B |
+   |---|---|---|---|---|
+   | `multimark_m4` | 4 | 2 | `maxdist` | 6 |
+   | `multimark_m8` | 8 | 4 | `maxdist` | 12 |
+   | `multimark_m12` | 12 | 6 | `dmin4` | 18 |
+   | `multimark_m16` | 16 | omesso (4t = 8) | `dmin4` | 24 |
+   | `multimark_m20` | 20 | omesso (4t = 8) | `dmin4` | 28 |
+   | `multimark_m24` | 24 | omesso (4t = 8) | `dmin4` | 32 |
+
+   `t = 2` e il proponente statico restano fissati; la matrice è fissata per metodo (rifiutata se
+   diversa); `parity_bits` non è un iperparametro della griglia ma una costante della classe, e si
+   omette per p = 8 (scelta (c)), così a m = 16, 20, 24 la libreria percorre lo stesso codice di P6.
+2. **Semi identici a P6.** Chiave `derive_seed(global_seed, "wm-key", "multimark", key_id)`
+   (non il nome del metodo); messaggio atteso = ultime m cifre del messaggio a 24 bit di
+   `multimark`, cioè `v % 2**m` con lo stesso `v`; esche con l'etichetta `multimark` (lo shim di
+   P8, `shims/bench_shims/multimark/shim_p8.py`, passa `method="multimark"` alla rilevazione).
+3. **Copia separata della libreria** `build/patched/multimark_p8` = submodule b2b6c18 + le 15 patch
+   di `patches/multimark_p8/` (`format-patch b2b6c18..3ffc8ff`, copiate senza modifiche; scelta
+   (a)). `apply_patches.sh multimark_p8` (o un nome `multimark_m*`) la rifà senza toccare
+   `build/patched/multimark`; senza argomenti lo script fa le copie di prima.
+   `scripts/p8_copy_check.py tree` la confronta con `tree_3ffc8ff.txt` (blob git, file mancanti o
+   in più). `multimark_p8.source_commit` = b2b6c18, quindi il `config_hash` ha lo stesso commit di
+   P6; le patch non entrano nello hash (come per tutte le copie).
+4. **Configurazioni:** quattro etichette per metodo, `B_names` (`names.bits_per_name: 2`),
+   `B_nonames` (`names.variant: V0`), `D_names` (le opzioni di 3fed1f1c1e24) e `D_nonames`
+   (`V0` + `binding_order`), nelle griglie `configs/hpo/multimark_mX.yaml` con l'hash in commento.
+   La campagna ne usa 22: le quattro per m = 4 … 20 e solo `B_nonames`, `D_nonames` per m = 24
+   (`P8_CAMPAIGN_LABELS`). A m = 24, `B_names` e `D_names` hanno **gli stessi hash di P6**
+   (e52b040770df, 3fed1f1c1e24) sotto un altro nome di metodo, quindi in celle diverse dello store
+   (i percorsi contengono il metodo); servono al controllo di fase 1. `B_nonames` a m = 24 ha
+   l'hash dell'ablazione V0 di P4 (ebeb5a0753cd). Gli altri 20 hash sono nuovi e distinti.
+5. **Controllo a 24 bit** (fase 1, scelta (g)): `multimark_m24` `B_names` e `D_names` su tutto L1
+   test, poi `scripts/p8_check_m24.py`: codice marcato, stato, `expected_message`, rilevazione dei
+   positivi (per `parent_id`) e di `neg_human` (per `sample_id`, tutto `extra` compreso) e decisioni
+   con la soglia di P6 devono coincidere con `multimark`. Se non coincidono P8 si ferma.
+6. **Soglie e congelamento.** Soglie L1+L2 su sviluppo all'1% di FPR, mai sul test. Il ramo di P8
+   di `FreezeStage` (`_run_p8`, solo per `P8_METHODS`) scrive `freeze/<metodo>.json` con una cella
+   con etichetta per configurazione della campagna, soglia definitiva e non `underpowered` con il
+   suo sha256, commit e patch della copia (deve essere b2b6c18 + le patch attuali di
+   `patches/multimark_p8`), sha256 dei file del metodo (metodo, griglia, attacchi); lo lancia
+   `scripts/p8_freeze.py` dal nodo di login (scelta (d)). Così `metrics` sul test
+   (`_check_test`) controlla che ogni hash sia congelato, senza `allow_provisional_test` e senza
+   toccare `posthoc_freeze.py`. Il registro di P6 non cambia.
+7. **Pianificazione sul test con `hpo.grid=multimark_mX`** (scelta (e)): i metodi di P8 non sono
+   nel registro, quindi la guardia di P6 (`plan_cells`) non li riguarda e la griglia espande le
+   celle di test nelle sue configurazioni. È la falla documentata di `CellPlanner._selected`
+   (ADR-019): qui è lecita perché sul test non si sceglie nulla (le configurazioni sono fissate
+   prima, le soglie vengono da sviluppo e `metrics` rifiuta gli hash non congelati), ma è una
+   deviazione dichiarata (`docs/deviations.md`, voce P8). La campagna limita i punti con
+   `hpo.points` (a m = 24 esclude le due configurazioni del controllo).
+8. **Attacchi** (scelta (b)): su L1 e L2 gli otto punti di P6 (T1.4 natural r = 1,0, T1.4 random
+   r = 0,5, T1.5 k = 5, T1.6 convert, T2.1 b = all, T2.4 p = 0,5, T2.5 n = 2 around, T4.1
+   rename = true); su L3 solo T1.4 natural, T1.6 convert e T2.5 n = 2 around. Nessun yaml nuovo in
+   `configs/attack/`.
+9. **Report** (`scripts/report_p8.py`, durante la fase 3): `nreg_k` solo se 2^m ≥ 16·k (`nreg16`
+   per m ≥ 8, `nreg1024` per m ∈ {16, 20, 24}), altrimenti «n/d»; nelle didascalie sempre il
+   livello del caso, `message_accuracy` = 2^−m e `bit_accuracy` = 0,5 (aggiunta 5). A m = 24 con i
+   nomi si leggono le metriche di P6.
+
+## Codice comune toccato (solo aggiunte compatibili)
+
+- `src/bench/domain/enums.py`: `P8_METHODS`, unito a `KNOWN_METHODS`.
+- `configs/config.yaml`: sei voci in `methods_catalog`; `methods` di default invariato.
+- `configs/resources/default.yaml`: i metodi di P8 su CPU (`gpu_methods_by_stage`), come i post-hoc.
+- `scripts/apply_patches.sh`: copia `multimark_p8` e nomi `multimark_m*`.
+- `src/bench/pipeline/stages/freeze.py`: ramo `_run_p8` e `p8_copy_problems`, usati solo se il
+  metodo è in `P8_METHODS` (il piano prevedeva il solo script; il ramo nella fase dà al record lo
+  stesso manifest e la stessa provenienza degli altri congelamenti).
+- `bench doctor` controlla anche la copia `multimark_p8` (perché i metodi di P8 sono nel catalogo):
+  senza `apply_patches.sh multimark_p8` segnala FAIL su quei sei metodi.
+
+Invariati: `multimark.py`, `posthoc_freeze.py`, `metrics.py`, `detect.py`, `calibrate.py`,
+`report.py`, `chains.py`, `base.py`, la copia `build/patched/multimark`, `patches/multimark/`,
+`configs/method/multimark.yaml`, `configs/hpo/multimark.yaml`, `configs/freeze/*`, `freeze/*.json`,
+`configs/attack/*.yaml`.
+
+## Verifiche
+
+- `tests/unit/test_p8_adapters.py`: profili, nativi, valori fissati e rifiuti, i 24 hash (22 della
+  campagna + 2 del controllo) con la libreria b2b6c18, identità con P6 e P4 a m = 24, commenti delle
+  griglie, semi, coerenza di `message_bits` fra inserimento, negativi e metriche, esche dello
+  shim; con la copia `multimark_p8` presente, un giro di inserimento e rilevazione per lunghezza
+  (`codeword_length` = m + p, tutti i bit) e l'identità con P6 a 24 bit.
+- `tests/unit/test_p8_freeze.py`: record di P8, rifiuti (soglia provvisoria, commit, patch), soglie
+  mancanti, `_check_test` con il record, celle di test di P8 fuori dalla guardia di P6, file della
+  guardia di P6 invariati.
+- `tests/unit/test_apply_patches_p8.py`, `tests/unit/test_p8_scripts.py`, `tests/unit/test_config.py`.
+- `test_posthoc_config_hashes.py`, `test_posthoc_freeze.py`, `test_posthoc_adapters.py`
+  invariati e verdi.
+- `scripts/p8_plan_snapshot.py` (aggiunta 1): celle pianificate e hash dei metodi esistenti,
+  per fase, con il codice di prima e di dopo (in locale: 10 insiemi su 10 identici).
+- Fase 0 sul cluster: copia uguale a `tree_3ffc8ff.txt`, test della libreria dalla copia P8
+  nell'ambiente `posthoc` (Python 3.9; demo esclusa o riportata a parte), suite unitaria, snapshot,
+  prova a vuoto.
+
+## Conseguenze
+
+- Per il benchmark dei cinque metodi e per P6 nulla cambia: stesse celle, stessi hash, stessi file
+  congelati; P8 scrive solo celle nuove sotto nomi di metodo nuovi (`*/multimark_m*/…`).
+- I risultati di P8 a m = 24 senza nomi e a m < 24 vengono da una libreria modificata dopo il
+  congelamento di P6: è dichiarato come deviazione e vale solo per P8. Il controllo a 24 bit dice
+  se la libreria nuova rifà P6.
+- Gli stessi `config_hash` sotto due nomi di metodo (m = 24 con i nomi) sono voluti; chi aggrega per
+  hash deve aggregare anche per metodo.
