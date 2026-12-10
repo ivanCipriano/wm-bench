@@ -7,13 +7,16 @@ gpu_methods_by_stage:
   # mcss e multimark (PIPELINE di multimark, P2): CPU con names.proposer = static. Con il
   # proponente neurale (P3) l'inserimento di multimark va su GPU: la regola è per metodo, quindi
   # scripts/run_p2_p3.sh la cambia solo nel suo invio (resources...watermark.multimark=true).
+  # I metodi di P8 (multimark_m*, ADR-020): CPU, proponente statico fissato.
   watermark: {sweet: true, acw: false, stone: true, promptmark: true, mcgmark: true, mcss: false,
-              multimark: false}
+              multimark: false, multimark_m4: false, multimark_m8: false, multimark_m12: false,
+              multimark_m16: false, multimark_m20: false, multimark_m24: false}
   # Rilevazione: SWEET usa il modello. STONE usa solo il tokenizer, ma la green list nasce da un
   # torch.Generator sul dispositivo dell'inserimento (CUDA): su CPU la permutazione è diversa
   # (audit di STONE §2). MCGMark: stessa ragione (audit di MCGMark §7).
   detect: {sweet: true, acw: false, stone: true, promptmark: false, mcgmark: true, mcss: false,
-           multimark: false}
+           multimark: false, multimark_m4: false, multimark_m8: false, multimark_m12: false,
+           multimark_m16: false, multimark_m20: false, multimark_m24: false}
 # Gruppi (T3) o singoli attacchi (T2.2): T2.2 e T2.3 usano l'LLM attaccante su GPU (gpuq); T1, T2.1,
 # T2.4 e T4 su CPU (defq).
 gpu_attack_groups: [T2.2, T2.3, T3]

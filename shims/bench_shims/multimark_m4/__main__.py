@@ -1,0 +1,18 @@
+"""Punto d'ingresso dello shim di ``multimark_m4`` (``python -m bench_shims.multimark_m4``).
+Compatibile con Python 3.9."""
+
+from __future__ import annotations
+
+from bench_shims._common.runner import main
+from bench_shims.multimark.shim_p8 import P8Shim
+
+
+class MultimarkM4Shim(P8Shim):
+    """MultiMark con messaggi di 4 bit (P8): libreria build/patched/multimark_p8, esche di
+    ``multimark``."""
+
+    method = "multimark_m4"
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(MultimarkM4Shim))

@@ -75,7 +75,13 @@ BENCHMARK_METHODS: frozenset[str] = frozenset({"sweet", "acw", "stone", "promptm
 # Metodi post-hoc della tesi (PIPELINE_metodo.md di multimark, P2): in ``methods_catalog`` ma non
 # in ``methods`` di default, per non cambiare i lanci dei cinque.
 THESIS_METHODS: frozenset[str] = frozenset({"mcss", "multimark"})
-KNOWN_METHODS: frozenset[str] = BENCHMARK_METHODS | THESIS_METHODS
+# P8 (ADR-020): MultiMark con messaggi di 4–24 bit, un metodo per lunghezza; stessa libreria in una
+# copia separata (build/patched/multimark_p8), nel catalogo ma mai nei metodi di default.
+P8_METHODS: frozenset[str] = frozenset(
+    {"multimark_m4", "multimark_m8", "multimark_m12", "multimark_m16", "multimark_m20",
+     "multimark_m24"}
+)  # fmt: skip
+KNOWN_METHODS: frozenset[str] = BENCHMARK_METHODS | THESIS_METHODS | P8_METHODS
 
 # Seme globale fissato dall'utente il 1° ottobre 2026 (cluster_info §10): non modificabile.
 LOCKED_GLOBAL_SEED = 20261001

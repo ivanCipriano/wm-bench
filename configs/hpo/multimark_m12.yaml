@@ -1,0 +1,18 @@
+# Griglia di multimark_m12 (P8, ADR-020): MultiMark con messaggi di 12 bit,
+# parity_bits = 6, matrice dmin4, B = 18. Non è una griglia di scelta: le
+# configurazioni sono fissate dal disegno dell'esperimento (B e D, con e senza canale dei
+# nomi; decisioni dell'utente del 10 dicembre 2026), si calibrano su sviluppo (L1+L2, 1% di
+# FPR), si congelano con scripts/p8_freeze.py e girano sul test con hpo.grid (deviazione in
+# docs/deviations.md). La fase tune non si lancia.
+method: multimark_m12
+# config_hash con la libreria b2b6c18 della copia multimark_p8 (tests/unit/test_p8_adapters.py
+# li ricontrolla).
+include:
+  # B_names
+  - {names.bits_per_name: 2}  # cde12757ce95
+  # B_nonames
+  - {names.variant: V0}  # b0094c7f04d9
+  # D_names
+  - {names.single_letter: extend_except_loop, canonical.same_kind: binding_order, names.bits_per_name: 2, names.include_params: true}  # 7167fe916b33
+  # D_nonames
+  - {names.variant: V0, canonical.same_kind: binding_order}  # b1699a8a779a
