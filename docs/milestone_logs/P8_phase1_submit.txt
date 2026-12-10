@@ -1,0 +1,60 @@
+From https://github.com/ivanCipriano/wm-bench
+ * branch            posthoc-multimark -> FETCH_HEAD
+# P8 phase 1, submission (ADR-020, 24-bit check), 2026-12-10T16:53:04+01:00, lnode01; HEAD 49140c7 = origin/posthoc-multimark
+## 1. guards passed: branch posthoc-multimark, tracked files clean, no jobs queued, gitlink and checkout at b2b6c18
+### P6 copy (build/patched/multimark)
+   fingerprint f204ef4b29b88f30a3a46967d9317469bd2eaecca7bdb37816546eb90d63de9b
+### P8 copy (build/patched/multimark_p8)
+[OK] build/patched/multimark_p8 identical to patches/multimark_p8/tree_3ffc8ff.txt (86 files)
+### config_hash of the check configurations, P6 library vs P8 library
+   library P6 /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/build/patched/multimark
+   library P8 /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/build/patched/multimark_p8
+   B_names  multimark e52b040770df  multimark_m24 e52b040770df  expected e52b040770df  OK
+   D_names  multimark 3fed1f1c1e24  multimark_m24 3fed1f1c1e24  expected 3fed1f1c1e24  OK
+### outputs must not exist yet (check_stage_done must report missing cells)
+   watermark: ... and 4 more
+   watermark: watermark: 0/4 cells complete: NOT DONE
+   detect: ... and 4 more
+   detect: detect: 0/4 cells complete: NOT DONE
+## 2. dry runs (nothing submitted)
+   SLURM job dry-run (slurm_cpu), cells run in sequence:
+       1. method=multimark_m24__model_id=qwen25_coder_7b__language=python__level=L1__split=test__config_hash=e52b040770df
+       2. method=multimark_m24__model_id=deepseek_coder_6p7b__language=python__level=L1__split=test__config_hash=e52b040770df
+   SLURM job dry-run (slurm_cpu), cells run in sequence:
+       1. method=multimark_m24__model_id=qwen25_coder_7b__language=python__level=L1__split=test__config_hash=3fed1f1c1e24
+       2. method=multimark_m24__model_id=deepseek_coder_6p7b__language=python__level=L1__split=test__config_hash=3fed1f1c1e24
+   2 SLURM job(s) for 4 cell(s) planned (dry run)
+   SLURM job dry-run (slurm_cpu), cells run in sequence:
+       1. method=multimark_m24__model_id=qwen25_coder_7b__language=python__level=L1__split=test__config_hash=e52b040770df
+       2. method=multimark_m24__model_id=deepseek_coder_6p7b__language=python__level=L1__split=test__config_hash=e52b040770df
+   SLURM job dry-run (slurm_cpu), cells run in sequence:
+       1. method=multimark_m24__model_id=qwen25_coder_7b__language=python__level=L1__split=test__config_hash=3fed1f1c1e24
+       2. method=multimark_m24__model_id=deepseek_coder_6p7b__language=python__level=L1__split=test__config_hash=3fed1f1c1e24
+   2 SLURM job(s) for 4 cell(s) planned (dry run)
+   jobs to submit: 4 (max 10, queue empty)
+## 3. submission
+   SLURM job 836101 (slurm_cpu), cells run in sequence:
+       1. method=multimark_m24__model_id=qwen25_coder_7b__language=python__level=L1__split=test__config_hash=e52b040770df
+       2. method=multimark_m24__model_id=deepseek_coder_6p7b__language=python__level=L1__split=test__config_hash=e52b040770df
+   SLURM job 836102 (slurm_cpu), cells run in sequence:
+       1. method=multimark_m24__model_id=qwen25_coder_7b__language=python__level=L1__split=test__config_hash=3fed1f1c1e24
+       2. method=multimark_m24__model_id=deepseek_coder_6p7b__language=python__level=L1__split=test__config_hash=3fed1f1c1e24
+   2 SLURM job(s) for 4 cell(s) submitted
+   SLURM job 836103 (slurm_cpu), cells run in sequence:
+       1. method=multimark_m24__model_id=qwen25_coder_7b__language=python__level=L1__split=test__config_hash=e52b040770df
+       2. method=multimark_m24__model_id=deepseek_coder_6p7b__language=python__level=L1__split=test__config_hash=e52b040770df
+   SLURM job 836104 (slurm_cpu), cells run in sequence:
+       1. method=multimark_m24__model_id=qwen25_coder_7b__language=python__level=L1__split=test__config_hash=3fed1f1c1e24
+       2. method=multimark_m24__model_id=deepseek_coder_6p7b__language=python__level=L1__split=test__config_hash=3fed1f1c1e24
+   2 SLURM job(s) for 4 cell(s) submitted
+   job ids saved in /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase1/jobs.txt:
+     watermark 836101:836102
+     detect 836103:836104
+   queue now:
+          JOBID                                     NAME    STATE               REASON
+         836104            wmb-detect.multimark_m24_test  PENDING           Dependency
+         836103            wmb-detect.multimark_m24_test  PENDING           Dependency
+         836101         wmb-watermark.multimark_m24_test  RUNNING                 None
+         836102         wmb-watermark.multimark_m24_test  RUNNING                 None
+## result: PHASE 1 SUBMITTED (watermark 836101:836102; detect 836103:836104 after watermark, afterany)
+   next: wait until squeue is empty, then run the phase 1 check block; no git pull or commit meanwhile

@@ -1,0 +1,54 @@
+# P8 phase 1, 24-bit check (ADR-020), 2026-12-10T17:02:59+01:00, lnode01; HEAD 49140c7; jobs 836101,836102,836103,836104
+## 1. end of the jobs
+   836101	wmb-watermark.multimark_m24_test	COMPLETED	0:0	00:02:13	tnode05
+   836102	wmb-watermark.multimark_m24_test	COMPLETED	0:0	00:02:24	tnode01
+   836103	wmb-detect.multimark_m24_test	COMPLETED	0:0	00:03:32	tnode05
+   836104	wmb-detect.multimark_m24_test	COMPLETED	0:0	00:04:28	tnode01
+## 2. outputs complete (scripts/check_stage_done.py, same overrides as the submission)
+   watermark: watermark: 4/4 cells complete: DONE
+   detect: detect: 4/4 cells complete: DONE
+## 3. library copies
+   P6 copy unchanged (f204ef4b29b88f30a3a46967d9317469bd2eaecca7bdb37816546eb90d63de9b)
+   [OK] build/patched/multimark_p8 identical to patches/multimark_p8/tree_3ffc8ff.txt (86 files)
+## 4. multimark_m24 vs multimark (P6): scripts/p8_check_m24.py, report /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase1/check_m24.txt
+srun: job 836117 queued and waiting for resources
+srun: job 836117 has been allocated resources
+# P8 check at 24 bits (scripts/p8_check_m24.py), 2026-12-10T17:05:54+01:00, tnode03
+# multimark_m24 vs multimark; configurations {'B_names': 'e52b040770df', 'D_names': '3fed1f1c1e24'}; models qwen25_coder_7b deepseek_coder_6p7b; levels L1; split test; language python
+# library: /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/build/patched/multimark_p8 vs /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/build/patched/multimark
+
+  B_names e52b040770df qwen25_coder_7b L1 test
+    watermarked: IDENTICAL; rows 2676 (P6) / 2676 (P8), paired 2676, only P6 0, only P8 0; same: code 2676, embed_status 2676, expected_message 2676
+      sha256 of the code: P6 d7f61ce0d4d3c0719cfde34e808f9aa377d9c4ae8795f4b0ed29753ee41f974a
+                          P8 d7f61ce0d4d3c0719cfde34e808f9aa377d9c4ae8795f4b0ed29753ee41f974a
+    positives: IDENTICAL; rows 2676 (P6) / 2676 (P8), paired 2676, only P6 0, only P8 0; same: status 2676, score 2676, native_decision 2676, decoded_message 2676, bits_correct 2676, embed_status 2676, extra 2676
+    neg_human: IDENTICAL; rows 928 (P6) / 928 (P8), paired 928, only P6 0, only P8 0; same: status 928, score 928, native_decision 928, decoded_message 928, bits_correct 928, embed_status 928, extra 928
+    decisions positives with the P6 threshold 1.227424: detected 903/2676 (P6), 903/2676 (P8) -> IDENTICAL
+    decisions neg_human with the P6 threshold 1.227424: detected 11/928 (P6), 11/928 (P8) -> IDENTICAL
+  B_names e52b040770df deepseek_coder_6p7b L1 test
+    watermarked: IDENTICAL; rows 2676 (P6) / 2676 (P8), paired 2676, only P6 0, only P8 0; same: code 2676, embed_status 2676, expected_message 2676
+      sha256 of the code: P6 ed840e92c9972fade1d720456ac40aaf35ebbab9a82cb498e0402b8037abb28c
+                          P8 ed840e92c9972fade1d720456ac40aaf35ebbab9a82cb498e0402b8037abb28c
+    positives: IDENTICAL; rows 2676 (P6) / 2676 (P8), paired 2676, only P6 0, only P8 0; same: status 2676, score 2676, native_decision 2676, decoded_message 2676, bits_correct 2676, embed_status 2676, extra 2676
+    neg_human: IDENTICAL; rows 928 (P6) / 928 (P8), paired 928, only P6 0, only P8 0; same: status 928, score 928, native_decision 928, decoded_message 928, bits_correct 928, embed_status 928, extra 928
+    decisions positives with the P6 threshold 1.335898: detected 776/2676 (P6), 776/2676 (P8) -> IDENTICAL
+    decisions neg_human with the P6 threshold 1.335898: detected 3/928 (P6), 3/928 (P8) -> IDENTICAL
+  D_names 3fed1f1c1e24 qwen25_coder_7b L1 test
+    watermarked: IDENTICAL; rows 2676 (P6) / 2676 (P8), paired 2676, only P6 0, only P8 0; same: code 2676, embed_status 2676, expected_message 2676
+      sha256 of the code: P6 7b20f16b0f41e4b6b97eceda3dc1645ae856118bbe6917e2e9a63b1dd7b3e6d6
+                          P8 7b20f16b0f41e4b6b97eceda3dc1645ae856118bbe6917e2e9a63b1dd7b3e6d6
+    positives: IDENTICAL; rows 2676 (P6) / 2676 (P8), paired 2676, only P6 0, only P8 0; same: status 2676, score 2676, native_decision 2676, decoded_message 2676, bits_correct 2676, embed_status 2676, extra 2676
+    neg_human: IDENTICAL; rows 928 (P6) / 928 (P8), paired 928, only P6 0, only P8 0; same: status 928, score 928, native_decision 928, decoded_message 928, bits_correct 928, embed_status 928, extra 928
+    decisions positives with the P6 threshold 1.542322: detected 1468/2676 (P6), 1468/2676 (P8) -> IDENTICAL
+    decisions neg_human with the P6 threshold 1.542322: detected 6/928 (P6), 6/928 (P8) -> IDENTICAL
+  D_names 3fed1f1c1e24 deepseek_coder_6p7b L1 test
+    watermarked: IDENTICAL; rows 2676 (P6) / 2676 (P8), paired 2676, only P6 0, only P8 0; same: code 2676, embed_status 2676, expected_message 2676
+      sha256 of the code: P6 dfc3ea1205fc48988cc15c5bafeea3d1ef092f470be88c28b9fa6ce56bfbb765
+                          P8 dfc3ea1205fc48988cc15c5bafeea3d1ef092f470be88c28b9fa6ce56bfbb765
+    positives: IDENTICAL; rows 2676 (P6) / 2676 (P8), paired 2676, only P6 0, only P8 0; same: status 2676, score 2676, native_decision 2676, decoded_message 2676, bits_correct 2676, embed_status 2676, extra 2676
+    neg_human: IDENTICAL; rows 928 (P6) / 928 (P8), paired 928, only P6 0, only P8 0; same: status 928, score 928, native_decision 928, decoded_message 928, bits_correct 928, embed_status 928, extra 928
+    decisions positives with the P6 threshold 1.610464: detected 1166/2676 (P6), 1166/2676 (P8) -> IDENTICAL
+    decisions neg_human with the P6 threshold 1.610464: detected 3/928 (P6), 3/928 (P8) -> IDENTICAL
+
+## result: multimark_m24 IDENTICAL to multimark (P6): P8 can go on
+## result: PHASE 1 PASSED (multimark_m24 B_names and D_names identical to P6 on L1 test)
