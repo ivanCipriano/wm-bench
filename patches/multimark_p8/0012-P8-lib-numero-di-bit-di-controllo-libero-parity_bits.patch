@@ -1,0 +1,591 @@
+From 6e63779ba2d377e8f54e2dc9695f549968711c2b Mon Sep 17 00:00:00 2001
+From: ivanCipriano <ciprianoivan36@gmail.com>
+Date: Wed, 9 Dec 2026 17:18:56 +0100
+Subject: [PATCH 12/15] [P8] lib: numero di bit di controllo libero
+ (parity_bits) e matrice maxdist
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ multimark/codec.py        | 111 ++++++++++++++++++----
+ multimark/codec_check.py  |  34 ++++---
+ multimark/config.py       |  30 +++++-
+ multimark/detect.py       |  11 ++-
+ multimark/embed.py        |   2 +-
+ tests/test_parity_bits.py | 189 ++++++++++++++++++++++++++++++++++++++
+ 6 files changed, 338 insertions(+), 39 deletions(-)
+ create mode 100644 tests/test_parity_bits.py
+
+diff --git a/multimark/codec.py b/multimark/codec.py
+index 34365fc..c27e946 100644
+--- a/multimark/codec.py
++++ b/multimark/codec.py
+@@ -16,6 +16,18 @@
+   per le posizioni cancellate si risolve ``H · cw = 0`` (``H = [Pᵀ | I]``) con eliminazione di Gauss
+   su GF(2). Soluzione unica → messaggio; nessuna → ``inconsistent``; più di una → ``ambiguous``.
+   Nessuna correzione di errori.
++- **[P8] Numero di bit di controllo libero** (``parity_bits``): ogni funzione che riceve ``t``
++  accetta in coda ``parity_bits``; con ``None`` i bit di controllo sono ``4t`` (comportamento
++  di P6, identico byte per byte), altrimenti ``parity_bits`` prevale su ``t``.
++- **[P8] Matrice ``maxdist``** (solo in ``ALL_MATRICES``): la distanza più alta che le tre
++  costruzioni sanno dare per ``m`` righe e ``p`` bit di controllo. Se bastano i vettori di
++  peso dispari ≥ 3 (``m ≤ 2^(p−1) − p``) è la stessa matrice di ``dmin4`` (stessa chiamata,
++  distanza ≥ 4); altrimenti, se bastano i vettori distinti di peso ≥ 2 (``m ≤ 2^p − 1 − p``),
++  ``m`` di essi estratti con ``random.Random(seme_d3).sample`` dalla loro lista ordinata
++  (distanza 3); altrimenti la lista ordinata dei ``2^p − 1`` vettori non nulli mescolata con
++  ``random.Random(seme_d2).shuffle`` e ripetuta ciclicamente fino a ``m`` righe (distanza 2).
++  Semi dai primi 8 byte di ``sha256`` di etichette proprie, così le sequenze di ``random`` e di
++  ``dmin4`` non cambiano.
+ """
+ 
+ from __future__ import annotations
+@@ -37,15 +49,26 @@ ALPHABET = (
+ PAD = 63
+ _SEED_LABEL = b"posthoc-compact-code-v1"
+ _DMIN4_SEED_LABEL = b"multimark-compact-code-dmin4-v1"
+-#: Valori di ``code.matrix`` (§3.11 [v1.2.2]).
++_MAXDIST_D3_SEED_LABEL = b"multimark-compact-code-maxdist-d3-v1"
++_MAXDIST_D2_SEED_LABEL = b"multimark-compact-code-maxdist-d2-v1"
++#: Valori di ``code.matrix`` (§3.11 [v1.2.2]); la demo ``cli/codec_matrices.py`` li scorre.
+ MATRICES = ("random", "dmin4")
++#: [P8] Tutte le matrici accettate da ``Config`` e da ``_matrix`` (``maxdist`` è fuori da
++#: ``MATRICES`` perché la demo non cambi).
++ALL_MATRICES = (*MATRICES, "maxdist")
+ #: Oltre questa lunghezza la lista ordinata di ``dmin4`` non si enumera (t = 8: ~2^31 vettori).
+ _DMIN4_MAX_PARITY = 16
+ 
+ 
+-def codeword_length(message_bits: int, t: int) -> int:
+-    """``B = message_bits + 4t``."""
+-    return message_bits + 4 * t
++def n_parity(t: int, parity_bits: Optional[int] = None) -> int:
++    """Numero di bit di controllo: ``4t`` se ``parity_bits`` è ``None``, altrimenti
++    ``parity_bits`` (che prevale su ``t``)."""
++    return 4 * t if parity_bits is None else parity_bits
++
++
++def codeword_length(message_bits: int, t: int, parity_bits: Optional[int] = None) -> int:
++    """``B = message_bits + 4t`` (o ``message_bits + parity_bits``)."""
++    return message_bits + n_parity(t, parity_bits)
+ 
+ 
+ def text_to_bits(text: str, n_chars: Optional[int] = None) -> list[int]:
+@@ -99,12 +122,41 @@ def dmin4_candidates(n_parity: int) -> list[tuple[int, ...]]:
+     return out
+ 
+ 
++def _sorted_vectors(n_parity: int, min_weight: int) -> list[tuple[int, ...]]:
++    """Lista ordinata (primo bit più significativo) dei vettori di ``n_parity`` bit di peso
++    ``≥ min_weight``."""
++    out = []
++    for value in range(2**n_parity):
++        vec = tuple((value >> (n_parity - 1 - i)) & 1 for i in range(n_parity))
++        if sum(vec) >= min_weight:
++            out.append(vec)
++    return out
++
++
++def _maxdist(message_bits: int, n_parity: int) -> tuple[tuple[int, ...], ...]:
++    """Righe della matrice ``maxdist`` (docstring del modulo, [P8])."""
++    if n_parity == 0:
++        return tuple(() for _ in range(message_bits))
++    if n_parity > _DMIN4_MAX_PARITY:
++        raise NotImplementedError(f"code.matrix=maxdist is not defined for {n_parity} parity bits")
++    if len(dmin4_candidates(n_parity)) >= message_bits:
++        return _matrix(message_bits, n_parity, "dmin4")  # distanza ≥ 4
++    pool = _sorted_vectors(n_parity, 2)
++    if len(pool) >= message_bits:  # distanza 3
++        return tuple(random.Random(_seed(_MAXDIST_D3_SEED_LABEL)).sample(pool, message_bits))
++    nonzero = _sorted_vectors(n_parity, 1)  # distanza 2
++    random.Random(_seed(_MAXDIST_D2_SEED_LABEL)).shuffle(nonzero)
++    return tuple(nonzero[i % len(nonzero)] for i in range(message_bits))
++
++
+ @cache
+ def _matrix(
+     message_bits: int, n_parity: int, matrix: str = "random"
+ ) -> tuple[tuple[int, ...], ...]:
+-    if matrix not in MATRICES:
+-        raise ValueError(f"code.matrix must be one of {MATRICES}: {matrix!r}")
++    if matrix not in ALL_MATRICES:
++        raise ValueError(f"code.matrix must be one of {ALL_MATRICES}: {matrix!r}")
++    if matrix == "maxdist":
++        return _maxdist(message_bits, n_parity)
+     if matrix == "dmin4" and n_parity > 0:
+         pool = dmin4_candidates(n_parity)
+         if len(pool) < message_bits:
+@@ -114,14 +166,29 @@ def _matrix(
+     return tuple(tuple(rng.getrandbits(1) for _ in range(n_parity)) for _ in range(message_bits))
+ 
+ 
+-def parity_matrix(message_bits: int, t: int, matrix: str = "random") -> list[list[int]]:
+-    """Matrice ``P`` (``message_bits × 4t``) del codice compatto."""
+-    return [list(row) for row in _matrix(message_bits, 4 * t, matrix)]
++def check_matrix(message_bits: int, n_parity_bits: int, matrix: str) -> None:
++    """[P8] ``ValueError`` se la matrice ``matrix`` con ``message_bits`` righe e
++    ``n_parity_bits`` bit di controllo non si può costruire (per ``dmin4``:
++    ``2^(p−1) − p < message_bits``)."""
++    try:
++        _matrix(message_bits, n_parity_bits, matrix)
++    except NotImplementedError as exc:
++        raise ValueError(str(exc)) from None
++
++
++def parity_matrix(
++    message_bits: int, t: int, matrix: str = "random", parity_bits: Optional[int] = None
++) -> list[list[int]]:
++    """Matrice ``P`` (``message_bits × 4t``, o ``× parity_bits``) del codice compatto."""
++    return [list(row) for row in _matrix(message_bits, n_parity(t, parity_bits), matrix)]
+ 
+ 
+-def matrix_digest(message_bits: int, t: int, matrix: str = "random") -> str:
++def matrix_digest(
++    message_bits: int, t: int, matrix: str = "random", parity_bits: Optional[int] = None
++) -> str:
+     """SHA-256 della matrice (righe di ``0``/``1`` unite da ``\\n``): valore di controllo."""
+-    text = "\n".join("".join(map(str, row)) for row in _matrix(message_bits, 4 * t, matrix))
++    rows = _matrix(message_bits, n_parity(t, parity_bits), matrix)
++    text = "\n".join("".join(map(str, row)) for row in rows)
+     return hashlib.sha256(text.encode("ascii")).hexdigest()
+ 
+ 
+@@ -130,11 +197,14 @@ def _check_bits(bits: Sequence[int], name: str) -> None:
+         raise ValueError(f"{name} must contain only 0/1")
+ 
+ 
+-def encode(message: Sequence[int], t: int, matrix: str = "random") -> list[int]:
++def encode(
++    message: Sequence[int], t: int, matrix: str = "random", parity_bits: Optional[int] = None
++) -> list[int]:
+     """Parola di codice ``cw = m ∥ m·P`` di lunghezza ``B``."""
+     _check_bits(message, "message")
+-    rows = _matrix(len(message), 4 * t, matrix)
+-    parity = [0] * (4 * t)
++    p = n_parity(t, parity_bits)
++    rows = _matrix(len(message), p, matrix)
++    parity = [0] * p
+     for bit, row in zip(message, rows):
+         if bit:
+             parity = [p ^ r for p, r in zip(parity, row)]
+@@ -142,25 +212,30 @@ def encode(message: Sequence[int], t: int, matrix: str = "random") -> list[int]:
+ 
+ 
+ def decode_erasures(
+-    tally: Sequence[int], message_bits: int, t: int, matrix: str = "random"
++    tally: Sequence[int],
++    message_bits: int,
++    t: int,
++    matrix: str = "random",
++    parity_bits: Optional[int] = None,
+ ) -> tuple[Optional[list[int]], str]:
+     """Decodifica per cancellazioni.
+ 
+     ``tally``: ``B`` valori ``0``, ``1`` o ``ERASURE``. Restituisce ``(messaggio, "ok")`` se la
+     soluzione è unica, ``(None, "inconsistent")`` se i bit noti violano le parità, ``(None,
+     "ambiguous")`` se le cancellazioni lasciano più soluzioni."""
+-    b = codeword_length(message_bits, t)
++    p = n_parity(t, parity_bits)
++    b = codeword_length(message_bits, t, parity_bits)
+     if len(tally) != b:
+         raise ValueError(f"tally must have {b} entries")
+     if any(v not in (0, 1, ERASURE) for v in tally):
+         raise ValueError("tally entries must be 0, 1 or ERASURE")
+-    rows = _matrix(message_bits, 4 * t, matrix)
++    rows = _matrix(message_bits, p, matrix)
+     unknown = [i for i, v in enumerate(tally) if v == ERASURE]
+     col = {pos: k for k, pos in enumerate(unknown)}
+     # Equazioni: per ogni parità j, sum_i P[i][j]·cw[i] + cw[message_bits + j] = 0.
+     # Come bitmask sulle incognite, con termine noto.
+     equations: list[tuple[int, int]] = []
+-    for j in range(4 * t):
++    for j in range(p):
+         mask, rhs = 0, 0
+         positions = [i for i in range(message_bits) if rows[i][j]] + [message_bits + j]
+         for pos in positions:
+diff --git a/multimark/codec_check.py b/multimark/codec_check.py
+index fbba823..43ca99d 100644
+--- a/multimark/codec_check.py
++++ b/multimark/codec_check.py
+@@ -22,7 +22,7 @@ from dataclasses import dataclass
+ from math import comb
+ from typing import Optional
+ 
+-from multimark.codec import _seed, codeword_length, parity_matrix
++from multimark.codec import _seed, codeword_length, n_parity, parity_matrix
+ 
+ EXACT_MAX_F = 5
+ SAMPLED_F = (6, 7, 8)
+@@ -31,11 +31,12 @@ ADOPTION_MARGIN = 0.02
+ _SAMPLE_LABEL = b"multimark-codec-matrices-check-v1"
+ 
+ 
+-def columns(message_bits: int, t: int, matrix: str) -> list[int]:
+-    """Colonne di ``H`` come interi di ``4t`` bit (bit ``j`` = parità ``j``)."""
+-    rows = parity_matrix(message_bits, t, matrix)
++def columns(message_bits: int, t: int, matrix: str, parity_bits: Optional[int] = None) -> list[int]:
++    """Colonne di ``H`` come interi di ``4t`` (o ``parity_bits``) bit (bit ``j`` = parità
++    ``j``)."""
++    rows = parity_matrix(message_bits, t, matrix, parity_bits)
+     cols = [sum(bit << j for j, bit in enumerate(row)) for row in rows]
+-    return cols + [1 << j for j in range(4 * t)]
++    return cols + [1 << j for j in range(n_parity(t, parity_bits))]
+ 
+ 
+ def _basis(cols: list[int], erased: tuple[int, ...]) -> Optional[dict[int, tuple[int, int]]]:
+@@ -93,9 +94,15 @@ class Row:
+     n: int
+ 
+ 
+-def analyse(message_bits: int, t: int, matrix: str, samples: int = 10**6) -> list[Row]:
+-    cols = columns(message_bits, t, matrix)
+-    b = codeword_length(message_bits, t)
++def analyse(
++    message_bits: int,
++    t: int,
++    matrix: str,
++    samples: int = 10**6,
++    parity_bits: Optional[int] = None,
++) -> list[Row]:
++    cols = columns(message_bits, t, matrix, parity_bits)
++    b = codeword_length(message_bits, t, parity_bits)
+     rows: list[Row] = []
+     for f in range(0, SAMPLED_F[-1] + 1):
+         if f <= EXACT_MAX_F:
+@@ -130,10 +137,13 @@ def analyse(message_bits: int, t: int, matrix: str, samples: int = 10**6) -> lis
+     return rows
+ 
+ 
+-def minimum_distance(message_bits: int, t: int, matrix: str) -> int:
+-    """Peso minimo delle parole di codice non nulle (enumerazione dei messaggi di peso ≤ 4)."""
+-    cols = columns(message_bits, t, matrix)
+-    best = codeword_length(message_bits, t)
++def minimum_distance(
++    message_bits: int, t: int, matrix: str, parity_bits: Optional[int] = None
++) -> int:
++    """Peso minimo delle parole di codice non nulle (enumerazione dei messaggi di peso ≤ 4:
++    esatto fino a distanza 5)."""
++    cols = columns(message_bits, t, matrix, parity_bits)
++    best = codeword_length(message_bits, t, parity_bits)
+     for w in range(1, 5):
+         for pos in itertools.combinations(range(message_bits), w):
+             syn = 0
+diff --git a/multimark/config.py b/multimark/config.py
+index ba66f9b..7dbe432 100644
+--- a/multimark/config.py
++++ b/multimark/config.py
+@@ -16,7 +16,7 @@ from multimark.channels import (
+     SAME_KIND_MODES,
+     ReadOptions,
+ )
+-from multimark.codec import MATRICES
++from multimark.codec import ALL_MATRICES, check_matrix, n_parity
+ from multimark.linking import LINKING_MODES
+ from multimark.names import (
+     BITS_PER_NAME,
+@@ -26,6 +26,8 @@ from multimark.names import (
+ )
+ 
+ T_VALUES = (0, 2, 4, 8)
++#: [P8] Massimo di ``parity_bits`` (le liste ordinate di ``dmin4``/``maxdist`` si enumerano).
++PARITY_BITS_MAX = 16
+ MASK_MODES = ("on", "off")
+ PROPOSERS = ("static", "neural")
+ VOTING_MODES = ("simple", "weighted", "weighted_erasure")
+@@ -33,9 +35,17 @@ VOTING_MODES = ("simple", "weighted", "weighted_erasure")
+ 
+ @dataclass(frozen=True)
+ class Config:
+-    """Configurazione completa di inserimento e rilevazione."""
++    """Configurazione completa di inserimento e rilevazione.
++
++    [P8] ``parity_bits``: con ``None`` i bit di controllo sono ``4t`` e il comportamento è quello di
++    P6; se indicato **prevale su ``t``** (``t`` resta validato ma non conta più per il codice) e
++    la matrice ``code_matrix`` deve essere costruibile con ``message_bits`` righe e
++    ``parity_bits`` colonne (``dmin4``: ``2^(p−1) − p ≥ message_bits``)."""
+ 
+     t: int = 2
++    # [P8] bit di controllo del codice compatto: ``None`` = ``4t`` (comportamento di P6, nessun
++    # controllo nuovo); un intero fra 0 e 16 prevale su ``t``, che resta validato su T_VALUES
++    parity_bits: Optional[int] = None
+     message_bits: int = 24
+     linking: str = "function_channel"
+     mask: str = "on"
+@@ -83,7 +93,7 @@ class Config:
+             ("names.suffix_by_type", self.names_suffix_by_type, SUFFIX_BY_TYPE_MODES),
+             ("voting", self.voting, VOTING_MODES),
+             ("channels", self.channels, CHANNEL_SET_NAMES),
+-            ("code.matrix", self.code_matrix, MATRICES),
++            ("code.matrix", self.code_matrix, ALL_MATRICES),
+         )
+         for name, value, allowed in checks:
+             if value not in allowed:
+@@ -102,11 +112,21 @@ class Config:
+             raise ValueError("message_bits must be positive")
+         if self.voting != "simple" and self.channel_weights is None:
+             raise ValueError("channel_weights is required with weighted voting")
++        if self.parity_bits is not None:
++            p = self.parity_bits
++            if isinstance(p, bool) or not isinstance(p, int) or not 0 <= p <= PARITY_BITS_MAX:
++                raise ValueError(f"parity_bits must be an integer in [0, {PARITY_BITS_MAX}]: {p!r}")
++            check_matrix(self.message_bits, p, self.code_matrix)
++
++    @property
++    def n_parity(self) -> int:
++        """Bit di controllo: ``4t``, o ``parity_bits`` se indicato (prevale su ``t``)."""
++        return n_parity(self.t, self.parity_bits)
+ 
+     @property
+     def codeword_length(self) -> int:
+-        """``B = message_bits + 4t``."""
+-        return self.message_bits + 4 * self.t
++        """``B = message_bits + 4t`` (o ``message_bits + parity_bits``)."""
++        return self.message_bits + self.n_parity
+ 
+     @property
+     def read_options(self) -> ReadOptions:
+diff --git a/multimark/detect.py b/multimark/detect.py
+index 1f08937..b4e3072 100644
+--- a/multimark/detect.py
++++ b/multimark/detect.py
+@@ -175,7 +175,7 @@ def detect(
+         s = binom_tail_score(n, int(round(a))) if uniform else normal_tail_score(a, total_w)
+         return a, s
+ 
+-    a1, score1 = score_of(encode(exp, cfg.t, cfg.code_matrix))
++    a1, score1 = score_of(encode(exp, cfg.t, cfg.code_matrix, parity_bits=cfg.parity_bits))
+     extra["agreement"] = a1
+     for size in registry_sizes:
+         if size == 1:
+@@ -183,7 +183,10 @@ def detect(
+         if seed is None:
+             raise ValueError("registry_seed is required for registry sizes > 1")
+         cands = [exp, *registry_decoys(seed, method, size - 1, exp, cfg.message_bits)]
+-        scored = [(score_of(encode(m, cfg.t, cfg.code_matrix)), i) for i, m in enumerate(cands)]
++        scored = [
++            (score_of(encode(m, cfg.t, cfg.code_matrix, parity_bits=cfg.parity_bits)), i)
++            for i, m in enumerate(cands)
++        ]
+         (a_best, s_best), i_best = max(scored, key=lambda x: (x[0][0], -x[1]))
+         extra[f"score_nreg{size}"] = s_best
+         extra[f"best_nreg{size}"] = bits_str(cands[i_best])
+@@ -193,7 +196,9 @@ def detect(
+ 
+     # decodifica aperta
+     tally = _majority(votes, layout.b)
+-    decoded, status = decode_erasures(tally, cfg.message_bits, cfg.t, cfg.code_matrix)
++    decoded, status = decode_erasures(
++        tally, cfg.message_bits, cfg.t, cfg.code_matrix, parity_bits=cfg.parity_bits
++    )
+     if decoded is not None:
+         bits_correct = sum(1 for d, e in zip(decoded, exp) if d == e)
+     else:
+diff --git a/multimark/embed.py b/multimark/embed.py
+index 30b332e..5ff5e9a 100644
+--- a/multimark/embed.py
++++ b/multimark/embed.py
+@@ -240,7 +240,7 @@ def _embed(code: str, bits: list[int], key: int, cfg: Config, proposer: Proposer
+     tree = ast.parse(code, type_comments=False)
+     index0 = AstIndex(tree)
+     layout0 = build_layout(index0, cfg, key)
+-    cw = encode(bits, cfg.t, cfg.code_matrix)
++    cw = encode(bits, cfg.t, cfg.code_matrix, parity_bits=cfg.parity_bits)
+     b = cfg.codeword_length
+     n_bits = layout0.n_bits
+     by_channel = {c: 0 for c in CHANNELS}
+diff --git a/tests/test_parity_bits.py b/tests/test_parity_bits.py
+new file mode 100644
+index 0000000..a3d5e2e
+--- /dev/null
++++ b/tests/test_parity_bits.py
+@@ -0,0 +1,189 @@
++"""P8: numero di bit di controllo libero (``parity_bits``) e matrice ``maxdist``.
++
++Le cinque coppie (messaggio ``m``, bit di controllo ``p``, matrice) sono quelle decise da Ivan per
++P8; ``m = 24``/``p = 8``/``dmin4`` è P6. Con ``parity_bits = None`` tutto resta come prima (vedi
++anche ``test_golden_embed_detect.py``).
++"""
++
++from __future__ import annotations
++
++import itertools
++import json
++import random
++from pathlib import Path
++from typing import Any
++
++import pytest
++
++from multimark.codec import (
++    ALL_MATRICES,
++    ERASURE,
++    MATRICES,
++    codeword_length,
++    decode_erasures,
++    encode,
++    matrix_digest,
++    parity_matrix,
++)
++from multimark.codec_check import minimum_distance
++from multimark.config import T_VALUES, Config, multimark_base
++from multimark.detect import detect
++from multimark.embed import embed
++from multimark.synthetic import generate
++
++# (m, p, matrice, distanza minima esatta calcolata con codec_check.minimum_distance)
++P8_PAIRS = [
++    (4, 2, "maxdist", 2),
++    (8, 4, "maxdist", 3),
++    (12, 6, "dmin4", 4),
++    (16, 8, "dmin4", 4),
++    (20, 8, "dmin4", 4),
++]
++PROGRAMS = Path(__file__).parent / "fixtures" / "golden_programs.jsonl"
++KEY = 0x0DDC0FFEE2026  # fissa, solo per i test
++T_ANY = 2  # con parity_bits indicato t non conta
++
++
++def _messages(m: int, n: int, seed: int) -> list[list[int]]:
++    rng = random.Random(seed)
++    return [[rng.getrandbits(1) for _ in range(m)] for _ in range(n)]
++
++
++def _long_programs() -> list[str]:
++    rows = [json.loads(line) for line in PROGRAMS.read_text(encoding="utf-8").splitlines()]
++    return [r["code"] for r in rows if r["program_id"].startswith("codenet/")]
++
++
++# ---------------------------------------------------------------------------- identità con None
++def test_parity_none_equals_4t() -> None:
++    for matrix in MATRICES:
++        for t in T_VALUES:
++            if matrix == "dmin4" and t == 8:
++                continue  # già un errore (NotImplementedError) prima di P8
++            p = 4 * t
++            assert matrix_digest(24, t, matrix) == matrix_digest(24, t, matrix, parity_bits=p)
++            assert parity_matrix(24, t, matrix) == parity_matrix(24, t, matrix, parity_bits=p)
++            assert codeword_length(24, t) == codeword_length(24, t, parity_bits=p)
++            for msg in _messages(24, 5, seed=t):
++                cw = encode(msg, t, matrix)
++                assert cw == encode(msg, t, matrix, parity_bits=p)
++                tally = [ERASURE if i % 7 == 0 else v for i, v in enumerate(cw)]
++                assert decode_erasures(tally, 24, t, matrix) == decode_erasures(
++                    tally, 24, t, matrix, parity_bits=p
++                )
++    assert Config().n_parity == 8 and Config().codeword_length == 32
++
++
++def test_maxdist_equals_dmin4_when_enough() -> None:
++    for p in range(4, 9):
++        for m in range(1, 2 ** (p - 1) - p + 1):
++            assert parity_matrix(m, T_ANY, "maxdist", parity_bits=p) == parity_matrix(
++                m, T_ANY, "dmin4", parity_bits=p
++            ), (m, p)
++
++
++def test_all_matrices() -> None:
++    assert ALL_MATRICES == ("random", "dmin4", "maxdist")
++    assert parity_matrix(5, T_ANY, "maxdist", parity_bits=0) == [[] for _ in range(5)]
++    with pytest.raises(ValueError):
++        parity_matrix(5, T_ANY, "other", parity_bits=3)
++
++
++# ---------------------------------------------------------------------------- le cinque coppie
++@pytest.mark.parametrize(("m", "p", "matrix", "d"), P8_PAIRS)
++def test_p8_minimum_distance(m: int, p: int, matrix: str, d: int) -> None:
++    assert minimum_distance(m, T_ANY, matrix, parity_bits=p) == d
++    if matrix == "dmin4":
++        assert d >= 4
++
++
++@pytest.mark.parametrize(("m", "p", "matrix", "d"), P8_PAIRS)
++def test_p8_erasures_recoverable(m: int, p: int, matrix: str, d: int) -> None:
++    b = m + p
++    for msg in _messages(m, 3, seed=m * 100 + p):
++        cw = encode(msg, T_ANY, matrix, parity_bits=p)
++        assert len(cw) == b
++        # ogni insieme di al più d − 1 cancellazioni si decodifica in modo unico e corretto
++        for f in range(d):
++            for erased in itertools.combinations(range(b), f):
++                tally = [ERASURE if i in erased else v for i, v in enumerate(cw)]
++                assert decode_erasures(tally, m, T_ANY, matrix, parity_bits=p) == (msg, "ok")
++    # con d cancellazioni sul supporto di una parola di peso minimo la decodifica è ambigua
++    support = None
++    for w in range(1, 5):
++        for pos in itertools.combinations(range(m), w):
++            word = encode([1 if i in pos else 0 for i in range(m)], T_ANY, matrix, parity_bits=p)
++            if sum(word) == d:
++                support = [i for i, v in enumerate(word) if v]
++                break
++        if support is not None:
++            break
++    assert support is not None
++    tally = [ERASURE if i in support else 0 for i in range(b)]
++    assert decode_erasures(tally, m, T_ANY, matrix, parity_bits=p) == (None, "ambiguous")
++
++
++@pytest.mark.parametrize("variant", ["V2", "V0"])
++@pytest.mark.parametrize(("m", "p", "matrix", "d"), P8_PAIRS)
++def test_p8_roundtrip(m: int, p: int, matrix: str, d: int, variant: str) -> None:
++    cfg = multimark_base().with_(
++        message_bits=m, parity_bits=p, code_matrix=matrix, names_variant=variant
++    )
++    assert cfg.codeword_length == m + p
++    # Frammenti sintetici con molti siti (114–248): copertura completa e messaggio esatto.
++    for s in range(3):
++        msg = "".join(map(str, _messages(m, 1, seed=2000 + s)[0]))
++        e = embed(generate(500 + s, 120), msg, KEY, cfg)
++        assert e.status == "OK" and e.extra["codeword_length"] == m + p
++        r = detect(e.code, msg, KEY, cfg, registry_sizes=(1,))
++        assert r.status == "OK" and r.extra["agreement"] == r.extra["n_votes"]
++        assert r.extra["n_erasures"] == 0 and r.extra["decode_status"] == "ok"
++        assert r.decoded_message == msg
++    # Programmi CodeNet (3–36 siti): stesse regole, ma la copertura di rado è completa.
++    for i, code in enumerate(_long_programs()):
++        msg = "".join(map(str, _messages(m, 1, seed=1000 + i)[0]))
++        e = embed(code, msg, KEY, cfg)
++        assert e.status in ("OK", "PARTIAL"), e.reason
++        assert e.extra["codeword_length"] == m + p
++        if e.extra["n_sites"] >= m + p:
++            assert e.status == "OK"
++        r = detect(e.code, msg, KEY, cfg, registry_sizes=(1,))
++        assert r.status == "OK"
++        assert r.extra["agreement"] == r.extra["n_votes"]
++        if r.extra["decode_status"] == "ok":
++            assert r.decoded_message == msg
++
++
++# ---------------------------------------------------------------------------- Config
++def test_parity_bits_validation() -> None:
++    bad: list[Any] = [-1, 17, True, "4", 2.0]
++    for value in bad:
++        with pytest.raises(ValueError):
++            Config(parity_bits=value)
++    with pytest.raises(ValueError):  # 2^3 − 4 = 4 vettori di peso dispari ≥ 3 per 8 righe
++        Config(message_bits=8, parity_bits=4, code_matrix="dmin4")
++    for p in range(17):
++        assert Config(parity_bits=p, code_matrix="maxdist").n_parity == p
++        assert Config(parity_bits=p, code_matrix="random").codeword_length == 24 + p
++    with pytest.raises(ValueError):
++        Config(code_matrix="nope")
++    # con None nessun controllo nuovo: come prima di P8 si costruisce e fallisce solo all'uso
++    cfg = Config(t=8, code_matrix="dmin4")
++    assert cfg.parity_bits is None and cfg.codeword_length == 56
++
++
++def test_parity_bits_overrides_t() -> None:
++    cfg = Config(t=4, parity_bits=8)
++    assert cfg.n_parity == 8 and cfg.codeword_length == 32
++    for msg in _messages(24, 5, seed=3):
++        assert encode(msg, 4, "dmin4", parity_bits=8) == encode(msg, 2, "dmin4")
++        assert encode(msg, 0, "random", parity_bits=12) == encode(msg, 3, "random")
++    # inserimento e rilevazione identici a quelli di t = 2 (8 bit di controllo)
++    code = _long_programs()[0]
++    text = "101100111000111100001010"
++    a = embed(code, text, KEY, Config(t=2))
++    b = embed(code, text, KEY, Config(t=4, parity_bits=8))
++    assert (a.code, a.status, a.extra) == (b.code, b.status, b.extra)
++    ra = detect(a.code, text, KEY, Config(t=2), registry_sizes=(1,))
++    rb = detect(b.code, text, KEY, Config(t=4, parity_bits=8), registry_sizes=(1,))
++    assert (ra.score, ra.extra, ra.decoded_message) == (rb.score, rb.extra, rb.decoded_message)
+-- 
+2.54.0.windows.1
+

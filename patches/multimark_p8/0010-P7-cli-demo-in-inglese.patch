@@ -1,0 +1,579 @@
+From 8ca6db5154b86742a2377a27b00d47189262cf79 Mon Sep 17 00:00:00 2001
+From: ivanCipriano <ciprianoivan36@gmail.com>
+Date: Fri, 4 Dec 2026 15:31:06 +0100
+Subject: [PATCH 10/15] [P7] cli: demo in inglese
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018z5x7LgrLvfpsRpESqRYJT
+---
+ README.md                      |  27 +++----
+ multimark/cli/demo.py          |  23 +++---
+ multimark/cli/demo_attacks.py  |  59 ++++++++-------
+ multimark/cli/demo_web.py      | 127 ++++++++++++++++-----------------
+ tests/test_cli_demo_attacks.py |   2 +-
+ tests/test_cli_demo_web.py     |  24 +++----
+ 6 files changed, 134 insertions(+), 128 deletions(-)
+
+diff --git a/README.md b/README.md
+index aaf35ae..f91d8e4 100644
+--- a/README.md
++++ b/README.md
+@@ -143,20 +143,23 @@ pip install -e ".[demo]"
+ multimark-demo web --key-file "$HOME\.multimark_key"
+ ```
+ 
+-Nella barra laterale: preimpostazione, modello della soglia, linguaggio (solo Python) e messaggio
+-esadecimale (al più 6 cifre). Al centro: caricamento di un file `.py` o area di testo, «Inserisci
+-marchio» (originale e marcato affiancati con le righe cambiate evidenziate, siti e bit inseriti,
+-scaricamento del file marcato), area di testo modificabile con il codice marcato e «Verifica»
+-(rilevato o non rilevato, punteggio contro la soglia congelata, messaggio estratto contro atteso).
+-Errori di sintassi, codice vuoto o senza siti compaiono come avvisi.
++La pagina e i messaggi dei sottocomandi sono in inglese. Nella barra laterale («Configuration»):
++preimpostazione («Preset (frozen in P6)»), modello della soglia («Model for the threshold»),
++linguaggio (solo Python) e messaggio esadecimale («Message (hex, 24 bits)», al più 6 cifre). Al
++centro: caricamento di un file `.py` («Upload a Python file») o area di testo («Original code»),
++«Embed watermark» (originale e marcato affiancati con le righe cambiate evidenziate, siti e bit
++inseriti, «Download the marked file»), area di testo modificabile con il codice marcato e «Verify»
++(«Watermark detected» o «Watermark not detected», punteggio contro la soglia congelata, messaggio
++estratto contro atteso). Errori di sintassi, codice vuoto o senza siti compaiono come avvisi.
+ 
+ #### Attacchi
+ 
+-Fra «Inserisci marchio» e «Verifica» c'è il riquadro «Attacco»: si sceglie l'attacco e i suoi
+-parametri, «Applica attacco» lo applica al codice del riquadro modificabile e mostra prima e dopo
+-affiancati; gli attacchi si applicano uno dopo l'altro (elenco sotto il riquadro), «Ripristina codice
+-marcato» torna al codice marcato e dopo un attacco «Verifica» lavora sul codice attaccato. La pagina
+-dice anche se il codice attaccato è ancora Python valido.
++Fra «Embed watermark» e «Verify» c'è il riquadro «Attack»: si sceglie l'attacco e i suoi parametri,
++«Apply attack» lo applica al codice del riquadro modificabile e mostra prima e dopo affiancati («Before
++the attack», «After the attack»); gli attacchi si applicano uno dopo l'altro (elenco «Attacks applied,
++in order» sotto il riquadro), «Restore marked code» torna al codice marcato e dopo un attacco «Verify»
++lavora sul codice attaccato. La pagina dice anche se il codice attaccato è ancora Python valido («The
++attacked code is still valid Python» o «… is no longer valid Python»).
+ 
+ Gli attacchi (`multimark/cli/demo_attacks.py`) sono copie della logica di quelli deterministici del
+ benchmark (`wm-bench`, `src/bench/attacks/`), riscritte con `ast`, `tokenize` e `libcst` invece di
+@@ -180,7 +183,7 @@ il seme fisso 2026, mostrato nella pagina. I risultati della tesi vengono dal be
+ 
+ T1.1, T1.2 e T4.1 usano `black`, `ruff` e `python-minifier` dell'extra `demo`, con le versioni
+ fissate nel benchmark; si importano o si lanciano solo in `demo_attacks.py`. Se mancano, nella pagina
+-l'attacco è disattivato con la scritta «richiede pip install multimark[demo]»; se la versione
++l'attacco è disattivato con la scritta «requires pip install multimark[demo]»; se la versione
+ installata è diversa, la pagina lo dice sotto il risultato. Con `pip install -e ".[dev,demo]"` il
+ `ruff` dell'ambiente diventa lo 0.7.4.
+ 
+diff --git a/multimark/cli/demo.py b/multimark/cli/demo.py
+index 3b667b7..4b36a15 100644
+--- a/multimark/cli/demo.py
++++ b/multimark/cli/demo.py
+@@ -46,6 +46,11 @@ from multimark.embed import embed
+ DEFAULT_KEY_ENV = "MULTIMARK_KEY"
+ MESSAGE_BITS = 24
+ MARKED_SUFFIX = ".marked"
++# Descrizione di ``--help`` (testo visibile: in inglese).
++DESCRIPTION = (
++    "MultiMark demonstrator: mark, verify and show a Python file with the frozen "
++    "configurations, or start the local web page."
++)
+ # Repository della libreria (radice con ``.git``): i file di chiave lì dentro sono rifiutati.
+ REPO_ROOT = Path(__file__).resolve().parents[2]
+ 
+@@ -362,18 +367,18 @@ def unified_diff(original: str, marked: str, from_name: str, to_name: str) -> st
+ # ---------------------------------------------------------------------------- testi della pagina
+ # Spiegazioni leggibili dei motivi di fallimento della libreria (pagina web: avvisi, non tracce).
+ REASON_TEXT: dict[str, str] = {
+-    "empty": "Il codice è vuoto: incolla del codice Python o carica un file.",
+-    "syntax_error": "Il codice non è Python valido (errore di sintassi): correggilo e riprova.",
+-    "no_sites": "Nel codice non c'è nessun sito su cui scrivere o leggere bit: è troppo corto o "
+-    "non ha costrutti marcabili (servono funzioni con variabili, confronti, assegnamenti).",
+-    "rewrite_mismatch": "La riscrittura non si rilegge in modo coerente: il codice non può "
+-    "portare il marchio con questa configurazione.",
++    "empty": "The code is empty: paste some Python code or upload a file.",
++    "syntax_error": "The code is not valid Python (syntax error): fix it and try again.",
++    "no_sites": "The code has no site to write or read bits on: it is too short or has no "
++    "markable constructs (it needs functions with variables, comparisons, assignments).",
++    "rewrite_mismatch": "The rewritten code does not read back consistently: this code "
++    "cannot carry the mark with this configuration.",
+ }
+ MESSAGE_HEX_DIGITS = 6
+ 
+ 
+ def explain(reason: Optional[str]) -> str:
+-    return REASON_TEXT.get(reason or "", f"Operazione non riuscita ({reason}).")
++    return REASON_TEXT.get(reason or "", f"Operation failed ({reason}).")
+ 
+ 
+ def parse_hex_message(text: str) -> str:
+@@ -381,7 +386,7 @@ def parse_hex_message(text: str) -> str:
+     t = text.strip().replace("_", "").replace(" ", "")
+     t = t[2:] if t.lower().startswith("0x") else t
+     if not t or len(t) > MESSAGE_HEX_DIGITS or any(c not in "0123456789abcdefABCDEF" for c in t):
+-        raise DemoError(f"il messaggio deve avere da 1 a {MESSAGE_HEX_DIGITS} cifre esadecimali")
++        raise DemoError(f"the message must have 1 to {MESSAGE_HEX_DIGITS} hex digits")
+     return format(int(t, 16), f"0{MESSAGE_BITS}b")
+ 
+ 
+@@ -556,7 +561,7 @@ def _key_options(sp: argparse.ArgumentParser) -> None:
+ 
+ 
+ def build_parser() -> argparse.ArgumentParser:
+-    p = argparse.ArgumentParser(prog="multimark-demo", description=__doc__.splitlines()[0])
++    p = argparse.ArgumentParser(prog="multimark-demo", description=DESCRIPTION)
+     sub = p.add_subparsers(dest="command", required=True)
+ 
+     def common(sp: argparse.ArgumentParser) -> None:
+diff --git a/multimark/cli/demo_attacks.py b/multimark/cli/demo_attacks.py
+index 85be7f9..100af98 100644
+--- a/multimark/cli/demo_attacks.py
++++ b/multimark/cli/demo_attacks.py
+@@ -1434,7 +1434,7 @@ def _t2_5(code: str, params: dict[str, Any], rng: random.Random) -> tuple[str, s
+ # ============================================================================ T1.1, T1.2, T4.1
+ # Strumenti esterni dell'extra ``demo``, con le versioni fissate nel benchmark
+ # (``requirements-bench-core.lock`` di wm-bench@8f5588a). Si importano o si lanciano solo qui.
+-DEMO_EXTRA_HINT = "richiede pip install multimark[demo]"
++DEMO_EXTRA_HINT = "requires pip install multimark[demo]"
+ TOOL_PINS = {"black": "24.10.0", "ruff": "0.7.4", "python-minifier": "2.11.3"}
+ _TOOL_MODULE = {"black": "black", "ruff": "ruff", "python-minifier": "python_minifier"}
+ _ATTACK_TOOL = {"T1.1": "black", "T1.2": "ruff", "T4.1": "python-minifier"}
+@@ -1549,45 +1549,44 @@ _FUNCS: dict[str, _Apply] = {
+ REMARK_ID = "T3.1"
+ # Nota fissa della pagina (elenco degli esclusi dal punto 1 di P7.d, vedi il docstring del modulo).
+ ATTACK_NOTE = (
+-    "Attacchi dimostrativi ricopiati dal benchmark; quelli basati su LLM (T2.2, T2.3) non sono "
+-    "disponibili qui, e nemmeno T4.2 (solo JavaScript), le regole Ruff di T2.1 o le raccolte di "
+-    "dati del benchmark (T1.3 insert, T1.4 natural). I risultati della tesi vengono dal "
+-    "benchmark."
++    "Demonstration attacks copied from the benchmark; the LLM-based ones (T2.2, T2.3) are not "
++    "available here, nor are T4.2 (JavaScript only), the Ruff rules of T2.1 or the benchmark's "
++    "data pools (T1.3 insert, T1.4 natural). The thesis results come from the benchmark."
+ )
+ ATTACKS: dict[str, AttackSpec] = {
+-    "T1.1": AttackSpec("T1.1", "T1.1 formattazione (black)", (), "t1/tooling.py"),
+-    "T1.2": AttackSpec("T1.2", "T1.2 lint con correzione automatica (ruff --fix)", (),
++    "T1.1": AttackSpec("T1.1", "T1.1 formatting (black)", (), "t1/tooling.py"),
++    "T1.2": AttackSpec("T1.2", "T1.2 lint with automatic fixes (ruff --fix)", (),
+                        "t1/tooling.py"),
+-    "T1.3": AttackSpec("T1.3", "T1.3 rimozione dei commenti",
+-                       (ParamSpec("mode", "modo", "remove", ("remove",)),), "t1/comments.py"),
+-    "T1.4": AttackSpec("T1.4", "T1.4 rinomina di variabili locali e parametri",
+-                       (ParamSpec("ratio", "frazione rinominata", 0.5, (0.25, 0.5, 0.75, 1.0)),
+-                        ParamSpec("name_kind", "nomi nuovi", "random", ("random",))),
++    "T1.3": AttackSpec("T1.3", "T1.3 comment removal",
++                       (ParamSpec("mode", "mode", "remove", ("remove",)),), "t1/comments.py"),
++    "T1.4": AttackSpec("T1.4", "T1.4 renaming of local variables and parameters",
++                       (ParamSpec("ratio", "fraction renamed", 0.5, (0.25, 0.5, 0.75, 1.0)),
++                        ParamSpec("name_kind", "new names", "random", ("random",))),
+                        "t1/rename.py"),
+-    "T1.5": AttackSpec("T1.5", "T1.5 modifiche localizzate senza effetto",
+-                       (ParamSpec("k", "modifiche", 3, (1, 3, 5)),), "t1/local_edits.py"),
+-    "T1.6": AttackSpec("T1.6", "T1.6 nomi in snake_case",
+-                       (ParamSpec("caps", "costanti di modulo", "convert", ("convert", "keep")),),
++    "T1.5": AttackSpec("T1.5", "T1.5 localized edits without effect",
++                       (ParamSpec("k", "edits", 3, (1, 3, 5)),), "t1/local_edits.py"),
++    "T1.6": AttackSpec("T1.6", "T1.6 names in snake_case",
++                       (ParamSpec("caps", "module constants", "convert", ("convert", "keep")),),
+                        "t1/snake_case.py"),
+-    "T2.1": AttackSpec("T2.1", "T2.1 refactoring a regole (catalogo AST)",
+-                       (ParamSpec("b", "tipi di regola", "all", (1, 2, 3, "all")),),
++    "T2.1": AttackSpec("T2.1", "T2.1 rule-based refactoring (AST catalog)",
++                       (ParamSpec("b", "rule types", "all", (1, 2, 3, "all")),),
+                        "t2/refactor.py"),
+-    "T2.4": AttackSpec("T2.4", "T2.4 troncamento del corpo",
+-                       (ParamSpec("p", "frazione tenuta", 0.5, (0.75, 0.5)),
+-                        ParamSpec("target", "funzione (vuoto = la prima)", "")),
++    "T2.4": AttackSpec("T2.4", "T2.4 body truncation",
++                       (ParamSpec("p", "fraction kept", 0.5, (0.75, 0.5)),
++                        ParamSpec("target", "function (empty = the first one)", "")),
+                        "t2/truncate.py"),
+-    "T2.4k": AttackSpec("T2.4k", "T2.4k tiene k funzioni",
+-                        (ParamSpec("k", "funzioni tenute", 1, tuple(range(1, 11))),),
++    "T2.4k": AttackSpec("T2.4k", "T2.4k keeps k functions",
++                        (ParamSpec("k", "functions kept", 1, tuple(range(1, 11))),),
+                         "t2/truncate_k.py"),
+-    "T2.5": AttackSpec("T2.5", "T2.5 diluizione con funzioni umane",
+-                       (ParamSpec("n", "funzioni aggiunte", 2, (1, 2, 3, 4)),
+-                        ParamSpec("position", "posizione", "around", POSITIONS)),
++    "T2.5": AttackSpec("T2.5", "T2.5 dilution with human-written functions",
++                       (ParamSpec("n", "functions added", 2, (1, 2, 3, 4)),
++                        ParamSpec("position", "position", "around", POSITIONS)),
+                        "t2/dilution.py"),
+-    "T4.1": AttackSpec("T4.1", "T4.1 minificazione (python-minifier)",
+-                       (ParamSpec("rename", "rinomina le variabili locali", True, (False, True)),),
++    "T4.1": AttackSpec("T4.1", "T4.1 minification (python-minifier)",
++                       (ParamSpec("rename", "rename local variables", True, (False, True)),),
+                        "t4/minify.py"),
+-    REMARK_ID: AttackSpec(REMARK_ID, "T3.1 ri-marcatura con una seconda chiave",
+-                          (ParamSpec("message_hex", "messaggio (esadecimale)", "123456"),),
++    REMARK_ID: AttackSpec(REMARK_ID, "T3.1 re-marking with a second key",
++                          (ParamSpec("message_hex", "message (hex)", "123456"),),
+                           "t3/remark.py"),
+ }  # fmt: skip
+ 
+diff --git a/multimark/cli/demo_web.py b/multimark/cli/demo_web.py
+index 78cc5b8..a286ca5 100644
+--- a/multimark/cli/demo_web.py
++++ b/multimark/cli/demo_web.py
+@@ -69,10 +69,10 @@ def load_remark_key() -> ServerKey:
+ 
+ 
+ STATUS_TEXT = {
+-    da.APPLIED: "attacco applicato",
+-    da.UNCHANGED: "nessuna modifica (l'attacco non trova punti da cambiare)",
+-    da.NOT_APPLICABLE: "attacco non applicabile a questo codice",
+-    da.TOOL_ERROR: "attacco non riuscito: il codice resta com'era",
++    da.APPLIED: "attack applied",
++    da.UNCHANGED: "no change (the attack finds nothing to change)",
++    da.NOT_APPLICABLE: "attack not applicable to this code",
++    da.TOOL_ERROR: "attack failed: the code is left unchanged",
+ }
+ 
+ 
+@@ -81,17 +81,17 @@ def _params_text(result: da.AttackResult) -> str:
+ 
+ 
+ def _attack_box(preset: str) -> None:
+-    st.subheader("Attacco")
++    st.subheader("Attack")
+     st.caption(da.ATTACK_NOTE)
+     missing = {i: da.unavailable(i) for i in da.ATTACKS}
+     aid = st.selectbox(
+-        "Attacco", list(da.ATTACKS), key="attack_id",
++        "Attack", list(da.ATTACKS), key="attack_id",
+         format_func=lambda i: da.ATTACKS[i].label + (f" ({missing[i]})" if missing[i] else ""),
+     )  # fmt: skip
+     spec = da.ATTACKS[aid]
+     hint = missing[aid]
+     if hint:
+-        st.info(f"Attacco disattivato: {hint}")
++        st.info(f"Attack disabled: {hint}")
+     params: dict[str, object] = {}
+     for col, p in zip(st.columns(max(len(spec.params), 1)), spec.params):
+         wkey = f"atk_{aid}_{p.name}"
+@@ -102,14 +102,14 @@ def _attack_box(preset: str) -> None:
+         else:
+             params[p.name] = col.text_input(p.label, value=str(p.default), key=wkey)
+     if aid == da.REMARK_ID:
+-        st.caption("Stessa preimpostazione, seconda chiave casuale tenuta solo sul server.")
++        st.caption("Same preset, second random key kept only on the server.")
+     else:
+-        st.caption(f"Seme fisso degli attacchi: {da.DEMO_SEED} (da wm-bench: {spec.source})")
++        st.caption(f"Fixed attack seed: {da.DEMO_SEED} (from wm-bench: {spec.source})")
+     mark = st.session_state.get("mark")
+     has_code = bool(str(st.session_state.get("marked_edit") or "").strip())
+     c1, c2 = st.columns(2)
+-    apply = c1.button("Applica attacco", key="attack_btn", disabled=not has_code or bool(hint))
+-    restore = c2.button("Ripristina codice marcato", key="restore_btn",
++    apply = c1.button("Apply attack", key="attack_btn", disabled=not has_code or bool(hint))
++    restore = c2.button("Restore marked code", key="restore_btn",
+                         disabled=mark is None or mark.code is None)  # fmt: skip
+     if apply:
+         before = str(st.session_state.get("marked_edit") or "")
+@@ -120,9 +120,9 @@ def _attack_box(preset: str) -> None:
+             else:
+                 result = da.apply_attack(aid, before, params)
+         except demo.DemoError as exc:
+-            st.warning(f"Parametro non valido: {exc}.")
++            st.warning(f"Invalid parameter: {exc}.")
+         except Exception as exc:  # avviso leggibile, mai una traccia
+-            st.warning(f"Attacco non riuscito: {type(exc).__name__}: {exc}")
++            st.warning(f"Attack failed: {type(exc).__name__}: {exc}")
+         else:
+             st.session_state["attack_last"] = (before, result)
+             st.session_state["attacks"] = [*st.session_state.get("attacks", []), result]
+@@ -145,24 +145,24 @@ def _attack_box(preset: str) -> None:
+             st.info(text)
+         tool, version = result.detail.get("tool"), result.detail.get("version")
+         if tool and version and version != result.detail.get("pinned"):
+-            st.caption(f"{tool} {version} installato; il benchmark usa "
+-                       f"{result.detail.get('pinned')}: il risultato può differire.")  # fmt: skip
++            st.caption(f"{tool} {version} installed; the benchmark uses "
++                       f"{result.detail.get('pinned')}: the result may differ.")  # fmt: skip
+         if result.parses:
+-            st.success("Il codice attaccato è ancora Python valido.")
++            st.success("The attacked code is still valid Python.")
+         else:
+-            st.error("Il codice attaccato non è più Python valido.")
++            st.error("The attacked code is no longer valid Python.")
+         rows = demo.side_by_side(before, result.code)
+         left, right = st.columns(2)
+-        left.markdown("**Prima dell'attacco**")
++        left.markdown("**Before the attack**")
+         left.markdown(demo.diff_html(rows, "left"), unsafe_allow_html=True)
+-        right.markdown("**Dopo l'attacco**")
++        right.markdown("**After the attack**")
+         right.markdown(demo.diff_html(rows, "right"), unsafe_allow_html=True)
+     history = st.session_state.get("attacks") or []
+     if history:
+-        st.markdown("**Attacchi applicati, in ordine**")
++        st.markdown("**Attacks applied, in order**")
+         st.markdown("\n".join(
+             f"{i}. {r.attack_id} ({_params_text(r)}): {r.status}"
+-            + ("" if r.parses else ", non è più Python valido")
++            + ("" if r.parses else ", no longer valid Python")
+             for i, r in enumerate(history, 1)
+         ))  # fmt: skip
+ 
+@@ -176,25 +176,25 @@ def _on_upload() -> None:
+ 
+ def _sidebar(res: Resources) -> tuple[str, str, Optional[str]]:
+     sb = st.sidebar
+-    sb.header("Configurazione")
++    sb.header("Configuration")
+     preset = sb.selectbox(
+-        "Preimpostazione (congelata in P6)",
++        "Preset (frozen in P6)",
+         list(res.presets),
+         index=list(res.presets).index("multimark_prudent"),
+         key="preset",
+     )
+     p = res.presets[preset]
+-    sb.caption(f"metodo {p.method}, config_hash {p.config_hash}")
+-    model = sb.selectbox("Modello per la soglia", list(demo.MODELS), key="model")
+-    sb.caption(f"soglia congelata τ = {p.thresholds[model]:.4f}")
+-    sb.selectbox("Linguaggio", ["Python"], disabled=True, key="language",
+-                 help="Il metodo marca solo codice Python.")  # fmt: skip
+-    text = sb.text_input("Messaggio (esadecimale, 24 bit)", value="ABCDEF", key="message_hex")
++    sb.caption(f"method {p.method}, config_hash {p.config_hash}")
++    model = sb.selectbox("Model for the threshold", list(demo.MODELS), key="model")
++    sb.caption(f"frozen threshold τ = {p.thresholds[model]:.4f}")
++    sb.selectbox("Language", ["Python"], disabled=True, key="language",
++                 help="The method marks Python code only.")  # fmt: skip
++    text = sb.text_input("Message (hex, 24 bits)", value="ABCDEF", key="message_hex")
+     try:
+         message: Optional[str] = demo.parse_hex_message(text)
+-        sb.caption(f"bit: {message}")
++        sb.caption(f"bits: {message}")
+     except demo.DemoError as exc:
+-        sb.warning(f"Messaggio non valido: {exc}.")
++        sb.warning(f"Invalid message: {exc}.")
+         message = None
+     return preset, model, message
+ 
+@@ -204,28 +204,27 @@ def _show_mark(outcome: demo.MarkOutcome) -> None:
+         st.warning(demo.explain(outcome.reason))
+         return
+     c1, c2, c3 = st.columns(3)
+-    c1.metric("Siti trovati", outcome.n_sites)
+-    c2.metric("Bit inseriti", f"{outcome.n_sites} / {outcome.codeword_length}")
+-    c3.metric("Variabili rinominate", outcome.n_renamed)
++    c1.metric("Sites found", outcome.n_sites)
++    c2.metric("Bits embedded", f"{outcome.n_sites} / {outcome.codeword_length}")
++    c3.metric("Variables renamed", outcome.n_renamed)
+     if outcome.status == "PARTIAL":
+         st.info(
+-            f"Inserimento parziale: {outcome.n_sites} bit della parola di codice su "
+-            f"{outcome.codeword_length}. Il marchio si rileva lo stesso; la decodifica del "
+-            "messaggio può restare ambigua."
++            f"Partial embedding: {outcome.n_sites} of {outcome.codeword_length} codeword bits. "
++            "The mark is still detectable; decoding the message may stay ambiguous."
+         )
+     if outcome.by_channel:
+         st.caption(
+-            "Siti per canale: " + ", ".join(f"{c} {n}" for c, n in outcome.by_channel.items())
++            "Sites per channel: " + ", ".join(f"{c} {n}" for c, n in outcome.by_channel.items())
+         )
+     rows = demo.side_by_side(st.session_state.get("original", ""), outcome.code)
+     left, right = st.columns(2)
+-    left.markdown("**Originale**")
++    left.markdown("**Original**")
+     left.markdown(demo.diff_html(rows, "left"), unsafe_allow_html=True)
+-    right.markdown("**Marcato**")
++    right.markdown("**Marked**")
+     right.markdown(demo.diff_html(rows, "right"), unsafe_allow_html=True)
+-    stem = Path(st.session_state.get("filename") or "codice.py").stem
++    stem = Path(st.session_state.get("filename") or "code.py").stem
+     st.download_button(
+-        "Scarica il file marcato",
++        "Download the marked file",
+         data=outcome.code.encode("utf-8"),
+         file_name=f"{stem}{demo.MARKED_SUFFIX}.py",
+         mime="text/x-python",
+@@ -238,45 +237,45 @@ def _show_verify(outcome: demo.VerifyOutcome) -> None:
+         st.warning(demo.explain(outcome.reason))
+         return
+     if outcome.detected:
+-        st.success("Marchio rilevato.")
++        st.success("Watermark detected.")
+     else:
+-        st.error("Marchio non rilevato.")
++        st.error("Watermark not detected.")
+     if outcome.score is not None and outcome.threshold is not None:
+         c1, c2, c3 = st.columns(3)
+         margin = outcome.score - outcome.threshold
+-        c1.metric("Punteggio", f"{outcome.score:.3f}", delta=f"{margin:+.3f} rispetto alla soglia")
+-        c2.metric(f"Soglia congelata ({outcome.model})", f"{outcome.threshold:.3f}")
+-        c3.metric("Siti letti", outcome.n_votes)
++        c1.metric("Score", f"{outcome.score:.3f}", delta=f"{margin:+.3f} vs threshold")
++        c2.metric(f"Frozen threshold ({outcome.model})", f"{outcome.threshold:.3f}")
++        c3.metric("Sites read", outcome.n_votes)
+     expected = demo.bits_hex(outcome.expected) if outcome.expected else "—"
+-    decoded = demo.bits_hex(outcome.decoded) if outcome.decoded else "nessuno"
++    decoded = demo.bits_hex(outcome.decoded) if outcome.decoded else "none"
+     st.markdown(
+-        f"- Messaggio atteso: `{expected}`\n"
+-        f"- Messaggio estratto: `{decoded}` (decodifica {outcome.decode_status}, "
+-        f"{outcome.n_erasures} bit cancellati)\n"
+-        f"- Bit del messaggio corretti: {outcome.bits_correct} / {demo.MESSAGE_BITS}"
++        f"- Expected message: `{expected}`\n"
++        f"- Extracted message: `{decoded}` (decoding {outcome.decode_status}, "
++        f"{outcome.n_erasures} erased bits)\n"
++        f"- Message bits correct: {outcome.bits_correct} / {demo.MESSAGE_BITS}"
+     )
+ 
+ 
+ def page() -> None:
+-    st.set_page_config(page_title="MultiMark, dimostratore", layout="wide")
++    st.set_page_config(page_title="MultiMark demonstrator", layout="wide")
+     res = load_resources(os.environ.get(demo.WEB_KEY_FILE_ENV),
+                          os.environ.get(demo.WEB_KEY_ENV_ENV, demo.DEFAULT_KEY_ENV))  # fmt: skip
+-    st.title("MultiMark: watermark multi-bit post-hoc per codice Python")
++    st.title("MultiMark: post-hoc multi-bit watermarking for Python code")
+     if res.key is None:
+-        st.warning(f"Chiave non disponibile sul server: {res.key_error}. Avvia la pagina con "
+-                   "`multimark-demo web --key-file FILE` o imposta MULTIMARK_KEY.")  # fmt: skip
++        st.warning(f"Key not available on the server: {res.key_error}. Start the page with "
++                   "`multimark-demo web --key-file FILE` or set MULTIMARK_KEY.")  # fmt: skip
+         return
+     key = res.key.value
+     preset, model, message = _sidebar(res)
+ 
+-    st.file_uploader("Carica un file Python", type=["py"], key="upload", on_change=_on_upload)
+-    original = st.text_area("Codice originale", height=260, key="original_input")
+-    if st.button("Inserisci marchio", key="mark_btn", disabled=message is None, type="primary"):
++    st.file_uploader("Upload a Python file", type=["py"], key="upload", on_change=_on_upload)
++    original = st.text_area("Original code", height=260, key="original_input")
++    if st.button("Embed watermark", key="mark_btn", disabled=message is None, type="primary"):
+         try:
+             outcome = demo.mark_code(original, message or "", key, preset)
+         except Exception as exc:  # avviso leggibile, mai una traccia
+             st.session_state.pop("mark", None)
+-            st.warning(f"Inserimento non riuscito: {type(exc).__name__}: {exc}")
++            st.warning(f"Embedding failed: {type(exc).__name__}: {exc}")
+         else:
+             st.session_state["original"] = demo.strip_bom(original)
+             st.session_state["mark"] = outcome
+@@ -288,18 +287,18 @@ def page() -> None:
+ 
+     _attack_box(preset)
+ 
+-    st.subheader("Verifica")
++    st.subheader("Verify")
+     marked = st.text_area(
+-        "Codice da verificare (modificabile; dopo un attacco è il codice attaccato)",
++        "Code to verify (editable; after an attack it is the attacked code)",
+         height=260,
+         key="marked_edit",
+     )
+-    if st.button("Verifica", key="verify_btn", disabled=message is None):
++    if st.button("Verify", key="verify_btn", disabled=message is None):
+         try:
+             st.session_state["verify"] = demo.verify_code(marked, key, preset, model, message)
+         except Exception as exc:
+             st.session_state.pop("verify", None)
+-            st.warning(f"Verifica non riuscita: {type(exc).__name__}: {exc}")
++            st.warning(f"Verification failed: {type(exc).__name__}: {exc}")
+     if "verify" in st.session_state:
+         _show_verify(st.session_state["verify"])
+ 
+diff --git a/tests/test_cli_demo_attacks.py b/tests/test_cli_demo_attacks.py
+index 26883b4..6c67894 100644
+--- a/tests/test_cli_demo_attacks.py
++++ b/tests/test_cli_demo_attacks.py
+@@ -241,7 +241,7 @@ def test_missing_tool_disables_the_attack(monkeypatch: pytest.MonkeyPatch) -> No
+         assert (
+             da.unavailable(attack_id)
+             == da.DEMO_EXTRA_HINT
+-            == "richiede pip install multimark[demo]"
++            == "requires pip install multimark[demo]"
+         )
+         r = da.apply_attack(attack_id, EXAMPLE, {})
+         assert r.status == da.NOT_APPLICABLE and r.code == EXAMPLE
+diff --git a/tests/test_cli_demo_web.py b/tests/test_cli_demo_web.py
+index 22acc9f..3650601 100644
+--- a/tests/test_cli_demo_web.py
++++ b/tests/test_cli_demo_web.py
+@@ -78,18 +78,18 @@ def test_mark_then_verify(key: int) -> None:
+     assert isinstance(outcome, demo.MarkOutcome) and outcome.code is not None
+     assert at.text_area(key="marked_edit").value == outcome.code
+     labels = {m.label: m.value for m in at.metric}
+-    assert labels["Siti trovati"] == str(outcome.n_sites)
++    assert labels["Sites found"] == str(outcome.n_sites)
+     diff = [m.value for m in at.markdown if demo.DIFF_BG["right"] in m.value]
+     assert len(diff) == 1
+ 
+     at.button(key="verify_btn").click()
+     at.run()
+     assert not at.exception
+-    assert [s.value for s in at.success] == ["Marchio rilevato."]
++    assert [s.value for s in at.success] == ["Watermark detected."]
+     labels = {m.label: m.value for m in at.metric}
+     tau = demo.PRESETS["multimark_prudent"].thresholds[demo.MODELS[0]]
+-    assert labels[f"Soglia congelata ({demo.MODELS[0]})"] == f"{tau:.3f}"
+-    assert float(labels["Punteggio"]) >= tau
++    assert labels[f"Frozen threshold ({demo.MODELS[0]})"] == f"{tau:.3f}"
++    assert float(labels["Score"]) >= tau
+     _assert_no_key(at, key)
+ 
+ 
+@@ -104,9 +104,9 @@ def test_edited_code_is_not_detected(key: int) -> None:
+     v = at.session_state["verify"]
+     assert isinstance(v, demo.VerifyOutcome)
+     if v.detected:
+-        assert [s.value for s in at.success] == ["Marchio rilevato."]
++        assert [s.value for s in at.success] == ["Watermark detected."]
+     else:
+-        assert [e.value for e in at.error] == ["Marchio non rilevato."]
++        assert [e.value for e in at.error] == ["Watermark not detected."]
+     _assert_no_key(at, key)
+ 
+ 
+@@ -147,7 +147,7 @@ def test_missing_key_is_a_warning(monkeypatch: pytest.MonkeyPatch) -> None:
+     st.cache_resource.clear()
+     try:
+         at = _app()
+-        assert at.warning and "Chiave non disponibile" in at.warning[0].value
++        assert at.warning and "Key not available" in at.warning[0].value
+         assert not at.button
+     finally:
+         st.cache_resource.clear()
+@@ -205,7 +205,7 @@ def test_mark_attack_verify_restore(key: int) -> None:
+     _apply(at, "T1.4", ratio=1.0)
+     first = da.apply_attack("T1.4", marked, {"ratio": 1.0})
+     assert at.text_area(key="marked_edit").value == first.code
+-    assert "Il codice attaccato è ancora Python valido." in [s.value for s in at.success]
++    assert "The attacked code is still valid Python." in [s.value for s in at.success]
+     diff = [m.value for m in at.markdown if demo.DIFF_BG["right"] in m.value]
+     assert len(diff) == 2  # inserimento e attacco
+ 
+@@ -224,7 +224,7 @@ def test_mark_attack_verify_restore(key: int) -> None:
+                                 demo.parse_hex_message("ABCDEF"))  # fmt: skip
+     assert v == expected
+     shown = [s.value for s in at.success] + [e.value for e in at.error]
+-    assert ("Marchio rilevato." if v.detected else "Marchio non rilevato.") in shown
++    assert ("Watermark detected." if v.detected else "Watermark not detected.") in shown
+ 
+     at.button(key="restore_btn").click()
+     at.run()
+@@ -238,8 +238,8 @@ def test_attack_that_breaks_python_is_shown(key: int) -> None:
+     _marked(at)
+     at.text_area(key="marked_edit").input("def f(:\n    return 1\n")
+     _apply(at, "T1.4")
+-    assert any("attacco non riuscito" in w.value for w in at.warning)
+-    assert "Il codice attaccato non è più Python valido." in [e.value for e in at.error]
++    assert any("attack failed" in w.value for w in at.warning)
++    assert "The attacked code is no longer valid Python." in [e.value for e in at.error]
+ 
+ 
+ def test_remark_hides_both_keys(key: int, monkeypatch: pytest.MonkeyPatch) -> None:
+@@ -264,7 +264,7 @@ def test_missing_tool_disables_the_attack(key: int, monkeypatch: pytest.MonkeyPa
+     at.selectbox(key="attack_id").set_value("T4.1")
+     at.run()
+     assert at.button(key="attack_btn").disabled
+-    assert f"Attacco disattivato: {da.DEMO_EXTRA_HINT}" in [i.value for i in at.info]
++    assert f"Attack disabled: {da.DEMO_EXTRA_HINT}" in [i.value for i in at.info]
+     at.selectbox(key="attack_id").set_value("T1.3")
+     at.run()
+     assert not at.button(key="attack_btn").disabled
+-- 
+2.54.0.windows.1
+

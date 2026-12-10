@@ -1,0 +1,100 @@
+From 22ab5a47cea54fbc78c52b0a4893bd2b39af784a Mon Sep 17 00:00:00 2001
+From: ivanCipriano <ciprianoivan36@gmail.com>
+Date: Thu, 10 Dec 2026 10:21:48 +0100
+Subject: [PATCH 14/15] [P8] lib: codec_check.analyse con B < 9
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ multimark/codec_check.py  |  7 ++++--
+ tests/test_parity_bits.py | 46 ++++++++++++++++++++++++++++++++++++++-
+ 2 files changed, 50 insertions(+), 3 deletions(-)
+
+diff --git a/multimark/codec_check.py b/multimark/codec_check.py
+index 43ca99d..5b644a3 100644
+--- a/multimark/codec_check.py
++++ b/multimark/codec_check.py
+@@ -11,7 +11,8 @@ in una delle ``B − f`` posizioni rimaste) si calcolano, con le colonne di ``H
+   sbagliato se ``{j} ∪ S`` tocca un bit del messaggio. Se la colonna ``j`` non sta nello spazio,
+   l'esito è ``inconsistent``; se le cancellate sono dipendenti, nessun messaggio.
+ 
+-Enumerazione esatta per ``f ≤ 5``, ``samples`` campioni per ``6 ≤ f ≤ 8`` (seme fisso).
++Enumerazione esatta per ``f ≤ 5``, ``samples`` campioni per ``6 ≤ f ≤ 8`` (seme fisso); [P8]
++con ``B < 9`` le righe si fermano a ``f = B − 1``.
+ """
+ 
+ from __future__ import annotations
+@@ -104,7 +105,9 @@ def analyse(
+     cols = columns(message_bits, t, matrix, parity_bits)
+     b = codeword_length(message_bits, t, parity_bits)
+     rows: list[Row] = []
+-    for f in range(0, SAMPLED_F[-1] + 1):
++    # [P8] Al più B − 1 cancellazioni: ogni caso ha anche una posizione d'errore fra le B − f
++    # rimaste (campione di f + 1 posizioni, divisione per B − f). Con B ≥ 9 il limite resta 8.
++    for f in range(0, min(SAMPLED_F[-1], b - 1) + 1):
+         if f <= EXACT_MAX_F:
+             unique = wrong = 0
+             for erased in itertools.combinations(range(b), f):
+diff --git a/tests/test_parity_bits.py b/tests/test_parity_bits.py
+index a3d5e2e..4ff8977 100644
+--- a/tests/test_parity_bits.py
++++ b/tests/test_parity_bits.py
+@@ -25,7 +25,7 @@ from multimark.codec import (
+     matrix_digest,
+     parity_matrix,
+ )
+-from multimark.codec_check import minimum_distance
++from multimark.codec_check import analyse, minimum_distance
+ from multimark.config import T_VALUES, Config, multimark_base
+ from multimark.detect import detect
+ from multimark.embed import embed
+@@ -187,3 +187,47 @@ def test_parity_bits_overrides_t() -> None:
+     ra = detect(a.code, text, KEY, Config(t=2), registry_sizes=(1,))
+     rb = detect(b.code, text, KEY, Config(t=4, parity_bits=8), registry_sizes=(1,))
+     assert (ra.score, ra.extra, ra.decoded_message) == (rb.score, rb.extra, rb.decoded_message)
++
++
++# ---------------------------------------------------------------------------- codec_check.analyse
++def test_analyse_small_codeword() -> None:
++    """Con B < 9 ``analyse`` si ferma a f = B − 1 e coincide con l'enumerazione completa delle
++    cancellazioni decodificate da ``decode_erasures`` (m = 4, p = 2, ``maxdist``: B = 6)."""
++    m, p, b = 4, 2, 6
++    rows = analyse(m, T_ANY, "maxdist", samples=1000, parity_bits=p)
++    assert [r.f for r in rows] == list(range(b)) and all(r.exact for r in rows)
++    msg = [1, 0, 1, 1]
++    cw = encode(msg, T_ANY, "maxdist", parity_bits=p)
++    for r in rows:
++        sets = list(itertools.combinations(range(b), r.f))
++        ok = sum(
++            decode_erasures(
++                [ERASURE if i in e else v for i, v in enumerate(cw)],
++                m, T_ANY, "maxdist", parity_bits=p,
++            ) == (msg, "ok")
++            for e in sets
++        )  # fmt: skip
++        assert r.n == len(sets) and r.p_unique == ok / len(sets), r.f
++    assert [r.p_unique for r in rows] == [1.0, 1.0, 11 / 15, 0.0, 0.0, 0.0]  # come nel report
++    # B = 3: righe fino a f = 2, senza errori
++    assert [r.f for r in analyse(2, T_ANY, "maxdist", samples=10, parity_bits=1)] == [0, 1, 2]
++
++
++# Valori di analyse(24, 2, "dmin4", samples=2000) prodotti con il codice prima della correzione
++# per B < 9 (commit b959850): (f, esatto, p_unique, p_wrong_e1, n).
++ANALYSE_P6_BEFORE = [
++    (0, True, 1.0, 0.0, 1),
++    (1, True, 1.0, 0.0, 32),
++    (2, True, 1.0, 0.0, 496),
++    (3, True, 1.0, 0.007897664071190212, 4960),
++    (4, True, 0.9921023359288098, 0.03159065628476085, 35960),
++    (5, True, 0.9605116796440489, 0.08492571110757985, 201376),
++    (6, False, 0.873, 0.1985, 2000),
++    (7, False, 0.673, 0.31, 2000),
++    (8, False, 0.367, 0.367, 2000),
++]
++
++
++def test_analyse_p6_unchanged() -> None:
++    rows = analyse(24, 2, "dmin4", samples=2000)
++    assert [(r.f, r.exact, r.p_unique, r.p_wrong_e1, r.n) for r in rows] == ANALYSE_P6_BEFORE
+-- 
+2.54.0.windows.1
+

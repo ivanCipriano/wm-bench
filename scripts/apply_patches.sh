@@ -15,6 +15,11 @@
 #   bash scripts/apply_patches.sh multimark       # libreria di mcss e multimark (zero patch)
 #   bash scripts/apply_patches.sh mcss            # alias: rifà la stessa copia build/patched/multimark
 #   bash scripts/apply_patches.sh stone mcgmark   # solo alcuni
+#   bash scripts/apply_patches.sh multimark_p8    # P8 (ADR-020): copia separata della libreria,
+#                                                 # submodule b2b6c18 + patches/multimark_p8
+#                                                 # (= 3ffc8ff), usata solo da multimark_m4…m24
+#
+# multimark_p8 non è in ALL_METHODS: senza argomenti lo script fa le stesse copie di prima.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -34,14 +39,19 @@ submodule_of() {
         promptmark) echo third_party/PromptMark ;;
         mcgmark)    echo third_party/MCGMT ;;
         multimark)  echo third_party/multimark ;;
+        # P8 (ADR-020): stesso submodule, copia e patch proprie (build/patched/multimark_p8)
+        multimark_p8) echo third_party/multimark ;;
         *)          return 1 ;;
     esac
 }
 
 # mcss non ha una copia sua: patched_dir = build/patched/multimark (configs/method/mcss.yaml).
+# I metodi di P8 (ADR-020) usano tutti build/patched/multimark_p8 (configs/method/multimark_m*.yaml).
 copy_of() {
     case "$1" in
         mcss) echo multimark ;;
+        multimark_m4|multimark_m8|multimark_m12|multimark_m16|multimark_m20|multimark_m24)
+            echo multimark_p8 ;;
         *)    echo "$1" ;;
     esac
 }
@@ -77,7 +87,7 @@ trap cleanup_on_error ERR
 
 for method in "${methods[@]}"; do
     if ! sub="$(submodule_of "$method")"; then
-        echo "[ERROR] unknown method '$method' (known: ${ALL_METHODS[*]} mcss)" >&2
+        echo "[ERROR] unknown method '$method' (known: ${ALL_METHODS[*]} mcss multimark_p8 multimark_m*)" >&2
         exit 2
     fi
     if [ ! -e "$sub/.git" ]; then
