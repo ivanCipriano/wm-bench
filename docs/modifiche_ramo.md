@@ -199,7 +199,7 @@ ADR-017), nessun commit di codice nuovo.
   `p8_freeze.py`; 3 test pulito; 4 attacchi; 5 report (`report_p8.py`).
 - **Uscite:** celle nuove nello store sotto i nomi `multimark_m*`; record `freeze/multimark_mX.json`;
   report in `$WMB/p8_message_length/`; log in `docs/milestone_logs/P8_*.txt`.
-- **Stato:** codice e test pronti il 10 dicembre 2026 (ed9a6be … 6289131); fase 0 passata con la v3 il 10 dicembre 2026; fase 1 (controllo a 24 bit) da lanciare.
+- **Stato:** codice e test pronti il 10 dicembre 2026 (ed9a6be … 6289131); fase 0 passata con la v3 e fase 1 (controllo a 24 bit) passata il 10 dicembre 2026; fase 2 (sviluppo L1+L2, calibrazione, congelamento) da lanciare.
 - **Fase 0, tentativi superati (10 dicembre 2026).** Il primo blocco (con fetch e merge da b0ecb03) si
   è fermato alla prima guardia («HEAD is 6289131, expected b0ecb03»: il pull era già stato fatto e il
   cluster partiva da 61d9a8b) senza creare nulla. La v1 (senza merge; area
@@ -239,3 +239,12 @@ ADR-017), nessun commit di codice nuovo.
   della foto ed è voluto; con
   `languages=[python]` (`posthoc_test`) gli errori sono 0. Prove a vuoto: 4 celle per la fase 1 e
   88 per lo sviluppo. Guardia di P6 e copia di P6 invariate.
+- **Fase 1: PASSATA (10 dicembre 2026, `docs/milestone_logs/P8_phase1_submit.txt` e
+  `P8_phase1_check_m24.txt`, HEAD 49140c7).** `multimark_m24` B_names (e52b040770df) e D_names
+  (3fed1f1c1e24) su L1 test Python, entrambi i modelli: 2 job di watermark e 2 di detect (afterany),
+  tutti COMPLETED con exit 0:0; uscite complete (4/4 e 4/4); copia di P6 (impronta f204ef4b…) e copia
+  di P8 (`tree_3ffc8ff.txt`, 86 file) invariate; `config_hash` uguali con le due librerie. Per ognuna
+  delle 4 celle (configurazione × modello) `p8_check_m24.py` dà IDENTICAL su codice marcato (2676
+  campioni, sha256 del codice uguale), rilevazione dei positivi (2676) e di `neg_human` (928), con
+  tutti i campi ed `extra`, e sulle decisioni con la soglia di P6; nessun campione presente in una
+  sola cella. La libreria di P8 con `parity_bits` omesso rifà P6 esattamente: P8 può proseguire.

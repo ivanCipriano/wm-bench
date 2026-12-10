@@ -139,6 +139,12 @@ Invariati: `multimark.py`, `posthoc_freeze.py`, `metrics.py`, `detect.py`, `cali
   1 saltato (eslint noto a parte); celle pianificate identiche prima e dopo in 10 insiemi su 10
   (comprese le 9 fasi in errore di `method=mcss` e `method=multimark`, uguali prima e dopo);
   prove a vuoto 4 celle (fase 1) e 88 (sviluppo); guardia di P6 e copia di P6 invariate.
+- Esito della fase 1 (10 dicembre 2026, `docs/milestone_logs/P8_phase1_check_m24.txt`):
+  `multimark_m24` B_names e D_names su tutto L1 test Python, entrambi i modelli, IDENTICAL a
+  `multimark` di P6 su codice marcato (2676 campioni per cella, sha256 del codice uguale), stato,
+  `expected_message`, rilevazione dei positivi (2676) e di `neg_human` (928) con tutto `extra`, e
+  decisioni con la soglia di P6; nessun campione mancante; 4 job COMPLETED con exit 0:0; copie di P6
+  e di P8 invariate. La copia `multimark_p8` rifà P6 esattamente: il punto 5 è soddisfatto.
 
 ## Conseguenze
 
