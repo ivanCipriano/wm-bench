@@ -199,7 +199,7 @@ ADR-017), nessun commit di codice nuovo.
   `p8_freeze.py`; 3 test pulito; 4 attacchi; 5 report (`report_p8.py`).
 - **Uscite:** celle nuove nello store sotto i nomi `multimark_m*`; record `freeze/multimark_mX.json`;
   report in `$WMB/p8_message_length/`; log in `docs/milestone_logs/P8_*.txt`.
-- **Stato:** codice e test pronti il 10 dicembre 2026 (ed9a6be … 6289131); fase 0 passata con la v3 e fase 1 (controllo a 24 bit) passata il 10 dicembre 2026; fase 2 (sviluppo L1+L2, calibrazione, congelamento) da lanciare.
+- **Stato:** codice e test pronti il 10 dicembre 2026 (ed9a6be … 6289131); fase 0 passata con la v3 e fase 1 (controllo a 24 bit) passata il 10 dicembre 2026; fase 2 (sviluppo L1+L2, calibrazione, congelamento) passata il 10 dicembre 2026; fase 3 (test senza attacco, L1, L2, L3) da lanciare.
 - **Fase 0, tentativi superati (10 dicembre 2026).** Il primo blocco (con fetch e merge da b0ecb03) si
   è fermato alla prima guardia («HEAD is 6289131, expected b0ecb03»: il pull era già stato fatto e il
   cluster partiva da 61d9a8b) senza creare nulla. La v1 (senza merge; area
@@ -248,3 +248,21 @@ ADR-017), nessun commit di codice nuovo.
   campioni, sha256 del codice uguale), rilevazione dei positivi (2676) e di `neg_human` (928), con
   tutti i campi ed `extra`, e sulle decisioni con la soglia di P6; nessun campione presente in una
   sola cella. La libreria di P8 con `parity_bits` omesso rifà P6 esattamente: P8 può proseguire.
+- **Fase 2: PASSATA (10 dicembre 2026, `docs/milestone_logs/P8_phase2a_submit_A.txt`,
+  `P8_phase2a_submit_B.txt`, `P8_phase2a_check.txt`, `P8_phase2b_freeze.txt`; HEAD 35d407f).**
+  Sviluppo L1+L2 Python in due gruppi di invii (A: watermark e detect di m4…m20, 10 job; B:
+  watermark e detect di m24 con `hpo.points` e calibrate dei sei metodi, 8 job): 18 job COMPLETED
+  con exit 0:0; 88 celle di watermark e 88 di detect complete; 44 soglie L1+L2 all'1% di FPR
+  (22 configurazioni × 2 modelli), nessuna mancante, provvisoria, `underpowered` o irraggiungibile,
+  FPR di sviluppo tra 0,40% e 1,00% su 2000 negativi. Negativi di sviluppo falliti (punteggio
+  minimo, `n_failed_negatives`, uguali per i due modelli e per ogni m): 837 (B_nonames) e 824
+  (D_nonames) su 2000, circa il 42%, nelle configurazioni senza nomi; 422 (21%) per B_names e 79
+  (4%) per D_names. FPR di sviluppo per parte alla soglia: sopra l'1% in 59 casi su 132
+  (39 sui nativi di L2, 19 sui nativi di L1, 1 sull'integrazione), fino al 4,8% sui nativi di L2
+  (12/250: m8 D_nonames DeepSeek, m24 D_nonames Qwen) e al 2,4% sui nativi di L1 (5/210); l'FPR
+  combinato resta ≤ 1% perché l'integrazione (1540 negativi) pesa di più. Soglie di B_names e
+  D_names a m < 24 diverse da quelle di P6 (hash diversi). Congelamento (`p8_freeze.py`, nodo di
+  login): 6 record `freeze/multimark_m*.json` (commit 35d407f, non sporco; libreria b2b6c18 +
+  patch di P8), 22 hash distinti, 44 celle con soglia e sha256 uguali ai file delle soglie; i 28
+  file di `freeze/` di prima invariati (compresi `multimark.json` e `mcss.json` di P6); copia di P6
+  invariata.

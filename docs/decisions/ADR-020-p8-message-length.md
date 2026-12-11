@@ -145,6 +145,13 @@ Invariati: `multimark.py`, `posthoc_freeze.py`, `metrics.py`, `detect.py`, `cali
   `expected_message`, rilevazione dei positivi (2676) e di `neg_human` (928) con tutto `extra`, e
   decisioni con la soglia di P6; nessun campione mancante; 4 job COMPLETED con exit 0:0; copie di P6
   e di P8 invariate. La copia `multimark_p8` rifà P6 esattamente: il punto 5 è soddisfatto.
+- Esito della fase 2 (10 dicembre 2026, `docs/milestone_logs/P8_phase2a_check.txt` e
+  `P8_phase2b_freeze.txt`): 88 + 88 celle di sviluppo L1+L2 complete, 18 job COMPLETED con exit
+  0:0; 44 soglie L1+L2 all'1% di FPR senza segnalazioni (FPR di sviluppo 0,40–1,00% su 2000
+  negativi); circa il 42% dei negativi di sviluppo fallisce (punteggio minimo) nelle configurazioni
+  senza nomi, il 21% con B_names e il 4% con D_names; l'FPR per parte supera l'1% in 59 casi su 132,
+  fino al 4,8% sui nativi di L2 (250 negativi). Sei record `freeze/multimark_m*.json` con 22 hash e
+  44 celle; record di P6 e copia di P6 invariati (punto 6).
 
 ## Conseguenze
 
