@@ -155,6 +155,81 @@ def test_test_cells_of_p8_expand_on_the_grid(cfg: ExperimentConfig, p8lib: None)
     assert plan_cells(test, DetectStage, cells) == cells  # fuori dal registro di P6
 
 
+MODELS = ["qwen25_coder_7b", "deepseek_coder_6p7b"]
+
+
+def _test_cfg(cfg: ExperimentConfig, method: str, level: str, **hpo_over: Any) -> ExperimentConfig:
+    """Pianificazione del test come nei blocchi della fase 3 (L1+L2, oppure L3 su ClassEval)."""
+    hpo = {**cfg.hpo.model_dump(mode="json"), "use_selected": False, **hpo_over}
+    levels = ["L1", "L2"] if level == "L12" else ["L3"]
+    extra: dict[str, Any] = {} if level == "L12" else {"posthoc_datasets": ["classeval"]}
+    extra["detection"] = {**cfg.detection.model_dump(mode="json"), "threshold_levels": ["L1", "L2"]}
+    return rebuild(cfg, stage="metrics", methods=[method], models=MODELS, languages=[LANG],
+                   levels=levels, splits=["test"], attacks=[], hpo=hpo, **extra)  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("method", "points", "n12", "n3"),
+    [("multimark_m4", None, 16, 8), ("multimark_m24", ["ebeb5a0753cd", "21aaf172f06d"], 8, 4)],
+)
+def test_metrics_test_cells_of_p8_expand_per_configuration(
+    cfg: ExperimentConfig, p8lib: None, method: str, points: list[str] | None, n12: int, n3: int
+) -> None:
+    """ADR-020 §7: sul test anche ``metrics`` ha una cella per configurazione della griglia
+    (come watermark, execute e detect), con la soglia di quella configurazione."""
+    from bench.pipeline.stages.detect import DetectStage
+    from bench.pipeline.stages.metrics import MetricsStage, metrics_ref
+    from bench.pipeline.stages.watermark import WatermarkStage
+
+    wanted = sorted(points or _campaign(method))
+    for level, n in (("L12", n12), ("L3", n3)):
+        test = _test_cfg(cfg, method, level, grid=method, points=points)
+        cells = CellPlanner(test).cells_for(MetricsStage)
+        assert len(cells) == n
+        assert all(c.split == "test" and c.attack_id is None for c in cells)
+        stage = MetricsStage(test)
+        hashes = sorted({stage.config_hash(c) for c in cells})
+        assert hashes == wanted
+        # stesse celle (metodo, modello, livello, configurazione) di watermark e detect
+        key = {(c.model_id, c.level, stage.config_hash(c)) for c in cells}
+        for other in (WatermarkStage, DetectStage):
+            planned = CellPlanner(test).cells_for(other)
+            assert {(c.model_id, c.level, c.config_hash) for c in planned} == key
+        for c in cells:  # la soglia letta e controllata è quella della configurazione della cella
+            h = stage.config_hash(c)
+            assert stage._refs(c)["threshold"] == threshold_ref(
+                method, str(c.model_id), LANG, h, FINAL_LEVELS
+            )
+            assert stage.outputs(c) == [
+                metrics_ref(method, str(c.model_id), h, str(c.level), LANG, "test", FINAL_LEVELS)
+            ]
+
+
+# promptmark resta fuori: i suoi hash richiedono l'artefatto promptmark_freq (non c'è qui)
+@pytest.mark.parametrize("method", ["acw", "stone", "mcgmark", "sweet"])
+def test_metrics_test_cells_of_other_methods_unchanged(
+    cfg: ExperimentConfig, p8lib: None, method: str
+) -> None:
+    """Fuori da P8 le celle di test di ``metrics`` non si espandono nello sweep (ADR-017 §5)."""
+    from bench.pipeline.stages.metrics import MetricsStage
+
+    plain = CellPlanner(_test_cfg(cfg, method, "L12")).cells_for(MetricsStage)
+    swept = CellPlanner(_test_cfg(cfg, method, "L12", grid=method)).cells_for(MetricsStage)
+    assert swept == plain
+    assert len(plain) == 4 and all(c.config_hash is None for c in plain)
+
+
+@pytest.mark.parametrize("method", ["mcss", "multimark"])
+def test_metrics_test_cells_of_p6_still_refuse_the_grid(
+    cfg: ExperimentConfig, p8lib: None, method: str
+) -> None:
+    """Il registro di P6 rifiuta ancora ``hpo.grid`` sul test (guardia di ``plan_cells``)."""
+    from bench.pipeline.stages.metrics import MetricsStage
+
+    with pytest.raises(ConfigError, match="not allowed on the test split"):
+        CellPlanner(_test_cfg(cfg, method, "L12", grid=method)).cells_for(MetricsStage)
+
+
 def test_p6_guard_files_unchanged() -> None:
     files = config_files("multimark")
     assert not any("multimark_m" in f for f in files)

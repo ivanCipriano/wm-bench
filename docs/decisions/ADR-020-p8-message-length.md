@@ -72,6 +72,21 @@ indebolisce, `configs/config.yaml` è condiviso con Simone.
    prima, le soglie vengono da sviluppo e `metrics` rifiuta gli hash non congelati), ma è una
    deviazione dichiarata (`docs/deviations.md`, voce P8). La campagna limita i punti con
    `hpo.points` (a m = 24 esclude le due configurazioni del controllo).
+   **Correzione dell'11 dicembre 2026 (prima del test).** La griglia espandeva sul test watermark,
+   execute e detect, ma non `metrics`: `MetricsStage.sweep_cell` restituiva `split != "test"`
+   (ADR-017 §5), quindi le celle di test di metrics restavano senza hash (4 per L1+L2 e 2 per L3
+   invece di 16 e 8), con il default del metodo, che non è congelato, e `_check_test` le avrebbe
+   rifiutate. Lo ha fermato il blocco 1 della fase 3 nei controlli, prima di inviare. Ora
+   `sweep_cell` è `split != "test" or method in P8_METHODS`: per i soli metodi di P8 metrics ha una
+   cella di test per configurazione, come le altre fasi; per tutti gli altri metodi (P6 compreso)
+   nulla cambia. Verificato prima della correzione: nessun controllo sul test confronta il commit del
+   repository (`repo_commit`, `repo_dirty`) del record di congelamento con l'HEAD (stanno solo nel
+   manifest, `store/manifest.py:59`, `:199`; li legge solo `scripts/p8_freeze.py` per stamparli);
+   `_check_test` (`metrics.py`) prende la cella congelata del `config_hash` della cella
+   (`record.cell(model, language, cfg_hash)` quando il record ha più configurazioni) e confronta lo
+   sha256 della soglia letta, che `_refs` costruisce con lo stesso hash
+   (`threshold_ref(method, model, language, cfg_hash, levels)`); i file del metodo nel record
+   (`files_sha256`) non comprendono `metrics.py`.
 8. **Attacchi** (scelta (b)): su L1 e L2 gli otto punti di P6 (T1.4 natural r = 1,0, T1.4 random
    r = 0,5, T1.5 k = 5, T1.6 convert, T2.1 b = all, T2.4 p = 0,5, T2.5 n = 2 around, T4.1
    rename = true); su L3 solo T1.4 natural, T1.6 convert e T2.5 n = 2 around. Nessun yaml nuovo in
@@ -96,10 +111,11 @@ indebolisce, `configs/config.yaml` è condiviso con Simone.
   richiesti, e **FAIL** solo quando lo è (per esempio `methods=[multimark_m4]`). Righe ed exit code
   degli altri metodi restano quelli di b0ecb03 (Simone compreso, che non deve costruire la copia).
 
-Invariati: `multimark.py`, `posthoc_freeze.py`, `metrics.py`, `detect.py`, `calibrate.py`,
+Invariati: `multimark.py`, `posthoc_freeze.py`, `detect.py`, `calibrate.py`,
 `report.py`, `chains.py`, `base.py`, la copia `build/patched/multimark`, `patches/multimark/`,
 `configs/method/multimark.yaml`, `configs/hpo/multimark.yaml`, `configs/freeze/*`, `freeze/*.json`,
-`configs/attack/*.yaml`.
+`configs/attack/*.yaml`. `metrics.py` è cambiato l'11 dicembre 2026 solo in
+`MetricsStage.sweep_cell` (correzione del punto 7).
 
 ## Verifiche
 
@@ -110,7 +126,11 @@ Invariati: `multimark.py`, `posthoc_freeze.py`, `metrics.py`, `detect.py`, `cali
   (`codeword_length` = m + p, tutti i bit) e l'identità con P6 a 24 bit.
 - `tests/unit/test_p8_freeze.py`: record di P8, rifiuti (soglia provvisoria, commit, patch), soglie
   mancanti, `_check_test` con il record, celle di test di P8 fuori dalla guardia di P6, file della
-  guardia di P6 invariati.
+  guardia di P6 invariati; celle di test di `metrics` per configurazione (16 L1+L2 e 8 L3 per
+  `multimark_m4`, 8 e 4 per `multimark_m24` con `hpo.points`), uguali a quelle di watermark e
+  detect, con soglia e uscita della propria configurazione; celle di test di `metrics` di acw,
+  stone, mcgmark e sweet invariate con la griglia; `multimark` e `mcss` con la griglia sul test
+  ancora rifiutati.
 - `tests/unit/test_apply_patches_p8.py`, `tests/unit/test_p8_scripts.py`, `tests/unit/test_config.py`.
 - `tests/unit/test_doctor.py::test_p8_copy_is_optional_unless_requested`: copia `multimark_p8`
   assente o vecchia → WARN sui metodi di P8 non richiesti, righe degli altri metodi identiche a

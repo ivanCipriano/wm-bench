@@ -199,7 +199,7 @@ ADR-017), nessun commit di codice nuovo.
   `p8_freeze.py`; 3 test pulito; 4 attacchi; 5 report (`report_p8.py`).
 - **Uscite:** celle nuove nello store sotto i nomi `multimark_m*`; record `freeze/multimark_mX.json`;
   report in `$WMB/p8_message_length/`; log in `docs/milestone_logs/P8_*.txt`.
-- **Stato:** codice e test pronti il 10 dicembre 2026 (ed9a6be … 6289131); fase 0 passata con la v3 e fase 1 (controllo a 24 bit) passata il 10 dicembre 2026; fase 2 (sviluppo L1+L2, calibrazione, congelamento) passata il 10 dicembre 2026; fase 3 (test senza attacco, L1, L2, L3) da lanciare.
+- **Stato:** codice e test pronti il 10 dicembre 2026 (ed9a6be … 6289131); fase 0 passata con la v3 e fase 1 (controllo a 24 bit) passata il 10 dicembre 2026; fase 2 (sviluppo L1+L2, calibrazione, congelamento) passata il 10 dicembre 2026; fase 3 (test senza attacco, L1, L2, L3) da lanciare dopo la correzione di `metrics` dell'11 dicembre 2026 (voce sotto).
 - **Fase 0, tentativi superati (10 dicembre 2026).** Il primo blocco (con fetch e merge da b0ecb03) si
   è fermato alla prima guardia («HEAD is 6289131, expected b0ecb03»: il pull era già stato fatto e il
   cluster partiva da 61d9a8b) senza creare nulla. La v1 (senza merge; area
@@ -266,3 +266,15 @@ ADR-017), nessun commit di codice nuovo.
   patch di P8), 22 hash distinti, 44 celle con soglia e sha256 uguali ai file delle soglie; i 28
   file di `freeze/` di prima invariati (compresi `multimark.json` e `mcss.json` di P6); copia di P6
   invariata.
+- **Fase 3, correzione di `metrics` prima del lancio (11 dicembre 2026).** Il blocco 1
+  (`p8_phase3_1_m4.sh`, HEAD bcded7f) si è fermato nei controlli, senza scrivere né inviare nulla:
+  `metrics` sul test di `multimark_m4` pianificava 4 celle L1+L2 invece di 16. Causa:
+  `MetricsStage.sweep_cell` escludeva il test dallo sweep (ADR-017 §5), quindi con
+  `hpo.grid=multimark_mX` le celle di metrics restavano senza hash, con il default del metodo (non
+  congelato), e `_check_test` le avrebbe rifiutate. Correzione: `sweep_cell` vale anche sul test
+  per i soli `P8_METHODS` (ADR-020 §7, `docs/deviations.md` voce P8); test unitari in
+  `tests/unit/test_p8_freeze.py`. Verificato prima: nessun controllo confronta il commit del
+  record di congelamento (35d407f) con l'HEAD; `_check_test` usa la soglia del `config_hash` della
+  cella. Il blocco 1 nuovo confronta la foto della pianificazione dei metodi esistenti
+  (`phase3/plan_check.json`) con quella della fase 0 (`phase0_v3/plan_after.json`). I blocchi v1
+  restano fuori dal repository, in `p8_blocchi/superati_v1/`.
