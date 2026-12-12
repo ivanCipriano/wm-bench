@@ -39,7 +39,7 @@ import pandas as pd
 
 from bench.config.resources import ResourceClass
 from bench.config.schema import ExperimentConfig
-from bench.domain.enums import Language
+from bench.domain.enums import P8_METHODS, Language
 from bench.domain.errors import ConfigError
 from bench.domain.models import CodeSample, DetectionRecord, Problem
 from bench.generation.decoding import neutral_settings
@@ -113,8 +113,9 @@ class DetectStage(Stage):
     @classmethod
     def sweep_cell(cls, cell: Cell) -> bool:
         """Nello sweep le celle con attacco si espandono solo su sviluppo, come la fase ``attack``
-        che le produce (ADR-017 §6); le altre come prima."""
-        return not (cell.attack_id and cell.split == "test")
+        che le produce (ADR-017 §6); le altre come prima. Per i metodi di P8 (ADR-020 §7) anche
+        quelle di test, come in ``attack``."""
+        return not (cell.attack_id and cell.split == "test") or cell.method in P8_METHODS
 
     key_id: ClassVar[str] = KEY_ID  # chiave della rilevazione (k2: fasi ``detect_k2``, T3.1)
 

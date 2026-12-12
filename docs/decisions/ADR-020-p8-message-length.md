@@ -87,10 +87,28 @@ indebolisce, `configs/config.yaml` è condiviso con Simone.
    sha256 della soglia letta, che `_refs` costruisce con lo stesso hash
    (`threshold_ref(method, model, language, cfg_hash, levels)`); i file del metodo nel record
    (`files_sha256`) non comprendono `metrics.py`.
+   **Estensione del 12 dicembre 2026 (prima degli attacchi, fase 4).** Lo stesso difetto valeva
+   sotto attacco: con `hpo.grid` le celle di test con attacco di attack, execute
+   (`source=attacked`) e detect restavano senza hash (4 invece di 16 per punto su L1+L2 in
+   `multimark_m4`), cioè con il default non congelato, mentre metrics si espandeva già.
+   `AttackStage.sweep_cell`, `ExecuteStage.sweep_cell` (solo `attacked`) e
+   `DetectStage.sweep_cell` valgono ora anche sul test per i soli `P8_METHODS`; per gli altri
+   metodi nulla cambia (P6 compreso: la griglia sul test resta rifiutata). Uscite separate per
+   configurazione: i percorsi di `attacked_ref` (`attack.py`), `execution_ref` (`execute.py`, file
+   parziale della ripresa accanto all'uscita), `detection_ref` e cartella di ripresa del worker
+   (`detect.py`, `_runs/detect/<metodo>/<modello>/<cfg>/attacked/<attacco>/<punto>/…`) e
+   `metrics_ref` contengono il `config_hash`; gli `item_id` della ripresa sono i `sample_id` dei
+   campioni attaccati, che contengono metodo e `config_hash` del genitore. A m = 24 `hpo.points`
+   esclude B_names e D_names: le celle della fase 1 non vengono ripianificate.
 8. **Attacchi** (scelta (b)): su L1 e L2 gli otto punti di P6 (T1.4 natural r = 1,0, T1.4 random
    r = 0,5, T1.5 k = 5, T1.6 convert, T2.1 b = all, T2.4 p = 0,5, T2.5 n = 2 around, T4.1
    rename = true); su L3 solo T1.4 natural, T1.6 convert e T2.5 n = 2 around. Nessun yaml nuovo in
-   `configs/attack/`.
+   `configs/attack/`. Il seme degli attacchi casuali è per campione,
+   `derive_seed(global_seed, "attack", attacco, punto, sample_id del marcato)` (`sample_rng`), e il
+   `sample_id` del marcato contiene nome del metodo e `config_hash`: lunghezze e configurazioni
+   diverse ricevono estrazioni diverse sullo stesso programma, e `multimark_m24` non rifà gli
+   attacchi di P6 nemmeno con lo stesso hash (per questo a m = 24 con i nomi valgono le celle di
+   P6).
 9. **Report** (`scripts/report_p8.py`, durante la fase 3): `nreg_k` solo se 2^m ≥ 16·k (`nreg16`
    per m ≥ 8, `nreg1024` per m ∈ {16, 20, 24}), altrimenti «n/d»; nelle didascalie sempre il
    livello del caso, `message_accuracy` = 2^−m e `bit_accuracy` = 0,5 (aggiunta 5). A m = 24 con i
@@ -111,11 +129,12 @@ indebolisce, `configs/config.yaml` è condiviso con Simone.
   richiesti, e **FAIL** solo quando lo è (per esempio `methods=[multimark_m4]`). Righe ed exit code
   degli altri metodi restano quelli di b0ecb03 (Simone compreso, che non deve costruire la copia).
 
-Invariati: `multimark.py`, `posthoc_freeze.py`, `detect.py`, `calibrate.py`,
+Invariati: `multimark.py`, `posthoc_freeze.py`, `calibrate.py`,
 `report.py`, `chains.py`, `base.py`, la copia `build/patched/multimark`, `patches/multimark/`,
 `configs/method/multimark.yaml`, `configs/hpo/multimark.yaml`, `configs/freeze/*`, `freeze/*.json`,
 `configs/attack/*.yaml`. `metrics.py` è cambiato l'11 dicembre 2026 solo in
-`MetricsStage.sweep_cell` (correzione del punto 7).
+`MetricsStage.sweep_cell` (correzione del punto 7); `attack.py`, `execute.py` e `detect.py` il
+12 dicembre 2026 solo nei loro `sweep_cell` (estensione del punto 7).
 
 ## Verifiche
 
@@ -131,6 +150,12 @@ Invariati: `multimark.py`, `posthoc_freeze.py`, `detect.py`, `calibrate.py`,
   detect, con soglia e uscita della propria configurazione; celle di test di `metrics` di acw,
   stone, mcgmark e sweet invariate con la griglia; `multimark` e `mcss` con la griglia sul test
   ancora rifiutati.
+- `tests/unit/test_p8_attack_cells.py`: sotto attacco attack, execute, detect e metrics hanno le
+  stesse celle, una per configurazione (m4, m12; m24 con `hpo.points`), punto, modello e livello
+  (8 punti su L1+L2, 3 su L3, `attack_points` con più attacchi filtrato per attacco), mai senza
+  hash; uscite con il `config_hash` e tutte distinte; ingresso di attack = codice marcato della
+  propria configurazione; `sample_id` diversi fra configurazioni; a m = 24 nessuna cella B_names
+  o D_names; acw, stone, mcgmark, sweet invariati; `multimark` e `mcss` ancora rifiutati.
 - `tests/unit/test_apply_patches_p8.py`, `tests/unit/test_p8_scripts.py`, `tests/unit/test_config.py`.
 - `tests/unit/test_doctor.py::test_p8_copy_is_optional_unless_requested`: copia `multimark_p8`
   assente o vecchia → WARN sui metodi di P8 non richiesti, righe degli altri metodi identiche a

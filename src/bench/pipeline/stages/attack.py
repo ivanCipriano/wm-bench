@@ -43,7 +43,7 @@ from bench.attacks.tools import ToolRunner
 from bench.config.builder import repo_root
 from bench.config.resources import ResourceClass
 from bench.config.schema import ExperimentConfig
-from bench.domain.enums import AttackStatus, Language, Source
+from bench.domain.enums import P8_METHODS, AttackStatus, Language, Source
 from bench.domain.errors import ConfigError
 from bench.domain.ids import sample_id
 from bench.domain.models import CodeSample, Problem
@@ -120,8 +120,12 @@ class AttackStage(Stage):
     @classmethod
     def sweep_cell(cls, cell: Cell) -> bool:
         """Nello sweep si espandono solo le celle di sviluppo: il test usa solo la configurazione
-        congelata (ADR-013)."""
-        return cell.split != "test"
+        congelata (ADR-013).
+
+        Eccezione: i metodi di P8 (ADR-020 §7) hanno più configurazioni congelate e sul test si
+        pianificano con ``hpo.grid``, anche sotto attacco (ogni configurazione attacca il proprio
+        codice marcato); ``metrics`` rifiuta gli hash non congelati."""
+        return cell.split != "test" or cell.method in P8_METHODS
 
     def __init__(self, config: ExperimentConfig | None = None) -> None:
         self.config = config

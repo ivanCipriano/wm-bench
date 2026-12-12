@@ -199,7 +199,7 @@ ADR-017), nessun commit di codice nuovo.
   `p8_freeze.py`; 3 test pulito; 4 attacchi; 5 report (`report_p8.py`).
 - **Uscite:** celle nuove nello store sotto i nomi `multimark_m*`; record `freeze/multimark_mX.json`;
   report in `$WMB/p8_message_length/`; log in `docs/milestone_logs/P8_*.txt`.
-- **Stato:** codice e test pronti il 10 dicembre 2026 (ed9a6be … 6289131); fase 0 passata con la v3 e fase 1 (controllo a 24 bit) passata il 10 dicembre 2026; fase 2 (sviluppo L1+L2, calibrazione, congelamento) passata il 10 dicembre 2026; fase 3 (test senza attacco, L1, L2, L3) passata il 12 dicembre 2026, dopo la correzione di `metrics` dell'11 dicembre 2026 (voci sotto); fase 4 (attacchi) da preparare.
+- **Stato:** codice e test pronti il 10 dicembre 2026 (ed9a6be … 6289131); fase 0 passata con la v3 e fase 1 (controllo a 24 bit) passata il 10 dicembre 2026; fase 2 (sviluppo L1+L2, calibrazione, congelamento) passata il 10 dicembre 2026; fase 3 (test senza attacco, L1, L2, L3) passata il 12 dicembre 2026, dopo la correzione di `metrics` dell'11 dicembre 2026 (voci sotto); fase 4 (attacchi) da lanciare dopo l'estensione della correzione ad attack, execute e detect del 12 dicembre 2026 (voce sotto).
 - **Fase 0, tentativi superati (10 dicembre 2026).** Il primo blocco (con fetch e merge da b0ecb03) si
   è fermato alla prima guardia («HEAD is 6289131, expected b0ecb03»: il pull era già stato fatto e il
   cluster partiva da 61d9a8b) senza creare nulla. La v1 (senza merge; area
@@ -290,3 +290,12 @@ ADR-017), nessun commit di codice nuovo.
   molto più bassa e 38–42% di FAILED su L1 (con i nomi 22–34% B_names, sotto l'1% D_names); FPR sui
   negativi umani del test sopra l'1% in 65 righe su 132, fino al 3,1% su L2 (m16 D_nonames Qwen);
   ΔPass@1 zero ovunque tranne su L3 DeepSeek, da −0,18 a +0,73 punti (da verificare).
+- **Fase 4, estensione della correzione prima del lancio (12 dicembre 2026).** Preparando gli
+  attacchi, una prova di pianificazione locale ha mostrato che con `hpo.grid` le celle di test con
+  attacco di attack, execute (`source=attacked`) e detect restavano senza hash (4 invece di 16 per
+  punto su L1+L2 in `multimark_m4`), mentre metrics si espandeva già con 9dfbc12. Correzione:
+  `sweep_cell` delle tre fasi vale anche sul test per i soli `P8_METHODS` (ADR-020 §7,
+  `docs/deviations.md` voce P8); test in `tests/unit/test_p8_attack_cells.py` (celle uguali nelle
+  quattro fasi, uscite e ripresa separate per configurazione, m24 senza B_names e D_names, altri
+  metodi invariati, P6 ancora rifiutato). Il blocco 1 della fase 4 confronta di nuovo la foto della
+  pianificazione dei metodi esistenti con quella della fase 0.

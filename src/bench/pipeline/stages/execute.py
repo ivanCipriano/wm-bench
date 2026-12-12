@@ -42,7 +42,7 @@ from bench_contracts import append_jsonl, iter_jsonl
 
 from bench.config.resources import ResourceClass
 from bench.config.schema import ExperimentConfig
-from bench.domain.enums import ExecStatus, Language, Source
+from bench.domain.enums import P8_METHODS, ExecStatus, Language, Source
 from bench.domain.errors import ConfigError
 from bench.domain.ids import sample_id
 from bench.domain.models import ExecutionRecord, Problem
@@ -171,9 +171,10 @@ class ExecuteStage(Stage):
     @classmethod
     def sweep_cell(cls, cell: Cell) -> bool:
         """Nello sweep dell'HPO si eseguono per configurazione solo i campioni marcati e, su
-        sviluppo, quelli attaccati (ADR-017 §6)."""
+        sviluppo, quelli attaccati (ADR-017 §6); sul test anche quelli attaccati dei metodi di P8
+        (ADR-020 §7), che hanno più configurazioni congelate."""
         if cell.source == "attacked":
-            return cell.split != "test"
+            return cell.split != "test" or cell.method in P8_METHODS
         return cell.source == "llm_watermarked"
 
     def _cfg(self) -> ExperimentConfig:
