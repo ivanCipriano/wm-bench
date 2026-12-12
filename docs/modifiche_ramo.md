@@ -199,7 +199,7 @@ ADR-017), nessun commit di codice nuovo.
   `p8_freeze.py`; 3 test pulito; 4 attacchi; 5 report (`report_p8.py`).
 - **Uscite:** celle nuove nello store sotto i nomi `multimark_m*`; record `freeze/multimark_mX.json`;
   report in `$WMB/p8_message_length/`; log in `docs/milestone_logs/P8_*.txt`.
-- **Stato:** codice e test pronti il 10 dicembre 2026 (ed9a6be … 6289131); fase 0 passata con la v3 e fase 1 (controllo a 24 bit) passata il 10 dicembre 2026; fase 2 (sviluppo L1+L2, calibrazione, congelamento) passata il 10 dicembre 2026; fase 3 (test senza attacco, L1, L2, L3) da lanciare dopo la correzione di `metrics` dell'11 dicembre 2026 (voce sotto).
+- **Stato:** codice e test pronti il 10 dicembre 2026 (ed9a6be … 6289131); fase 0 passata con la v3 e fase 1 (controllo a 24 bit) passata il 10 dicembre 2026; fase 2 (sviluppo L1+L2, calibrazione, congelamento) passata il 10 dicembre 2026; fase 3 (test senza attacco, L1, L2, L3) passata il 12 dicembre 2026, dopo la correzione di `metrics` dell'11 dicembre 2026 (voci sotto); fase 4 (attacchi) da preparare.
 - **Fase 0, tentativi superati (10 dicembre 2026).** Il primo blocco (con fetch e merge da b0ecb03) si
   è fermato alla prima guardia («HEAD is 6289131, expected b0ecb03»: il pull era già stato fatto e il
   cluster partiva da 61d9a8b) senza creare nulla. La v1 (senza merge; area
@@ -278,3 +278,15 @@ ADR-017), nessun commit di codice nuovo.
   cella. Il blocco 1 nuovo confronta la foto della pianificazione dei metodi esistenti
   (`phase3/plan_check.json`) con quella della fase 0 (`phase0_v3/plan_after.json`). I blocchi v1
   restano fuori dal repository, in `p8_blocchi/superati_v1/`.
+- **Fase 3: PASSATA (12 dicembre 2026, `docs/milestone_logs/P8_phase3_m4.txt` … `_m24.txt` e
+  `P8_phase3_check.txt`; HEAD 9dfbc12).** Sei blocchi, uno per m (L1+L2 e L3 ClassEval: watermark,
+  execute e detect, metrics), 48 job COMPLETED con exit 0:0; tutte le uscite complete (16 + 8 celle
+  per fase a m4…m20, 8 + 4 a m24); foto della pianificazione dei metodi esistenti
+  (`phase3/plan_check.json`) identica alla fase 0 in tutti gli insiemi; copie di P6 e P8 e record
+  di congelamento invariati. Tabella in `P8_phase3_check.txt` (TSV
+  `$WMB/p8_message_length/phase3/summary_clean_test.tsv`): 132 righe di P8 e 12 di P6. TPR
+  indipendente da m salvo le differenze dovute alle soglie; `message_accuracy`, `bit_accuracy` e
+  quota OK crescono al calare di m (D_names: quota OK 44–96% a m4, 0–22% a m24); senza nomi TPR
+  molto più bassa e 38–42% di FAILED su L1 (con i nomi 22–34% B_names, sotto l'1% D_names); FPR sui
+  negativi umani del test sopra l'1% in 65 righe su 132, fino al 3,1% su L2 (m16 D_nonames Qwen);
+  ΔPass@1 zero ovunque tranne su L3 DeepSeek, da −0,18 a +0,73 punti (da verificare).

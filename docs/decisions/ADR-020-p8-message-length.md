@@ -172,6 +172,16 @@ Invariati: `multimark.py`, `posthoc_freeze.py`, `detect.py`, `calibrate.py`,
   senza nomi, il 21% con B_names e il 4% con D_names; l'FPR per parte supera l'1% in 59 casi su 132,
   fino al 4,8% sui nativi di L2 (250 negativi). Sei record `freeze/multimark_m*.json` con 22 hash e
   44 celle; record di P6 e copia di P6 invariati (punto 6).
+- Esito della fase 3 (12 dicembre 2026, `docs/milestone_logs/P8_phase3_m*.txt` e
+  `P8_phase3_check.txt`, HEAD 9dfbc12): test senza attacco L1, L2 e L3 (ClassEval), 48 job
+  COMPLETED con exit 0:0, 132 righe di P8 (22 configurazioni × 3 livelli × 2 modelli) più le 12 di
+  P6 (m = 24 con i nomi); foto della pianificazione dei metodi esistenti identica alla fase 0;
+  copie e record di congelamento invariati. In sintesi: la TPR non dipende da m (stessa
+  configurazione, livello e modello) salvo le differenze dovute alle soglie; `message_accuracy`,
+  `bit_accuracy` e la quota OK crescono al calare di m; senza nomi la TPR è molto più bassa
+  (L1 0,10–0,16 contro 0,29–0,63 con i nomi) e il 38–42% dei campioni di L1 è FAILED; l'FPR sui
+  negativi umani del test supera l'1% in 65 righe su 132, fino al 3,1% su L2 (m16 D_nonames
+  Qwen); ΔPass@1 è zero ovunque tranne su L3 DeepSeek (da −0,18 a +0,73 punti), da verificare.
 
 ## Conseguenze
 
