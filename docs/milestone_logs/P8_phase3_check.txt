@@ -1,0 +1,252 @@
+# P8 phase 3 check (ADR-020: clean test, L1 L2 L3), 2026-12-12T13:23:37+01:00, lnode01; HEAD 9dfbc12
+## 1. jobs of the six blocks
+   836506	wmb-watermark.multimark_m4_L2_test+multimark_m4_test	COMPLETED	0:0	00:11:03	tnode10
+   836507	wmb-execute.multimark_m4_L2_test+multimark_m4_test	COMPLETED	0:0	00:32:20	tnode10
+   836508	wmb-detect.multimark_m4_L2_test+multimark_m4_test	COMPLETED	0:0	00:14:04	tnode15
+   836509	wmb-metrics.multimark_m4_L2_test+multimark_m4_test	COMPLETED	0:0	00:02:17	tnode10
+   836510	wmb-watermark.multimark_m4_L3_test	COMPLETED	0:0	00:05:08	tnode13
+   836511	wmb-execute.multimark_m4_L3_test	COMPLETED	0:0	01:29:28	tnode13
+   836512	wmb-detect.multimark_m4_L3_test	COMPLETED	0:0	00:33:34	tnode14
+   836513	wmb-metrics.multimark_m4_L3_test	COMPLETED	0:0	00:04:02	tnode10
+   836587	wmb-watermark.multimark_m8_L2_test+multimark_m8_test	COMPLETED	0:0	00:10:14	tnode10
+   836588	wmb-execute.multimark_m8_L2_test+multimark_m8_test	COMPLETED	0:0	00:32:15	tnode10
+   836589	wmb-detect.multimark_m8_L2_test+multimark_m8_test	COMPLETED	0:0	00:14:47	tnode12
+   836590	wmb-metrics.multimark_m8_L2_test+multimark_m8_test	COMPLETED	0:0	00:02:25	tnode10
+   836591	wmb-watermark.multimark_m8_L3_test	COMPLETED	0:0	00:04:20	tnode14
+   836592	wmb-execute.multimark_m8_L3_test	COMPLETED	0:0	01:29:26	tnode13
+   836593	wmb-detect.multimark_m8_L3_test	COMPLETED	0:0	00:38:12	tnode14
+   836594	wmb-metrics.multimark_m8_L3_test	COMPLETED	0:0	00:04:10	tnode13
+   836662	wmb-watermark.multimark_m12_L2_test+multimark_m12_test	COMPLETED	0:0	00:11:03	tnode10
+   836663	wmb-execute.multimark_m12_L2_test+multimark_m12_test	COMPLETED	0:0	00:32:30	tnode10
+   836664	wmb-detect.multimark_m12_L2_test+multimark_m12_test	COMPLETED	0:0	00:18:18	tnode15
+   836665	wmb-metrics.multimark_m12_L2_test+multimark_m12_test	COMPLETED	0:0	00:02:48	tnode15
+   836666	wmb-watermark.multimark_m12_L3_test	COMPLETED	0:0	00:04:58	tnode13
+   836667	wmb-execute.multimark_m12_L3_test	COMPLETED	0:0	01:29:25	tnode13
+   836668	wmb-detect.multimark_m12_L3_test	COMPLETED	0:0	00:44:05	tnode14
+   836669	wmb-metrics.multimark_m12_L3_test	COMPLETED	0:0	00:04:15	tnode10
+   836836	wmb-watermark.multimark_m16_L2_test+multimark_m16_test	COMPLETED	0:0	00:11:00	tnode10
+   836837	wmb-execute.multimark_m16_L2_test+multimark_m16_test	COMPLETED	0:0	00:32:29	tnode10
+   836838	wmb-detect.multimark_m16_L2_test+multimark_m16_test	COMPLETED	0:0	00:19:51	tnode13
+   836839	wmb-metrics.multimark_m16_L2_test+multimark_m16_test	COMPLETED	0:0	00:02:21	tnode10
+   836840	wmb-watermark.multimark_m16_L3_test	COMPLETED	0:0	00:04:26	tnode11
+   836841	wmb-execute.multimark_m16_L3_test	COMPLETED	0:0	01:29:17	tnode11
+   836842	wmb-detect.multimark_m16_L3_test	COMPLETED	0:0	00:47:26	tnode11
+   836843	wmb-metrics.multimark_m16_L3_test	COMPLETED	0:0	00:04:15	tnode10
+   837134	wmb-watermark.multimark_m20_L2_test+multimark_m20_test	COMPLETED	0:0	00:10:45	tnode04
+   837135	wmb-execute.multimark_m20_L2_test+multimark_m20_test	COMPLETED	0:0	00:31:59	tnode04
+   837136	wmb-detect.multimark_m20_L2_test+multimark_m20_test	COMPLETED	0:0	00:21:04	tnode08
+   837137	wmb-metrics.multimark_m20_L2_test+multimark_m20_test	COMPLETED	0:0	00:02:16	tnode04
+   837138	wmb-watermark.multimark_m20_L3_test	COMPLETED	0:0	00:05:13	tnode06
+   837139	wmb-execute.multimark_m20_L3_test	COMPLETED	0:0	01:29:29	tnode06
+   837140	wmb-detect.multimark_m20_L3_test	COMPLETED	0:0	00:53:51	tnode07
+   837141	wmb-metrics.multimark_m20_L3_test	COMPLETED	0:0	00:03:58	tnode04
+   837248	wmb-watermark.multimark_m24_L2_test+multimark_m24_test	COMPLETED	0:0	00:03:52	tnode04
+   837249	wmb-execute.multimark_m24_L2_test+multimark_m24_test	COMPLETED	0:0	00:16:08	tnode04
+   837250	wmb-detect.multimark_m24_L2_test+multimark_m24_test	COMPLETED	0:0	00:09:59	tnode08
+   837251	wmb-metrics.multimark_m24_L2_test+multimark_m24_test	COMPLETED	0:0	00:01:10	tnode04
+   837252	wmb-watermark.multimark_m24_L3_test	COMPLETED	0:0	00:01:46	tnode06
+   837253	wmb-execute.multimark_m24_L3_test	COMPLETED	0:0	00:44:46	tnode06
+   837254	wmb-detect.multimark_m24_L3_test	COMPLETED	0:0	00:24:04	tnode07
+   837255	wmb-metrics.multimark_m24_L3_test	COMPLETED	0:0	00:02:11	tnode04
+   48 jobs COMPLETED with exit 0:0
+## 2. outputs complete (scripts/check_stage_done.py)
+   multimark_m4 L12 watermark: 16/16 cells complete: DONE
+   multimark_m4 L12 execute: 16/16 cells complete: DONE
+   multimark_m4 L12 detect: 16/16 cells complete: DONE
+   multimark_m4 L12 metrics: 16/16 cells complete: DONE
+   multimark_m4 L3 watermark: 8/8 cells complete: DONE
+   multimark_m4 L3 execute: 8/8 cells complete: DONE
+   multimark_m4 L3 detect: 8/8 cells complete: DONE
+   multimark_m4 L3 metrics: 8/8 cells complete: DONE
+   multimark_m8 L12 watermark: 16/16 cells complete: DONE
+   multimark_m8 L12 execute: 16/16 cells complete: DONE
+   multimark_m8 L12 detect: 16/16 cells complete: DONE
+   multimark_m8 L12 metrics: 16/16 cells complete: DONE
+   multimark_m8 L3 watermark: 8/8 cells complete: DONE
+   multimark_m8 L3 execute: 8/8 cells complete: DONE
+   multimark_m8 L3 detect: 8/8 cells complete: DONE
+   multimark_m8 L3 metrics: 8/8 cells complete: DONE
+   multimark_m12 L12 watermark: 16/16 cells complete: DONE
+   multimark_m12 L12 execute: 16/16 cells complete: DONE
+   multimark_m12 L12 detect: 16/16 cells complete: DONE
+   multimark_m12 L12 metrics: 16/16 cells complete: DONE
+   multimark_m12 L3 watermark: 8/8 cells complete: DONE
+   multimark_m12 L3 execute: 8/8 cells complete: DONE
+   multimark_m12 L3 detect: 8/8 cells complete: DONE
+   multimark_m12 L3 metrics: 8/8 cells complete: DONE
+   multimark_m16 L12 watermark: 16/16 cells complete: DONE
+   multimark_m16 L12 execute: 16/16 cells complete: DONE
+   multimark_m16 L12 detect: 16/16 cells complete: DONE
+   multimark_m16 L12 metrics: 16/16 cells complete: DONE
+   multimark_m16 L3 watermark: 8/8 cells complete: DONE
+   multimark_m16 L3 execute: 8/8 cells complete: DONE
+   multimark_m16 L3 detect: 8/8 cells complete: DONE
+   multimark_m16 L3 metrics: 8/8 cells complete: DONE
+   multimark_m20 L12 watermark: 16/16 cells complete: DONE
+   multimark_m20 L12 execute: 16/16 cells complete: DONE
+   multimark_m20 L12 detect: 16/16 cells complete: DONE
+   multimark_m20 L12 metrics: 16/16 cells complete: DONE
+   multimark_m20 L3 watermark: 8/8 cells complete: DONE
+   multimark_m20 L3 execute: 8/8 cells complete: DONE
+   multimark_m20 L3 detect: 8/8 cells complete: DONE
+   multimark_m20 L3 metrics: 8/8 cells complete: DONE
+   multimark_m24 L12 watermark: 8/8 cells complete: DONE
+   multimark_m24 L12 execute: 8/8 cells complete: DONE
+   multimark_m24 L12 detect: 8/8 cells complete: DONE
+   multimark_m24 L12 metrics: 8/8 cells complete: DONE
+   multimark_m24 L3 watermark: 4/4 cells complete: DONE
+   multimark_m24 L3 execute: 4/4 cells complete: DONE
+   multimark_m24 L3 detect: 4/4 cells complete: DONE
+   multimark_m24 L3 metrics: 4/4 cells complete: DONE
+## 3. library copies and freeze records
+   P6 copy unchanged (f204ef4b29b88f30a3a46967d9317469bd2eaecca7bdb37816546eb90d63de9b)
+   [OK] build/patched/multimark_p8 identical to patches/multimark_p8/tree_3ffc8ff.txt (86 files)
+   freeze records of P6 and P8 unchanged (40 files)
+## 4. clean test summary (metrics_L1L2, thresholds L1+L2 frozen in phase 2b); TSV in /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase3/summary_clean_test.tsv
+    m config     lvl model       TPR  FPR_h msgAcc bitAcc    OK%  PART%  FAIL%  Pass1  dP1pp  note
+    4 B_names    L1  deepseek  0.290  0.011  0.278  0.402   23.0   42.9   34.2  0.700   0.00  
+    4 B_names    L1  qwen      0.337  0.011  0.348  0.506   25.6   52.1   22.3  0.765   0.00  
+    4 B_names    L2  deepseek  0.557  0.013  0.612  0.699   49.2   36.7   14.2  0.641   0.00  
+    4 B_names    L2  qwen      0.701  0.016  0.726  0.794   65.1   24.8   10.2  0.697   0.00  
+    4 B_names    L3  deepseek  0.752  0.011  0.684  0.777   71.6   19.0    9.4  0.295   0.55  
+    4 B_names    L3  qwen      0.787  0.014  0.736  0.819   74.1   19.5    6.4  0.344   0.00  
+    4 B_nonames  L1  deepseek  0.155  0.014  0.086  0.229    7.2   50.9   41.9  0.700   0.00  
+    4 B_nonames  L1  qwen      0.147  0.019  0.084  0.236    6.8   54.6   38.6  0.765   0.00  
+    4 B_nonames  L2  deepseek  0.331  0.026  0.236  0.438   19.3   57.9   22.8  0.641   0.00  
+    4 B_nonames  L2  qwen      0.383  0.026  0.275  0.488   23.2   55.1   21.7  0.697   0.00  
+    4 B_nonames  L3  deepseek  0.544  0.010  0.371  0.528   37.9   43.1   19.0  0.297   0.37  
+    4 B_nonames  L3  qwen      0.548  0.011  0.390  0.537   40.2   40.8   19.0  0.344   0.00  
+    4 D_names    L1  deepseek  0.436  0.010  0.620  0.787   43.6   56.0    0.4  0.700   0.00  
+    4 D_names    L1  qwen      0.549  0.013  0.748  0.861   54.9   44.9    0.2  0.765   0.00  
+    4 D_names    L2  deepseek  0.826  0.018  0.892  0.929   82.6   17.3    0.1  0.641   0.00  
+    4 D_names    L2  qwen      0.848  0.010  0.920  0.947   84.8   14.0    1.2  0.697   0.00  
+    4 D_names    L3  deepseek  0.961  0.010  0.945  0.970   96.1    2.7    1.2  0.295   0.55  
+    4 D_names    L3  qwen      0.963  0.006  0.938  0.968   96.3    2.1    1.6  0.344   0.00  
+    4 D_nonames  L1  deepseek  0.162  0.017  0.092  0.240    7.9   52.5   39.6  0.700   0.00  
+    4 D_nonames  L1  qwen      0.163  0.017  0.094  0.245    7.4   54.6   37.9  0.765   0.00  
+    4 D_nonames  L2  deepseek  0.370  0.025  0.255  0.473   21.4   60.7   17.9  0.641   0.00  
+    4 D_nonames  L2  qwen      0.420  0.023  0.290  0.513   25.7   56.1   18.2  0.697   0.00  
+    4 D_nonames  L3  deepseek  0.548  0.011  0.371  0.533   37.9   43.1   19.0  0.295   0.55  
+    4 D_nonames  L3  qwen      0.548  0.008  0.404  0.549   40.4   42.7   16.8  0.344   0.00  
+    8 B_names    L1  deepseek  0.290  0.009  0.053  0.229    3.7   62.2   34.2  0.700   0.00  
+    8 B_names    L1  qwen      0.337  0.009  0.063  0.271    5.1   72.6   22.3  0.765   0.00  
+    8 B_names    L2  deepseek  0.557  0.008  0.270  0.513   17.6   68.2   14.2  0.641   0.00  
+    8 B_names    L2  qwen      0.699  0.010  0.440  0.642   32.3   57.3   10.3  0.697   0.00  
+    8 B_names    L3  deepseek  0.752  0.009  0.383  0.585   40.1   50.5    9.4  0.293   0.73  
+    8 B_names    L3  qwen      0.787  0.013  0.443  0.633   44.9   48.8    6.4  0.344   0.00  
+    8 B_nonames  L1  deepseek  0.155  0.022  0.014  0.132    1.1   57.1   41.9  0.700   0.00  
+    8 B_nonames  L1  qwen      0.147  0.008  0.006  0.129    1.1   60.2   38.6  0.765   0.00  
+    8 B_nonames  L2  deepseek  0.331  0.013  0.055  0.263    3.7   73.6   22.8  0.641   0.00  
+    8 B_nonames  L2  qwen      0.383  0.022  0.048  0.285    3.4   74.9   21.7  0.697   0.00  
+    8 B_nonames  L3  deepseek  0.544  0.008  0.129  0.328   11.7   69.3   19.0  0.297   0.37  
+    8 B_nonames  L3  qwen      0.548  0.008  0.117  0.325   11.5   69.5   19.0  0.344   0.00  
+    8 D_names    L1  deepseek  0.436  0.011  0.178  0.462   11.1   88.5    0.4  0.700   0.00  
+    8 D_names    L1  qwen      0.549  0.004  0.225  0.523   13.1   86.7    0.2  0.765   0.00  
+    8 D_names    L2  deepseek  0.825  0.005  0.611  0.797   47.0   52.8    0.2  0.641   0.00  
+    8 D_names    L2  qwen      0.848  0.007  0.725  0.846   62.6   36.2    1.2  0.697   0.00  
+    8 D_names    L3  deepseek  0.961  0.007  0.762  0.871   78.5   20.2    1.2  0.297   0.37  
+    8 D_names    L3  qwen      0.963  0.008  0.801  0.898   82.3   16.1    1.6  0.344   0.00  
+    8 D_nonames  L1  deepseek  0.162  0.024  0.016  0.139    1.5   58.9   39.6  0.700   0.00  
+    8 D_nonames  L1  qwen      0.163  0.009  0.007  0.135    1.2   60.9   37.9  0.765   0.00  
+    8 D_nonames  L2  deepseek  0.370  0.015  0.058  0.282    4.0   78.1   17.9  0.641   0.00  
+    8 D_nonames  L2  qwen      0.420  0.019  0.058  0.305    3.7   78.1   18.2  0.697   0.00  
+    8 D_nonames  L3  deepseek  0.548  0.008  0.133  0.335   11.9   69.1   19.0  0.297   0.37  
+    8 D_nonames  L3  qwen      0.548  0.007  0.117  0.329   11.9   71.3   16.8  0.344   0.00  
+   12 B_names    L1  deepseek  0.290  0.004  0.012  0.155    0.6   65.3   34.2  0.700   0.00  
+   12 B_names    L1  qwen      0.337  0.004  0.023  0.198    0.4   77.3   22.3  0.765   0.00  
+   12 B_names    L2  deepseek  0.557  0.013  0.116  0.323    6.9   78.8   14.2  0.641   0.00  
+   12 B_names    L2  qwen      0.698  0.013  0.212  0.434   13.8   75.8   10.4  0.697   0.00  
+   12 B_names    L3  deepseek  0.752  0.009  0.248  0.470   22.7   67.9    9.4  0.299   0.18  
+   12 B_names    L3  qwen      0.787  0.009  0.285  0.530   27.5   66.1    6.4  0.344   0.00  
+   12 B_nonames  L1  deepseek  0.155  0.010  0.002  0.083    0.0   58.1   41.9  0.700   0.00  
+   12 B_nonames  L1  qwen      0.147  0.013  0.001  0.090    0.0   61.3   38.6  0.765   0.00  
+   12 B_nonames  L2  deepseek  0.331  0.021  0.017  0.127    0.9   76.3   22.8  0.641   0.00  
+   12 B_nonames  L2  qwen      0.383  0.026  0.006  0.153    1.0   77.3   21.7  0.697   0.00  
+   12 B_nonames  L3  deepseek  0.544  0.008  0.051  0.241    5.3   75.7   19.0  0.297   0.37  
+   12 B_nonames  L3  qwen      0.548  0.011  0.067  0.253    4.3   76.8   19.0  0.344   0.00  
+   12 D_names    L1  deepseek  0.507  0.013  0.050  0.320    2.8   96.8    0.4  0.700   0.00  
+   12 D_names    L1  qwen      0.629  0.011  0.062  0.366    3.2   96.6    0.2  0.765   0.00  
+   12 D_names    L2  deepseek  0.869  0.006  0.339  0.612   21.5   78.3    0.2  0.641   0.00  
+   12 D_names    L2  qwen      0.869  0.022  0.504  0.703   36.5   62.4    1.1  0.697   0.00  
+   12 D_names    L3  deepseek  0.965  0.012  0.523  0.751   55.3   43.4    1.2  0.295   0.55  
+   12 D_names    L3  qwen      0.968  0.015  0.544  0.757   60.8   37.6    1.6  0.344   0.00  
+   12 D_nonames  L1  deepseek  0.162  0.012  0.003  0.087    0.0   60.4   39.6  0.700   0.00  
+   12 D_nonames  L1  qwen      0.163  0.013  0.001  0.094    0.1   62.0   37.9  0.765   0.00  
+   12 D_nonames  L2  deepseek  0.370  0.021  0.017  0.131    0.9   81.2   17.9  0.641   0.00  
+   12 D_nonames  L2  qwen      0.420  0.027  0.012  0.160    1.2   80.5   18.2  0.697   0.00  
+   12 D_nonames  L3  deepseek  0.548  0.008  0.055  0.247    5.3   75.7   19.0  0.297   0.37  
+   12 D_nonames  L3  qwen      0.548  0.011  0.067  0.257    4.3   78.9   16.8  0.344   0.00  
+   16 B_names    L1  deepseek  0.290  0.004  0.006  0.116    0.3   65.5   34.2  0.700   0.00  
+   16 B_names    L1  qwen      0.337  0.009  0.003  0.139    0.1   77.6   22.3  0.765   0.00  
+   16 B_names    L2  deepseek  0.557  0.009  0.042  0.220    2.1   83.7   14.2  0.641   0.00  
+   16 B_names    L2  qwen      0.699  0.025  0.074  0.289    6.8   82.8   10.3  0.697   0.00  
+   16 B_names    L3  deepseek  0.752  0.007  0.147  0.407   13.8   76.8    9.4  0.299   0.18  
+   16 B_names    L3  qwen      0.787  0.015  0.190  0.442   16.3   77.3    6.4  0.344   0.00  
+   16 B_nonames  L1  deepseek  0.098  0.003  0.000  0.066    0.0   58.1   41.9  0.700   0.00  
+   16 B_nonames  L1  qwen      0.147  0.016  0.000  0.067    0.0   61.4   38.6  0.765   0.00  
+   16 B_nonames  L2  deepseek  0.259  0.011  0.001  0.141    0.1   77.2   22.8  0.641   0.00  
+   16 B_nonames  L2  qwen      0.383  0.030  0.003  0.152    0.2   78.1   21.7  0.697   0.00  
+   16 B_nonames  L3  deepseek  0.459  0.003  0.025  0.201    2.8   78.2   19.0  0.302  -0.18  
+   16 B_nonames  L3  qwen      0.548  0.011  0.005  0.193    2.7   78.4   19.0  0.344   0.00  
+   16 D_names    L1  deepseek  0.436  0.005  0.009  0.228    0.9   98.7    0.4  0.700   0.00  
+   16 D_names    L1  qwen      0.629  0.012  0.016  0.259    0.8   99.0    0.2  0.765   0.00  
+   16 D_names    L2  deepseek  0.826  0.005  0.164  0.354   12.2   87.7    0.1  0.641   0.00  
+   16 D_names    L2  qwen      0.868  0.013  0.265  0.472   21.7   77.1    1.2  0.697   0.00  
+   16 D_names    L3  deepseek  0.961  0.007  0.333  0.628   35.1   63.7    1.2  0.299   0.18  
+   16 D_names    L3  qwen      0.968  0.013  0.417  0.668   39.5   58.9    1.6  0.344   0.00  
+   16 D_nonames  L1  deepseek  0.107  0.003  0.000  0.070    0.0   60.4   39.6  0.700   0.00  
+   16 D_nonames  L1  qwen      0.163  0.016  0.000  0.072    0.0   62.1   37.9  0.765   0.00  
+   16 D_nonames  L2  deepseek  0.276  0.007  0.001  0.153    0.1   82.0   17.9  0.641   0.00  
+   16 D_nonames  L2  qwen      0.420  0.031  0.003  0.162    0.2   81.5   18.2  0.697   0.00  
+   16 D_nonames  L3  deepseek  0.459  0.003  0.025  0.204    2.8   78.2   19.0  0.299   0.18  
+   16 D_nonames  L3  qwen      0.548  0.012  0.005  0.195    2.7   80.5   16.8  0.344   0.00  
+   20 B_names    L1  deepseek  0.290  0.009  0.001  0.103    0.0   65.8   34.2  0.700   0.00  
+   20 B_names    L1  qwen      0.337  0.008  0.000  0.126    0.0   77.7   22.3  0.765   0.00  
+   20 B_names    L2  deepseek  0.557  0.013  0.017  0.233    1.3   84.5   14.2  0.641   0.00  
+   20 B_names    L2  qwen      0.701  0.007  0.039  0.330    3.8   86.0   10.2  0.697   0.00  
+   20 B_names    L3  deepseek  0.752  0.009  0.066  0.358   10.1   80.5    9.4  0.299   0.18  
+   20 B_names    L3  qwen      0.787  0.009  0.099  0.395    9.4   84.2    6.4  0.344   0.00  
+   20 B_nonames  L1  deepseek  0.155  0.010  0.000  0.057    0.0   58.1   41.9  0.700   0.00  
+   20 B_nonames  L1  qwen      0.147  0.004  0.000  0.060    0.0   61.4   38.6  0.765   0.00  
+   20 B_nonames  L2  deepseek  0.331  0.029  0.001  0.089    0.1   77.2   22.8  0.641   0.00  
+   20 B_nonames  L2  qwen      0.383  0.009  0.002  0.100    0.1   78.2   21.7  0.697   0.00  
+   20 B_nonames  L3  deepseek  0.544  0.010  0.012  0.177    1.6   79.4   19.0  0.299   0.18  
+   20 B_nonames  L3  qwen      0.548  0.007  0.007  0.169    0.7   80.3   19.0  0.344   0.00  
+   20 D_names    L1  deepseek  0.436  0.008  0.003  0.197    0.4   99.2    0.4  0.700   0.00  
+   20 D_names    L1  qwen      0.629  0.009  0.004  0.223    0.4   99.4    0.2  0.765   0.00  
+   20 D_names    L2  deepseek  0.825  0.008  0.072  0.448    9.4   90.4    0.2  0.641   0.00  
+   20 D_names    L2  qwen      0.867  0.013  0.158  0.546   13.0   85.7    1.3  0.697   0.00  
+   20 D_names    L3  deepseek  0.961  0.009  0.188  0.571   26.6   72.2    1.2  0.297   0.37  
+   20 D_names    L3  qwen      0.968  0.013  0.238  0.597   32.8   65.6    1.6  0.344   0.00  
+   20 D_nonames  L1  deepseek  0.162  0.013  0.000  0.060    0.0   60.4   39.6  0.700   0.00  
+   20 D_nonames  L1  qwen      0.163  0.004  0.000  0.063    0.0   62.1   37.9  0.765   0.00  
+   20 D_nonames  L2  deepseek  0.370  0.028  0.001  0.097    0.1   82.0   17.9  0.641   0.00  
+   20 D_nonames  L2  qwen      0.420  0.008  0.003  0.108    0.1   81.7   18.2  0.697   0.00  
+   20 D_nonames  L3  deepseek  0.548  0.010  0.012  0.180    1.6   79.4   19.0  0.297   0.37  
+   20 D_nonames  L3  qwen      0.548  0.007  0.007  0.172    0.7   82.4   16.8  0.344   0.00  
+   24 B_names    L1  deepseek  0.290  0.003  0.000  0.094    0.0   65.8   34.2  0.700   0.00  P6
+   24 B_names    L1  qwen      0.337  0.012  0.000  0.114    0.0   77.7   22.3  0.765   0.00  P6
+   24 B_names    L2  deepseek  0.557  0.007  0.003  0.188    0.8   85.0   14.2  0.641   0.00  P6
+   24 B_names    L2  qwen      0.701  0.014  0.018  0.276    2.8   87.1   10.2  0.697   0.00  P6
+   24 B_names    L3  deepseek  0.752  0.011  0.035  0.303    7.6   83.0    9.4  0.295   0.55  P6
+   24 B_names    L3  qwen      0.787  0.014  0.037  0.329    7.1   86.5    6.4  0.344   0.00  P6
+   24 B_nonames  L1  deepseek  0.155  0.008  0.000  0.051    0.0   58.1   41.9  0.700   0.00  
+   24 B_nonames  L1  qwen      0.147  0.008  0.000  0.053    0.0   61.4   38.6  0.765   0.00  
+   24 B_nonames  L2  deepseek  0.331  0.021  0.001  0.075    0.1   77.2   22.8  0.641   0.00  
+   24 B_nonames  L2  qwen      0.383  0.021  0.002  0.088    0.1   78.2   21.7  0.697   0.00  
+   24 B_nonames  L3  deepseek  0.544  0.011  0.000  0.143    0.9   80.1   19.0  0.295   0.55  
+   24 B_nonames  L3  qwen      0.548  0.007  0.000  0.139    0.0   81.0   19.0  0.344   0.00  
+   24 D_names    L1  deepseek  0.436  0.003  0.002  0.184    0.1   99.4    0.4  0.700   0.00  P6
+   24 D_names    L1  qwen      0.549  0.006  0.001  0.203    0.0   99.7    0.2  0.765   0.00  P6
+   24 D_names    L2  deepseek  0.825  0.013  0.024  0.343    5.8   94.0    0.2  0.641   0.00  P6
+   24 D_names    L2  qwen      0.847  0.017  0.062  0.427    8.9   89.8    1.3  0.697   0.00  P6
+   24 D_names    L3  deepseek  0.961  0.009  0.119  0.496   17.4   81.4    1.2  0.299   0.18  P6
+   24 D_names    L3  qwen      0.963  0.010  0.144  0.517   21.8   76.6    1.6  0.344   0.00  P6
+   24 D_nonames  L1  deepseek  0.162  0.004  0.000  0.054    0.0   60.4   39.6  0.700   0.00  
+   24 D_nonames  L1  qwen      0.163  0.006  0.000  0.056    0.0   62.1   37.9  0.765   0.00  
+   24 D_nonames  L2  deepseek  0.370  0.015  0.001  0.079    0.1   82.0   17.9  0.641   0.00  
+   24 D_nonames  L2  qwen      0.420  0.018  0.002  0.093    0.1   81.7   18.2  0.697   0.00  
+   24 D_nonames  L3  deepseek  0.548  0.007  0.000  0.145    0.9   80.1   19.0  0.302  -0.18  
+   24 D_nonames  L3  qwen      0.548  0.007  0.000  0.140    0.0   83.2   16.8  0.344   0.00  
+   P8 rows 132 (expected 132 = 22 configurations x 3 levels x 2 models); P6 reference rows 12 (expected 12)
+## result: PHASE 3 PASSED (clean test complete: 22 configurations x L1 L2 L3 x 2 models; m24 with names = P6)

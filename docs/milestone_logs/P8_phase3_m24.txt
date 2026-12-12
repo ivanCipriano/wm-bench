@@ -1,0 +1,80 @@
+# P8 phase 3, block of multimark_m24 (ADR-020: clean test L1+L2 and L3 ClassEval), 2026-12-12T12:24:45+01:00, lnode01; HEAD 9dfbc12 = origin/posthoc-multimark
+## 1. guards passed: branch posthoc-multimark, tracked files clean, no jobs queued, gitlink and checkout at b2b6c18
+   P6 copy unchanged (f204ef4b29b88f30a3a46967d9317469bd2eaecca7bdb37816546eb90d63de9b)
+   [OK] build/patched/multimark_p8 identical to patches/multimark_p8/tree_3ffc8ff.txt (86 files)
+   freeze records of P6 and P8 unchanged (40 files of /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase2b/freeze_after.sha256)
+   L3 image /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/containers/sandbox_l3.sif (sha256 432fd0442437b029) and sandbox_l3_dir present
+## 2. previous block (multimark_m20)
+   837134	wmb-watermark.multimark_m20_L2_test+multimark_m20_test	COMPLETED	0:0	00:10:45	tnode04
+   837135	wmb-execute.multimark_m20_L2_test+multimark_m20_test	COMPLETED	0:0	00:31:59	tnode04
+   837136	wmb-detect.multimark_m20_L2_test+multimark_m20_test	COMPLETED	0:0	00:21:04	tnode08
+   837137	wmb-metrics.multimark_m20_L2_test+multimark_m20_test	COMPLETED	0:0	00:02:16	tnode04
+   837138	wmb-watermark.multimark_m20_L3_test	COMPLETED	0:0	00:05:13	tnode06
+   837139	wmb-execute.multimark_m20_L3_test	COMPLETED	0:0	01:29:29	tnode06
+   837140	wmb-detect.multimark_m20_L3_test	COMPLETED	0:0	00:53:51	tnode07
+   837141	wmb-metrics.multimark_m20_L3_test	COMPLETED	0:0	00:03:58	tnode04
+   multimark_m20 L12 watermark: 16/16 cells complete: DONE
+   multimark_m20 L12 execute: 16/16 cells complete: DONE
+   multimark_m20 L12 detect: 16/16 cells complete: DONE
+   multimark_m20 L12 metrics: 16/16 cells complete: DONE
+   multimark_m20 L3 watermark: 8/8 cells complete: DONE
+   multimark_m20 L3 execute: 8/8 cells complete: DONE
+   multimark_m20 L3 detect: 8/8 cells complete: DONE
+   multimark_m20 L3 metrics: 8/8 cells complete: DONE
+## 3. outputs of multimark_m24 must not exist yet
+   multimark_m24 L12 watermark: 0/8 cells complete: NOT DONE
+   multimark_m24 L12 execute: 0/8 cells complete: NOT DONE
+   multimark_m24 L12 detect: 0/8 cells complete: NOT DONE
+   multimark_m24 L12 metrics: 0/8 cells complete: NOT DONE
+   multimark_m24 L3 watermark: 0/4 cells complete: NOT DONE
+   multimark_m24 L3 execute: 0/4 cells complete: NOT DONE
+   multimark_m24 L3 detect: 0/4 cells complete: NOT DONE
+   multimark_m24 L3 metrics: 0/4 cells complete: NOT DONE
+## 4. dry runs (nothing submitted): 1 job per stage and level group
+   watermark L12: 1 SLURM job(s) for 8 cell(s) planned (dry run)
+   execute L12: 1 SLURM job(s) for 8 cell(s) planned (dry run)
+   detect L12: 1 SLURM job(s) for 8 cell(s) planned (dry run)
+   metrics L12: 1 SLURM job(s) for 8 cell(s) planned (dry run)
+   watermark L3: 1 SLURM job(s) for 4 cell(s) planned (dry run)
+   execute L3: 1 SLURM job(s) for 4 cell(s) planned (dry run)
+   detect L3: 1 SLURM job(s) for 4 cell(s) planned (dry run)
+   metrics L3: 1 SLURM job(s) for 4 cell(s) planned (dry run)
+   jobs to submit: 8 (max 10, queue empty)
+## 5. submission
+   SLURM job 837248 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 8 cell(s) submitted
+   SLURM job 837249 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 8 cell(s) submitted
+   SLURM job 837250 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 8 cell(s) submitted
+   SLURM job 837251 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 8 cell(s) submitted
+   SLURM job 837252 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 4 cell(s) submitted
+   SLURM job 837253 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 4 cell(s) submitted
+   SLURM job 837254 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 4 cell(s) submitted
+   SLURM job 837255 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 4 cell(s) submitted
+   job ids saved in /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase3/jobs_m24.txt:
+     watermark multimark_m24 L12 837248
+     execute multimark_m24 L12 837249
+     detect multimark_m24 L12 837250
+     metrics multimark_m24 L12 837251
+     watermark multimark_m24 L3 837252
+     execute multimark_m24 L3 837253
+     detect multimark_m24 L3 837254
+     metrics multimark_m24 L3 837255
+   queue now:
+          JOBID                                               NAME    STATE               REASON
+         837255                  wmb-metrics.multimark_m24_L3_test  PENDING           Dependency
+         837254                   wmb-detect.multimark_m24_L3_test  PENDING           Dependency
+         837253                  wmb-execute.multimark_m24_L3_test  PENDING           Dependency
+         837251 wmb-metrics.multimark_m24_L2_test+multimark_m24_te  PENDING           Dependency
+         837250 wmb-detect.multimark_m24_L2_test+multimark_m24_tes  PENDING           Dependency
+         837249 wmb-execute.multimark_m24_L2_test+multimark_m24_te  PENDING           Dependency
+         837252                wmb-watermark.multimark_m24_L3_test  RUNNING                 None
+         837248 wmb-watermark.multimark_m24_L2_test+multimark_m24_  RUNNING                 None
+## result: PHASE 3 BLOCK multimark_m24 SUBMITTED (8 jobs; per group watermark -> execute and detect -> metrics, afterany)
+   next: wait until squeue is empty, then run the next block; no git pull or commit meanwhile
