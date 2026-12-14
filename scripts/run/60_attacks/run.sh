@@ -56,7 +56,7 @@ case "$STEP" in
     *) usage >&2; run_die "unknown step: $STEP" ;;
 esac
 if [ "$STEP" != pools ]; then
-    [[ "${ARGS[1]}" =~ ^T[0-9]+\.[0-9]+(,T[0-9]+\.[0-9]+)*$ ]] \
+    [[ "${ARGS[1]}" =~ ^T[0-9]+\.[0-9]+[a-z]*(,T[0-9]+\.[0-9]+[a-z]*)*$ ]] \
         || run_die "'${ARGS[1]}' is not a list of attack IDs (e.g. T1.4 or T1.1,T1.2)"
 fi
 run_phase_start 60_attacks "$STEP"
