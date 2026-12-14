@@ -253,7 +253,245 @@ bash scripts/run/00_setup/run.sh tools --run
 
 ## 7. Phases
 
-*This section is completed in a following commit, phase by phase.*
+### 7.0 How the phase scripts work
+
+Every phase is one script, `scripts/run/<NN>_<name>/run.sh STEP [ARGS]`, run from `$REPO` on the
+login node. [`scripts/run/README.md`](scripts/run/README.md) describes them in detail; in short:
+
+- **Show first.** Without `--run` a script only prints the plan: the exact command, the SLURM
+  jobs and the cells of each job (`bench submit --dry-run`). Nothing is submitted or written.
+- **The original commands.** Phases 10–70 call, unchanged, the `scripts/submit_*.sh` scripts that
+  produced the original results (they hold the languages of each method, the splits and the
+  sources). The table in `scripts/run/README.md` maps each step to its historical script.
+- **Queue.** At most 10 jobs per user. With `--run` the script stops, without calling anything,
+  when no slot is free, and stops when the plan has more jobs than free slots. `JOBS` (default: the
+  free slots) is the number of parallel jobs per resource profile: a submission with CPU and GPU
+  cells can create up to `2 × JOBS` jobs, which the plan shows.
+- **Nothing is recomputed or overwritten.** A cell whose outputs are all complete is skipped
+  by the job. `force=true`, `--allow-concurrent` and the `FORCE` variable are refused, and
+  `bench submit` refuses jobs that could run the same cells as jobs already queued.
+- **Logs.** With `--run` the output is copied to a new file
+  `$WMB/logs/run/<phase>_<step>_<YYYYMMDD_HHMMSS>.log`. Job logs are in
+  `$WMB/artifacts/_slurm/<stage>/<job id>/`.
+- **K/M.** Steps with many cells take a share `K/M`: `1/1` runs all the cells; `1/2` and `2/2`
+  split them between two people. The shares are disjoint and deterministic.
+- **Checking a phase.** A job that left the queue has finished its cells only if the `status`
+  step of its phase reports the step `COMPLETE`. Otherwise the same command is run again, and it
+  resumes from the completed cells.
+
+Indicative times below are the allocated time of the original jobs (`sacct`, jobs of one of the
+two users from September 2026; earlier milestones and the jobs of the other user are not
+included), or the estimates written in the logs. They depend on the queue and on the GPU type.
+
+| Phase | Script | Milestones | Reported numbers (`docs/milestone_logs/`) |
+|---|---|---|---|
+| 00 | `00_setup` | M0, M1 | `M0_cluster.txt`, `M1_cluster.txt` (checks only) |
+| 10 | `10_data` | M2, M9, M13 | `M2_cluster.txt`, `M9_l2_baseline.txt`, `M13_l3_baseline.txt` |
+| 20 | `20_baseline` | M3, M4, M9, M13 | `M3_cluster.txt`, `M4_cluster.txt`, `M9_l2_baseline.txt`, `M13_l3_baseline.txt` |
+| 30 | `30_dev_watermark` | M6, M7 | `M6_summary.md`, `M7_summary.md`, `M7_metrics.txt` |
+| 40 | `40_hpo` | M8, M9 | `M8_summary.md`, `M8_hpo_<method>.txt`, `M9_hpo_final_<method>.txt` |
+| 50 | `50_test` | M10, M13 | `M10_freeze_<method>.txt`, `M10_test_<method>.txt` |
+| 60 | `60_attacks` | M10, M11 | `M10_attacks_<method>.txt`, `M11_attacks_<attack>_<method>.txt`, `M11_summary.md` |
+| 70 | `70_imperceptibility` | M12 | `M12_<method>.txt`, `M12_acw_format.txt` |
+| 80 | `80_reports` | M14 | report tables and figures |
+
+The order is the order of the phases. Inside a phase, the order of the steps is given in its
+`--help`. Methods go one at a time: `METHOD` is one of `sweet`, `acw`, `stone`, `promptmark`,
+`mcgmark` (`python scripts/run/lib/matrix.py methods`).
+
+### 7.1 Phase 00: setup and checks
+
+Sections 3, 5 and 6. Once per checkout:
+
+```bash
+bash scripts/run/00_setup/run.sh all --run        # submodules, patches, contracts, tools, sandbox, doctor
+SANDBOX=l3 bash scripts/run/00_setup/run.sh sandbox --run
+bash scripts/run/00_setup/run.sh selftest --run   # 1 CPU job, a few minutes, no model and no data
+```
+
+`selftest` checks that jobs start, read the configuration and write an artifact with its
+manifest. With `--test-root` it writes into a new folder `$WMB/_prove_pulizia/<timestamp>/`
+and checks that the jobs run the code of this checkout.
+
+### 7.2 Phase 10: data
+
+```bash
+bash scripts/run/10_data/run.sh l1 --run   # bench submit --jobs 1 stage=prepare_data levels=[L1]
+bash scripts/run/10_data/run.sh l2 --run   # scripts/submit_l2.sh data
+bash scripts/run/10_data/run.sh l3 --run   # scripts/submit_l3.sh data
+bash scripts/run/10_data/run.sh status
+```
+
+- Produces the problems, splits and negatives of each level and language
+  (`$WMB/artifacts/data/problems/<level>_<language>.parquet` and related files); L2 also writes the
+  combined dev negatives of L1+L2.
+- One CPU job per level, about 10 minutes (longest original job: 12 min).
+- The CodeNet selection of L2 (ADR-011) is already in
+  [`configs/dataset/codenet_selected.yaml`](configs/dataset/codenet_selected.yaml). It was made
+  with `sbatch scripts/m9_codenet_select.sh` (one CPU job, about 1 h). That script is not called
+  from `scripts/run/`: it runs in the original checkout and rewrites three logs of
+  `docs/milestone_logs/`.
+
+### 7.3 Phase 20: baseline generation and execution
+
+```bash
+bash scripts/run/20_baseline/run.sh l1 1/1 --run           # GPU
+bash scripts/run/20_baseline/run.sh groundtruth --run      # 1 CPU job, about 1 min
+bash scripts/run/20_baseline/run.sh execute_l1 1/1 --run   # after groundtruth and l1
+bash scripts/run/20_baseline/run.sh l2_canonical --run
+bash scripts/run/20_baseline/run.sh l2_baseline --run      # GPU
+bash scripts/run/20_baseline/run.sh l2_execute --run       # after l2_baseline
+bash scripts/run/20_baseline/run.sh l3_canonical --run     # needs sandbox_l3
+bash scripts/run/20_baseline/run.sh l3_baseline --run      # GPU; MODELS=<model> to split between users
+bash scripts/run/20_baseline/run.sh l3_execute --run       # after l3_baseline
+bash scripts/run/20_baseline/run.sh status
+```
+
+- Produces the unwatermarked samples of both models (6 per prompt on L1) and their test
+  results.
+- Times: baseline generation jobs took up to 3.2 h each on GPU (15 jobs, 10 GPU-hours in all);
+  execution jobs up to about 2 h each on CPU (0.5–4 s per problem, `M4_cluster.txt`).
+- Reported numbers: extraction rates (`M3_cluster.txt`), Pass@1 of the canonical solutions
+  (100%) and of the baseline with confidence intervals (`M4_cluster.txt:3491-3535`), and the L2
+  and L3 baselines (`M9_l2_baseline.txt`, `M13_l3_baseline.txt`; `80_reports/run.sh l3`).
+- The logs `M3_cluster.txt` and `M4_cluster.txt` were completed by `scripts/close_m3.sh` and
+  `close_m4.sh` (section 8): do not run them again. Their reports are printed by
+  `scripts/report_baseline.py` and `scripts/report_execution.py`.
+
+### 7.4 Phase 30: watermarked generation and detection on L1 dev (default configuration)
+
+For each method, with its default hyper-parameters:
+
+```bash
+bash scripts/run/30_dev_watermark/run.sh promptmark_freq --run         # once, before PromptMark
+bash scripts/run/30_dev_watermark/run.sh watermark METHOD 1/1 --run
+bash scripts/run/30_dev_watermark/run.sh twin mcgmark 1/1 --run        # MCGMark only (D20, D25)
+bash scripts/run/30_dev_watermark/run.sh execute METHOD 1/1 --run      # after watermark
+bash scripts/run/30_dev_watermark/run.sh detect METHOD 1/1 --run       # after watermark
+bash scripts/run/30_dev_watermark/run.sh calibrate METHOD --run        # after detect
+bash scripts/run/30_dev_watermark/run.sh metrics METHOD --run          # after execute and calibrate
+bash scripts/run/30_dev_watermark/run.sh report METHOD
+```
+
+- Produces watermarked samples, their Pass@1, detection scores of positives and negatives,
+  provisional thresholds on the human dev negatives and metrics with confidence intervals.
+- Times: watermarked generation on GPU from minutes to about 5.5 h per job (ACW runs on CPU:
+  about 1 h 10 min with 2 jobs, `M6_summary.md`); detection with ACW on CPU takes the longest
+  (jobs up to 7 h).
+- Reported numbers: `M7_summary.md:130-174` and `M7_metrics.txt` (`report` step).
+- The oracle checks of M5–M6 (`scripts/oracle_stone.sh`, `scripts/oracle_method.sh`) verify the
+  integration of each method against its original code; they are not needed to reproduce the
+  numbers.
+
+### 7.5 Phase 40: hyper-parameter search (L1 dev, then L2 dev and final choice)
+
+For each method, first on L1, then on L2:
+
+```bash
+bash scripts/run/40_hpo/run.sh l1 trajectories promptmark 1/1 --run   # PromptMark only (ADR-009)
+bash scripts/run/40_hpo/run.sh l1 watermark METHOD 1/1 --run
+bash scripts/run/40_hpo/run.sh l1 execute METHOD 1/1 --run
+bash scripts/run/40_hpo/run.sh l1 detect METHOD 1/1 --run
+bash scripts/run/40_hpo/run.sh l1 calibrate METHOD --run
+bash scripts/run/40_hpo/run.sh l1 tune METHOD --run
+bash scripts/run/40_hpo/run.sh status l1 METHOD
+# the same with l2 (plus 'l2 twin mcgmark 1/1' first): final thresholds and choice on L1+L2
+```
+
+- Produces one set of samples, scores and thresholds per configuration of
+  `configs/hpo/<method>.yaml`; `tune` writes the chosen configuration (provisional on L1, final on
+  L1+L2 in `hpo/selected_L1L2`, with thresholds in `thresholds/.../L1L2/`). Configurations already
+  done (e.g. the default of phase 30) are skipped.
+- Times: estimated cost of the grids of M8+M9 (`docs/hpo_grids.md`): SWEET about 116 GPU-hours,
+  STONE 17, PromptMark 50, ACW 33 CPU-hours; costs per sample in `M8_cost.txt`.
+- Reported numbers: `M8_summary.md:308-329`, `M8_hpo_<method>.txt` and
+  `M9_hpo_final_<method>.txt` (`80_reports/run.sh hpo --method METHOD [--final]`).
+- SWEET was extended with a larger grid (D31). That extension ran in the closing chains (section 7.6).
+
+### 7.6 Phase 50: freeze and L1 test
+
+```bash
+bash scripts/run/50_test/run.sh freeze METHOD --run            # login node, seconds
+bash scripts/run/50_test/run.sh twin mcgmark 1/1 --run         # MCGMark only
+bash scripts/run/50_test/run.sh watermark METHOD 1/1 --run
+bash scripts/run/50_test/run.sh execute METHOD 1/1 --run       # after watermark
+bash scripts/run/50_test/run.sh detect METHOD 1/1 --run        # after watermark
+bash scripts/run/50_test/run.sh metrics METHOD --run           # after execute and detect
+bash scripts/run/50_test/run.sh status METHOD
+```
+
+- `freeze` writes `$WMB/artifacts/freeze/<method>.json` (ADR-013): the final configuration and
+  the sha256 of the selection and thresholds of each cell. A method already frozen is not frozen
+  again: the command prints the existing record. Without a freeze record the test phase refuses
+  to plan.
+- Times: watermarked generation of the test split up to about 4 h per GPU job (MCGMark).
+- Reported numbers: `M10_freeze_<method>.txt`, `M10_test_<method>.txt`
+  (`80_reports/run.sh metrics --method METHOD --split test --final`).
+- **Closing chains.** The SWEET extension (D31), the freeze and test of SWEET, the methods on L2
+  test and L3, and T2.4k were run as dependent chains with `python scripts/chains.py run|loop
+  --owner <name>` (`src/bench/chains.py`; plan in `M13_M14_plan.md`, estimated cost in
+  `M13_closing_cost_4.txt`). `scripts/run/` does not start them: `chains.py` re-runs the SWEET
+  choice with `force=true` when its state files in `$WMB/logs/chains/` do not record it as done.
+  Their state is shown by `bash scripts/run/50_test/run.sh chains_status`.
+
+### 7.7 Phase 60: attacks
+
+After phase 50, for a frozen method:
+
+```bash
+bash scripts/run/60_attacks/run.sh pools --run                         # once, before T1.3/T1.4
+bash scripts/run/60_attacks/run.sh attack METHOD T1.4 1/1 --run
+bash scripts/run/60_attacks/run.sh execute METHOD T1.4 1/1 --run       # after attack
+bash scripts/run/60_attacks/run.sh detect METHOD T1.4 1/1 --run        # after attack
+bash scripts/run/60_attacks/run.sh metrics METHOD T1.4 --run           # after execute and detect
+bash scripts/run/60_attacks/run.sh status METHOD T1.4
+```
+
+- Attacks and their grids are in `configs/attack/*.yaml` (ADR-012, ADR-014): T1.1–T1.5, T2.1,
+  T2.2 (attacker LLM on GPU; pilot `scripts/pilot_t2_2_cpp.sh` first), T2.4, T3.1 (second key;
+  steps `k2_*`), T4.1. T2.3 is disabled. Several attacks can be given at once (`T1.1,T1.2`).
+  The negative control of T2.2 (D34) uses the steps `control_attack all`, `control_detect` and
+  `control_metrics`.
+- `AFTER=attack` (or `AFTER=execute,detect`) makes the jobs wait for the jobs of an earlier step.
+- Times: attack jobs up to about 4 h (GPU attacks); detection of attacked ACW samples on CPU
+  up to 7 h per job. T3.1 estimates in `M11_t3_1_cost.txt`.
+- Reported numbers: `M10_attacks_<method>.txt`, `M11_attacks_<attack>_<method>.txt`,
+  `M11_t2_2_control_*.txt` (`80_reports/run.sh attacks|control METHOD ATTACKS`).
+- The attack tools must be installed first (phase 00 `tools`). ACW needs a valid Sourcery token
+  in its environment.
+
+### 7.8 Phase 70: imperceptibility and capacity
+
+```bash
+bash scripts/run/70_imperceptibility/run.sh perplexity METHOD 1/1 --run   # GPU
+bash scripts/run/70_imperceptibility/run.sh logreg METHOD 1/1 --run       # CPU
+bash scripts/run/70_imperceptibility/run.sh unixcoder METHOD 1/1 --run    # GPU
+bash scripts/run/70_imperceptibility/run.sh metrics METHOD --run          # after the three above
+bash scripts/run/70_imperceptibility/run.sh status METHOD
+```
+
+- ACW also has `logreg_fmtfree`, `unixcoder_fmtfree` and `acw_format` (ADR-015 section 7).
+- Times: perplexity a few minutes per job; UniXcoder up to about 1.5 h per job; logreg and metrics
+  minutes.
+- Reported numbers: `M12_<method>.txt`, `M12_acw_format.txt` (`80_reports/run.sh m12 METHOD`).
+
+### 7.9 Phase 80: reports
+
+Read-only steps print the tables of the logs again from the artifacts:
+
+```bash
+bash scripts/run/80_reports/run.sh metrics --method METHOD --split test --final
+bash scripts/run/80_reports/run.sh hpo --method METHOD --final
+bash scripts/run/80_reports/run.sh attacks METHOD T1.4
+bash scripts/run/80_reports/run.sh m12 METHOD
+bash scripts/run/80_reports/run.sh l3
+bash scripts/run/80_reports/run.sh final "$WMB/report_<date>" --run   # tables and figures (M14)
+```
+
+`final` runs `scripts/report.py --out DIR` into a folder that must not exist yet. It builds the
+CSV and LaTeX tables, the figures and a README with the exclusions and deviations of
+[`configs/report/annotations.yaml`](configs/report/annotations.yaml). It never writes into the
+artifacts or into the repository.
 
 ## 8. Known deviations and limits of reproducibility
 
@@ -292,11 +530,12 @@ A new method is added without changing the existing phases:
 4. **Adapter and shim.** Add the adapter in `src/bench/methods/adapters/` (it runs in
    `bench-core`) and the shim in `shims/bench_shims/<method>/` (it runs in the method
    environment; Python ≥ 3.9). The worker protocol is described in ADR-008.
-5. **Phases.** The scripts in `scripts/run/` read the list of methods and their languages from the
-   configuration (`scripts/run/lib/matrix.py`), so the new method is included in every phase
-   without editing the scripts.
-
-A new phase is added as a new folder `scripts/run/<NN>_<name>/run.sh`, using a number that is not
-taken (phases are numbered in tens, so there is room between existing phases). It reuses
-`scripts/run/lib/common.sh` for the checks and for `bench submit`, and gets its own section here
-and in `scripts/run/README.md`.
+5. **Phases.** The scripts in `scripts/run/` read the list of methods from the configuration
+   (`scripts/run/lib/matrix.py`). The historical `scripts/submit_*.sh` scripts they call list
+   the languages of the five original methods and refuse other methods: for a new method, add
+   new phase folders (step 6) with their own `bench submit` commands, using `run_bench_submit` of
+   `scripts/run/lib/common.sh`, instead of editing the historical scripts.
+6. **New phases.** A new phase is a new folder `scripts/run/<NN>_<name>/run.sh`, with a number
+   that is not taken (phases are numbered in tens, so there is room between existing phases). It
+   reuses `scripts/run/lib/common.sh` for the checks and for `bench submit`, and gets its own
+   section here and in `scripts/run/README.md`.
