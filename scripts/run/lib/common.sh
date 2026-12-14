@@ -15,6 +15,8 @@
 
 # ---------------------------------------------------------------- settings
 WMB="${WMB:-/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench}"
+USER="${USER:-$(id -un)}"
+export USER
 RUN_MAX_JOBS=10
 RUN_PYTHON_VERSION="3.11"
 RUN_LOG_DIR="${RUN_LOG_DIR:-$WMB/logs/run}"
@@ -43,6 +45,11 @@ run_die() {
 run_parse_common() {
     RUN_ARGS=()
     local arg
+    # Two historical scripts recompute completed results when FORCE=1 (submit_hpo_l2.sh tune,
+    # submit_l3.sh data): refuse FORCE whatever its value, before anything is called.
+    if [ -n "${FORCE+x}" ]; then
+        run_die "the FORCE variable is set ('$FORCE'): unset it (unset FORCE); these scripts never recompute completed results"
+    fi
     for arg in "$@"; do
         case "$arg" in
             --run) RUN_MODE="run" ;;
@@ -199,4 +206,117 @@ run_bench_submit() {
     [ "$njobs" -gt 0 ] || { run_info "nothing to submit"; return 0; }
     run_require_slots "$njobs"
     bench submit "$@" ${BENCH_OVERRIDES[@]+"${BENCH_OVERRIDES[@]}"}
+}
+
+# ---------------------------------------------------------------- argument checks
+# Stop unless exactly $1 arguments were given (RUN_ARGS without the step), else print $2.
+run_expect_args() {
+    local want="$1" usage_line="$2"
+    shift 2
+    [ "$#" -eq "$want" ] || run_die "wrong arguments; usage: $usage_line"
+}
+
+# Stop unless $1 is a share K/M or K/M:k/m (see bench submit --share).
+run_check_share() {
+    [[ "$1" =~ ^[0-9]+/[0-9]+(:[0-9]+/[0-9]+)?$ ]] \
+        || run_die "'$1' is not a share: expected K/M (e.g. 1/1 or 1/2) or K/M:k/m"
+}
+
+# Stop unless $1 is a method of the configuration (scripts/run/lib/matrix.py methods).
+run_check_method() {
+    local methods
+    methods=" $(python "$RUN_REPO_ROOT/scripts/run/lib/matrix.py" methods) " \
+        || run_die "cannot read the methods from the configuration"
+    case "$methods" in
+        *" $1 "*) ;;
+        *) run_die "unknown method '$1'; methods:$methods" ;;
+    esac
+}
+
+# ---------------------------------------------------------------- historical submit scripts
+# Phases 10-80 call the scripts/submit_*.sh scripts that produced the results, unchanged:
+#   run_historical <submit_ids file or -> scripts/submit_X.sh <arguments...>
+# 1. in run mode, stop if no queue slot is free (those scripts would still submit one job);
+# 2. JOBS = $JOBS if set, else the free slots (at least 1 for a plan);
+# 3. print and run the script with --dry-run, and count the jobs of the plan: `bench submit`
+#    sends up to JOBS jobs per resource profile (CPU, GPU), so the plan is the reliable count;
+# 4. show mode stops here; run mode stops if the plan has more jobs than free slots;
+# 5. if the script overwrites a file of $WMB/logs/submit_ids/ (job IDs used by AFTER=), its
+#    current content is copied into this log first;
+# 6. print and run the same command without --dry-run.
+# The arguments must be complete and checked by the caller: --dry-run is appended at the end.
+run_historical() {
+    local ids_file="$1" script="$2"
+    shift 2
+    [ -f "$RUN_REPO_ROOT/$script" ] || run_die "$script not found"
+    local free jobs plan njobs
+    free="$(run_free_slots)"
+    run_info "queue: $((RUN_MAX_JOBS - free)) job(s) of $USER queued or running, $free free slot(s) of $RUN_MAX_JOBS"
+    if [ "$RUN_MODE" = "run" ] && [ "$free" -lt 1 ]; then
+        run_die "no free queue slot: nothing was called or submitted"
+    fi
+    jobs="${JOBS:-$free}"
+    [[ "$jobs" =~ ^[0-9]+$ ]] || run_die "JOBS must be a number, not '$jobs'"
+    [ "$jobs" -ge 1 ] || jobs=1
+    export WMB
+    run_info "plan command: JOBS=$jobs bash $script $* --dry-run"
+    plan="$(JOBS="$jobs" bash "$script" "$@" --dry-run)" || {
+        printf '%s\n' "$plan"
+        run_die "the plan failed (see above); nothing was submitted"
+    }
+    printf '%s\n' "$plan"
+    njobs="$(printf '%s\n' "$plan" | grep -c '^SLURM job ' || true)"
+    if [ "$RUN_MODE" != "run" ]; then
+        run_info "show mode: nothing submitted ($njobs job(s) planned with JOBS=$jobs). Add --run to submit."
+        return 0
+    fi
+    [ "$njobs" -gt 0 ] || { run_info "the plan has no job: nothing to submit"; return 0; }
+    free="$(run_free_slots)"
+    if [ "$njobs" -gt "$free" ]; then
+        run_die "the plan has $njobs job(s) but only $free slot(s) are free (CPU and GPU cells give up to 2 x JOBS jobs): set a lower JOBS. Nothing was submitted."
+    fi
+    if [ "$ids_file" != "-" ]; then
+        if [ -f "$ids_file" ]; then
+            run_info "job IDs in $ids_file before the script overwrites it:"
+            sed 's/^/[run]   /' "$ids_file"
+        else
+            run_info "$ids_file does not exist yet (the script will create it)"
+        fi
+    fi
+    run_info "submit command: JOBS=$jobs bash $script $*"
+    JOBS="$jobs" bash "$script" "$@"
+}
+
+# ---------------------------------------------------------------- local commands
+# Commands that run on the login node without jobs.
+# run_readonly: commands that only read (status and report scripts); they always run.
+run_readonly() {
+    run_info "read-only command: $*"
+    "$@"
+}
+
+# run_local: commands that write something; printed in show mode, run only with --run.
+run_local() {
+    if [ "$RUN_MODE" = "run" ]; then
+        run_info "running: $*"
+        "$@"
+    else
+        run_info "show mode: would run: $*"
+        run_info "Add --run to run it."
+    fi
+}
+
+# Common start of the phase scripts 10-80 (after run_parse_common):
+#   run_phase_start <phase name> <step>
+# Test mode is allowed only without --run: the historical scripts take no extra Hydra overrides,
+# so a submission in test mode would write into the real artifacts.
+run_phase_start() {
+    local phase="$1" step="$2"
+    if [ -n "$RUN_TEST_ROOT" ] && [ "$RUN_MODE" = "run" ]; then
+        run_die "--test-root is only for plans (without --run) in phase $phase; use phase 00 'selftest' for a test job"
+    fi
+    run_check_environment yes
+    if [ "$RUN_MODE" = "run" ]; then run_start_log "${phase}_${step}"; fi
+    run_record_git_state
+    if [ -n "$RUN_TEST_ROOT" ]; then run_test_mode; fi
 }
