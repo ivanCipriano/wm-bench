@@ -17,6 +17,18 @@ Conventions used below:
 - Experiment logs of the original runs are in [`docs/milestone_logs/`](docs/milestone_logs/).
   They are historical records: new runs never write there.
 
+**First step: set your paths.** In a new clone, before anything else, set `repo:` (the clone)
+and `wmb:` (your `$WMB`) in [`configs/paths/cluster.yaml`](configs/paths/cluster.yaml). Every
+command reads its paths from that file, not from the folder it runs in (section 2):
+
+```yaml
+repo: /path/to/your/clone       # was /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench
+wmb: /path/to/your/wmb          # was /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench
+```
+
+The scripts of `scripts/run/` also read `WMB` from the environment (default: the original path),
+so export the same value: `export WMB=/path/to/your/wmb`.
+
 ## Contents
 
 1. [Overview and requirements](#1-overview-and-requirements)
@@ -104,8 +116,8 @@ A missing or incomplete manifest means the artifact does not exist: the phase re
 (`paths: cluster` in [`configs/config.yaml`](configs/config.yaml)); most scripts in `scripts/` also
 load it explicitly (`paths=cluster`). Files reached through `paths.repo`, such as
 `configs/dataset/codenet_selected.yaml`, are read and written in the checkout named there, not
-in the checkout the command runs from. On another cluster, set `repo` and `wmb` in that file of
-your clone to your own paths before running anything.
+in the checkout the command runs from. This is why the first step of this guide is to set
+`repo` and `wmb` in that file of your clone.
 
 ## 3. Environments
 
@@ -347,15 +359,35 @@ bash scripts/run/10_data/run.sh status
 
 The 250 problems of L2 (ADR-011) are listed in
 [`configs/dataset/codenet_selected.yaml`](configs/dataset/codenet_selected.yaml), with the number of
-problems left after each criterion. `l2` reads this file; the selection is not repeated by
-`scripts/run/`. It was made with one CPU job on `defq` (32 CPUs, 64 GB, limit 8.5 h):
+problems left after each criterion. `l2` reads this file. It was made with one CPU job on `defq`
+(32 CPUs, 64 GB, limit 8.5 h):
 
 ```bash
-sbatch scripts/m9_codenet_select.sh
+sbatch scripts/m9_codenet_select.sh     # original command; do not use it (see the warning below)
 ```
 
-The job runs these steps in order; steps 1 and 2 are skipped when their marker files exist, so a
-job that reaches its time limit is resubmitted unchanged:
+To repeat the selection in a new clone, use the step `codenet_select` of phase 10. It submits
+[`scripts/run/10_data/codenet_select.sbatch`](scripts/run/10_data/codenet_select.sbatch): the
+same steps and commands in your clone, with the logs in a new folder
+`$WMB/logs/run/10_data_codenet_select_<timestamp>/`. The committed selection must be moved
+away first (the step never replaces an existing file), and compared afterwards:
+
+```bash
+mkdir -p "$WMB/logs/run"
+mv configs/dataset/codenet_selected.yaml "$WMB/logs/run/codenet_selected.committed.yaml"
+bash scripts/run/10_data/run.sh codenet_select          # checks and shows the job
+bash scripts/run/10_data/run.sh codenet_select --run    # submits it
+# when the job has ended:
+diff "$WMB/logs/run/codenet_selected.committed.yaml" configs/dataset/codenet_selected.yaml
+```
+
+Before submitting, the step stops if `paths.repo` or `paths.wmb` are not your clone and `$WMB`,
+if `configs/dataset/codenet_selected.yaml` exists, or if `$WMB/tmp/codenet` exists and was not
+created by this step for the same clone. A job that reaches its time limit is resumed by running
+the step again: steps 1 and 2 are skipped when their marker files exist, step 3 resumes where it
+stopped. It also extracts with `--skip-old-files`, so it never replaces an extracted file.
+
+The steps, in order:
 
 1. `python scripts/codenet_select.py candidates`: criteria on metadata and text; writes
    `$WMB/tmp/codenet/candidates.json` and `extract_list.txt`;
@@ -370,7 +402,7 @@ job that reaches its time limit is resubmitted unchanged:
 
 Time: two jobs; the longer one took 158 minutes.
 
-> **Warning: this script overwrites files of the original checkout.** It always runs in
+> **Warning: `scripts/m9_codenet_select.sh` overwrites files of the original checkout.** It always runs in
 > `/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench` (fixed in the script), wherever it is
 > submitted from, and:
 > - step 1 rewrites `docs/milestone_logs/M9_codenet_select.txt` (`tee`), and steps 2–4 append to it;
@@ -459,20 +491,28 @@ bash scripts/run/40_hpo/run.sh status l1 METHOD
 
 #### PromptMark replay check on L2 (M9)
 
-A check, not a result: the grid of PromptMark is rebuilt from its trajectories (ADR-009) and
-compared with the samples generated on L2, with the correctness loop off (D27). Run after
-`l2 trajectories promptmark`, one GPU job on `gpuq` (limit 2 h; the original job took 33 min):
+A check, not a result. The grid of PromptMark is rebuilt from one trajectory per green-list size
+(ADR-009); two configurations are also run for real on a few L2 dev problems, and must match
+the rebuilt ones character by character, with the correctness loop off (D27). Run it after
+`l2 trajectories promptmark`: one GPU job on `gpuq` (limit 2 h; the original job took 33 min).
+The original log is `M9_promptmark_replay_l2.txt` (the L1 check is `M8_promptmark_replay.txt`).
 
 ```bash
-OUT=M9_promptmark_replay_l2_<n>.txt sbatch scripts/m9_promptmark_replay_l2.sh
+bash scripts/run/40_hpo/run.sh replay_l2 [--run]
 ```
 
-The job runs `python scripts/verify_promptmark_replay.py --level L2` and writes its output to
-`docs/milestone_logs/$OUT` (default `M9_promptmark_replay_l2_2.txt`); it stops if that file
-exists. The original log is `M9_promptmark_replay_l2.txt` (the L1 check is
-`M8_promptmark_replay.txt`). Like the CodeNet selection, the script always runs in
-`/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench`, so it writes a new file into
-`docs/milestone_logs/` of the original checkout.
+The step submits [`scripts/run/40_hpo/replay_l2.sbatch`](scripts/run/40_hpo/replay_l2.sbatch),
+which runs `python scripts/verify_promptmark_replay.py --level L2` in your clone. The output goes
+to `M9_promptmark_replay_l2.txt` and the files of the method worker to `work/`, both in a new
+folder `$WMB/logs/run/40_hpo_replay_l2_<timestamp>/`. The line `RESULT:` gives `OK` or the
+number of mismatches. The step stops before submitting if `paths.repo` or `paths.wmb` are not
+your clone and `$WMB`.
+
+The original command was `OUT=<new name> sbatch scripts/m9_promptmark_replay_l2.sh`. Do not use
+it: it always runs in `/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench` (fixed in the
+script), writes its output to `docs/milestone_logs/$OUT` of that checkout (default
+`M9_promptmark_replay_l2_2.txt`; it stops if the file exists), and writes the worker files to
+`$WMB/tmp/promptmark_replay_L2`, the folder of the original run.
 
 ### 7.6 Phase 50: freeze and L1 test
 
