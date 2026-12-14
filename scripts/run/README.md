@@ -131,6 +131,8 @@ Two of the historical scripts rewrite a file of job IDs at each submission:
 `$WMB/logs/submit_ids/<step>_<method>_<attacks>_$USER.txt` and
 `$WMB/logs/submit_ids/m12_<step>_<method>_$USER.txt`, read by `AFTER=` to chain the steps. Before
 submitting, `run.sh` copies the current content of that file into its own log.
+The folder can be shared by several users of the same `$WMB`: each file name ends with the `$USER`
+that submitted, and `run.sh` reads and copies only the file of the current `$USER`.
 
 ### Not called from these scripts
 
