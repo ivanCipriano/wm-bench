@@ -98,6 +98,15 @@ Every artifact has a manifest next to it. The manifest records:
 
 A missing or incomplete manifest means the artifact does not exist: the phase recomputes it.
 
+**Fixed paths.** [`configs/paths/cluster.yaml`](configs/paths/cluster.yaml) sets
+`repo: /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench` and
+`wmb: /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench`, and it is the default of every command
+(`paths: cluster` in [`configs/config.yaml`](configs/config.yaml)); most scripts in `scripts/` also
+load it explicitly (`paths=cluster`). Files reached through `paths.repo`, such as
+`configs/dataset/codenet_selected.yaml`, are read and written in the checkout named there, not
+in the checkout the command runs from. On another cluster, set `repo` and `wmb` in that file of
+your clone to your own paths before running anything.
+
 ## 3. Environments
 
 ### 3.1 `bench-core` (orchestrator)
@@ -245,6 +254,11 @@ bash scripts/run/00_setup/run.sh submodules --run   # git submodule update --ini
 bash scripts/run/00_setup/run.sh patches --run      # creates the missing patched copies only
 ```
 
+Use a separate clone (`git clone`) for each checkout, not `git worktree`. In a linked worktree,
+`git submodule sync` and `git submodule update --init` write the submodule URLs into the git
+configuration shared with the main checkout, so a branch with a different `.gitmodules` changes
+the URLs of the other checkout too.
+
 The attack tools that are not Python packages (Node.js and Java tools, ADR-012) are installed with:
 
 ```bash
@@ -317,6 +331,7 @@ and checks that the jobs run the code of this checkout.
 
 ```bash
 bash scripts/run/10_data/run.sh l1 --run   # bench submit --jobs 1 stage=prepare_data levels=[L1]
+                                           # (originally: bench stage=prepare_data levels=[L1] in a CPU job, M2)
 bash scripts/run/10_data/run.sh l2 --run   # scripts/submit_l2.sh data
 bash scripts/run/10_data/run.sh l3 --run   # scripts/submit_l3.sh data
 bash scripts/run/10_data/run.sh status
@@ -325,12 +340,46 @@ bash scripts/run/10_data/run.sh status
 - Produces the problems, splits and negatives of each level and language
   (`$WMB/artifacts/data/problems/<level>_<language>.parquet` and related files); L2 also writes the
   combined dev negatives of L1+L2.
-- One CPU job per level, about 10 minutes (longest original job: 12 min).
-- The CodeNet selection of L2 (ADR-011) is already in
-  [`configs/dataset/codenet_selected.yaml`](configs/dataset/codenet_selected.yaml). It was made
-  with `sbatch scripts/m9_codenet_select.sh` (one CPU job, about 1 h). That script is not called
-  from `scripts/run/`: it runs in the original checkout and rewrites three logs of
-  `docs/milestone_logs/`.
+- One CPU job per level, about 10 minutes (longest original job: 12 min; L1 took 199 s,
+  `M2_cluster.txt`).
+
+#### CodeNet selection (M9, before `l2`)
+
+The 250 problems of L2 (ADR-011) are listed in
+[`configs/dataset/codenet_selected.yaml`](configs/dataset/codenet_selected.yaml), with the number of
+problems left after each criterion. `l2` reads this file; the selection is not repeated by
+`scripts/run/`. It was made with one CPU job on `defq` (32 CPUs, 64 GB, limit 8.5 h):
+
+```bash
+sbatch scripts/m9_codenet_select.sh
+```
+
+The job runs these steps in order; steps 1 and 2 are skipped when their marker files exist, so a
+job that reaches its time limit is resubmitted unchanged:
+
+1. `python scripts/codenet_select.py candidates`: criteria on metadata and text; writes
+   `$WMB/tmp/codenet/candidates.json` and `extract_list.txt`;
+2. extraction of the selected submissions from `$WMB/datasets/Project_CodeNet.tar.gz`
+   (`tar -xzf ... -T extract_list.txt`), then the marker `$WMB/tmp/codenet/extracted.ok`;
+3. `python scripts/codenet_select.py validate`: canonical solution and 5 negatives of each
+   candidate in the sandbox (resumes where it stopped);
+4. `python scripts/codenet_select.py finalize`: writes `codenet_selected.yaml`, or stops with
+   exit code 1 if fewer than 250 problems are eligible;
+5. `python scripts/codenet_preview.py` and `python scripts/compare_dev_negatives.py`: prompt
+   preview and comparison of the dev negatives (read-only).
+
+Time: two jobs; the longer one took 158 minutes.
+
+> **Warning: this script overwrites files of the original checkout.** It always runs in
+> `/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench` (fixed in the script), wherever it is
+> submitted from, and:
+> - step 1 rewrites `docs/milestone_logs/M9_codenet_select.txt` (`tee`), and steps 2–4 append to it;
+> - step 5 rewrites `docs/milestone_logs/M9_codenet_preview.txt` and `M9_negatives_compare.txt`
+>   on every run;
+> - step 4 rewrites `configs/dataset/codenet_selected.yaml` of the checkout named by `paths.repo`
+>   (section 2), even when run from another checkout.
+>
+> Do not run it on the original cluster: the committed selection and logs would be replaced.
 
 ### 7.3 Phase 20: baseline generation and execution
 
@@ -408,6 +457,23 @@ bash scripts/run/40_hpo/run.sh status l1 METHOD
   `M9_hpo_final_<method>.txt` (`80_reports/run.sh hpo --method METHOD [--final]`).
 - SWEET was extended with a larger grid (D31). That extension ran in the closing chains (section 7.6).
 
+#### PromptMark replay check on L2 (M9)
+
+A check, not a result: the grid of PromptMark is rebuilt from its trajectories (ADR-009) and
+compared with the samples generated on L2, with the correctness loop off (D27). Run after
+`l2 trajectories promptmark`, one GPU job on `gpuq` (limit 2 h; the original job took 33 min):
+
+```bash
+OUT=M9_promptmark_replay_l2_<n>.txt sbatch scripts/m9_promptmark_replay_l2.sh
+```
+
+The job runs `python scripts/verify_promptmark_replay.py --level L2` and writes its output to
+`docs/milestone_logs/$OUT` (default `M9_promptmark_replay_l2_2.txt`); it stops if that file
+exists. The original log is `M9_promptmark_replay_l2.txt` (the L1 check is
+`M8_promptmark_replay.txt`). Like the CodeNet selection, the script always runs in
+`/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench`, so it writes a new file into
+`docs/milestone_logs/` of the original checkout.
+
 ### 7.6 Phase 50: freeze and L1 test
 
 ```bash
@@ -427,12 +493,52 @@ bash scripts/run/50_test/run.sh status METHOD
 - Times: watermarked generation of the test split up to about 4 h per GPU job (MCGMark).
 - Reported numbers: `M10_freeze_<method>.txt`, `M10_test_<method>.txt`
   (`80_reports/run.sh metrics --method METHOD --split test --final`).
-- **Closing chains.** The SWEET extension (D31), the freeze and test of SWEET, the methods on L2
-  test and L3, and T2.4k were run as dependent chains with `python scripts/chains.py run|loop
-  --owner <name>` (`src/bench/chains.py`; plan in `M13_M14_plan.md`, estimated cost in
-  `M13_closing_cost_4.txt`). `scripts/run/` does not start them: `chains.py` re-runs the SWEET
-  choice with `force=true` when its state files in `$WMB/logs/chains/` do not record it as done.
-  Their state is shown by `bash scripts/run/50_test/run.sh chains_status`.
+
+#### Closing chains (M13, M14, SWEET)
+
+The last part of the benchmark ran as chains of dependent submissions, defined in
+[`src/bench/chains.py`](src/bench/chains.py) (`all_steps`) and planned in
+`docs/milestone_logs/M13_M14_plan.md`. Each step is one `bench submit` (stage and overrides) with
+an owner, `ivan` or `simone`; a step is done when all the outputs of its cells exist, and starts
+when the steps it needs are done (or with `afterok` on their jobs). Order of the steps:
+
+1. SWEET: the D31 extension of its grid on L1 and L2 dev (watermark, execute, detect), the
+   thresholds on L1+L2 and the choice of the configuration again (`tune` with `force=true`),
+   the freeze, L1 test, attacks T1–T4 with the negative control, M12, then L2 test and L3;
+2. baselines of L2 test and L3;
+3. PromptMark, STONE, MCGMark and ACW on L2 test and L3 (ACW only with `--with-acw`: it needs a
+   valid Sourcery licence);
+4. the attack T2.4k (truncation in k, ADR-014 section 2.3) of every method on L2 test (CodeNet)
+   and L3 (ClassEval).
+
+Commands (login node; `loop` runs for days, so start it inside `tmux`):
+
+```bash
+python scripts/chains.py status                          # state of every step; read-only
+python scripts/chains.py run --owner ivan --dry-run      # what one round would submit
+python scripts/chains.py loop --owner ivan [--with-acw]  # one round every 30 minutes until done
+python scripts/chains.py reset --owner ivan --only acw/L3/ --reason "..."   # after 3 failures
+```
+
+`bash scripts/run/50_test/run.sh chains_status` runs the first command. Each owner runs only
+their own steps, with their own 10 queue slots.
+
+Time (estimate before the run, `M13_closing_cost_4.txt`, without queue waits): `simone`
+439 GPU-hours and 30 CPU-hours, critical path 68 h (SWEET); `ivan` 45 GPU-hours without ACW,
+170 with ACW on L2 test and L3.
+
+> **Warning: what the chains rewrite or cancel.**
+> - `run` and `loop` rewrite their state files `$WMB/logs/chains/state_<owner>__<user>.json` and
+>   append to `$WMB/logs/chains/loop_<owner>.log`; a lock file `lock_<owner>` exists during a round.
+> - The step `sweet/d31/tune` runs `tune` with `force=true`. It counts as done only when the state
+>   files record a successful submission, so with the state files missing it recomputes the
+>   choice of SWEET on L1+L2 and overwrites it.
+> - Jobs of a step that wait on a failed step (`DependencyNeverSatisfied`) are cancelled with
+>   `scancel` and the step is retried, up to 3 attempts.
+> - `chains.py` uses `paths=cluster` (section 2).
+>
+> `scripts/run/` does not start the chains. `--smoke` runs every chain on a small copy in
+> `$WMB/smoke/` (prepared by `scripts/smoke_seed.py`, see `scripts/smoke_test.sh`).
 
 ### 7.7 Phase 60: attacks
 
