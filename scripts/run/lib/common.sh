@@ -287,6 +287,53 @@ run_historical() {
     JOBS="$jobs" bash "$script" "$@"
 }
 
+# ---------------------------------------------------------------- own job scripts
+# Submit one job script of scripts/run/ (steps that `bench submit` does not cover):
+#   run_sbatch <partition> <HH:MM:SS> <job name> <job log> [sbatch options...] -- <script> <args...>
+# Partition, account and QoS come from configs/slurm/partitions.yaml (the file read by
+# `bench submit`); the time limit must fit the partition and 09:00:00. Show mode prints the
+# command; run mode checks that one queue slot is free, then submits.
+run_sbatch() {
+    local partition="$1" time="$2" name="$3" output="$4"
+    shift 4
+    local opts=()
+    while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do opts+=("$1"); shift; done
+    [ "${1:-}" = "--" ] || run_die "run_sbatch: missing '--' before the job script"
+    shift
+    [[ "$time" =~ ^([0-9]{2}):([0-9]{2}):([0-9]{2})$ ]] || run_die "bad time limit: $time"
+    local minutes=$((10#${BASH_REMATCH[1]} * 60 + 10#${BASH_REMATCH[2]} + (10#${BASH_REMATCH[3]} > 0)))
+    [ "$minutes" -le 540 ] || run_die "time limit $time is over 09:00:00"
+    local slurm
+    slurm="$(python - "$RUN_REPO_ROOT/configs/slurm/partitions.yaml" "$partition" "$minutes" <<'EOF'
+import sys
+
+import yaml
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    config = yaml.safe_load(handle)
+name, minutes = sys.argv[2], int(sys.argv[3])
+spec = config["partitions"].get(name)
+if not spec or not spec.get("usable") or not spec.get("qos"):
+    sys.exit(f"partition {name} is not usable")
+if minutes > int(spec["max_time_min"]):
+    sys.exit(f"time limit over the {spec['max_time_min']} minutes of {name}")
+print(f"--partition={name} --account={config['account']} --qos={spec['qos']}")
+EOF
+)" || run_die "cannot use partition $partition (configs/slurm/partitions.yaml)"
+    local cmd
+    # shellcheck disable=SC2206
+    cmd=(sbatch $slurm "--time=$time" "--job-name=$name" "--output=$output" "${opts[@]}" "$@")
+    export WMB
+    if [ "$RUN_MODE" != "run" ]; then
+        run_info "show mode: would submit 1 job: ${cmd[*]}"
+        run_info "Add --run to submit."
+        return 0
+    fi
+    run_require_slots 1
+    run_info "submit command: ${cmd[*]}"
+    "${cmd[@]}"
+}
+
 # ---------------------------------------------------------------- local commands
 # Commands that run on the login node without jobs.
 # run_readonly: commands that only read (status and report scripts); they always run.

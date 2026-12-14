@@ -5,6 +5,7 @@
 # Usage (from the repository root, on the cluster login node):
 #   bash scripts/run/40_hpo/run.sh LEVEL STEP METHOD [K/M] [--run] [--test-root]
 #   bash scripts/run/40_hpo/run.sh status LEVEL METHOD
+#   bash scripts/run/40_hpo/run.sh replay_l2 [--run]
 #
 # LEVEL l1 (scripts/submit_hpo_l1.sh STEP METHOD [K/M]), steps in this order:
 #   trajectories METHOD K/M  PromptMark only: trajectories (ADR-009)
@@ -19,6 +20,12 @@
 #   tune is never run with FORCE (the variable is refused).
 # status LEVEL METHOD        completed cells per step (scripts/check_hpo.py METHOD --level L1|L2;
 #                            read-only, no job)
+# replay_l2                  check of the rebuilt PromptMark grid on L2 (M9; after
+#                            `l2 trajectories promptmark`): 1 GPU job on gpuq (2 h) running
+#                            scripts/run/40_hpo/replay_l2.sbatch, the command of
+#                            scripts/m9_promptmark_replay_l2.sh in this checkout, with output and
+#                            worker files in a new folder of $WMB/logs/run/. Stops before
+#                            submitting if paths.repo is not this checkout.
 #
 # METHOD is one of: python scripts/run/lib/matrix.py methods. K/M: 1/1 for all the cells, or
 # K/M:k/m for part k of m of share K/M (see the historical scripts).
@@ -35,9 +42,26 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
 usage() { sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; }
 
 if ! run_parse_common "$@"; then usage; exit 0; fi
-[ "${#RUN_ARGS[@]}" -ge 3 ] || { usage >&2; exit 2; }
+[ "${#RUN_ARGS[@]}" -ge 1 ] || { usage >&2; exit 2; }
 FIRST="${RUN_ARGS[0]}"
 cd "$RUN_REPO_ROOT"
+
+if [ "$FIRST" = replay_l2 ]; then
+    run_expect_args 0 "40_hpo/run.sh replay_l2" "${RUN_ARGS[@]:1}"
+    run_phase_start 40_hpo replay_l2
+    job=scripts/run/40_hpo/replay_l2.sbatch
+    run_readonly bash "$job" --check "$RUN_REPO_ROOT" || run_die "replay_l2: checks failed; nothing was submitted"
+    if [ "$RUN_MODE" = "run" ]; then
+        out="${RUN_LOG_FILE%.log}"
+        mkdir "$out" || run_die "cannot create $out"
+    else
+        out="$RUN_LOG_DIR/40_hpo_replay_l2_<timestamp>"
+    fi
+    run_sbatch gpuq 02:00:00 wmb-replay-l2 "$out/job_%j.out" \
+        --gres=gpu:1 --cpus-per-task=4 --mem=48G -- "$job" "$RUN_REPO_ROOT" "$out"
+    exit 0
+fi
+[ "${#RUN_ARGS[@]}" -ge 3 ] || { usage >&2; exit 2; }
 
 if [ "$FIRST" = status ]; then
     run_expect_args 2 "40_hpo/run.sh status l1|l2 METHOD" "${RUN_ARGS[@]:1}"
