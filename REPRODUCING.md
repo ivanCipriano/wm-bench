@@ -129,6 +129,11 @@ One environment per method, with the Python versions below. The exported package
 [`envs/locks/`](envs/locks/): `<env>.conda.yml` (conda) and `<env>.pip.txt` (pip). The paths are
 listed in [`configs/envs/envs.yaml`](configs/envs/envs.yaml).
 
+The `variables:` sections of the conda files set environment variables with absolute paths of the
+original cluster (University of Salerno, under `/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench`):
+`NLTK_DATA` in `promptmark`, `CPLUS_INCLUDE_PATH` and `LD_RUN_PATH` in `stone`. Replace them with
+the paths of your own `$WMB` before creating the environments.
+
 | Environment | Python | torch | Editable installs |
 |---|---|---|---|
 | `sweet` | 3.10.21 | 2.4.0 (CUDA 12.1) | — |
