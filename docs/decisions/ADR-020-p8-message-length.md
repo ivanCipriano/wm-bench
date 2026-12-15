@@ -1,7 +1,8 @@
 # ADR-020 — P8: lunghezza del messaggio dei post-hoc (`multimark_m4` … `multimark_m24`)
 
 **Stato:** accettato (piano P8 approvato dall'utente il 10 dicembre 2026, scelte (a)–(g) e
-aggiunte 1–5). **Contesto:** ADR-002 (copie patchate), ADR-013 (congelamento), ADR-017 (metriche
+aggiunte 1–5); **P8 chiuso dal lato degli esperimenti il 15 dicembre 2026** (fasi 0–5 passate,
+esito e conclusioni in fondo a «Verifiche»). **Contesto:** ADR-002 (copie patchate), ADR-013 (congelamento), ADR-017 (metriche
 multi-bit), ADR-019 (congelamento dei post-hoc e controllo sul test).
 
 ## Problema
@@ -226,6 +227,68 @@ Invariati: `multimark.py`, `posthoc_freeze.py`, `calibrate.py`,
   `message_accuracy` sotto attacco molto più alta a m piccolo (con i nomi, a m = 4: 0,08–0,75 su L1,
   0,35–0,92 su L2, 0,21–0,93 su L3; a m = 24 al più 0,002, 0,06 e 0,14); ΔPass@1 grande solo sotto
   T2.4 (29–62 punti, come in P6), altrove al più 0,42 punti su L1 e L2 e 0,92 su L3 DeepSeek.
+- Esito della fase 5 (15 dicembre 2026, `docs/milestone_logs/P8_report.txt`, HEAD 8aef609): report
+  in `$WMB/p8_message_length/report` (77 file: tabelle CSV e LaTeX, figure a–d, siti sufficienti,
+  verifiche, README), 18 test del report passati, solo lettura dello store. 1056 righe per modello
+  (24 configurazioni × 22 tabelle × 2 modelli) e 528 medie; TPR, `message_accuracy` e
+  `bit_accuracy` ricalcolate dalle rilevazioni uguali a `metrics` in tutte le righe; ogni campione
+  attaccato appaiato al suo genitore; nessun artefatto mancante, nessun problema; copie, record di
+  congelamento, immagine di L3 e file tracciati invariati prima e dopo. Verifiche:
+  - (a) le rilevazioni FAILED dei negativi sono quasi tutte `no_sites`; le altre sono solo
+    `syntax_error`, le stesse per ogni configurazione (16 su L1 dev, 30 nell'integrazione, 450 su
+    L3 test). Senza nomi i FAILED sono il 55–56% dei negativi umani di L1 dev, il 34–36% di L1 test,
+    il 17–21% di L2 test e il 40% di L3 test (con i nomi: B 14–32%, D 0–6,5%). Sui positivi di L1
+    test l'inserimento FAILED è il 40,2% (B_nonames), 38,8% (D_nonames), 28,2% (B_names) e 0,3%
+    (D_names), sempre per assenza di siti nel codice non marcato (3 errori di sintassi);
+  - (b) Pass@1 di L3 diverso dalla baseline: con DeepSeek 134 coppie (cella, problema) in 94 celle,
+    cioè ClassEval_35 in tutte le 94 (255 campioni rotti: limite di 5 s per classe di test, deviazione
+    di P6; tempi 4,3–5,0 s nella baseline, 5,1 s nei marcati e negli attaccati), ClassEval_22 in 39
+    celle solo in meglio (56 campioni che falliscono nella baseline passano; classe già segnalata in
+    P7.b) e ClassEval_24 in una cella (un campione); con Qwen 4 coppie in 2 celle con attacco
+    (ClassEval_24, ClassEval_11 e ClassEval_9, un campione ciascuno), casi isolati fuori dai casi
+    noti; dettaglio in `checks/pass1_L3_changes.csv`;
+  - (c) FPR sui negativi umani del test sopra l'1% in 74 righe pulite su 144 (per modello): 67 su
+    132 di P8 (31 su L2, 19 su L1, 17 su L3; 41 senza nomi, 26 con i nomi) e 7 su 12 di P6. Il
+    controllo della fase 3 ne contava 65 perché leggeva i valori arrotondati a tre decimali (due
+    righe di L3 all'1,01% e all'1,04%). Massimi: 3,1% su L2 (31/1000, Clopper-Pearson [2,1; 4,4],
+    m16 D_nonames Qwen), 2,4% su L1 (22/928), 1,5% su L3 (330/22.267). Le soglie sono calibrate
+    all'1% sui negativi di sviluppo L1+L2 insieme e non si ricalibrano sul test; lo stesso accade in
+    P6 (per esempio D_names su L2 con Qwen 1,7%);
+  - (d) a m = 24 con i nomi le righe vengono da `multimark` e52b040770df e 3fed1f1c1e24 (P6) e i
+    valori ricalcolati coincidono con le metriche di P6; su L1 test stato, punteggio e decisione
+    identici fra P6 e `multimark_m24` della fase 1 (2676 campioni per cella, entrambi i modelli).
+- I negativi umani di L3 sul test (22.267 per modello) sono le 94 classi canoniche di ClassEval più
+  le 22.173 funzioni Python dello split di test di CodeSearchNet (`data/negatives/L3_python_native.parquet`,
+  ADR-016; `DetectStage` usa per L3 i soli nativi del livello filtrati per split): è lo stesso
+  insieme dell'FPR di L3 di P6 (n = 22.267 in `P6_metrics_test_*_L3.txt`; l'FPR della sola
+  ClassEval è `fpr_human|classeval`).
+- **Chiusura di P8: conclusioni principali** (valori del report; TPR all'1% di FPR, media dei
+  modelli dove non detto):
+  - **siti sufficienti:** i siti strutturali da soli bastano a B = m + p posizioni in pochi
+    programmi, e quasi in nessuno al messaggio intero. Programmi con N_struct ≥ B: su L1 7–8% a
+    m = 4, 1% a m = 8, 0 da m = 12; su L2 21–24%, 4%, poi al più 1%; su L3 39%, 12%, 5%, poi al più
+    3%. Con i nomi (N_struct + nomi ≥ B, B e D): su L1 24% e 49% a m = 4, al più 0,1% a m = 24; su
+    L2 57% e 84% contro 2% e 7%; su L3 73% e 96% contro 7% e 20%. Per funzione la quota è ancora più
+    bassa su L3 (classi con molti metodi brevi: 4% senza nomi a m = 4). I conteggi dei siti nelle
+    rilevazioni coincidono con quelli ricalcolati con la libreria in tutte le celle senza nomi.
+    I nomi portano la maggior parte della capacità, e accorciare il messaggio è l'unico modo per
+    stare nei siti strutturali;
+  - **senza nomi immune a T1.4 e T4.1:** ΔTPR = 0 sotto T1.4 (natural e random) e al più 0,03
+    sotto T4.1, perché il messaggio non sta sui nomi; sotto T1.4 natural supera la versione con i
+    nomi su L1 e L3, non su L2;
+  - **senza nomi più fragile sotto T2.1 e T2.4:** con i soli siti strutturali T2.1 b = all toglie
+    da metà a due terzi della TPR pulita (resta 0,02–0,06 su L1 e 0,10–0,18 su L2) e T2.4 p = 0,5 la
+    porta a 0,04–0,07 su L1 e 0,15–0,24 su L2;
+  - **`message_accuracy` molto più alta a m piccolo, anche sotto attacco** (con i nomi, a m = 4 fino
+    a 0,75 su L1, 0,92 su L2 e 0,93 su L3 sotto attacco, contro al più 0,14 a m = 24), mentre la
+    TPR non dipende da m a parità di configurazione (salvo le soglie);
+  - **convenzioni del report:** ΔTPR = TPR pulita − TPR attaccata sugli stessi programmi (positivo =
+    perdita, come ΔPass@1; la tabella di controllo della fase 4 usava il segno opposto);
+    `bit_accuracy` conta 0 bit per le rilevazioni fallite; livello del caso in ogni figura e
+    didascalia; a m = 24 con i nomi valgono i risultati di P6;
+  - **limiti:** FPR di test sopra l'1% in circa metà delle celle, come in P6 (verifica c); libreria
+    modificata dopo il congelamento solo per P8 (`parity_bits`, `maxdist`); sotto T1.4, T1.5, T2.1 e
+    T2.5 lunghezze e configurazioni diverse ricevono estrazioni diverse dell'attacco.
 
 ## Conseguenze
 

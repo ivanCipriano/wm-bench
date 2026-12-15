@@ -1,12 +1,21 @@
 # Handoff: ripresa del lavoro sul ramo `posthoc-multimark`
 
-Scritto il 28 novembre 2026, aggiornato il 3 dicembre 2026 (P7.a e P7.b chiuse). Serve a una sessione
+Scritto il 28 novembre 2026, aggiornato il 3 dicembre 2026 (P7.a e P7.b chiuse) e il 15 dicembre 2026
+(P7.c e P8 chiusi; aggiornamento in testa a §1 e §2, il resto è com'era). Serve a una sessione
 nuova per riprendere senza perdere niente. Prima di qualsiasi lavoro valgono `CLAUDE.md`, `SPEC.md` e
 `docs/cluster_info.md` (in caso di conflitto prevale `docs/cluster_info.md`). Nel file non ci sono token
 né indirizzi email. Il token di Sourcery sta solo in `~/.config/wmb/sourcery_token` sul cluster.
 
 ## 1. Stato del ramo
 
+- **Aggiornamento del 15 dicembre 2026:** **P7.c** chiusa il 3 dicembre (flip rate per canale e T2.1
+  per tipo; valgono le v2, `P7c_flip_rate_v2.txt` e `P7c_t2_1_by_type_v2.txt`, voce P7.c di
+  `docs/deviations.md`) e **P8 chiuso dal lato degli esperimenti** il 15 dicembre (lunghezza del
+  messaggio, `multimark_m4` … `multimark_m24`; fasi 0–5 passate, log `P8_*`; ADR-020 con le
+  conclusioni, voce P8 di `docs/deviations.md`, `docs/modifiche_ramo.md`). Ultimo commit: quello che
+  aggiunge questo aggiornamento, dopo `5eee098` («[P8] log del report (fase 5)»). Nessuna fase
+  sperimentale aperta sul ramo; il passo successivo lo decide l'utente. Le voci sotto sono dello
+  stato del 3 dicembre.
 - **Ultimo commit:** quello di questo aggiornamento, dopo `3599c30` (3 dicembre 2026, «[P7] docs: esito
   di P7.b e rettifica del ΔPass@1 di P6»). Il push lo fa l'utente: i commit locali dopo l'ultimo push
   vanno controllati con `git status` / `git log origin/posthoc-multimark..`.
@@ -55,6 +64,11 @@ in `$WMB/logs`) e `REPO=/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench`.
   nella v3;
 - **P7.b:** tabelle in `$WMB/p7b_human_code/` (v1: L1, L2, L3) e `$WMB/p7b_human_code_v2/L3` (Pass@1
   di L3 con `sandbox_l3`); riesecuzioni delle ispezioni in `$WMB/p7b_inspect/`. Non si committano.
+
+**Aggiornamento del 15 dicembre 2026:** P7.c in `$WMB/p7c_flip_rate_v2/` e
+`$WMB/p7c_t2_1_by_type_v2/` (le versioni senza `_v2` restano come storico); P8 in
+`$WMB/p8_message_length/` (fasi in `phase*/`, tabelle riassuntive `phase3/summary_clean_test.tsv` e
+`phase4/summary_attacks_test.tsv`, report finale in `report/`, 77 file).
 
 **Report:** `$WMB/report_tesi_20261128_v2` (cinque metodi con P7.a e capacità, da usare nella tesi) e
 il report di P6 (v3, post-hoc). `--with-p7a` non si combina con `--with-posthoc`, quindi i report sono

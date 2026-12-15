@@ -199,7 +199,7 @@ ADR-017), nessun commit di codice nuovo.
   `p8_freeze.py`; 3 test pulito; 4 attacchi; 5 report (`report_p8.py`).
 - **Uscite:** celle nuove nello store sotto i nomi `multimark_m*`; record `freeze/multimark_mX.json`;
   report in `$WMB/p8_message_length/`; log in `docs/milestone_logs/P8_*.txt`.
-- **Stato:** codice e test pronti il 10 dicembre 2026 (ed9a6be … 6289131); fase 0 passata con la v3 e fase 1 (controllo a 24 bit) passata il 10 dicembre 2026; fase 2 (sviluppo L1+L2, calibrazione, congelamento) passata il 10 dicembre 2026; fase 3 (test senza attacco, L1, L2, L3) passata il 12 dicembre 2026, dopo la correzione di `metrics` dell'11 dicembre 2026 (voci sotto); fase 4 (attacchi, L1, L2, L3) passata il 15 dicembre 2026, dopo l'estensione della correzione ad attack, execute e detect del 12 dicembre 2026 (voci sotto); fase 5 (report, `scripts/report_p8.py`) da lanciare.
+- **Stato:** codice e test pronti il 10 dicembre 2026 (ed9a6be … 6289131); fase 0 passata con la v3 e fase 1 (controllo a 24 bit) passata il 10 dicembre 2026; fase 2 (sviluppo L1+L2, calibrazione, congelamento) passata il 10 dicembre 2026; fase 3 (test senza attacco, L1, L2, L3) passata il 12 dicembre 2026, dopo la correzione di `metrics` dell'11 dicembre 2026 (voci sotto); fase 4 (attacchi, L1, L2, L3) passata il 15 dicembre 2026, dopo l'estensione della correzione ad attack, execute e detect del 12 dicembre 2026 (voci sotto); fase 5 (report, `scripts/report_p8.py`) passata il 15 dicembre 2026. **P8 è chiuso dal lato degli esperimenti** (conclusioni in ADR-020, «Chiusura di P8»).
 - **Fase 0, tentativi superati (10 dicembre 2026).** Il primo blocco (con fetch e merge da b0ecb03) si
   è fermato alla prima guardia («HEAD is 6289131, expected b0ecb03»: il pull era già stato fatto e il
   cluster partiva da 61d9a8b) senza creare nulla. La v1 (senza merge; area
@@ -317,7 +317,7 @@ ADR-017), nessun commit di codice nuovo.
     0,35–0,92 su L2 e 0,21–0,93 su L3 a m = 4, contro al più 0,002, 0,06 e 0,14 a m = 24;
   - ΔPass@1 come in P6: grande solo sotto T2.4 (29–62 punti), piccolo altrove (≤ 0,42 punti su L2
     DeepSeek sotto T1.4) e su L3 DeepSeek fino a 0,92 punti (da verificare nel report, verifica b).
-- **Fase 5 (report): script pronto, da lanciare (15 dicembre 2026).** `scripts/report_p8.py`
+- **Fase 5 (report): PASSATA (15 dicembre 2026, `docs/milestone_logs/P8_report.txt`; HEAD 8aef609).** `scripts/report_p8.py`
   legge solo lo store e scrive in `$WMB/p8_message_length/report/` (si ferma se la cartella c'è):
   tabelle CSV e LaTeX (pulite e per attacco, m × configurazione × livello × modello e media dei
   modelli), figure PDF e PNG (a: TPR e `message_accuracy` contro m; b: attacchi; c: siti
@@ -325,3 +325,16 @@ ADR-017), nessun commit di codice nuovo.
   funzioni, ricalcolata con la copia `multimark_p8`), verifiche a–d nel log
   (`docs/milestone_logs/P8_report.txt`) e README con le note fisse. ΔTPR = pulita − attaccata
   (ADR-020 §9). Test su dati sintetici in `tests/unit/test_report_p8.py`.
+  Esito: 77 file in `$WMB/p8_message_length/report/`, 18 test passati, valori ricalcolati uguali
+  a `metrics` in tutte le 1056 righe per modello, nessun artefatto mancante, stato invariato prima e
+  dopo. Verifiche: (a) i FAILED dei negativi sono quasi tutti `no_sites` (gli altri solo
+  `syntax_error`, uguali in ogni configurazione); (b) su L3 DeepSeek il Pass@1 cambia per
+  ClassEval_35 (limite di 5 s, deviazione di P6) e ClassEval_22 (solo in meglio), più tre casi
+  isolati di un campione (ClassEval_24, 11, 9); (c) FPR di test sopra l'1% in 74 righe su 144 (67 di
+  P8, 7 di P6), fino al 3,1% su L2; (d) a m = 24 con i nomi valori di P6, identità ricontrollata.
+  Siti sufficienti: i soli siti strutturali bastano a B in pochi programmi (L1 7–8% a m = 4, 0 da
+  m = 12; L3 39% a m = 4) e quasi in nessuno a m = 24.
+- **P8 chiuso dal lato degli esperimenti (15 dicembre 2026).** Conclusioni in ADR-020 («Chiusura
+  di P8»): siti sufficienti rari senza nomi; versione senza nomi immune a T1.4 e T4.1 e più fragile
+  sotto T2.1 e T2.4; `message_accuracy` molto più alta a m piccolo anche sotto attacco; ΔTPR del
+  report = pulita − attaccata. Voce completa delle deviazioni in `docs/deviations.md` (P8).
