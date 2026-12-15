@@ -58,8 +58,10 @@ Every script:
    - `force=true`, `--allow-concurrent` and the `FORCE` variable are refused.
    - `bench submit` refuses a submission whose cells may already be in jobs in the queue.
 5. **Writes new logs only.** With `--run` all output is copied to
-   `$WMB/logs/run/<phase>_<step>_<YYYYMMDD_HHMMSS>.log`, created with `noclobber`: the script stops
-   if the file exists. Nothing is written to `docs/milestone_logs/`.
+   `$WMB/logs/run/<phase>_<step>_<user>_<YYYYMMDD_HHMMSS>.log`, created with `noclobber`: the script
+   stops if the file exists. `<user>` is `$USER` (characters other than letters, digits, `.`, `_`
+   and `-` become `_`), because several users may share the same `$WMB`. Nothing is written to
+   `docs/milestone_logs/`.
 6. **Leaves time limits and partitions to `bench`.** Partition, account, QoS and `--time` come
    from [`configs/slurm/partitions.yaml`](../../configs/slurm/partitions.yaml) and
    [`configs/cluster/`](../../configs/cluster/): at most 7 h on `defq` and 5.5 h on `gpuq`/`aiq`, below

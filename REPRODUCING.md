@@ -297,7 +297,7 @@ login node. [`scripts/run/README.md`](scripts/run/README.md) describes them in d
   by the job. `force=true`, `--allow-concurrent` and the `FORCE` variable are refused, and
   `bench submit` refuses jobs that could run the same cells as jobs already queued.
 - **Logs.** With `--run` the output is copied to a new file
-  `$WMB/logs/run/<phase>_<step>_<YYYYMMDD_HHMMSS>.log`. Job logs are in
+  `$WMB/logs/run/<phase>_<step>_<user>_<YYYYMMDD_HHMMSS>.log` (`<user>` is `$USER`). Job logs are in
   `$WMB/artifacts/_slurm/<stage>/<job id>/`.
 - **K/M.** Steps with many cells take a share `K/M`: `1/1` runs all the cells; `1/2` and `2/2`
   split them between two people. The shares are disjoint and deterministic.
@@ -369,7 +369,7 @@ sbatch scripts/m9_codenet_select.sh     # original command; do not use it (see t
 To repeat the selection in a new clone, use the step `codenet_select` of phase 10. It submits
 [`scripts/run/10_data/codenet_select.sbatch`](scripts/run/10_data/codenet_select.sbatch): the
 same steps and commands in your clone, with the logs in a new folder
-`$WMB/logs/run/10_data_codenet_select_<timestamp>/`. The committed selection must be moved
+`$WMB/logs/run/10_data_codenet_select_<user>_<timestamp>/`. The committed selection must be moved
 away first (the step never replaces an existing file), and compared afterwards:
 
 ```bash
@@ -504,7 +504,7 @@ bash scripts/run/40_hpo/run.sh replay_l2 [--run]
 The step submits [`scripts/run/40_hpo/replay_l2.sbatch`](scripts/run/40_hpo/replay_l2.sbatch),
 which runs `python scripts/verify_promptmark_replay.py --level L2` in your clone. The output goes
 to `M9_promptmark_replay_l2.txt` and the files of the method worker to `work/`, both in a new
-folder `$WMB/logs/run/40_hpo_replay_l2_<timestamp>/`. The line `RESULT:` gives `OK` or the
+folder `$WMB/logs/run/40_hpo_replay_l2_<user>_<timestamp>/`. The line `RESULT:` gives `OK` or the
 number of mismatches. The step stops before submitting if `paths.repo` or `paths.wmb` are not
 your clone and `$WMB`.
 
