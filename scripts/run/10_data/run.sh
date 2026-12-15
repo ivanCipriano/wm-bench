@@ -57,7 +57,7 @@ case "$STEP" in
             out="${RUN_LOG_FILE%.log}"
             mkdir "$out" || run_die "cannot create $out"
         else
-            out="$RUN_LOG_DIR/10_data_codenet_select_<timestamp>"
+            out="$RUN_LOG_DIR/10_data_codenet_select_${RUN_USER_TAG}_<timestamp>"
         fi
         run_sbatch defq 08:30:00 wmb-codenet-select "$out/job_%j.out" \
             --cpus-per-task=32 --mem=64G -- "$job" "$RUN_REPO_ROOT" "$out"

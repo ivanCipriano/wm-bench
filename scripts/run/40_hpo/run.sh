@@ -55,7 +55,7 @@ if [ "$FIRST" = replay_l2 ]; then
         out="${RUN_LOG_FILE%.log}"
         mkdir "$out" || run_die "cannot create $out"
     else
-        out="$RUN_LOG_DIR/40_hpo_replay_l2_<timestamp>"
+        out="$RUN_LOG_DIR/40_hpo_replay_l2_${RUN_USER_TAG}_<timestamp>"
     fi
     run_sbatch gpuq 02:00:00 wmb-replay-l2 "$out/job_%j.out" \
         --gres=gpu:1 --cpus-per-task=4 --mem=48G -- "$job" "$RUN_REPO_ROOT" "$out"

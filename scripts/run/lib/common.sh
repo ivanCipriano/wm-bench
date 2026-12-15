@@ -17,6 +17,8 @@
 WMB="${WMB:-/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench}"
 USER="${USER:-$(id -un)}"
 export USER
+# $USER as used in log names (characters other than letters, digits, '.', '_', '-' become '_').
+RUN_USER_TAG="${USER//[^A-Za-z0-9_.-]/_}"
 RUN_MAX_JOBS=10
 RUN_PYTHON_VERSION="3.11"
 RUN_LOG_DIR="${RUN_LOG_DIR:-$WMB/logs/run}"
@@ -131,13 +133,14 @@ run_require_slots() {
 }
 
 # ---------------------------------------------------------------- logs
-# Start a new log file <phase>_<YYYYMMDD_HHMMSS>.log and copy all output into it.
-# Stops if the file already exists (noclobber); never appends to an existing log.
+# Start a new log file <phase>_<step>_<user>_<YYYYMMDD_HHMMSS>.log (the caller passes
+# <phase>_<step>) and copy all output into it. The user is part of the name because several
+# users may share $WMB. Stops if the file already exists (noclobber); never appends to a log.
 run_start_log() {
     local phase="$1" stamp log
     stamp="$(date +%Y%m%d_%H%M%S)"
     mkdir -p "$RUN_LOG_DIR"
-    log="$RUN_LOG_DIR/${phase}_${stamp}.log"
+    log="$RUN_LOG_DIR/${phase}_${RUN_USER_TAG}_${stamp}.log"
     ( set -o noclobber; : > "$log" ) 2>/dev/null || run_die "log file already exists: $log"
     RUN_LOG_FILE="$log"
     exec > >(tee -a "$RUN_LOG_FILE") 2>&1
