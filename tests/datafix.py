@@ -1,4 +1,22 @@
-"""Costruzione della fixture ``tiny`` nella disposizione dei dataset di cluster_info §8."""
+"""Builds the ``tiny`` test fixture in the dataset layout of cluster_info §8.
+
+The fixture uses the files in ``tests/fixtures/tiny`` and synthetic CodeSearchNet and The Stack
+data, and comes with a configuration and the counts expected from it. The counts below are
+those of the fixture; SPEC §10.2 gives the real values.
+
+Attributes:
+    TINY: Directory of the source files of the fixture.
+    HE_TOTAL: Number of HumanEval+ problems, also the rows of each HumanEvalPack language.
+    HE_DEV: Number of HumanEval problems in the dev split.
+    MBPP_TOTAL: Number of MBPP+ problems.
+    MBPP_DEV: Number of MBPP problems in the dev split.
+    MBPP_ORIG_TOTAL: Number of rows of the original MBPP, over all its parts.
+    MIN_DEV: Minimum number of dev negatives (``min_dev_negatives``).
+    L1_TEST_TOTAL: Total number of L1 test negatives (``l1_test_total``).
+    CSN_PER_SPLIT: Number of synthetic CodeSearchNet functions per language and split.
+    STACK_FILES: Number of synthetic C++ files of The Stack per shard.
+    STACK_FUNCS: Number of synthetic functions in each file of The Stack.
+"""
 
 from __future__ import annotations
 
@@ -14,7 +32,6 @@ from tests.conftest import REPO_ROOT, rebuild
 
 TINY = REPO_ROOT / "tests" / "fixtures" / "tiny"
 
-# Conteggi della fixture (cfr. SPEC §10.2 per i valori reali).
 HE_TOTAL, HE_DEV = 5, 2
 MBPP_TOTAL, MBPP_DEV = 5, 1
 MBPP_ORIG_TOTAL = 12
@@ -24,12 +41,31 @@ STACK_FILES, STACK_FUNCS = 200, 5
 
 
 def _jsonl(name: str) -> list[dict[str, Any]]:
+    """Reads a JSONL file of the fixture, skipping blank lines.
+
+    Args:
+        name: File name inside ``TINY``.
+
+    Returns:
+        One dictionary per non-blank line.
+    """
     with open(TINY / name, encoding="utf-8") as handle:
         return [json.loads(line) for line in handle if line.strip()]
 
 
 def synthetic_function(lang: str, name: str, body_lines: int) -> str:
-    """Funzione sintetica con ``body_lines`` istruzioni nel corpo."""
+    """Builds a synthetic function with ``body_lines`` statements in its body.
+
+    Each statement assigns ``x + j`` to a new variable ``y<j>``; the function then returns ``x``.
+
+    Args:
+        lang: ``"python"``, ``"java"`` or ``"javascript"``; any other value gives C/C++ code.
+        name: Name of the function.
+        body_lines: Number of assignments in the body.
+
+    Returns:
+        The source code of the function.
+    """
     if lang == "python":
         body = "".join(f"    y{j} = x + {j}\n" for j in range(body_lines))
         return f"def {name}(x):\n{body}    return x\n"
@@ -44,6 +80,16 @@ def synthetic_function(lang: str, name: str, body_lines: int) -> str:
 
 
 def _csn_frame(lang: str, split: str, rng: random.Random) -> pd.DataFrame:
+    """Builds a synthetic CodeSearchNet split for one language.
+
+    Args:
+        lang: Language of the functions.
+        split: Name of the split, used in function and repository names.
+        rng: Random generator for the length of the bodies (1 to 40 statements).
+
+    Returns:
+        ``CSN_PER_SPLIT`` rows with the columns of CodeSearchNet, spread over 25 repositories.
+    """
     rows = []
     for i in range(CSN_PER_SPLIT):
         code = synthetic_function(lang, f"f_{split}_{i}", rng.randint(1, 40))
@@ -63,6 +109,15 @@ def _csn_frame(lang: str, split: str, rng: random.Random) -> pd.DataFrame:
 
 
 def _stack_frame(shard: int, rng: random.Random) -> pd.DataFrame:
+    """Builds a synthetic shard of the C++ part of The Stack.
+
+    Args:
+        shard: Index of the shard, used in repository names and in ``hexsha``.
+        rng: Random generator for the length of the bodies (1 to 40 statements).
+
+    Returns:
+        ``STACK_FILES`` rows, each a C++ file with ``STACK_FUNCS`` functions.
+    """
     rows = []
     for i in range(STACK_FILES):
         funcs = [synthetic_function("cpp", f"g{j}", rng.randint(1, 40)) for j in range(STACK_FUNCS)]
@@ -79,7 +134,16 @@ def _stack_frame(shard: int, rng: random.Random) -> pd.DataFrame:
 
 
 def build_tiny_datasets(datasets: Path) -> None:
-    """Scrive la fixture sotto ``datasets`` con i nomi di file della configurazione reale."""
+    """Writes the fixture under ``datasets`` with the file names of the real configuration.
+
+    It writes the HumanEval+ and MBPP+ files under ``evalplus``, the original MBPP as one
+    parquet file per part (``task_id`` and ``code`` only), HumanEvalPack as one parquet file
+    per language, synthetic CodeSearchNet data for Python, Java and JavaScript, and two
+    synthetic shards of The Stack C++. The synthetic data use a fixed seed (20261001).
+
+    Args:
+        datasets: Root directory of the datasets.
+    """
     (datasets / "evalplus").mkdir(parents=True, exist_ok=True)
     for name, target in (
         ("humanevalplus.jsonl", "HumanEvalPlus-v0.1.10.jsonl"),
@@ -117,7 +181,17 @@ def build_tiny_datasets(datasets: Path) -> None:
 
 
 def tiny_config(cfg: ExperimentConfig) -> ExperimentConfig:
-    """Configurazione reale con i conteggi della fixture al posto di quelli della SPEC."""
+    """Adapts the real configuration to the fixture, replacing the counts of the SPEC.
+
+    The expected rows of the datasets, the split families, the negatives (including an equal
+    partition of The Stack) and the levels (``L1`` only) are replaced.
+
+    Args:
+        cfg: Real configuration.
+
+    Returns:
+        The rebuilt configuration for the fixture.
+    """
     data = cfg.model_dump(mode="json")
     ds = data["datasets"]
     ds["humanevalplus"]["expected_rows"] = {"data": HE_TOTAL}
@@ -151,7 +225,15 @@ def tiny_config(cfg: ExperimentConfig) -> ExperimentConfig:
 
 
 def expected_tiny_counts() -> dict[str, int]:
-    """Conteggi attesi della fixture (calcolati come la SPEC calcola quelli reali)."""
+    """Returns the counts expected from the fixture.
+
+    They are computed from the constants of the fixture in the same way as the SPEC computes
+    the real ones; the original MBPP problems not in MBPP+ go to dev in the same proportion as
+    the MBPP+ ones, rounded to the nearest integer.
+
+    Returns:
+        Expected counts, keyed by name.
+    """
     extra = MBPP_ORIG_TOTAL - MBPP_TOTAL
     extra_dev = int(extra * MBPP_DEV / MBPP_TOTAL + 0.5)
     py_dev = HE_DEV + MBPP_DEV + extra_dev
