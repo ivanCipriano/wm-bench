@@ -40,6 +40,7 @@ so export the same value: `export WMB=/path/to/your/wmb`.
 7. [Phases](#7-phases)
 8. [Known deviations and limits of reproducibility](#8-known-deviations-and-limits-of-reproducibility)
 9. [Adding a new method or phase](#9-adding-a-new-method-or-phase)
+10. [Additional components](#10-additional-components)
 
 ## 1. Overview and requirements
 
@@ -689,3 +690,15 @@ A new method is added without changing the existing phases:
 **Phase numbers.** The phases of this benchmark use `00` to `80`. The numbers from `100` to `190`
 (`100`, `110`, ..., `190`) are reserved for MultiMark, the method of the thesis, which will be
 added from another branch; other new phases take a free number outside that range.
+
+## 10. Additional components
+
+Parts of the project that are developed on other branches (MultiMark, and further work on the
+benchmark) are documented each in its own file `docs/reproducing/<part>.md`, with the same
+structure as this guide: requirements, environments, data, and one section per phase with its
+command, outputs, times and reported numbers. Their phases use the numbers reserved in section 9.
+This guide is not changed when a part is added: only one line is added to the list below.
+
+| Part | Document | Phases |
+|---|---|---|
+| (none yet) | | |
