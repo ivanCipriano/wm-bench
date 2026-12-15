@@ -1,4 +1,9 @@
-"""Criteri della Milestone 5 sugli artefatti reali di STONE (L1 dev, configurazione di default)."""
+"""Criteria of Milestone 5 on the real artifacts of STONE (L1 dev, default configuration).
+
+Attributes:
+    MODELS: Identifiers of the two models.
+    N: Number of samples per problem.
+"""
 
 from __future__ import annotations
 
@@ -20,6 +25,14 @@ N = 6
 
 @pytest.fixture(scope="module")
 def store(data_cfg: ExperimentConfig) -> ArtifactStore:
+    """Opens the artifact store, skipping the tests if ``prepare_data`` has not run.
+
+    Args:
+        data_cfg: Real configuration.
+
+    Returns:
+        The artifact store of the configuration.
+    """
     store = ArtifactStore(data_cfg.paths.artifacts)
     require(store.manifest_of(problems_ref("L1", Language.PYTHON)), "prepare_data artifacts")
     return store
@@ -31,6 +44,21 @@ def store(data_cfg: ExperimentConfig) -> ArtifactStore:
 def test_stone_dev_cell(
     store: ArtifactStore, data_cfg: ExperimentConfig, model: str, lang: Language
 ) -> None:
+    """Checks the watermarked dev samples of STONE for one model and language.
+
+    There must be ``N`` samples per dev problem (I1), with unique ids, the configuration hash of
+    STONE and the generation seed of their problem, and the manifest must have all the
+    expected rows. For JavaScript, STONE does not apply (audit of STONE §4) and every sample is
+    ``NOT_APPLICABLE``. For the other languages the worker must miss no result, more than 99%
+    of the embeddings must succeed, the generation must use temperature 0.2, ``top_p`` 0.95
+    and ``top_k`` 0, and the manifest must record the source commit of the worker.
+
+    Args:
+        store: Artifact store.
+        data_cfg: Real configuration.
+        model: Identifier of the model.
+        lang: Language.
+    """
     stage = WatermarkStage(data_cfg)
     cfg_hash = stage.config_hash("stone")
     ref = watermarked_ref("stone", model, cfg_hash, "L1", str(lang), "dev")
@@ -39,7 +67,7 @@ def test_stone_dev_cell(
     problems = store.read_table(problems_ref("L1", lang))
     problems = problems[problems["split"] == "dev"]
     df = store.read_table(ref)
-    assert len(df) == len(problems) * N  # I1
+    assert len(df) == len(problems) * N
     assert set(df["problem_key"]) == set(problems["problem_key"])
     assert df["sample_id"].is_unique and set(df["config_hash"]) == {cfg_hash}
     for key, group in df.groupby("problem_key"):
@@ -50,7 +78,7 @@ def test_stone_dev_cell(
     manifest = store.read_manifest(ref)
     assert manifest is not None and manifest.n_rows_out == manifest.n_rows_expected
     extra = manifest.extra
-    if lang is Language.JAVASCRIPT:  # audit di STONE §4
+    if lang is Language.JAVASCRIPT:
         assert set(df["embed_status"]) == {"NOT_APPLICABLE"}
         return
     assert extra["worker"]["missing_results"] == 0

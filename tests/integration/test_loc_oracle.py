@@ -1,4 +1,10 @@
-"""Oracle della SPEC §10.3: righe da generare di HumanEval+ e MBPP+ sui file reali."""
+"""Oracle of SPEC §10.3: lines to generate of HumanEval+ and MBPP+ on the real files.
+
+Attributes:
+    TARGETS: Mean and standard deviation of the lines to generate required by the protocol
+        (SPEC §10.3), per dataset.
+    TOLERANCE: Allowed absolute difference from the targets (0.1).
+"""
 
 from __future__ import annotations
 
@@ -14,13 +20,20 @@ from tests.integration.conftest import require
 
 pytestmark = pytest.mark.data
 
-# Valori del protocollo (SPEC §10.3), tolleranza ±0,1.
 TARGETS = {"humanevalplus": (5.1, 4.4), "mbppplus": (4.0, 3.7)}
 TOLERANCE = 0.1
 
 
 @pytest.mark.parametrize("dataset", sorted(TARGETS))
 def test_loc_statistics_match_the_protocol(data_cfg: ExperimentConfig, dataset: str) -> None:
+    """Checks the mean and standard deviation of the lines to generate of a dataset.
+
+    Problems without a value count as 0 lines.
+
+    Args:
+        data_cfg: Real configuration.
+        dataset: ``"humanevalplus"`` or ``"mbppplus"``.
+    """
     spec = data_cfg.datasets[dataset]
     require(spec.file("data"), f"{dataset} file")
     loader_cls = HumanEvalPlusLoader if dataset == "humanevalplus" else MbppPlusLoader
