@@ -1,4 +1,8 @@
-"""Lista di frequenza delle iniziali di PromptMark (D8) e fase ``promptmark_freq``."""
+"""Frequency list of the initials of PromptMark (D8) and the ``promptmark_freq`` stage.
+
+Attributes:
+    CODE: Python program with identifiers of every category.
+"""
 
 from __future__ import annotations
 
@@ -22,8 +26,12 @@ class DataProcessor:
 
 
 def test_identifiers_follow_the_authors_procedure() -> None:
+    """Checks that the identifiers follow the procedure of the authors.
+
+    All categories are taken, once each; builtins (``len``), common names (``append``,
+    ``self``) and dunders are left out. Broken code gives ``None``.
+    """
     found = identifiers(CODE)
-    # Tutte le categorie, unici; esclusi builtin (len), nomi comuni (append, self) e dunder.
     assert found == {
         "DataProcessor",
         "LIMIT",
@@ -40,6 +48,7 @@ def test_identifiers_follow_the_authors_procedure() -> None:
 
 
 def test_letter_frequencies_counts_unique_identifiers_per_program() -> None:
+    """Checks that the frequencies count the unique identifiers of each valid program."""
     freqs = letter_frequencies([CODE, CODE, "def f(:", "", "x = 1\n"], source="test")
     assert freqs.n_programs == 3 and freqs.n_skipped == 2
     assert freqs.total_identifiers == 2 * 9 + 1
@@ -49,6 +58,11 @@ def test_letter_frequencies_counts_unique_identifiers_per_program() -> None:
 
 
 def test_stage_writes_the_python_list(cfg: ExperimentConfig) -> None:
+    """Checks that the stage writes the Python list from CodeSearchNet, then skips.
+
+    Args:
+        cfg: Real configuration.
+    """
     build_tiny_datasets(cfg.paths.datasets)
     facade = BenchmarkFacade(tiny_config(cfg))
     report = facade.run_stage("promptmark_freq")
