@@ -1,24 +1,34 @@
-"""Stima del costo di T3.1 per metodo e modello, prima del lancio (ADR-014 §3; richiesta
-dell'utente del 27 ottobre 2026).
+"""Estimate of the cost of T3.1 per method and model, before the launch (ADR-014 §3).
 
-Uso (con bench-core, nodo di login, nessun job; pochi secondi):
+Requested by the user on 27 October 2026.
+
+Usage (with bench-core, on the login node, no job; a few seconds):
     python scripts/estimate_t3_1_cost.py [METHOD ...] | tee docs/milestone_logs/M11_t3_1_cost_2.txt
-    (file nuovo: non riscrivere un log già committato; se esiste, usare un altro nome)
+    (new file: do not overwrite a log already committed; if it exists, use another name)
 
-Senza argomenti: tutti i metodi congelati (SWEET compreso, quando lo sarà). I tempi vengono dai
-lanci già fatti con la configurazione congelata: somma di ``elapsed_s`` dei risultati del worker
-(``_runs/<fase>/.../results.jsonl``) o, se la cartella non c'è più, la durata dal manifest
-(``finished_at - started_at``, che con una ripresa sottostima). Per ogni (modello, linguaggio):
+Without arguments: all the frozen methods (SWEET included, once it is frozen). The times come from
+the runs already done with the frozen configuration: sum of ``elapsed_s`` of the results of the
+worker (``_runs/<stage>/.../results.jsonl``) or, if the folder is gone, the duration from the
+manifest (``finished_at - started_at``, which underestimates after a resume). For each (model,
+language):
 
-- **ri-marcatura** (fase attack di T3.1): un campione per item. Per i metodi che generano un
-  campione per item già nella fase watermark (MCGMark, PromptMark) il costo atteso è quello della
-  fase watermark di L1 test; per gli altri (STONE, SWEET: 6 campioni per item) si danno due
-  estremi, stessa resa della fase watermark (minimo) e un item per campione senza vantaggio dal
-  lotto (massimo, ×6). ACW: come la sua fase watermark (CPU, Sourcery). Il prompt è più lungo
-  (contiene il codice marcato): i valori sono un ordine di grandezza, da rivedere dopo un pilota;
-- **rilevazione con k2**: come quella con k1 degli stessi soggetti (negativi umani di dev L1 e L2 e
-  integrazione combinata, negativi umani di test, positivi di test al posto degli attaccati);
-- risorse: GPU o CPU secondo ``configs/resources/default.yaml``.
+- **re-watermarking** (attack stage of T3.1): one sample per item. For the methods that already
+  generate one sample per item in the watermark stage (MCGMark, PromptMark) the expected cost is
+  that of the L1 test watermark stage; for the others (STONE, SWEET: 6 samples per item) there
+  are two bounds, the same throughput as the watermark stage (minimum) and one item per sample
+  with no advantage from the batch (maximum, ×6). ACW: as its watermark stage (CPU, Sourcery).
+  The prompt is longer (it contains the watermarked code): the values are an order of magnitude,
+  to review after a pilot;
+- **detection with k2**: as that with k1 of the same subjects (dev L1 and L2 human negatives and
+  combined integration, test human negatives, test positives instead of the attacked ones);
+- resources: GPU or CPU according to ``configs/resources/default.yaml``.
+
+Attributes:
+    METHODS: Methods of the benchmark.
+    ONE_PER_ITEM: Methods that generate one sample per item in the watermark stage.
+    BATCH_N: Samples per item of the watermark stage for STONE and SWEET (decoding n).
+    DETECT_SUBJECTS: (subject, level, split) of the detection with k2; the test positives stand
+        for the T3.1 attacked samples.
 """
 
 from __future__ import annotations
@@ -38,18 +48,25 @@ from bench.store.artifact_store import ArtifactStore
 
 METHODS = ("sweet", "acw", "stone", "promptmark", "mcgmark")
 ONE_PER_ITEM = frozenset({"mcgmark", "promptmark", "acw"})
-BATCH_N = 6  # campioni per item della fase watermark per STONE e SWEET (decoding n)
-DETECT_SUBJECTS = (  # (soggetto, livello, parte) della rilevazione con k2
+BATCH_N = 6
+DETECT_SUBJECTS = (
     ("neg_human", "L1", "dev"),
     ("neg_human", "L2", "dev"),
     ("neg_integration", "L2", "dev"),
     ("neg_human", "L1", "test"),
-    ("positives", "L1", "test"),  # al posto degli attaccati di T3.1
+    ("positives", "L1", "test"),
 )
 
 
 def worker_seconds(results: Path) -> float | None:
-    """Somma di ``elapsed_s`` dei risultati del worker, ``None`` se il file non c'è."""
+    """Sums the ``elapsed_s`` of the results of a worker.
+
+    Args:
+        results: ``results.jsonl`` of the worker.
+
+    Returns:
+        The sum, or ``None`` if the file is missing.
+    """
     if not results.is_file():
         return None
     total = 0.0
@@ -61,6 +78,15 @@ def worker_seconds(results: Path) -> float | None:
 
 
 def manifest_seconds(store: ArtifactStore, ref: Any) -> float | None:
+    """Returns the duration of an artifact from its manifest.
+
+    Args:
+        store: Artifact store.
+        ref: Reference of the artifact.
+
+    Returns:
+        ``finished_at - started_at`` in seconds, or ``None`` without a finished manifest.
+    """
     manifest = store.read_manifest(ref)
     if manifest is None or manifest.finished_at is None:
         return None
@@ -68,7 +94,16 @@ def manifest_seconds(store: ArtifactStore, ref: Any) -> float | None:
 
 
 def seconds(store: ArtifactStore, ref: Any, run_dir: Path) -> tuple[float | None, str]:
-    """Tempo di calcolo di un artefatto e da dove viene (worker o manifest)."""
+    """Returns the computing time of an artifact and where it comes from.
+
+    Args:
+        store: Artifact store.
+        ref: Reference of the artifact.
+        run_dir: Run folder of the worker.
+
+    Returns:
+        The seconds (or ``None``) and ``"worker"`` or ``"manifest"``.
+    """
     found = worker_seconds(run_dir / "results.jsonl")
     if found is not None:
         return found, "worker"
@@ -76,10 +111,23 @@ def seconds(store: ArtifactStore, ref: Any, run_dir: Path) -> tuple[float | None
 
 
 def hours(value: float | None) -> str:
+    """Formats seconds as hours with one decimal, or ``n/a``.
+
+    Args:
+        value: Seconds, or ``None``.
+
+    Returns:
+        The text.
+    """
     return "n/a" if value is None else f"{value / 3600:.1f} h"
 
 
 def main() -> int:
+    """Prints the estimate of each requested method.
+
+    Returns:
+        Always 0; unknown methods end the program through ``parser.error``.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("methods", nargs="*", help=f"fra {', '.join(METHODS)} (default: tutti)")
     args = parser.parse_args()

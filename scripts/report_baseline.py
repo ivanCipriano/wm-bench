@@ -1,12 +1,16 @@
-"""Riepilogo della baseline dagli artefatti (Milestone 3): conteggi, estrazione, decoding.
+"""Summary of the baseline from the artifacts (Milestone 3): counts, extraction, decoding.
 
-Uso (con bench-core):
+Usage (with bench-core):
     python scripts/report_baseline.py [--artifacts DIR] [--level L1] [--examples 2]
 
-Per ogni cella stampa righe e righe attese, tasso di estrazione (complessivo e per dataset),
-quota di output con un blocco di codice mai chiuso (probabile troncamento a max_new_tokens),
-campioni distinti per problema e secondi per problema. Controlla che decoding e prompt siano
-uguali in tutte le celle e mostra alcuni esempi di estrazione fallita.
+For each cell it prints the rows and the expected rows, the extraction rate (overall and per
+dataset), the share of outputs with a code block never closed (likely truncation at
+max_new_tokens), the distinct samples per problem and the seconds per problem. It checks that
+decoding and prompt are the same in all cells and shows some examples of failed extraction.
+
+Attributes:
+    DEFAULT_ARTIFACTS: Root of the artifacts on the cluster.
+    NEUTRAL: Decoding settings expected in every cell.
 """
 
 from __future__ import annotations
@@ -24,6 +28,11 @@ NEUTRAL = {"do_sample": True, "top_k": 0, "repetition_penalty": 1.0, "no_repeat_
 
 
 def main() -> int:
+    """Prints the summary.
+
+    Returns:
+        0 on success, 1 if there are no baseline artifacts for the level.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--artifacts", default=DEFAULT_ARTIFACTS)
     parser.add_argument("--level", default="L1")

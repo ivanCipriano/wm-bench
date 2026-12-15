@@ -1,21 +1,24 @@
-"""Riepilogo dell'HPO (Milestone 8): configurazione scelta e candidati migliori per cella.
+"""Summary of the HPO (Milestone 8): selected configuration and best candidates per cell.
 
-Uso (con bench-core):
+Usage (with bench-core):
     python scripts/report_hpo.py [--artifacts DIR] [--method M] [--top 5] [--final]
                                  [--curve PARAM]
 
-Per ogni (metodo, modello, linguaggio) stampa la configurazione scelta dalla fase ``tune``
-(iperparametri, TPR, Pass@1, ΔPass@1, vincolo rispettato o no, provvisorietà) e i migliori
-candidati per TPR; segnala i casi senza configurazione ammissibile (SPEC §14.4).
+For each (method, model, language) it prints the configuration selected by the ``tune`` stage
+(hyperparameters, TPR, Pass@1, ΔPass@1, constraint met or not, provisional status) and the best
+candidates by TPR; it flags the cases with no admissible configuration (SPEC §14.4).
 
-Con ``--final`` legge la scelta definitiva su L1+L2 (``hpo/selected_L1L2``, M9) e aggiunge, per la
-configurazione scelta, l'FPR di sviluppo per parte (nativi L1, nativi L2, integrazione) e, per
-PromptMark, se il ciclo di correttezza era attivo su ciascun livello (D27).
+With ``--final`` it reads the final selection on L1+L2 (``hpo/selected_L1L2``, M9) and adds, for
+the selected configuration, the dev FPR per part (L1 natives, L2 natives, integration) and, for
+PromptMark, whether the correctness loop was active on each level (D27).
 
-Con ``--curve PARAM`` (es. ``delta`` per SWEET, D31) stampa per ogni cella la curva del TPR e di
-ΔPass@1 al variare di ``PARAM``, con gli altri iperparametri fissi a quelli della configurazione
-scelta; ``BORDO`` segnala una scelta sul valore più alto della curva, e la crescita del TPR fra
-gli ultimi due valori è quella della regola di estensione (D31).
+With ``--curve PARAM`` (e.g. ``delta`` for SWEET, D31) it prints for each cell the curve of the
+TPR and of ΔPass@1 as ``PARAM`` varies, with the other hyperparameters fixed to those of the
+selected configuration; ``BORDO`` flags a selection on the highest value of the curve, and the
+growth of the TPR between the last two values is that of the extension rule (D31).
+
+Attributes:
+    DEFAULT_ARTIFACTS: Root of the artifacts on the cluster.
 """
 
 from __future__ import annotations
@@ -32,6 +35,11 @@ DEFAULT_ARTIFACTS = "/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/artifacts"
 
 
 def main() -> None:
+    """Prints the summary of each selection.
+
+    The glob pattern also matches the manifests (``<lang>.json.manifest.json``), which are
+    excluded.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--artifacts", default=DEFAULT_ARTIFACTS)
     parser.add_argument("--method", default=None)
@@ -43,7 +51,6 @@ def main() -> None:
     root = artifacts / "hpo"
     suffix = "_L1L2" if args.final else ""
     pattern = f"{args.method or '*'}/*/*.json"
-    # Il pattern prende anche i manifest (``<lang>.json.manifest.json``): si escludono.
     selected_dir, candidates_dir = root / f"selected{suffix}", root / f"candidates{suffix}"
     paths = sorted(p for p in selected_dir.glob(pattern) if not p.name.endswith(".manifest.json"))
     if not paths:
@@ -91,7 +98,16 @@ def main() -> None:
 
 
 def _curve(table: pd.DataFrame, sel: dict[str, Any], param: str) -> None:
-    """TPR e ΔPass@1 al variare di ``param``, gli altri iperparametri come nella scelta."""
+    """Prints TPR and ΔPass@1 as ``param`` varies, the other hyperparameters as in the selection.
+
+    It ends with the growth of the TPR between the selected value and the previous one
+    (extension rule, D31).
+
+    Args:
+        table: Candidates of the cell.
+        sel: Selection of the cell.
+        param: Hyperparameter of the curve.
+    """
     fixed = {k: v for k, v in sel["hparams"].items() if k != param}
     rows = []
     for record in table.to_dict(orient="records"):
@@ -113,7 +129,6 @@ def _curve(table: pd.DataFrame, sel: dict[str, Any], param: str) -> None:
     for value, tpr, drop in rows:
         mark = "*" if value == chosen else " "
         sys.stdout.write(f"    {mark} {param} {value:g}  TPR {tpr:.4f}  ΔPass@1 {drop:6.2f} pp\n")
-    # Regola di estensione (D31): crescita del TPR fra il valore scelto e quello precedente.
     index = next((i for i, r in enumerate(rows) if r[0] == chosen), None)
     if index:
         before, at = rows[index - 1], rows[index]
@@ -124,6 +139,14 @@ def _curve(table: pd.DataFrame, sel: dict[str, Any], param: str) -> None:
 
 
 def _manifest_extra(path: Path) -> dict[str, Any]:
+    """Returns the ``extra`` field of the manifest of an artifact.
+
+    Args:
+        path: Artifact file.
+
+    Returns:
+        The field; empty if the manifest is missing.
+    """
     manifest = path.with_name(path.name + ".manifest.json")
     if not manifest.is_file():
         return {}
@@ -131,7 +154,12 @@ def _manifest_extra(path: Path) -> dict[str, Any]:
 
 
 def _final_details(artifacts: Path, sel: dict[str, Any]) -> None:
-    """FPR di sviluppo per parte della soglia scelta e ciclo di PromptMark per livello."""
+    """Prints the dev FPR per part of the selected threshold and the PromptMark loop per level.
+
+    Args:
+        artifacts: Root of the artifacts.
+        sel: Selection of the cell.
+    """
     method, model, lang, cfg = sel["method"], sel["model_id"], sel["language"], sel["config_hash"]
     threshold = artifacts / "thresholds" / method / model / lang / "L1L2" / f"{cfg}.json"
     parts = _manifest_extra(threshold).get("fpr_dev_by_part") or {}

@@ -1,14 +1,18 @@
-"""Anteprima dei prompt del Livello 3 prima della generazione (TODO 35, ADR-016 §2).
+"""Preview of the Level 3 prompts before the generation (TODO 35, ADR-016 §2).
 
-Uso (bench-core, nodo di login, nessun job; dopo ``bash scripts/submit_l3.sh data``):
+Usage (bench-core, login node, no job; after ``bash scripts/submit_l3.sh data``):
     python scripts/preview_l3_prompts.py | tee docs/milestone_logs/M13_l3_prompts.txt
-    (file nuovo: non riscrivere un log già committato; se esiste, usare un altro nome)
+    (new file: do not overwrite a log already committed; if it exists, use another name)
 
-Per ogni linguaggio: problemi e negativi per dataset, conteggi dei filtri del pool dei prompt,
-funzioni escluse perché già negativi di integrazione del test L1 (D39), tipi di commento di
-documentazione e righe del corpo; poi, per ogni dataset senza test (CodeSearchNet, The Stack), il
-messaggio utente completo di ``N_EXAMPLES`` prompt (nell'ordine ``derive_seed(global_seed,
-"l3-preview", problem_key)``) e la funzione umana da cui viene.
+For each language: problems and negatives per dataset, counts of the filters of the prompt pool,
+functions excluded because they are already integration negatives of the L1 test (D39), kinds of
+documentation comment and body lines; then, for each dataset without tests (CodeSearchNet, The
+Stack), the full user message of ``N_EXAMPLES`` prompts (in the order ``derive_seed(global_seed,
+"l3-preview", problem_key)``) and the human function it comes from.
+
+Attributes:
+    LANGUAGES: Languages of L3.
+    N_EXAMPLES: Prompts shown per dataset and language.
 """
 
 from __future__ import annotations
@@ -30,6 +34,11 @@ N_EXAMPLES = 2
 
 
 def main() -> int:
+    """Prints the preview.
+
+    Returns:
+        0 on success, 1 if the L3 data are not prepared.
+    """
     cfg = load_experiment(["paths=cluster", "stage=prepare_data", "levels=[L3]"])
     store = ArtifactStore(cfg.paths.artifacts)
     prompts = PromptBuilder.from_config(cfg.prompt)
@@ -79,6 +88,14 @@ def main() -> int:
 
 
 def _indent(text: str) -> str:
+    """Prefixes each line of a text with ``    | ``.
+
+    Args:
+        text: Text to indent.
+
+    Returns:
+        The indented text, one line per row, ending with a newline.
+    """
     return "".join(f"    | {line}\n" for line in text.rstrip("\n").split("\n"))
 
 

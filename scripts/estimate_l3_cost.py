@@ -1,23 +1,31 @@
-"""Stima del costo del Livello 3 prima del lancio (M13; richiesta dell'utente del 29 ottobre 2026).
+"""Estimate of the cost of Level 3 before the launch (M13; request of the user of 29 October 2026).
 
-Uso (con bench-core, nodo di login, nessun job; dopo ``bash scripts/submit_l3.sh data``):
+Usage (with bench-core, on the login node, no job; after ``bash scripts/submit_l3.sh data``):
     python scripts/estimate_l3_cost.py | tee docs/milestone_logs/M13_l3_cost.txt
-    (file nuovo: non riscrivere un log già committato; se esiste, usare un altro nome)
+    (new file: do not overwrite a log already committed; if it exists, use another name)
 
-Conteggi: problemi e negativi di L3 dagli artefatti di ``prepare_data`` (per linguaggio e
-dataset). Costi unitari misurati sui lanci di L2 (stesso decoding a 1.024 token, codice più lungo
-di quello di CodeSearchNet e The Stack: valori per eccesso), per modello e linguaggio:
+Counts: L3 problems and negatives from the ``prepare_data`` artifacts (per language and dataset).
+Unit costs measured on the L2 runs (same decoding with 1,024 tokens, code longer than that of
+CodeSearchNet and The Stack: upper values), per model and language:
 
-- **baseline** (GPU): ``seconds_per_problem`` dei manifest della baseline L2. ClassEval ha 2.048
-  token (D40): il suo costo per problema va da 1× a 2× quello di L2 Python;
-- **esecuzione** (CPU): durata dei job dell'esecuzione della baseline L2 per campione (dal
-  manifest, ``finished_at - started_at``, comprende l'avvio della sandbox); le canoniche di L3
-  girano 3 volte;
-- **SWEET** (GPU; non ancora congelato): generazione = somma di ``elapsed_s`` dei worker della fase
-  watermark su L2 dev diviso i problemi (mediana sulle configurazioni dello sweep); rilevazione =
-  ``elapsed_s`` per campione dei worker di ``detect`` sui negativi umani di L2 dev (mediana sulle
-  configurazioni), applicata a positivi (6 per problema), baseline (6 per problema) e negativi
-  umani di L3. ClassEval come sopra (1×-2×).
+- **baseline** (GPU): ``seconds_per_problem`` of the manifests of the L2 baseline. ClassEval has
+  2,048 tokens (D40): its cost per problem goes from 1× to 2× that of L2 Python;
+- **execution** (CPU): duration of the execution jobs of the L2 baseline per sample (from the
+  manifest, ``finished_at - started_at``, including the startup of the sandbox); the L3 canonical
+  solutions run 3 times;
+- **SWEET** (GPU; not frozen yet): generation = sum of ``elapsed_s`` of the workers of the
+  watermark stage on L2 dev divided by the problems (median over the configurations of the sweep);
+  detection = ``elapsed_s`` per sample of the ``detect`` workers on the L2 dev human negatives
+  (median over the configurations), applied to positives (6 per problem), baseline (6 per problem)
+  and L3 human negatives. ClassEval as above (1×-2×). The L3 functions look more like those of L1
+  than like the CodeNet programs: the detection on the L1 dev negatives gives the lower bound.
+
+Attributes:
+    MODELS: Models of the benchmark.
+    LANGUAGES: Languages of L3.
+    N: Samples per problem.
+    CANONICAL_REPEATS: Runs of each canonical solution.
+    LONG: Dataset with 2,048 tokens (D40).
 """
 
 from __future__ import annotations
@@ -39,20 +47,47 @@ from bench.store.artifact_store import ArtifactStore
 
 MODELS = ("qwen25_coder_7b", "deepseek_coder_6p7b")
 LANGUAGES = ("python", "java", "javascript", "cpp")
-N = 6  # campioni per problema
+N = 6
 CANONICAL_REPEATS = 3
-LONG = "classeval"  # 2.048 token (D40)
+LONG = "classeval"
 
 
 def h(seconds: float) -> str:
+    """Formats seconds as hours with one decimal.
+
+    Args:
+        seconds: Seconds.
+
+    Returns:
+        The text, such as ``1.5 h``.
+    """
     return f"{seconds / 3600:.1f} h"
 
 
 def span(low: float, high: float) -> str:
+    """Formats a range of seconds as hours, or a single value if the ends differ by under 1 s.
+
+    Args:
+        low: Lower end, in seconds.
+        high: Upper end, in seconds.
+
+    Returns:
+        The text.
+    """
     return h(low) if abs(high - low) < 1 else f"{h(low)} – {h(high)}"
 
 
 def manifest_seconds(store: ArtifactStore, ref: Any) -> float | None:
+    """Returns the duration of an artifact from its manifest.
+
+    Args:
+        store: Artifact store.
+        ref: Reference of the artifact.
+
+    Returns:
+        ``finished_at - started_at`` in seconds, or ``None`` if the artifact is missing or not
+        finished.
+    """
     manifest = store.read_manifest(ref) if store.exists(ref) else None
     if manifest is None or manifest.finished_at is None:
         return None
@@ -60,7 +95,16 @@ def manifest_seconds(store: ArtifactStore, ref: Any) -> float | None:
 
 
 def baseline_per_problem(store: ArtifactStore, model: str, lang: str) -> float | None:
-    """Secondi per problema della baseline L2 (media pesata fra dev e test)."""
+    """Returns the seconds per problem of the L2 baseline (mean weighted between dev and test).
+
+    Args:
+        store: Artifact store.
+        model: Model identifier.
+        lang: Language.
+
+    Returns:
+        The seconds, or ``None`` without times.
+    """
     total, n = 0.0, 0
     for split in ("dev", "test"):
         ref = baseline_ref(model, "L2", lang, split)
@@ -75,7 +119,16 @@ def baseline_per_problem(store: ArtifactStore, model: str, lang: str) -> float |
 
 
 def execution_per_sample(store: ArtifactStore, model: str, lang: str) -> float | None:
-    """Secondi di job per campione dell'esecuzione della baseline L2 (dev e test)."""
+    """Returns the job seconds per sample of the execution of the L2 baseline (dev and test).
+
+    Args:
+        store: Artifact store.
+        model: Model identifier.
+        lang: Language.
+
+    Returns:
+        The seconds, or ``None`` without times.
+    """
     total, n = 0.0, 0
     for split in ("dev", "test"):
         cell = Cell(source="llm_baseline", model_id=model, level="L2", language=lang, split=split)
@@ -90,13 +143,31 @@ def execution_per_sample(store: ArtifactStore, model: str, lang: str) -> float |
 
 
 def worker_rate(paths: list[Path], per: str) -> float | None:
-    """Mediana fra le configurazioni dei secondi per problema (``per="item"``) o per campione."""
+    """Returns the median over the configurations of the seconds per problem or per sample.
+
+    Args:
+        paths: ``results.jsonl`` of each configuration.
+        per: ``"item"`` for seconds per problem, anything else for seconds per sample.
+
+    Returns:
+        The median, or ``None`` without rates.
+    """
     rates = worker_rates(paths, per)
     return statistics.median(rates) if rates else None
 
 
 def worker_rates(paths: list[Path], per: str) -> list[float]:
-    """Secondi per problema o per campione di ciascuna configurazione."""
+    """Returns the seconds per problem or per sample of each configuration.
+
+    The problem is the item id before ``#``.
+
+    Args:
+        paths: ``results.jsonl`` of each configuration.
+        per: ``"item"`` for seconds per problem, anything else for seconds per sample.
+
+    Returns:
+        One rate per configuration with at least one row.
+    """
     rates = []
     for path in paths:
         seconds, items, lines = 0.0, set(), 0
@@ -115,6 +186,14 @@ def worker_rates(paths: list[Path], per: str) -> list[float]:
 
 
 def main() -> int:
+    """Prints the L3 counts and the cost of baseline, execution and SWEET.
+
+    The canonical solutions are counted once per language, because they do not depend on the
+    model.
+
+    Returns:
+        0 on success, 1 if L3 is not prepared.
+    """
     cfg = load_experiment(["paths=cluster", "stage=generate_baseline", "levels=[L3]"])
     store = ArtifactStore(cfg.paths.artifacts)
     runs = store.root / "_runs"
@@ -147,7 +226,6 @@ def main() -> int:
             high = per * (n_std + 2 * n_long)
             samples = N * (n_std + n_long)
             exe_s = (exe or 0.0) * samples
-            # canoniche: una volta per linguaggio (non dipendono dal modello)
             canon_s = (
                 (exe or 0.0) * CANONICAL_REPEATS * (n_std + n_long) if model == MODELS[0] else 0.0
             )
@@ -164,7 +242,15 @@ def main() -> int:
 
 
 def sweet_cost(runs: Path, counts: dict[str, Counter[str]], negatives: dict[str, int]) -> None:
-    """Generazione e rilevazione di SWEET su L3 dai tempi dei worker di L2 dev."""
+    """Prints the cost of SWEET generation and detection on L3 from the L2 dev worker times.
+
+    The detection times on the L1 dev negatives give the lower bound.
+
+    Args:
+        runs: ``_runs`` folder of the artifacts.
+        counts: Problems per dataset, per language.
+        negatives: Human negatives per language.
+    """
     w = sys.stdout.write
     w("\n##### SWEET su L3 (GPU; non congelato: costi della configurazione media dello sweep)\n")
     sweet: defaultdict[str, float] = defaultdict(float)
@@ -181,8 +267,6 @@ def sweet_cost(runs: Path, counts: dict[str, Counter[str]], negatives: dict[str,
                     f"*/neg_human/L2_{lang}_dev/results.jsonl")),
                 "sample",
             )  # fmt: skip
-            # Le funzioni di L3 somigliano più a quelle di L1 che ai programmi di CodeNet: la
-            # rilevazione sui negativi di L1 dev dà il limite inferiore.
             det_l1 = worker_rate(
                 sorted((runs / "detect" / "sweet" / model).glob(
                     f"*/neg_human/L1_{lang}_dev/results.jsonl")),
@@ -213,8 +297,14 @@ def sweet_cost(runs: Path, counts: dict[str, Counter[str]], negatives: dict[str,
 
 
 def sweet_diagnosis(runs: Path) -> None:
-    """Dispersione dei tempi di SWEET fra le configurazioni dello sweep (per capire la differenza
-    fra i modelli) e righe dei log dei worker di rilevazione che nominano il dispositivo."""
+    """Prints the spread of the SWEET times over the configurations of the sweep.
+
+    It helps to understand the difference between the models. It also prints the lines of the
+    detection worker logs that name the device.
+
+    Args:
+        runs: ``_runs`` folder of the artifacts.
+    """
     w = sys.stdout.write
     w("\n##### SWEET: s per problema o campione fra le configurazioni (min / mediana / max, n)\n")
     phases = (

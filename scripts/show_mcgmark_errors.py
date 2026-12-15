@@ -1,11 +1,15 @@
-"""Campioni marcati di MCGMark che non passano, accanto al campione gemello (stesso seme).
+"""Watermarked MCGMark samples that do not pass, next to the twin sample (same seed).
 
-Uso (con bench-core):
+Usage (with bench-core):
     python scripts/show_mcgmark_errors.py --model qwen25_coder_7b [--status SYNTAX_ERROR] [--n 5]
 
-Per ogni campione stampa lo stato, la coda di stderr, i siti marcati, il codice marcato e il codice
-della baseline gemella con lo stesso problema e indice: serve a capire se il calo di Pass@1 viene
-dalle sostituzioni del watermark (Milestone 7).
+For each sample it prints the status, the tail of stderr, the watermarked sites, the watermarked
+code and the code of the twin baseline with the same problem and index: it helps to understand
+whether the drop of Pass@1 comes from the substitutions of the watermark (Milestone 7). It shows
+one sample per problem, to see different cases.
+
+Attributes:
+    DEFAULT_ARTIFACTS: Root of the artifacts on the cluster.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ DEFAULT_ARTIFACTS = "/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/artifacts"
 
 
 def main() -> None:
+    """Prints the samples with the requested status."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--artifacts", default=DEFAULT_ARTIFACTS)
     parser.add_argument("--model", required=True)
@@ -35,7 +40,6 @@ def main() -> None:
     df = marked.merge(exe[["sample_id", "status", "stderr_tail"]], on="sample_id")
     df = df[df["status"] == args.status].sort_values(["problem_key", "sample_index"])
     twin_code = twin.set_index(["problem_key", "sample_index"])["code"]
-    # Un campione per problema, per vedere casi diversi.
     for row in df.drop_duplicates("problem_key").head(args.n).itertuples():
         other = twin_code.get((row.problem_key, row.sample_index), "<missing>")
         sys.stdout.write(

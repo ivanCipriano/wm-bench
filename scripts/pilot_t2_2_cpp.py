@@ -1,26 +1,35 @@
-"""Pilota di T2.2(b) su C++ prima del lancio completo (condizione dell'utente del 24 ottobre 2026).
+"""Pilot of T2.2(b) on C++ before the full launch (condition of the user of 24 October 2026).
 
-Uso (bench-core; vedi scripts/pilot_t2_2_cpp.sh, che lancia i job):
-    python scripts/pilot_t2_2_cpp.py generate   # gpuq: T2.2 full_rewrite (classe dell'attacco)
-    python scripts/pilot_t2_2_cpp.py execute    # defq: test di originale, attaccato, riparato
-    python scripts/pilot_t2_2_cpp.py report     # nodo di login: classificazione e regola
+Usage (bench-core; see scripts/pilot_t2_2_cpp.sh, which submits the jobs):
+    python scripts/pilot_t2_2_cpp.py generate   # gpuq: T2.2 full_rewrite (class of the attack)
+    python scripts/pilot_t2_2_cpp.py execute    # defq: tests of original, attacked, repaired
+    python scripts/pilot_t2_2_cpp.py report     # login node: classification and rule
 
-Campioni: per ogni generatore e ogni problema di L1 dev C++ (HumanEvalPack) il primo campione della
-baseline estratto correttamente (al più ``N_PROBLEMS`` problemi per modello, nell'ordine
-``derive_seed(global_seed, "t2_2-cpp-pilot", problem_key)``). Ogni fallimento dell'attaccato si
-classifica in:
+Samples: for each generator and each L1 dev C++ problem (HumanEvalPack), the first baseline sample
+extracted correctly (at most ``N_PROBLEMS`` problems per model, in the order
+``derive_seed(global_seed, "t2_2-cpp-pilot", problem_key)``). Each failure of the attacked code is
+classified as:
 
-- ``boilerplate``: errore di compilazione dovuto solo a righe di contorno tolte o cambiate
-  (``#include``, ``using``, tipi dei parametri della funzione del problema). Il codice si
-  **ripara** rimettendo le righe di contorno dell'originale e la sua intestazione della funzione; se
-  il riparato compila l'errore era di contorno (``boilerplate_only`` se il riparato passa i test);
-- ``other_compile``: errore di compilazione anche dopo la riparazione;
-- ``runtime_or_logic``: compila ma fallisce i test, va in errore o in timeout.
+- ``boilerplate``: compile error due only to boilerplate lines removed or changed (``#include``,
+  ``using``, parameter types of the function of the problem). The code is **repaired** by putting
+  back the boilerplate lines of the original and its function header; if the repaired code
+  compiles, the error was boilerplate (``boilerplate_only`` if the repaired code passes the tests);
+- ``other_compile``: compile error also after the repair;
+- ``runtime_or_logic``: it compiles but fails the tests, errors or times out.
 
-**Regola fissata dall'utente prima del pilota:** se più del 10% dei campioni fallisce **solo** per
-righe di contorno (``boilerplate_only``: il riparato passa i test), si prepara la v3 della full
-rewrite; altrimenti si procede con la v2 e il fenomeno si dichiara come limite dell'attaccante.
-Scrive solo in ``$WMB/tmp/t2_2_cpp_pilot/``.
+**Rule set by the user before the pilot:** if more than 10% of the samples fail **only** because
+of boilerplate lines (``boilerplate_only``: the repaired code passes the tests), v3 of the full
+rewrite is prepared; otherwise the work goes on with v2 and the issue is declared as a limit of
+the attacker. It writes only in ``$WMB/tmp/t2_2_cpp_pilot/``.
+
+Attributes:
+    MODELS: Generators of the pilot.
+    N_PROBLEMS: Maximum problems per model.
+    LEVEL: Level of the pilot.
+    LANG: Language of the pilot.
+    SPLIT: Split of the pilot.
+    THRESHOLD: Share of ``boilerplate_only`` above which v3 is prepared.
+    PREAMBLE: Prefixes of the boilerplate lines.
 """
 
 from __future__ import annotations
@@ -55,6 +64,15 @@ PREAMBLE = ("#include", "using ")
 
 
 def _problems(store: ArtifactStore, global_seed: int) -> list[Problem]:
+    """Returns the L1 dev C++ problems of the pilot, in the order of the pilot.
+
+    Args:
+        store: Artifact store.
+        global_seed: Global seed of the experiment.
+
+    Returns:
+        At most ``N_PROBLEMS`` problems.
+    """
     table = store.read_table(problems_ref(LEVEL, str(LANG)))
     rows = table[table["split"] == SPLIT].to_dict(orient="records")
     problems = [Problem.model_validate(r) for r in rows]
@@ -63,11 +81,19 @@ def _problems(store: ArtifactStore, global_seed: int) -> list[Problem]:
 
 
 def _attack() -> Any:
+    """Returns the ``full_rewrite`` variant of T2.2 from the grid."""
     attacks = [a for a in grid_attacks("T2.2").values() if a.params["variant"] == "full_rewrite"]
     return attacks[0]
 
 
 def generate(cfg: Any, store: ArtifactStore, out: Path) -> None:
+    """Attacks the chosen baseline samples of each model and writes ``generate.json``.
+
+    Args:
+        cfg: Configuration of the experiment.
+        store: Artifact store.
+        out: Output folder.
+    """
     attack = _attack()
     p = attack.params
     llm = LocalLLM(
@@ -122,7 +148,16 @@ def generate(cfg: Any, store: ArtifactStore, out: Path) -> None:
 
 
 def _entry_header(code: str, entry: str, parsers: ParserService) -> tuple[int, int, str] | None:
-    """Byte di inizio e fine e testo dell'intestazione (fino al corpo) della funzione ``entry``."""
+    """Finds the header (up to the body) of the function ``entry``.
+
+    Args:
+        code: C++ code.
+        entry: Name of the function.
+        parsers: Parser service.
+
+    Returns:
+        The start and end bytes and the text of the header, or ``None`` if not found.
+    """
     data = code.encode("utf-8")
     for node in iter_nodes(parsers.parse(code, LANG).root_node):
         if node.type != "function_definition" or _function_name(node, LANG) != entry:
@@ -138,7 +173,20 @@ def _entry_header(code: str, entry: str, parsers: ParserService) -> tuple[int, i
 
 
 def repair(original: str, attacked: str, entry: str, parsers: ParserService) -> str:
-    """Attaccato con le righe di contorno e l'intestazione della funzione dell'originale."""
+    """Repairs the attacked code with the boilerplate lines and the function header of the original.
+
+    The missing ``#include`` lines go at the top; the missing ``using`` lines go after the last
+    ``#include``, because the namespace must already be declared.
+
+    Args:
+        original: Original code.
+        attacked: Attacked code.
+        entry: Name of the function of the problem.
+        parsers: Parser service.
+
+    Returns:
+        The repaired code.
+    """
     code = attacked
     header_new = _entry_header(code, entry, parsers)
     header_old = _entry_header(original, entry, parsers)
@@ -155,7 +203,6 @@ def repair(original: str, attacked: str, entry: str, parsers: ParserService) -> 
     ]
     includes = [m for m in missing if m.strip().startswith("#include")]
     usings = [m for m in missing if m.strip().startswith("using ")]
-    # gli ``using`` dopo l'ultimo ``#include`` (lo spazio dei nomi deve essere già dichiarato)
     lines = includes + lines
     last = max(
         (i for i, line in enumerate(lines) if line.strip().startswith("#include")), default=-1
@@ -165,10 +212,28 @@ def repair(original: str, attacked: str, entry: str, parsers: ParserService) -> 
 
 
 def _executor(cfg: Any, sandbox: Any, root: Path, dataset: str) -> Any:
+    """Builds the C++ executor of a dataset.
+
+    Args:
+        cfg: Configuration of the experiment.
+        sandbox: Sandbox.
+        root: Working folder.
+        dataset: Name of the dataset.
+
+    Returns:
+        The executor.
+    """
     return EXECUTORS.get(executor_name(dataset))(cfg, sandbox, LANG, root)
 
 
 def execute(cfg: Any, store: ArtifactStore, out: Path) -> None:
+    """Repairs the attacked codes, runs the tests of the three versions and writes ``execute.json``.
+
+    Args:
+        cfg: Configuration of the experiment.
+        store: Artifact store.
+        out: Output folder, with ``generate.json``.
+    """
     data = json.loads((out / "generate.json").read_text(encoding="utf-8"))
     problems = {p.problem_key: p for p in _problems(store, cfg.global_seed)}
     sandbox = make_sandbox(cfg.execution)
@@ -202,10 +267,19 @@ def execute(cfg: Any, store: ArtifactStore, out: Path) -> None:
 
 
 def classify(row: dict[str, Any]) -> str:
-    """Categoria dell'attaccato (``passed`` se passa i test)."""
+    """Classifies the attacked code of a row.
+
+    ``attack_tool_error`` means a failed extraction, where the code is the original.
+
+    Args:
+        row: Row with the statuses of the three versions.
+
+    Returns:
+        The category (``passed`` if the attacked code passes the tests).
+    """
     st = row["status"]
     if row["attack_status"] == "TOOL_ERROR":
-        return "attack_tool_error"  # estrazione fallita: codice originale
+        return "attack_tool_error"
     if st.get("attacked") == "PASSED":
         return "passed"
     if st.get("attacked") == "COMPILE_ERROR":
@@ -216,6 +290,15 @@ def classify(row: dict[str, Any]) -> str:
 
 
 def report(cfg: Any, store: ArtifactStore, out: Path) -> None:
+    """Prints the classification per model, the verdict of the rule and every compile error.
+
+    The compile errors are printed in full, to check by hand the classification of the repair.
+
+    Args:
+        cfg: Configuration of the experiment (unused).
+        store: Artifact store (unused).
+        out: Output folder, with ``execute.json``.
+    """
     data = json.loads((out / "execute.json").read_text(encoding="utf-8"))
     rows = data["rows"]
     w = sys.stdout.write
@@ -250,7 +333,6 @@ def report(cfg: Any, store: ArtifactStore, out: Path) -> None:
                 f"\nREGOLA: boilerplate_only {share:.1%} "
                 f"{'>' if share > THRESHOLD else '<='} {THRESHOLD:.0%} -> {verdict}\n"
             )
-    # tutti gli errori di compilazione, per verificare a mano la classificazione della riparazione
     compile_errors = [
         r for r in rows
         if classify(r) in ("boilerplate_only", "boilerplate_then_fails", "other_compile")
@@ -267,6 +349,11 @@ def report(cfg: Any, store: ArtifactStore, out: Path) -> None:
 
 
 def main() -> int:
+    """Runs the requested mode.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("mode", choices=["generate", "execute", "report"])
     args = parser.parse_args()
