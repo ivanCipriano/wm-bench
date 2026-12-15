@@ -697,7 +697,7 @@ Parts of the project that are developed on other branches (MultiMark, and furthe
 benchmark) are documented each in its own file `docs/reproducing/<part>.md`, with the same
 structure as this guide: requirements, environments, data, and one section per phase with its
 command, outputs, times and reported numbers. Their phases use the numbers reserved in section 9.
-This guide is not changed when a part is added: only one line is added to the list below.
+When a part is added, the rest of this guide stays as it is: only a row is added to the table below.
 
 | Part | Document | Phases |
 |---|---|---|
