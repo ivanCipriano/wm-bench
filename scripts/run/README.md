@@ -162,7 +162,8 @@ another folder.
 
 ## Adding a phase
 
-Create `scripts/run/<NN>_<name>/run.sh` with a free number, starting from an existing phase:
+Create `scripts/run/<NN>_<name>/run.sh` with a free number (`100` to `190` are reserved for
+MultiMark, see REPRODUCING.md section 9), starting from an existing phase:
 `source ../lib/common.sh`, `run_parse_common`, `run_phase_start`, then `run_historical` for a
 historical script or `run_bench_submit` for a new `bench submit` command. Add its section to
 `REPRODUCING.md` and its rows to the tables above.

@@ -685,3 +685,7 @@ A new method is added without changing the existing phases:
    that is not taken (phases are numbered in tens, so there is room between existing phases). It
    reuses `scripts/run/lib/common.sh` for the checks and for `bench submit`, and gets its own
    section here and in `scripts/run/README.md`.
+
+**Phase numbers.** The phases of this benchmark use `00` to `80`. The numbers from `100` to `190`
+(`100`, `110`, ..., `190`) are reserved for MultiMark, the method of the thesis, which will be
+added from another branch; other new phases take a free number outside that range.
