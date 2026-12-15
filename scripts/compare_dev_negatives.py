@@ -1,22 +1,26 @@
-"""Confronto delle lunghezze dei negativi umani di sviluppo, L1 e L2 (Milestone 9, TODO 3).
+"""Comparison of the lengths of the human dev negatives, L1 and L2 (Milestone 9, TODO 3).
 
-Uso (con bench-core, dopo ``codenet_select.py finalize``; job CPU su defq, The Stack è lento):
+Usage (with bench-core, after ``codenet_select.py finalize``; CPU job on defq, The Stack is slow):
     python scripts/compare_dev_negatives.py [--languages python,java,cpp,javascript]
 
-Per ogni linguaggio confronta i decili delle righe di codice (SPEC §10.3, ``count_code_lines`` sul
-codice intero) di:
-- nativi dev di L1 (``data/negatives/L1_<lang>_native.parquet``, parte dev);
-- nativi dev di L2 (5 negativi per problema CodeNet dev, da ``codenet_selected.yaml``);
-- **opzione 1**: nativi L1 + integrazione dev esistente (``L1_<lang>_integration_dev``) + nativi L2;
-- **opzione 2**: nativi L1 + nativi L2 + integrazione ricampionata (``StratifiedSampler``) sulla
-  distribuzione combinata dei nativi L1+L2, fino a ``min_dev_negatives`` in tutto, dagli stessi
-  candidati di ``prepare_data`` (stessi filtri e deduplicazione), con le righe di §10.3.
+For each language it compares the deciles of the lines of code (SPEC §10.3, ``count_code_lines``
+on the whole code) of:
+- L1 dev natives (``data/negatives/L1_<lang>_native.parquet``, dev part);
+- L2 dev natives (5 negatives per CodeNet dev problem, from ``codenet_selected.yaml``);
+- **option 1**: L1 natives + existing dev integration (``L1_<lang>_integration_dev``) + L2 natives;
+- **option 2**: L1 natives + L2 natives + integration resampled (``StratifiedSampler``) on the
+  combined distribution of the L1+L2 natives, up to ``min_dev_negatives`` in all, from the same
+  candidates as ``prepare_data`` (same filters and deduplication), with the lines of §10.3.
 
-Distanza di Kolmogorov–Smirnov (statistica a due campioni) di ciascun pool dalla distribuzione
-combinata dei nativi L1+L2. Regola dell'utente (13 ottobre 2026): KS dell'opzione 1 < 0,1 in tutti i
-linguaggi → opzione 1 (deviazione registrata), altrimenti opzione 2 (TODO 3) con nuova rilevazione.
-Per confronto si stampano anche i decili di ``function_loc`` (la misura della stratificazione di
-L1, ADR-004), che sui programmi CodeNet conta solo le righe dentro le funzioni.
+Kolmogorov–Smirnov distance (two-sample statistic) of each pool from the combined distribution of
+the L1+L2 natives. Rule of the user (13 October 2026): KS of option 1 < 0.1 in all languages →
+option 1 (recorded deviation), otherwise option 2 (TODO 3) with a new detection. For comparison it
+also prints the deciles of ``function_loc`` (the measure of the L1 stratification, ADR-004), which
+on CodeNet programs only counts the lines inside functions.
+
+Attributes:
+    KS_THRESHOLD: Maximum KS distance of option 1 in every language.
+    DECILES: Quantiles printed, from 0 to 1 in steps of 0.1.
 """
 
 from __future__ import annotations
@@ -50,12 +54,28 @@ DECILES = [i / 10 for i in range(11)]
 
 
 def deciles(values: Sequence[float]) -> str:
+    """Formats the deciles of the values.
+
+    Args:
+        values: Values.
+
+    Returns:
+        The 11 quantiles from 0% to 100%, rounded to integers.
+    """
     q = np.quantile(np.asarray(values, dtype=float), DECILES)
     return " ".join(f"{v:5.0f}" for v in q)
 
 
 def l2_dev_codes(cfg: Any, lang: Language) -> list[str]:
-    """Codice dei 5 negativi dei problemi CodeNet di sviluppo."""
+    """Reads the code of the 5 negatives of each CodeNet dev problem.
+
+    Args:
+        cfg: Configuration of the experiment.
+        lang: Language.
+
+    Returns:
+        The codes.
+    """
     spec = cfg.datasets["codenet"]
     selected = yaml.safe_load(spec.file("selected").read_text(encoding="utf-8"))
     problems = [
@@ -89,6 +109,13 @@ def l2_dev_codes(cfg: Any, lang: Language) -> list[str]:
 
 
 def main() -> int:  # noqa: PLR0915 - un rapporto lineare per linguaggio
+    """Prints, for each language, the deciles and the KS distance of the pools, then the verdict.
+
+    Option 2 uses the same candidates and filters as ``prepare_data``, with the lines of §10.3.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--languages", default="python,java,cpp,javascript")
     args = parser.parse_args()
@@ -101,6 +128,7 @@ def main() -> int:  # noqa: PLR0915 - un rapporto lineare per linguaggio
     for lang in (Language(x) for x in args.languages.split(",")):
 
         def lines(code: str, lang: Language = lang) -> int:
+            """Counts the lines of code of §10.3."""
             return count_code_lines(code, lang, parsers=parsers)
 
         natives = store.read_table(native_ref(lang))
@@ -115,7 +143,6 @@ def main() -> int:  # noqa: PLR0915 - un rapporto lineare per linguaggio
         combined = l1_n + l2_n
         option1 = l1_n + integ_n + l2_n
 
-        # Opzione 2: stessi candidati e filtri di prepare_data, righe di §10.3.
         n_new = max(0, cfg.negatives.min_dev_negatives - len(l1) - len(l2))
         cands, _, source = stage._candidates(lang, "dev")
         cands = [dataclasses.replace(c, loc=lines(c.code)) for c in cands]

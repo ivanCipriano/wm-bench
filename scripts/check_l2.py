@@ -1,12 +1,16 @@
-"""Stato del Livello 2 (Milestone 9): artefatti completi per passo di ``submit_l2.sh``.
+"""State of Level 2 (Milestone 9): complete artifacts per step of ``submit_l2.sh``.
 
-Uso (con bench-core, nodo di login, nessun job):
+Usage (with bench-core, on the login node, no job):
     python scripts/check_l2.py [--missing]
 
-Passi: ``data`` (split, problemi, nativi e integrazione dev L1+L2), ``canonical`` (esecuzione delle
-soluzioni canoniche, con il Pass@1 che deve essere 100%), ``baseline`` (2 modelli × 4 linguaggi ×
-dev/test) ed ``execute`` (esecuzione della baseline, con Pass@1 per cella). Un passo è finito solo
-se è ``COMPLETE``; altrimenti si rilancia lo stesso comando di ``submit_l2.sh``.
+Steps: ``data`` (split, problems, natives and L1+L2 dev integration), ``canonical`` (execution of
+the canonical solutions, whose Pass@1 must be 100%), ``baseline`` (2 models × 4 languages ×
+dev/test) and ``execute`` (execution of the baseline, with Pass@1 per cell). A step is finished
+only if it is ``COMPLETE``; otherwise the same command of ``submit_l2.sh`` is launched again.
+
+Attributes:
+    MODELS: Models of the baseline.
+    SPLITS: Splits of the baseline.
 """
 
 from __future__ import annotations
@@ -33,6 +37,11 @@ SPLITS = ["dev", "test"]
 
 
 def main() -> int:
+    """Prints the complete artifacts of each step and the Pass@1 of the executions.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--missing", action="store_true")
     args = parser.parse_args()
