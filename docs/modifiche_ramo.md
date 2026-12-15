@@ -199,7 +199,7 @@ ADR-017), nessun commit di codice nuovo.
   `p8_freeze.py`; 3 test pulito; 4 attacchi; 5 report (`report_p8.py`).
 - **Uscite:** celle nuove nello store sotto i nomi `multimark_m*`; record `freeze/multimark_mX.json`;
   report in `$WMB/p8_message_length/`; log in `docs/milestone_logs/P8_*.txt`.
-- **Stato:** codice e test pronti il 10 dicembre 2026 (ed9a6be … 6289131); fase 0 passata con la v3 e fase 1 (controllo a 24 bit) passata il 10 dicembre 2026; fase 2 (sviluppo L1+L2, calibrazione, congelamento) passata il 10 dicembre 2026; fase 3 (test senza attacco, L1, L2, L3) passata il 12 dicembre 2026, dopo la correzione di `metrics` dell'11 dicembre 2026 (voci sotto); fase 4 (attacchi) da lanciare dopo l'estensione della correzione ad attack, execute e detect del 12 dicembre 2026 (voce sotto).
+- **Stato:** codice e test pronti il 10 dicembre 2026 (ed9a6be … 6289131); fase 0 passata con la v3 e fase 1 (controllo a 24 bit) passata il 10 dicembre 2026; fase 2 (sviluppo L1+L2, calibrazione, congelamento) passata il 10 dicembre 2026; fase 3 (test senza attacco, L1, L2, L3) passata il 12 dicembre 2026, dopo la correzione di `metrics` dell'11 dicembre 2026 (voci sotto); fase 4 (attacchi, L1, L2, L3) passata il 15 dicembre 2026, dopo l'estensione della correzione ad attack, execute e detect del 12 dicembre 2026 (voci sotto); fase 5 (report, `scripts/report_p8.py`) da lanciare.
 - **Fase 0, tentativi superati (10 dicembre 2026).** Il primo blocco (con fetch e merge da b0ecb03) si
   è fermato alla prima guardia («HEAD is 6289131, expected b0ecb03»: il pull era già stato fatto e il
   cluster partiva da 61d9a8b) senza creare nulla. La v1 (senza merge; area
@@ -299,3 +299,21 @@ ADR-017), nessun commit di codice nuovo.
   quattro fasi, uscite e ripresa separate per configurazione, m24 senza B_names e D_names, altri
   metodi invariati, P6 ancora rifiutato). Il blocco 1 della fase 4 confronta di nuovo la foto della
   pianificazione dei metodi esistenti con quella della fase 0.
+- **Fase 4: PASSATA (15 dicembre 2026, `docs/milestone_logs/P8_phase4_m4.txt` … `_m24.txt` e
+  `P8_phase4_check.txt`; HEAD 23c346d).** Sei blocchi, uno per m (L1+L2 con gli otto punti di P6,
+  L3 con T1.4 natural, T1.6 convert e T2.5 n = 2 around: attack, execute, detect, metrics), 58 job
+  COMPLETED con exit 0:0; uscite complete (128 + 24 celle per fase a m4…m20, 64 + 12 a m24); copie
+  di P6 e P8, record di congelamento e immagine di L3 invariati. Tabella in `P8_phase4_check.txt`
+  (TSV `$WMB/p8_message_length/phase4/summary_attacks_test.tsv`): 836 righe di P8 e le 76 di P6
+  (m = 24 con i nomi), tutte presenti. In sintesi:
+  - senza nomi ΔTPR = 0 sotto T1.4 (natural e random, |ΔTPR| ≤ 0,004) e quasi zero sotto T4.1
+    (≤ 0,03), perché senza nomi i siti dei nomi non portano il messaggio; T1.6 convert lascia la TPR
+    invariata in tutte le configurazioni (al più −0,05 con i nomi su L2);
+  - sotto T1.4 natural la versione senza nomi supera quella con i nomi su L1 (TPR 0,10–0,16 contro
+    0,04–0,09) e su L3 (0,46–0,55 contro 0,15–0,37), ma non su L2 (0,26–0,42 contro 0,36–0,64);
+  - senza nomi molto più fragile sotto T2.1 b = all (TPR 0,02–0,06 su L1 e 0,10–0,18 su L2, cioè
+    da metà a due terzi della TPR pulita persi) e T2.4 p = 0,5 (0,04–0,07 su L1, 0,15–0,24 su L2);
+  - `message_accuracy` sotto attacco molto più alta a m piccolo: con i nomi 0,08–0,75 su L1,
+    0,35–0,92 su L2 e 0,21–0,93 su L3 a m = 4, contro al più 0,002, 0,06 e 0,14 a m = 24;
+  - ΔPass@1 come in P6: grande solo sotto T2.4 (29–62 punti), piccolo altrove (≤ 0,42 punti su L2
+    DeepSeek sotto T1.4) e su L3 DeepSeek fino a 0,92 punti (da verificare nel report, verifica b).

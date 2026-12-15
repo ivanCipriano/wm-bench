@@ -207,6 +207,18 @@ Invariati: `multimark.py`, `posthoc_freeze.py`, `calibrate.py`,
   (L1 0,10–0,16 contro 0,29–0,63 con i nomi) e il 38–42% dei campioni di L1 è FAILED; l'FPR sui
   negativi umani del test supera l'1% in 65 righe su 132, fino al 3,1% su L2 (m16 D_nonames
   Qwen); ΔPass@1 è zero ovunque tranne su L3 DeepSeek (da −0,18 a +0,73 punti), da verificare.
+- Esito della fase 4 (15 dicembre 2026, `docs/milestone_logs/P8_phase4_m*.txt` e
+  `P8_phase4_check.txt`, HEAD 23c346d): test con attacco, otto punti su L1 e L2 e tre su L3, 58 job
+  COMPLETED con exit 0:0, 836 righe di P8 (22 configurazioni × 19 punti × 2 modelli) più le 76 di
+  P6 (m = 24 con i nomi), tutte presenti; copie, record di congelamento e immagine di L3 invariati.
+  In sintesi: senza nomi ΔTPR = 0 sotto T1.4 (natural e random) e quasi zero sotto T4.1 (≤ 0,03),
+  perché senza nomi il messaggio non sta sui nomi; sotto T1.4 natural la versione senza nomi supera
+  quella con i nomi su L1 (TPR 0,10–0,16 contro 0,04–0,09) e su L3 (0,46–0,55 contro 0,15–0,37) ma
+  non su L2 (0,26–0,42 contro 0,36–0,64); senza nomi molto più fragile sotto T2.1 b = all (TPR
+  0,02–0,06 su L1, 0,10–0,18 su L2) e T2.4 p = 0,5 (0,04–0,07 su L1, 0,15–0,24 su L2);
+  `message_accuracy` sotto attacco molto più alta a m piccolo (con i nomi, a m = 4: 0,08–0,75 su L1,
+  0,35–0,92 su L2, 0,21–0,93 su L3; a m = 24 al più 0,002, 0,06 e 0,14); ΔPass@1 grande solo sotto
+  T2.4 (29–62 punti, come in P6), altrove al più 0,42 punti su L1 e L2 e 0,92 su L3 DeepSeek.
 
 ## Conseguenze
 
