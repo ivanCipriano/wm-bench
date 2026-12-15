@@ -1,0 +1,417 @@
+# P8 phase 5 block (ADR-020: report, store read only), 2026-12-15T12:47:48+01:00, lnode01; HEAD 8aef609 = origin/posthoc-multimark
+## 0. state before the report
+   P6 copy unchanged (f204ef4b29b88f30a3a46967d9317469bd2eaecca7bdb37816546eb90d63de9b)
+   [OK] build/patched/multimark_p8 identical to patches/multimark_p8/tree_3ffc8ff.txt (86 files)
+   freeze records of P6 and P8 unchanged (40 files)
+   L3 image unchanged (sha256 432fd0442437b029)
+   HEAD 8aef609, tracked files clean, third_party/multimark at b2b6c18
+## 1. unit tests of scripts/report_p8.py (synthetic data)
+   srun: job 839238 queued and waiting for resources
+   srun: job 839238 has been allocated resources
+   ..................                                                       [100%]
+   18 passed in 77.35s (0:01:17)
+## 2. report: scripts/report_p8.py --out /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/report.tmp (moved to /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/report only if everything passes)
+srun: job 839239 queued and waiting for resources
+srun: job 839239 has been allocated resources
+# P8 report (ADR-020), 2026-12-15T12:49:25+01:00, tnode01; store /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/artifacts; bootstrap 1000
+## fixed notes
+   - m = 24 with names: the results are those of P6 (multimark e52b040770df and 3fed1f1c1e24); identity of marked code, statuses, detections and decisions verified in phase 1 (P8_phase1_check_m24.txt).
+   - Under T1.4, T1.5, T2.1 and T2.5 the randomness of the attack depends on method and configuration (sample_rng with the sample_id of the marked parent): different lengths receive different draws on the same program.
+   - bit_accuracy counts 0 correct bits for failed detections (and failed embeddings).
+   - The library was modified after the P6 freeze only for P8 (parity_bits, maxdist; copy build/patched/multimark_p8 = b2b6c18 + 15 patches); P6 keeps build/patched/multimark.
+   - Chance level: message_accuracy 2^-m, bit_accuracy 0.5.
+## cells: 24 configurations (22 of P8, 2 of P6 at m = 24 with names)
+   m4  B=6  B_names    multimark_m4   7961f9ee6936 P8
+   m4  B=6  B_nonames  multimark_m4   c1804ed080f9 P8
+   m4  B=6  D_names    multimark_m4   2fae2cb65483 P8
+   m4  B=6  D_nonames  multimark_m4   2205ff591dd6 P8
+   m8  B=12 B_names    multimark_m8   d16384426cab P8
+   m8  B=12 B_nonames  multimark_m8   f84d684b2c1c P8
+   m8  B=12 D_names    multimark_m8   f02de32093e7 P8
+   m8  B=12 D_nonames  multimark_m8   0a12cdd025be P8
+   m12 B=18 B_names    multimark_m12  cde12757ce95 P8
+   m12 B=18 B_nonames  multimark_m12  b0094c7f04d9 P8
+   m12 B=18 D_names    multimark_m12  7167fe916b33 P8
+   m12 B=18 D_nonames  multimark_m12  b1699a8a779a P8
+   m16 B=24 B_names    multimark_m16  6f9a04f5ce1c P8
+   m16 B=24 B_nonames  multimark_m16  64e95af53ec8 P8
+   m16 B=24 D_names    multimark_m16  62302c3cc1cb P8
+   m16 B=24 D_nonames  multimark_m16  55f6ea84dfb5 P8
+   m20 B=28 B_names    multimark_m20  74aeff61077a P8
+   m20 B=28 B_nonames  multimark_m20  6cce6fd36009 P8
+   m20 B=28 D_names    multimark_m20  37b4199fc5d2 P8
+   m20 B=28 D_nonames  multimark_m20  d7d917842c7b P8
+   m24 B=32 B_nonames  multimark_m24  ebeb5a0753cd P8
+   m24 B=32 D_nonames  multimark_m24  21aaf172f06d P8
+   m24 B=32 B_names    multimark      e52b040770df P6
+   m24 B=32 D_names    multimark      3fed1f1c1e24 P6
+## rows (recomputed from the detections and compared with the pipeline metrics)
+   m4  B_names    P8: rows 66
+   m4  B_nonames  P8: rows 132
+   m4  D_names    P8: rows 198
+   m4  D_nonames  P8: rows 264
+   m8  B_names    P8: rows 330
+   m8  B_nonames  P8: rows 396
+   m8  D_names    P8: rows 462
+   m8  D_nonames  P8: rows 528
+   m12 B_names    P8: rows 594
+   m12 B_nonames  P8: rows 660
+   m12 D_names    P8: rows 726
+   m12 D_nonames  P8: rows 792
+   m16 B_names    P8: rows 858
+   m16 B_nonames  P8: rows 924
+   m16 D_names    P8: rows 990
+   m16 D_nonames  P8: rows 1056
+   m20 B_names    P8: rows 1122
+   m20 B_nonames  P8: rows 1188
+   m20 D_names    P8: rows 1254
+   m20 D_nonames  P8: rows 1320
+   m24 B_nonames  P8: rows 1386
+   m24 D_nonames  P8: rows 1452
+   m24 B_names    P6: rows 1518
+   m24 D_names    P6: rows 1584
+   rows per model 1056 (expected 1056), mean rows 528
+   check_tpr: 0 rows differ from the pipeline, 0 without the pipeline value
+   check_msg: 0 rows differ from the pipeline, 0 without the pipeline value
+   check_bit: 0 rows differ from the pipeline, 0 without the pipeline value
+   attacked rows without a clean parent: 0
+## sufficient sites (N >= B), library on the parent code of the test positives
+   multimark 0.0.1 from /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/build/patched/multimark_p8/multimark
+   L1 qwen: 2676 programs (3 not parsed, counted as N = 0), 2720 functions
+   L1 deepseek: 2676 programs (0 not parsed, counted as N = 0), 2740 functions
+   L2 qwen: 1200 programs (2 not parsed, counted as N = 0), 790 functions
+   L2 deepseek: 1200 programs (1 not parsed, counted as N = 0), 604 functions
+   L3 qwen: 564 programs (3 not parsed, counted as N = 0), 2730 functions
+   L3 deepseek: 564 programs (1 not parsed, counted as N = 0), 2737 functions
+   cross-check: structural sites in the detection records (clean positives without names) vs the library on the parent code
+     m4  B_nonames  L1: equal 5349, different 0, without sites list 3
+     m4  B_nonames  L2: equal 2397, different 0, without sites list 3
+     m4  B_nonames  L3: equal 1124, different 0, without sites list 4
+     m4  D_nonames  L1: equal 5349, different 0, without sites list 3
+     m4  D_nonames  L2: equal 2397, different 0, without sites list 3
+     m4  D_nonames  L3: equal 1124, different 0, without sites list 4
+     m8  B_nonames  L1: equal 5349, different 0, without sites list 3
+     m8  B_nonames  L2: equal 2397, different 0, without sites list 3
+     m8  B_nonames  L3: equal 1124, different 0, without sites list 4
+     m8  D_nonames  L1: equal 5349, different 0, without sites list 3
+     m8  D_nonames  L2: equal 2397, different 0, without sites list 3
+     m8  D_nonames  L3: equal 1124, different 0, without sites list 4
+     m12 B_nonames  L1: equal 5349, different 0, without sites list 3
+     m12 B_nonames  L2: equal 2397, different 0, without sites list 3
+     m12 B_nonames  L3: equal 1124, different 0, without sites list 4
+     m12 D_nonames  L1: equal 5349, different 0, without sites list 3
+     m12 D_nonames  L2: equal 2397, different 0, without sites list 3
+     m12 D_nonames  L3: equal 1124, different 0, without sites list 4
+     m16 B_nonames  L1: equal 5349, different 0, without sites list 3
+     m16 B_nonames  L2: equal 2397, different 0, without sites list 3
+     m16 B_nonames  L3: equal 1124, different 0, without sites list 4
+     m16 D_nonames  L1: equal 5349, different 0, without sites list 3
+     m16 D_nonames  L2: equal 2397, different 0, without sites list 3
+     m16 D_nonames  L3: equal 1124, different 0, without sites list 4
+     m20 B_nonames  L1: equal 5349, different 0, without sites list 3
+     m20 B_nonames  L2: equal 2397, different 0, without sites list 3
+     m20 B_nonames  L3: equal 1124, different 0, without sites list 4
+     m20 D_nonames  L1: equal 5349, different 0, without sites list 3
+     m20 D_nonames  L2: equal 2397, different 0, without sites list 3
+     m20 D_nonames  L3: equal 1124, different 0, without sites list 4
+     m24 B_nonames  L1: equal 5349, different 0, without sites list 3
+     m24 B_nonames  L2: equal 2397, different 0, without sites list 3
+     m24 B_nonames  L3: equal 1124, different 0, without sites list 4
+     m24 D_nonames  L1: equal 5349, different 0, without sites list 3
+     m24 D_nonames  L2: equal 2397, different 0, without sites list 3
+     m24 D_nonames  L3: equal 1124, different 0, without sites list 4
+   level  m  B  fam  programs struct | programs struct+names | functions struct | functions struct+names (mean of models)
+   L1   4  6  B   0.070 [0.050, 0.089] | 0.243 [0.207, 0.277] | 0.064 [0.048, 0.083] | 0.237 [0.204, 0.271]
+   L1   4  6  D   0.077 [0.058, 0.097] | 0.492 [0.453, 0.529] | 0.072 [0.053, 0.093] | 0.488 [0.448, 0.525]
+   L1   8 12  B   0.011 [0.004, 0.018] | 0.044 [0.029, 0.058] | 0.010 [0.004, 0.018] | 0.039 [0.026, 0.053]
+   L1   8 12  D   0.013 [0.006, 0.022] | 0.121 [0.096, 0.148] | 0.012 [0.006, 0.021] | 0.114 [0.089, 0.138]
+   L1  12 18  B   0.000 [0.000, 0.001] | 0.005 [0.001, 0.009] | 0.000 [0.000, 0.001] | 0.003 [0.000, 0.007]
+   L1  12 18  D   0.001 [0.000, 0.001] | 0.030 [0.018, 0.043] | 0.001 [0.000, 0.002] | 0.021 [0.012, 0.032]
+   L1  16 24  B   0.000 [0.000, 0.000] | 0.002 [0.000, 0.005] | 0.000 [0.000, 0.000] | 0.002 [0.000, 0.005]
+   L1  16 24  D   0.000 [0.000, 0.000] | 0.008 [0.003, 0.015] | 0.000 [0.000, 0.000] | 0.003 [0.000, 0.006]
+   L1  20 28  B   0.000 [0.000, 0.000] | 0.000 [0.000, 0.001] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000]
+   L1  20 28  D   0.000 [0.000, 0.000] | 0.004 [0.001, 0.008] | 0.000 [0.000, 0.000] | 0.001 [0.000, 0.003]
+   L1  24 32  B   0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000] | 0.000 [0.000, 0.000]
+   L1  24 32  D   0.000 [0.000, 0.000] | 0.001 [0.000, 0.003] | 0.000 [0.000, 0.000] | 0.001 [0.000, 0.002]
+   L2   4  6  B   0.213 [0.167, 0.263] | 0.573 [0.520, 0.633] | 0.149 [0.108, 0.193] | 0.521 [0.455, 0.586]
+   L2   4  6  D   0.235 [0.190, 0.282] | 0.839 [0.794, 0.881] | 0.162 [0.119, 0.209] | 0.837 [0.785, 0.886]
+   L2   8 12  B   0.035 [0.018, 0.055] | 0.252 [0.208, 0.303] | 0.014 [0.004, 0.026] | 0.159 [0.119, 0.209]
+   L2   8 12  D   0.038 [0.020, 0.060] | 0.550 [0.488, 0.608] | 0.014 [0.005, 0.027] | 0.431 [0.361, 0.507]
+   L2  12 18  B   0.010 [0.003, 0.017] | 0.105 [0.073, 0.139] | 0.003 [0.000, 0.010] | 0.044 [0.022, 0.069]
+   L2  12 18  D   0.011 [0.003, 0.019] | 0.292 [0.240, 0.346] | 0.004 [0.000, 0.012] | 0.157 [0.114, 0.203]
+   L2  16 24  B   0.002 [0.000, 0.005] | 0.045 [0.027, 0.066] | 0.002 [0.000, 0.007] | 0.014 [0.004, 0.027]
+   L2  16 24  D   0.002 [0.000, 0.005] | 0.170 [0.128, 0.211] | 0.002 [0.000, 0.007] | 0.063 [0.035, 0.096]
+   L2  20 28  B   0.001 [0.000, 0.003] | 0.026 [0.011, 0.043] | 0.001 [0.000, 0.005] | 0.007 [0.001, 0.015]
+   L2  20 28  D   0.001 [0.000, 0.003] | 0.112 [0.080, 0.148] | 0.001 [0.000, 0.005] | 0.031 [0.013, 0.054]
+   L2  24 32  B   0.001 [0.000, 0.003] | 0.018 [0.006, 0.032] | 0.001 [0.000, 0.006] | 0.005 [0.001, 0.010]
+   L2  24 32  D   0.001 [0.000, 0.003] | 0.074 [0.046, 0.104] | 0.001 [0.000, 0.005] | 0.019 [0.004, 0.038]
+   L3   4  6  B   0.391 [0.303, 0.473] | 0.729 [0.652, 0.806] | 0.036 [0.020, 0.055] | 0.165 [0.126, 0.208]
+   L3   4  6  D   0.392 [0.309, 0.475] | 0.962 [0.926, 0.993] | 0.037 [0.021, 0.056] | 0.306 [0.260, 0.356]
+   L3   8 12  B   0.116 [0.064, 0.173] | 0.425 [0.333, 0.512] | 0.008 [0.002, 0.017] | 0.044 [0.026, 0.066]
+   L3   8 12  D   0.119 [0.069, 0.176] | 0.804 [0.729, 0.873] | 0.008 [0.002, 0.016] | 0.088 [0.061, 0.121]
+   L3  12 18  B   0.048 [0.016, 0.090] | 0.251 [0.174, 0.331] | 0.004 [0.000, 0.010] | 0.011 [0.004, 0.019]
+   L3  12 18  D   0.048 [0.016, 0.085] | 0.581 [0.485, 0.668] | 0.004 [0.000, 0.009] | 0.028 [0.015, 0.044]
+   L3  16 24  B   0.027 [0.000, 0.062] | 0.151 [0.095, 0.210] | 0.001 [0.000, 0.003] | 0.005 [0.001, 0.011]
+   L3  16 24  D   0.027 [0.000, 0.060] | 0.373 [0.280, 0.461] | 0.001 [0.000, 0.003] | 0.012 [0.005, 0.022]
+   L3  20 28  B   0.012 [0.000, 0.030] | 0.098 [0.051, 0.152] | 0.001 [0.000, 0.002] | 0.004 [0.000, 0.008]
+   L3  20 28  D   0.012 [0.000, 0.029] | 0.297 [0.212, 0.386] | 0.001 [0.000, 0.002] | 0.005 [0.001, 0.011]
+   L3  24 32  B   0.004 [0.000, 0.013] | 0.074 [0.034, 0.120] | 0.000 [0.000, 0.000] | 0.002 [0.000, 0.004]
+   L3  24 32  D   0.004 [0.000, 0.013] | 0.196 [0.130, 0.269] | 0.000 [0.000, 0.000] | 0.004 [0.000, 0.009]
+## check a: failed detections (no_sites or other), P8 configurations, both models summed
+   label       split subject          level  m: failed/total (no_sites, other)
+   B_names     dev   neg_human        L1   all m (4,8,12,16,20): 1290/4000 = 32.2% (no_sites 1274, other 16 {'syntax_error': 16})
+   B_names     dev   neg_human        L2   all m (4,8,12,16,20): 50/500 = 10.0% (no_sites 50, other 0)
+   B_names     dev   neg_integration  L2   all m (4,8,12,16,20): 740/3080 = 24.0% (no_sites 710, other 30 {'syntax_error': 30})
+   B_names     test  neg_human        L1   all m (4,8,12,16,20): 266/1856 = 14.3% (no_sites 266, other 0)
+   B_names     test  neg_human        L2   all m (4,8,12,16,20): 294/2000 = 14.7% (no_sites 294, other 0)
+   B_names     test  neg_human        L3   all m (4,8,12,16,20): 7722/44534 = 17.3% (no_sites 7272, other 450 {'syntax_error': 450})
+   B_nonames   dev   neg_human        L1   all m (4,8,12,16,20,24): 2240/4000 = 56.0% (no_sites 2224, other 16 {'syntax_error': 16})
+   B_nonames   dev   neg_human        L2   all m (4,8,12,16,20,24): 70/500 = 14.0% (no_sites 70, other 0)
+   B_nonames   dev   neg_integration  L2   all m (4,8,12,16,20,24): 1462/3080 = 47.5% (no_sites 1432, other 30 {'syntax_error': 30})
+   B_nonames   test  neg_human        L1   all m (4,8,12,16,20,24): 666/1856 = 35.9% (no_sites 666, other 0)
+   B_nonames   test  neg_human        L2   all m (4,8,12,16,20,24): 410/2000 = 20.5% (no_sites 410, other 0)
+   B_nonames   test  neg_human        L3   all m (4,8,12,16,20,24): 17804/44534 = 40.0% (no_sites 17354, other 450 {'syntax_error': 450})
+   D_names     dev   neg_human        L1   all m (4,8,12,16,20): 262/4000 = 6.5% (no_sites 246, other 16 {'syntax_error': 16})
+   D_names     dev   neg_human        L2   all m (4,8,12,16,20): 4/500 = 0.8% (no_sites 4, other 0)
+   D_names     dev   neg_integration  L2   all m (4,8,12,16,20): 154/3080 = 5.0% (no_sites 124, other 30 {'syntax_error': 30})
+   D_names     test  neg_human        L1   all m (4,8,12,16,20): 0/1856 = 0.0% (no_sites 0, other 0)
+   D_names     test  neg_human        L2   all m (4,8,12,16,20): 24/2000 = 1.2% (no_sites 24, other 0)
+   D_names     test  neg_human        L3   all m (4,8,12,16,20): 2250/44534 = 5.1% (no_sites 1800, other 450 {'syntax_error': 450})
+   D_nonames   dev   neg_human        L1   all m (4,8,12,16,20,24): 2216/4000 = 55.4% (no_sites 2200, other 16 {'syntax_error': 16})
+   D_nonames   dev   neg_human        L2   all m (4,8,12,16,20,24): 58/500 = 11.6% (no_sites 58, other 0)
+   D_nonames   dev   neg_integration  L2   all m (4,8,12,16,20,24): 1450/3080 = 47.1% (no_sites 1420, other 30 {'syntax_error': 30})
+   D_nonames   test  neg_human        L1   all m (4,8,12,16,20,24): 632/1856 = 34.1% (no_sites 632, other 0)
+   D_nonames   test  neg_human        L2   all m (4,8,12,16,20,24): 338/2000 = 16.9% (no_sites 338, other 0)
+   D_nonames   test  neg_human        L3   all m (4,8,12,16,20,24): 17630/44534 = 39.6% (no_sites 17180, other 450 {'syntax_error': 450})
+   positives on L1 test with embed FAILED: detection reason on the unchanged code
+   m4  B_names    embed FAILED 1511/5352 = 28.2%: detection no_sites 1508, detection OK (sites present) 0, other {'syntax_error': 3}
+   m4  B_nonames  embed FAILED 2154/5352 = 40.2%: detection no_sites 2151, detection OK (sites present) 0, other {'syntax_error': 3}
+   m4  D_names    embed FAILED 17/5352 = 0.3%: detection no_sites 14, detection OK (sites present) 0, other {'syntax_error': 3}
+   m4  D_nonames  embed FAILED 2075/5352 = 38.8%: detection no_sites 2072, detection OK (sites present) 0, other {'syntax_error': 3}
+   m8  B_names    embed FAILED 1511/5352 = 28.2%: detection no_sites 1508, detection OK (sites present) 0, other {'syntax_error': 3}
+   m8  B_nonames  embed FAILED 2154/5352 = 40.2%: detection no_sites 2151, detection OK (sites present) 0, other {'syntax_error': 3}
+   m8  D_names    embed FAILED 17/5352 = 0.3%: detection no_sites 14, detection OK (sites present) 0, other {'syntax_error': 3}
+   m8  D_nonames  embed FAILED 2075/5352 = 38.8%: detection no_sites 2072, detection OK (sites present) 0, other {'syntax_error': 3}
+   m12 B_names    embed FAILED 1511/5352 = 28.2%: detection no_sites 1508, detection OK (sites present) 0, other {'syntax_error': 3}
+   m12 B_nonames  embed FAILED 2154/5352 = 40.2%: detection no_sites 2151, detection OK (sites present) 0, other {'syntax_error': 3}
+   m12 D_names    embed FAILED 17/5352 = 0.3%: detection no_sites 14, detection OK (sites present) 0, other {'syntax_error': 3}
+   m12 D_nonames  embed FAILED 2075/5352 = 38.8%: detection no_sites 2072, detection OK (sites present) 0, other {'syntax_error': 3}
+   m16 B_names    embed FAILED 1511/5352 = 28.2%: detection no_sites 1508, detection OK (sites present) 0, other {'syntax_error': 3}
+   m16 B_nonames  embed FAILED 2154/5352 = 40.2%: detection no_sites 2151, detection OK (sites present) 0, other {'syntax_error': 3}
+   m16 D_names    embed FAILED 17/5352 = 0.3%: detection no_sites 14, detection OK (sites present) 0, other {'syntax_error': 3}
+   m16 D_nonames  embed FAILED 2075/5352 = 38.8%: detection no_sites 2072, detection OK (sites present) 0, other {'syntax_error': 3}
+   m20 B_names    embed FAILED 1511/5352 = 28.2%: detection no_sites 1508, detection OK (sites present) 0, other {'syntax_error': 3}
+   m20 B_nonames  embed FAILED 2154/5352 = 40.2%: detection no_sites 2151, detection OK (sites present) 0, other {'syntax_error': 3}
+   m20 D_names    embed FAILED 17/5352 = 0.3%: detection no_sites 14, detection OK (sites present) 0, other {'syntax_error': 3}
+   m20 D_nonames  embed FAILED 2075/5352 = 38.8%: detection no_sites 2072, detection OK (sites present) 0, other {'syntax_error': 3}
+   m24 B_nonames  embed FAILED 2154/5352 = 40.2%: detection no_sites 2151, detection OK (sites present) 0, other {'syntax_error': 3}
+   m24 D_nonames  embed FAILED 2075/5352 = 38.8%: detection no_sites 2072, detection OK (sites present) 0, other {'syntax_error': 3}
+## check b: L3 (ClassEval) problems whose Pass@1 differs from the baseline (phase 3: marked; phase 4: attacked), D41 classes excluded as in metrics
+   deepseek: 134 (cell, problem) changes in 94 cells
+     classeval/ClassEval_35     cells  94, samples broken 255, fixed   0  P6: 5 s limit per test class (deviations.md, P7b_inspect_breaks)
+     classeval/ClassEval_22     cells  39, samples broken   0, fixed  56  P7.b: broken by marking human code (P7b_inspect.txt)
+     classeval/ClassEval_24     cells   1, samples broken   1, fixed   0  NOT A KNOWN CASE
+       m4  B_names    T1.6 convert         classeval/ClassEval_22: -16.7 pp on the problem; -
+       m4  B_names    T2.5 n=2 around      classeval/ClassEval_22: -16.7 pp on the problem; -
+       m4  B_nonames  T2.5 n=2 around      classeval/ClassEval_22: -16.7 pp on the problem; -
+       m4  D_nonames  T1.6 convert         classeval/ClassEval_22: -16.7 pp on the problem; -
+       m4  D_nonames  T2.5 n=2 around      classeval/ClassEval_22: -33.3 pp on the problem; -
+       m4  D_nonames  clean                classeval/ClassEval_22: -16.7 pp on the problem; -
+       m8  B_names    T1.6 convert         classeval/ClassEval_22: -33.3 pp on the problem; -
+       m8  B_names    T2.5 n=2 around      classeval/ClassEval_22: -33.3 pp on the problem; -
+       m8  B_nonames  T1.6 convert         classeval/ClassEval_22: -16.7 pp on the problem; -
+       m8  B_nonames  T2.5 n=2 around      classeval/ClassEval_22: -33.3 pp on the problem; -
+       m8  B_nonames  clean                classeval/ClassEval_22: -16.7 pp on the problem; -
+       m8  D_nonames  T1.6 convert         classeval/ClassEval_22: -16.7 pp on the problem; -
+       ... classeval/ClassEval_22: 27 more cells in checks/pass1_L3_changes.csv
+       m4  B_nonames  T1.4 natural r=1.0   classeval/ClassEval_24: +16.7 pp on the problem; PASSED->FAILED 0.08s->0.08s Assertion: 2/5 test classes not passed: ComplexCalculatorTestDivide: r
+       m4  B_names    T1.4 natural r=1.0   classeval/ClassEval_35: +33.3 pp on the problem; PASSED->FAILED 4.27s->5.12s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f | PASSED->FAILED 5.02s->5.12s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f
+       m4  B_names    T1.6 convert         classeval/ClassEval_35: +50.0 pp on the problem; PASSED->FAILED 4.27s->5.09s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f | PASSED->FAILED 5.02s->5.10s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f | PASSED->FAILED 4.90s->5.10s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f
+       m4  B_names    T2.5 n=2 around      classeval/ClassEval_35: +33.3 pp on the problem; PASSED->FAILED 4.27s->5.10s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f | PASSED->FAILED 5.02s->5.13s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f
+       m4  B_names    clean                classeval/ClassEval_35: +50.0 pp on the problem; PASSED->FAILED 4.27s->5.13s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f | PASSED->FAILED 5.02s->5.09s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f | PASSED->FAILED 4.90s->5.10s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f
+       m4  B_nonames  T1.4 natural r=1.0   classeval/ClassEval_35: +33.3 pp on the problem; PASSED->FAILED 4.27s->5.16s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f | PASSED->FAILED 5.02s->5.10s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f
+       m4  B_nonames  T1.6 convert         classeval/ClassEval_35: +33.3 pp on the problem; PASSED->FAILED 4.27s->5.12s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f | PASSED->FAILED 5.02s->5.09s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f
+       m4  B_nonames  T2.5 n=2 around      classeval/ClassEval_35: +33.3 pp on the problem; PASSED->FAILED 4.27s->5.13s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f | PASSED->FAILED 5.02s->5.08s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f
+       m4  B_nonames  clean                classeval/ClassEval_35: +33.3 pp on the problem; PASSED->FAILED 4.27s->5.09s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f | PASSED->FAILED 5.02s->5.09s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f
+       m4  D_names    T1.4 natural r=1.0   classeval/ClassEval_35: +33.3 pp on the problem; PASSED->FAILED 4.27s->5.09s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f | PASSED->FAILED 5.02s->5.09s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f
+       m4  D_names    T1.6 convert         classeval/ClassEval_35: +33.3 pp on the problem; PASSED->FAILED 4.27s->5.08s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f | PASSED->FAILED 5.02s->5.14s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f
+       m4  D_names    T2.5 n=2 around      classeval/ClassEval_35: +33.3 pp on the problem; PASSED->FAILED 4.27s->5.11s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f | PASSED->FAILED 5.02s->5.13s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f
+       m4  D_names    clean                classeval/ClassEval_35: +50.0 pp on the problem; PASSED->FAILED 4.27s->5.16s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f | PASSED->FAILED 5.02s->5.09s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f | PASSED->FAILED 4.96s->5.09s Assertion: 1/4 test classes not passed: EightPuzzleTestSolve: run 6, f
+       ... classeval/ClassEval_35: 82 more cells in checks/pass1_L3_changes.csv
+   qwen: 4 (cell, problem) changes in 2 cells
+     classeval/ClassEval_24     cells   2, samples broken   2, fixed   0  NOT A KNOWN CASE
+     classeval/ClassEval_11     cells   1, samples broken   1, fixed   0  NOT A KNOWN CASE
+     classeval/ClassEval_9      cells   1, samples broken   1, fixed   0  NOT A KNOWN CASE
+   problems outside the known cases (ClassEval_35, P7.b): ['classeval/ClassEval_11', 'classeval/ClassEval_24', 'classeval/ClassEval_9']
+## check c: cells with human FPR on test above 1% (Clopper-Pearson 95%)
+   74 of 144 clean rows (per model)
+   m16 D_nonames  L2 qwen     FPR 0.031 [0.021, 0.044]  (31/1000)
+   m16 B_nonames  L2 qwen     FPR 0.030 [0.020, 0.043]  (30/1000)
+   m20 B_nonames  L2 deepseek FPR 0.029 [0.020, 0.041]  (29/1000)
+   m20 D_nonames  L2 deepseek FPR 0.028 [0.019, 0.040]  (28/1000)
+   m12 D_nonames  L2 qwen     FPR 0.027 [0.018, 0.039]  (27/1000)
+   m12 B_nonames  L2 qwen     FPR 0.026 [0.017, 0.038]  (26/1000)
+   m4  B_nonames  L2 deepseek FPR 0.026 [0.017, 0.038]  (26/1000)
+   m4  B_nonames  L2 qwen     FPR 0.026 [0.017, 0.038]  (26/1000)
+   m4  D_nonames  L2 deepseek FPR 0.025 [0.016, 0.037]  (25/1000)
+   m16 B_names    L2 qwen     FPR 0.025 [0.016, 0.037]  (25/1000)
+   m8  D_nonames  L1 deepseek FPR 0.024 [0.015, 0.036]  (22/928)
+   m4  D_nonames  L2 qwen     FPR 0.023 [0.015, 0.034]  (23/1000)
+   m12 D_names    L2 qwen     FPR 0.022 [0.014, 0.033]  (22/1000)
+   m8  B_nonames  L2 qwen     FPR 0.022 [0.014, 0.033]  (22/1000)
+   m8  B_nonames  L1 deepseek FPR 0.022 [0.013, 0.033]  (20/928)
+   m12 B_nonames  L2 deepseek FPR 0.021 [0.013, 0.032]  (21/1000)
+   m24 B_nonames  L2 qwen     FPR 0.021 [0.013, 0.032]  (21/1000)
+   m24 B_nonames  L2 deepseek FPR 0.021 [0.013, 0.032]  (21/1000)
+   m12 D_nonames  L2 deepseek FPR 0.021 [0.013, 0.032]  (21/1000)
+   m4  B_nonames  L1 qwen     FPR 0.019 [0.012, 0.030]  (18/928)
+   m8  D_nonames  L2 qwen     FPR 0.019 [0.011, 0.030]  (19/1000)
+   m4  D_names    L2 deepseek FPR 0.018 [0.011, 0.028]  (18/1000)
+   m24 D_nonames  L2 qwen     FPR 0.018 [0.011, 0.028]  (18/1000)
+   m4  D_nonames  L1 deepseek FPR 0.017 [0.010, 0.028]  (16/928)
+   m4  D_nonames  L1 qwen     FPR 0.017 [0.010, 0.028]  (16/928)
+   m24 D_names    L2 qwen     FPR 0.017 [0.010, 0.027]  (17/1000)  P6
+   m16 B_nonames  L1 qwen     FPR 0.016 [0.009, 0.027]  (15/928)
+   m16 D_nonames  L1 qwen     FPR 0.016 [0.009, 0.027]  (15/928)
+   m4  B_names    L2 qwen     FPR 0.016 [0.009, 0.026]  (16/1000)
+   m8  D_nonames  L2 deepseek FPR 0.015 [0.008, 0.025]  (15/1000)
+   m24 D_nonames  L2 deepseek FPR 0.015 [0.008, 0.025]  (15/1000)
+   m16 B_names    L3 qwen     FPR 0.015 [0.013, 0.016]  (330/22267)
+   m12 D_names    L3 qwen     FPR 0.015 [0.013, 0.016]  (325/22267)
+   m4  B_nonames  L1 deepseek FPR 0.014 [0.007, 0.024]  (13/928)
+   m24 B_names    L2 qwen     FPR 0.014 [0.008, 0.023]  (14/1000)  P6
+   m24 B_names    L3 qwen     FPR 0.014 [0.012, 0.016]  (310/22267)  P6
+   m4  B_names    L3 qwen     FPR 0.014 [0.012, 0.015]  (308/22267)
+   m20 D_names    L3 qwen     FPR 0.013 [0.012, 0.015]  (297/22267)
+   m16 D_names    L3 qwen     FPR 0.013 [0.012, 0.015]  (295/22267)
+   m16 D_names    L2 qwen     FPR 0.013 [0.007, 0.022]  (13/1000)
+   m12 B_names    L2 deepseek FPR 0.013 [0.007, 0.022]  (13/1000)
+   m4  B_names    L2 deepseek FPR 0.013 [0.007, 0.022]  (13/1000)
+   m8  B_nonames  L2 deepseek FPR 0.013 [0.007, 0.022]  (13/1000)
+   m20 D_names    L2 qwen     FPR 0.013 [0.007, 0.022]  (13/1000)
+   m24 D_names    L2 deepseek FPR 0.013 [0.007, 0.022]  (13/1000)  P6
+   m12 B_names    L2 qwen     FPR 0.013 [0.007, 0.022]  (13/1000)
+   m20 B_names    L2 deepseek FPR 0.013 [0.007, 0.022]  (13/1000)
+   m12 D_names    L1 deepseek FPR 0.013 [0.007, 0.022]  (12/928)
+   m4  D_names    L1 qwen     FPR 0.013 [0.007, 0.022]  (12/928)
+   m20 D_nonames  L1 deepseek FPR 0.013 [0.007, 0.022]  (12/928)
+   m12 B_nonames  L1 qwen     FPR 0.013 [0.007, 0.022]  (12/928)
+   m12 D_nonames  L1 qwen     FPR 0.013 [0.007, 0.022]  (12/928)
+   m8  B_names    L3 qwen     FPR 0.013 [0.011, 0.014]  (280/22267)
+   m12 D_names    L3 deepseek FPR 0.012 [0.011, 0.014]  (272/22267)
+   m16 D_nonames  L3 qwen     FPR 0.012 [0.010, 0.013]  (264/22267)
+   m24 B_names    L1 qwen     FPR 0.012 [0.006, 0.021]  (11/928)  P6
+   m12 D_nonames  L1 deepseek FPR 0.012 [0.006, 0.021]  (11/928)
+   m16 D_names    L1 qwen     FPR 0.012 [0.006, 0.021]  (11/928)
+   m16 B_nonames  L3 qwen     FPR 0.011 [0.010, 0.013]  (256/22267)
+   m4  B_nonames  L3 qwen     FPR 0.011 [0.010, 0.013]  (254/22267)
+   m24 B_names    L3 deepseek FPR 0.011 [0.010, 0.013]  (249/22267)  P6
+   m4  B_names    L3 deepseek FPR 0.011 [0.010, 0.013]  (249/22267)
+   m12 D_nonames  L3 qwen     FPR 0.011 [0.010, 0.013]  (247/22267)
+   m12 B_nonames  L3 qwen     FPR 0.011 [0.010, 0.012]  (245/22267)
+   m16 B_nonames  L2 deepseek FPR 0.011 [0.006, 0.020]  (11/1000)
+   m24 B_nonames  L3 deepseek FPR 0.011 [0.010, 0.012]  (244/22267)
+   m4  B_names    L1 deepseek FPR 0.011 [0.005, 0.020]  (10/928)
+   m4  B_names    L1 qwen     FPR 0.011 [0.005, 0.020]  (10/928)
+   m12 D_names    L1 qwen     FPR 0.011 [0.005, 0.020]  (10/928)
+   m8  D_names    L1 deepseek FPR 0.011 [0.005, 0.020]  (10/928)
+   m4  D_nonames  L3 deepseek FPR 0.011 [0.009, 0.012]  (239/22267)
+   m4  B_nonames  L3 deepseek FPR 0.010 [0.009, 0.012]  (232/22267)
+   m24 D_names    L3 qwen     FPR 0.010 [0.009, 0.012]  (228/22267)  P6
+   m4  D_names    L3 deepseek FPR 0.010 [0.009, 0.011]  (224/22267)
+## check d: m = 24 with names = P6
+   B_names: 44 rows (per model) read from method ['multimark'], config ['e52b040770df'] (P6 e52b040770df); recomputed values equal to the P6 metrics: True
+     L1 qwen: P6 2676, multimark_m24 (phase 1) 2676, common 2676; same {'status': 2676, 'score': 2676, 'decision': 2676}: IDENTICAL
+     L1 deepseek: P6 2676, multimark_m24 (phase 1) 2676, common 2676; same {'status': 2676, 'score': 2676, 'decision': 2676}: IDENTICAL
+   D_names: 44 rows (per model) read from method ['multimark'], config ['3fed1f1c1e24'] (P6 3fed1f1c1e24); recomputed values equal to the P6 metrics: True
+     L1 qwen: P6 2676, multimark_m24 (phase 1) 2676, common 2676; same {'status': 2676, 'score': 2676, 'decision': 2676}: IDENTICAL
+     L1 deepseek: P6 2676, multimark_m24 (phase 1) 2676, common 2676; same {'status': 2676, 'score': 2676, 'decision': 2676}: IDENTICAL
+## outputs
+   tables/p8_rows_long.csv
+   tables/clean.csv
+   tables/clean_L1_mean.tex
+   tables/clean_L1_models.tex
+   tables/clean_L2_mean.tex
+   tables/clean_L2_models.tex
+   tables/clean_L3_mean.tex
+   tables/clean_L3_models.tex
+   tables/attack_T1_4_natural_r_1_0.csv
+   tables/attack_T1_4_natural_r_1_0_L1_mean.tex
+   tables/attack_T1_4_natural_r_1_0_L1_models.tex
+   tables/attack_T1_4_natural_r_1_0_L2_mean.tex
+   tables/attack_T1_4_natural_r_1_0_L2_models.tex
+   tables/attack_T1_4_natural_r_1_0_L3_mean.tex
+   tables/attack_T1_4_natural_r_1_0_L3_models.tex
+   tables/attack_T1_4_random_r_0_5.csv
+   tables/attack_T1_4_random_r_0_5_L1_mean.tex
+   tables/attack_T1_4_random_r_0_5_L1_models.tex
+   tables/attack_T1_4_random_r_0_5_L2_mean.tex
+   tables/attack_T1_4_random_r_0_5_L2_models.tex
+   tables/attack_T1_5_k_5.csv
+   tables/attack_T1_5_k_5_L1_mean.tex
+   tables/attack_T1_5_k_5_L1_models.tex
+   tables/attack_T1_5_k_5_L2_mean.tex
+   tables/attack_T1_5_k_5_L2_models.tex
+   tables/attack_T1_6_convert.csv
+   tables/attack_T1_6_convert_L1_mean.tex
+   tables/attack_T1_6_convert_L1_models.tex
+   tables/attack_T1_6_convert_L2_mean.tex
+   tables/attack_T1_6_convert_L2_models.tex
+   tables/attack_T1_6_convert_L3_mean.tex
+   tables/attack_T1_6_convert_L3_models.tex
+   tables/attack_T2_1_b_all.csv
+   tables/attack_T2_1_b_all_L1_mean.tex
+   tables/attack_T2_1_b_all_L1_models.tex
+   tables/attack_T2_1_b_all_L2_mean.tex
+   tables/attack_T2_1_b_all_L2_models.tex
+   tables/attack_T2_4_p_0_5.csv
+   tables/attack_T2_4_p_0_5_L1_mean.tex
+   tables/attack_T2_4_p_0_5_L1_models.tex
+   tables/attack_T2_4_p_0_5_L2_mean.tex
+   tables/attack_T2_4_p_0_5_L2_models.tex
+   tables/attack_T2_5_n_2_around.csv
+   tables/attack_T2_5_n_2_around_L1_mean.tex
+   tables/attack_T2_5_n_2_around_L1_models.tex
+   tables/attack_T2_5_n_2_around_L2_mean.tex
+   tables/attack_T2_5_n_2_around_L2_models.tex
+   tables/attack_T2_5_n_2_around_L3_mean.tex
+   tables/attack_T2_5_n_2_around_L3_models.tex
+   tables/attack_T4_1_rename_true.csv
+   tables/attack_T4_1_rename_true_L1_mean.tex
+   tables/attack_T4_1_rename_true_L1_models.tex
+   tables/attack_T4_1_rename_true_L2_mean.tex
+   tables/attack_T4_1_rename_true_L2_models.tex
+   sites/sufficient_sites.csv
+   sites/sufficient_sites.tex
+   checks/pass1_L3_changes.csv
+   checks/fpr_human_above_1pct.csv
+   figures/fig_a_clean_tpr_msgacc.pdf
+   figures/fig_a_clean_tpr_msgacc.png
+   figures/fig_b_attacks_L1_msg_acc.pdf
+   figures/fig_b_attacks_L1_msg_acc.png
+   figures/fig_b_attacks_L1_tpr.pdf
+   figures/fig_b_attacks_L1_tpr.png
+   figures/fig_b_attacks_L2_msg_acc.pdf
+   figures/fig_b_attacks_L2_msg_acc.png
+   figures/fig_b_attacks_L2_tpr.pdf
+   figures/fig_b_attacks_L2_tpr.png
+   figures/fig_b_attacks_L3_msg_acc.pdf
+   figures/fig_b_attacks_L3_msg_acc.png
+   figures/fig_b_attacks_L3_tpr.pdf
+   figures/fig_b_attacks_L3_tpr.png
+   figures/fig_c_sufficient_sites.pdf
+   figures/fig_c_sufficient_sites.png
+   figures/fig_d_embed_status.pdf
+   figures/fig_d_embed_status.png
+   README.md
+## missing artifacts: 0
+## problems: 0
+## 3. state after the report
+   P6 copy unchanged (f204ef4b29b88f30a3a46967d9317469bd2eaecca7bdb37816546eb90d63de9b)
+   [OK] build/patched/multimark_p8 identical to patches/multimark_p8/tree_3ffc8ff.txt (86 files)
+   freeze records of P6 and P8 unchanged (40 files)
+   L3 image unchanged (sha256 432fd0442437b029)
+   HEAD 8aef609, tracked files clean, third_party/multimark at b2b6c18
+   queue: empty
+## outputs: /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/report (77 files)
+## result: PHASE 5 PASSED (report written to /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/report; tables, figures, sufficient sites, checks a-d)
