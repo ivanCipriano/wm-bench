@@ -109,10 +109,17 @@ indebolisce, `configs/config.yaml` è condiviso con Simone.
    diverse ricevono estrazioni diverse sullo stesso programma, e `multimark_m24` non rifà gli
    attacchi di P6 nemmeno con lo stesso hash (per questo a m = 24 con i nomi valgono le celle di
    P6).
-9. **Report** (`scripts/report_p8.py`, durante la fase 3): `nreg_k` solo se 2^m ≥ 16·k (`nreg16`
-   per m ≥ 8, `nreg1024` per m ∈ {16, 20, 24}), altrimenti «n/d»; nelle didascalie sempre il
-   livello del caso, `message_accuracy` = 2^−m e `bit_accuracy` = 0,5 (aggiunta 5). A m = 24 con i
-   nomi si leggono le metriche di P6.
+9. **Report** (`scripts/report_p8.py`, fase 5, solo lettura dello store): `nreg_k` solo se
+   2^m ≥ 16·k (`nreg16` per m ≥ 8, `nreg1024` per m ∈ {16, 20, 24}), altrimenti «n/d»; nelle
+   didascalie sempre il livello del caso, `message_accuracy` = 2^−m e `bit_accuracy` = 0,5
+   (aggiunta 5). A m = 24 con i nomi si leggono le metriche di P6. TPR, `message_accuracy` e
+   `bit_accuracy` si ricalcolano dalle rilevazioni e devono coincidere con `metrics` (altrimenti il
+   report esce con errore); IC come in P6 (bootstrap per problema per TPR e `message_accuracy`, appaiato
+   per ΔTPR, Wilson per le quote, Clopper-Pearson per l'FPR); la media dei due modelli usa gli
+   stessi ricampionamenti dei problemi. ΔTPR = TPR pulita − TPR attaccata sugli stessi programmi
+   (positivo = perdita, come ΔPass@1; la tabella di controllo della fase 4 usava il segno opposto).
+   I siti sufficienti (N_struct ≥ B = m + p) si ricalcolano con la copia `multimark_p8` sul codice
+   non marcato dei positivi, perché il numero di siti dell'inserimento non è nello store.
 
 ## Codice comune toccato (solo aggiunte compatibili)
 

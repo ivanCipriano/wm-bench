@@ -317,3 +317,11 @@ ADR-017), nessun commit di codice nuovo.
     0,35–0,92 su L2 e 0,21–0,93 su L3 a m = 4, contro al più 0,002, 0,06 e 0,14 a m = 24;
   - ΔPass@1 come in P6: grande solo sotto T2.4 (29–62 punti), piccolo altrove (≤ 0,42 punti su L2
     DeepSeek sotto T1.4) e su L3 DeepSeek fino a 0,92 punti (da verificare nel report, verifica b).
+- **Fase 5 (report): script pronto, da lanciare (15 dicembre 2026).** `scripts/report_p8.py`
+  legge solo lo store e scrive in `$WMB/p8_message_length/report/` (si ferma se la cartella c'è):
+  tabelle CSV e LaTeX (pulite e per attacco, m × configurazione × livello × modello e media dei
+  modelli), figure PDF e PNG (a: TPR e `message_accuracy` contro m; b: attacchi; c: siti
+  sufficienti; d: quote OK/PARTIAL/FAILED), analisi dei siti sufficienti (N_struct ≥ B, programmi e
+  funzioni, ricalcolata con la copia `multimark_p8`), verifiche a–d nel log
+  (`docs/milestone_logs/P8_report.txt`) e README con le note fisse. ΔTPR = pulita − attaccata
+  (ADR-020 §9). Test su dati sintetici in `tests/unit/test_report_p8.py`.
