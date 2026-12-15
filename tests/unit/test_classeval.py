@@ -1,4 +1,9 @@
-"""ClassEval (M13, ADR-016): loader sui dati del submodule, prompt, executor e script dei test."""
+"""ClassEval (M13, ADR-016): loader on the data of the submodule, prompt, executor, test script.
+
+Attributes:
+    PIPELINE: ``test_pipeline.py`` of the ClassEval submodule.
+    TESTS: Two ``unittest`` classes for a class ``A``, one per method.
+"""
 
 from __future__ import annotations
 
@@ -32,10 +37,27 @@ PIPELINE = REPO_ROOT / "third_party" / "ClassEval" / "classeval_evaluation" / "t
 
 @pytest.fixture
 def loader(cfg: ExperimentConfig) -> ClassEvalLoader:
+    """Creates the ClassEval loader of the real configuration.
+
+    Args:
+        cfg: Real configuration.
+
+    Returns:
+        The loader.
+    """
     return ClassEvalLoader(cfg.datasets["classeval"])
 
 
 def test_loader_has_the_94_classes_without_the_excluded_ones(loader: ClassEvalLoader) -> None:
+    """Checks that the loader gives the 94 classes left after the 6 excluded ones.
+
+    The problems are L3 without split, with the skeleton as prompt and the class name as entry
+    point; the human negatives are their canonical solutions. The names of the test classes
+    are stripped.
+
+    Args:
+        loader: ClassEval loader.
+    """
     problems = loader.load_problems(Language.PYTHON)
     excluded = load_excluded(loader.spec.file("excluded"), prefix=KEY_PREFIX)
     assert len(loader.all_rows) == 100 and len(problems) == 94 and len(excluded) == 6
@@ -57,6 +79,12 @@ def test_loader_has_the_94_classes_without_the_excluded_ones(loader: ClassEvalLo
 def test_prompt_is_the_skeleton_in_the_template(
     cfg: ExperimentConfig, loader: ClassEvalLoader
 ) -> None:
+    """Checks that the user prompt puts the skeleton of the class in its template.
+
+    Args:
+        cfg: Real configuration.
+        loader: ClassEval loader.
+    """
     problem = loader.load_problems(Language.PYTHON)[0]
     text = PromptBuilder.from_config(cfg.prompt).render_user(problem)
     assert text.startswith(f"Complete the class `{problem.entry_point}` in the following Python")
@@ -64,7 +92,14 @@ def test_prompt_is_the_skeleton_in_the_template(
 
 
 def _original_add_static_statement() -> Any:
-    """``AutoTest.add_static_statement`` dal sorgente del submodule (senza importarlo)."""
+    """Builds ``AutoTest.add_static_statement`` from the source of the submodule.
+
+    Only ``get_leading_spaces`` and ``add_static_statement`` are compiled into a new class, so
+    the module of the submodule is not imported.
+
+    Returns:
+        An instance of the new class.
+    """
     tree = ast.parse(PIPELINE.read_text(encoding="utf-8"))
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "AutoTest")
     wanted = {"get_leading_spaces", "add_static_statement"}
@@ -89,10 +124,25 @@ def _original_add_static_statement() -> Any:
     ],
 )
 def test_add_static_statement_matches_classeval(code: str) -> None:
+    """Checks that ``add_static_statement`` gives the same result as ClassEval's own.
+
+    Args:
+        code: Python code with methods with and without ``self``.
+    """
     assert add_static_statement(code) == _original_add_static_statement().add_static_statement(code)
 
 
 def _check(tmp_path: Path, program: str, classes: str) -> subprocess.CompletedProcess[str]:
+    """Runs ``classeval_check.py`` on a program, with 5 s per test class.
+
+    Args:
+        tmp_path: Directory where ``main.py`` is written.
+        program: Program to check.
+        classes: Comma-separated names of the test classes.
+
+    Returns:
+        The completed process.
+    """
     (tmp_path / "main.py").write_text(program, encoding="utf-8")
     return subprocess.run(
         [sys.executable, str(CLASSEVAL_CHECK), "main", classes, "5"],
@@ -123,6 +173,15 @@ TESTS = (
 def test_classeval_check_statuses(
     tmp_path: Path, code: str, classes: str, returncode: int, assertion: bool
 ) -> None:
+    """Checks the exit code of ``classeval_check.py`` and whether it reports an assertion.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+        code: Code of the class ``A``.
+        classes: Comma-separated names of the test classes.
+        returncode: Expected exit code.
+        assertion: Whether stderr must mention an assertion.
+    """
     program = classeval_program(code, ["import math"], TESTS)
     result = _check(tmp_path, program, classes)
     assert result.returncode == returncode
@@ -132,6 +191,17 @@ def test_classeval_check_statuses(
 def test_classeval_executor_job(
     cfg: ExperimentConfig, loader: ClassEvalLoader, tmp_path: Path
 ) -> None:
+    """Checks the job that the ClassEval executor prepares for the sandbox.
+
+    The job compiles ``main.py``, runs ``classeval_check.py`` on the test classes with a timeout
+    of 5 s per class plus 10 s, and carries the check script as an extra file. The executor
+    supports Python only.
+
+    Args:
+        cfg: Real configuration.
+        loader: ClassEval loader.
+        tmp_path: Temporary directory of the test.
+    """
     assert EXECUTORS.get(executor_name("classeval")) is ClassEvalExecutor
     executor = ClassEvalExecutor(cfg, LocalSandbox(), Language.PYTHON, tmp_path)
     problem = next(p for p in loader.load_problems(Language.PYTHON) if p.test_ref == "ClassEval_0")
@@ -151,6 +221,12 @@ def test_classeval_executor_job(
 
 
 def test_canonical_of_a_stdlib_class_passes(loader: ClassEvalLoader, tmp_path: Path) -> None:
+    """Checks that the canonical solution of ClassEval_0, which uses only the stdlib, passes.
+
+    Args:
+        loader: ClassEval loader.
+        tmp_path: Temporary directory of the test.
+    """
     problem = next(p for p in loader.load_problems(Language.PYTHON) if p.test_ref == "ClassEval_0")
     entry = loader.tests()["ClassEval_0"]
     program = classeval_program(
@@ -161,7 +237,13 @@ def test_canonical_of_a_stdlib_class_passes(loader: ClassEvalLoader, tmp_path: P
 
 
 def test_test_classes_without_tests_are_dropped(loader: ClassEvalLoader) -> None:
-    """ClassEval_69: ``TestPDFHandler`` ha solo ``setUpClass``/``tearDownClass`` (ADR-016)."""
+    """Checks that test classes without tests are dropped, which happens only in ClassEval_69.
+
+    There, ``TestPDFHandler`` has only ``setUpClass``/``tearDownClass`` (ADR-016).
+
+    Args:
+        loader: ClassEval loader.
+    """
     listed = next(r for r in loader.all_rows if r["task_id"] == "ClassEval_69")["test_classes"]
     kept = loader.tests()["ClassEval_69"]["test_classes"]
     assert "TestPDFHandler" in listed and "TestPDFHandler" not in kept and len(kept) == 3
@@ -172,7 +254,13 @@ def test_test_classes_without_tests_are_dropped(loader: ClassEvalLoader) -> None
 
 
 def test_pass1_exclusions_filter_only_executions(cfg: ExperimentConfig) -> None:
-    """D41: 17, 48 e 58 fuori da Pass@1 e ΔPass@1 (le esecuzioni lette da ``metrics``)."""
+    """Checks that the exclusions of D41 filter only the executions read by ``metrics``.
+
+    ClassEval 17, 48 and 58 are left out of Pass@1 and ΔPass@1.
+
+    Args:
+        cfg: Real configuration.
+    """
     import pandas as pd
 
     from bench.pipeline.facade import BenchmarkFacade

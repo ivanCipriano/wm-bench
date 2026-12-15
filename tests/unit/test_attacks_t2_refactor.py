@@ -1,6 +1,19 @@
-"""T2.1 refactoring a regole (SPEC §12, §21.3; ADR-014, D35): griglia, definizione di ``b``,
-catalogo AST con le sue restrizioni, regole Ruff, sovrapposizione con ACW, determinismo e
-conservazione della semantica (Python, eseguito prima e dopo l'attacco)."""
+"""T2.1 rule-based refactoring (SPEC §12, §21.3; ADR-014, D35).
+
+Tests the grid, the definition of ``b``, the AST catalog with its restrictions, the Ruff rules,
+the overlap with ACW, determinism and the preservation of semantics (Python, run before and
+after the attack).
+
+Attributes:
+    PY: Python language.
+    JAVA: Java language.
+    CPP: C++ language.
+    JS: JavaScript language.
+    P: Default tree-sitter parsers.
+    PROGRAMS: Python functions ``f(xs, n)`` run before and after the attack.
+    CPP_STRING: C++ function with compound assignments on arithmetic and non-arithmetic
+        variables.
+"""
 
 # ruff: noqa: E501  (programmi di prova su una riga)
 from __future__ import annotations
@@ -22,21 +35,51 @@ P = default_parsers()
 
 
 def _attack(b: object) -> RefactorAttack:
+    """Returns the T2.1 attack of the grid with the given ``b``.
+
+    Args:
+        b: Number of transformation types, or ``"all"``.
+
+    Returns:
+        The attack.
+    """
     (attack,) = (a for a in grid_attacks("T2.1").values() if a.params["b"] == b)
     assert isinstance(attack, RefactorAttack)
     return attack
 
 
 def _ctx(tmp_path: Path, seed: int = 0) -> AttackContext:
+    """Builds an attack context without a problem, with the tools of ``tools/``.
+
+    Args:
+        tmp_path: Temporary directory of the tool runner.
+        seed: Seed of the generator.
+
+    Returns:
+        The attack context.
+    """
     tools = ToolRunner(Path("tools"), tmp_path)
     return AttackContext(rng=random.Random(seed), problem=None, parsers=P, tools=tools)
 
 
 def _apply(attack: RefactorAttack, code: str, lang: Language, tmp_path: Path, seed: int = 0) -> Any:
+    """Applies an attack to a single code.
+
+    Args:
+        attack: Attack to apply.
+        code: Code to attack.
+        lang: Language of the code.
+        tmp_path: Temporary directory of the tool runner.
+        seed: Seed of the generator.
+
+    Returns:
+        The result of the attack.
+    """
     return attack.apply_many([code], lang, [_ctx(tmp_path, seed)])[0]
 
 
 def test_grid_and_ruff_rules() -> None:
+    """Checks the grid of T2.1, its Ruff version and rules, and that it needs tools but no GPU."""
     grid = attack_grid("T2.1")
     assert sorted(str(p["b"]) for p in grid.points) == ["1", "2", "3", "all"]
     attack = _attack("all")
@@ -46,6 +89,7 @@ def test_grid_and_ruff_rules() -> None:
 
 
 def test_t2_1_runs_on_cpu() -> None:
+    """Checks that T2.1 runs on CPU while T2.2 and T3.1 run on GPU."""
     from bench.config.builder import load_experiment
     from bench.config.resources import ResourceClass, ResourcePolicy
 
@@ -68,6 +112,14 @@ def test_t2_1_runs_on_cpu() -> None:
     ],
 )  # fmt: skip
 def test_ast_rules(lang: Language, code: str, type_name: str, expected: str) -> None:
+    """Checks that an AST transformation type applies once and gives the expected text.
+
+    Args:
+        lang: Language of the code.
+        code: Code to transform.
+        type_name: Transformation type.
+        expected: Text that must appear in the result.
+    """
     result = apply_ast_type(code, lang, type_name, P, None)
     assert result is not None
     new, points, _ = result
@@ -92,17 +144,32 @@ def test_ast_rules(lang: Language, code: str, type_name: str, expected: str) -> 
     ],
 )  # fmt: skip
 def test_restrictions(lang: Language, code: str, absent: str) -> None:
+    """Checks that a transformation type is not applicable where it would be unsafe.
+
+    Args:
+        lang: Language of the code.
+        code: Code where the type must not apply.
+        absent: Transformation type that must not be applicable.
+    """
     assert absent not in ast_applicable(code, lang, P)
 
 
 def test_b_and_unchanged(tmp_path: Path) -> None:
+    """Checks the meaning of ``b``, determinism and the ``UNCHANGED`` cases.
+
+    With ``b`` 1 one type is applied, with ``"all"`` every applicable type. Code without
+    applicable types and empty code stay ``UNCHANGED``.
+
+    Args:
+        tmp_path: Temporary directory of the tool runner.
+    """
     code = "class S{int f(int a,int n){ while (a < n) { a += 1; } if (a == n) return 1; else return 2; }}"
     one = _apply(_attack(1), code, JAVA, tmp_path)
     assert one.status is AttackStatus.APPLIED and one.detail["n_types"] == 1
     assert one.detail["n_types_applicable"] == len(ast_applicable(code, JAVA, P))
     full = _apply(_attack("all"), code, JAVA, tmp_path)
     assert full.detail["n_types"] == full.detail["n_types_applicable"] >= 4
-    assert _apply(_attack(1), code, JAVA, tmp_path) == one  # determinismo
+    assert _apply(_attack(1), code, JAVA, tmp_path) == one
     nothing = _apply(_attack("all"), "class S{void f(){ g(); }}", JAVA, tmp_path)
     assert nothing.status is AttackStatus.UNCHANGED and nothing.detail["n_types"] == 0
     empty = _attack(2).apply_many([""], JAVA, [_ctx(tmp_path)])[0]
@@ -110,6 +177,11 @@ def test_b_and_unchanged(tmp_path: Path) -> None:
 
 
 def test_python_ruff_types_and_acw_overlap(tmp_path: Path) -> None:
+    """Checks the Ruff types applied to Python and their equivalent ACW rules.
+
+    Args:
+        tmp_path: Temporary directory of the tool runner.
+    """
     code = (
         "def f(xs, n):\n    out = []\n    for x in xs:\n        out.append(x * 2)\n"
         "    if n < 3:\n        return out\n    else:\n        return []\n"
@@ -137,6 +209,12 @@ PROGRAMS = [
 
 @pytest.mark.parametrize("program", PROGRAMS)
 def test_python_semantics_preserved(program: str, tmp_path: Path) -> None:
+    """Checks that T2.1 keeps the results of a Python function on 50 random inputs.
+
+    Args:
+        program: Python function ``f(xs, n)``.
+        tmp_path: Temporary directory of the tool runner.
+    """
     attacked = _apply(_attack("all"), program, PY, tmp_path).code
     rng = random.Random(7)
     env_a: dict[str, Any] = {}
@@ -159,20 +237,25 @@ CPP_STRING = (
 
 
 def test_cpp_compound_assignment_arithmetic_only() -> None:
-    """Catalogo C++ versione 2: solo variabili di tipo aritmetico (humaneval/89 e /11 di STONE:
-    ``r += 'a' + k`` su ``std::string`` espanso non compila)."""
+    """Checks that version 2 of the C++ catalog expands only arithmetic variables.
+
+    The reason is humaneval/89 and /11 of STONE: ``r += 'a' + k`` on a ``std::string``, once
+    expanded, does not compile. Only ``a``, ``d`` and ``w`` are expanded; version 1 expanded
+    all the 8 points (behaviour of the first run).
+    """
     result = apply_ast_type(CPP_STRING, CPP, "compound_assignment", P, None, version=2)
     assert result is not None
     new, points, _ = result
-    assert points == 3  # a, d, w
+    assert points == 3
     assert "a = a + (k)" in new and "d = d * (2)" in new and "w = w - (1)" in new
     assert "r += 'a' + k" in new and "t += x" in new and "c += 1" in new and "x += 1" in new
     assert "p += 1" in new
     old = apply_ast_type(CPP_STRING, CPP, "compound_assignment", P, None, version=1)
-    assert old is not None and old[1] == 8  # versione 1: tutte (comportamento del primo lancio)
+    assert old is not None and old[1] == 8
 
 
 def test_catalog_version_changes_only_cpp_hash() -> None:
+    """Checks that the catalog version changes the parameter hash only for C++."""
     attack = _attack("all")
     assert attack.catalog_version(CPP) == 2 and attack.catalog_version(PY) == 1
     hashes = {lang: attack.params_hash(lang) for lang in (PY, JAVA, CPP, JS)}
@@ -183,6 +266,11 @@ def test_catalog_version_changes_only_cpp_hash() -> None:
 
 
 def test_runs_with_cpp_catalog_version(tmp_path: Path) -> None:
+    """Checks that the C++ attack uses version 2 of the catalog.
+
+    Args:
+        tmp_path: Temporary directory of the tool runner.
+    """
     out = _apply(_attack("all"), CPP_STRING, CPP, tmp_path)
     assert out.status is AttackStatus.APPLIED
     assert "r += 'a' + k" in out.code and out.detail["points"]["compound_assignment"] == 3
