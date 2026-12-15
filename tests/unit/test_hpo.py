@@ -1,5 +1,13 @@
-"""HPO della M8: griglie, criterio, risoluzione degli iperparametri, ricostruzione di PromptMark
-(ADR-009) e uno sweep completo su dati finti (watermark → execute → detect → calibrate → tune)."""
+"""HPO of M8: grids, criterion, resolution of the hyperparameters, PromptMark replay (ADR-009).
+
+It also runs a full sweep on fake data (watermark → execute → detect → calibrate → tune).
+
+Attributes:
+    LOCAL_GRID: Grid with two ``local`` points, for different cells.
+    TRAJECTORY: Four PromptMark iterations: the first incorrect, then three correct ones with
+        p-values 0.04, 0.01 and 0.3.
+    GRID: STONE grid of two candidates used by the sweep.
+"""
 
 from __future__ import annotations
 
@@ -45,10 +53,14 @@ from tests.unit.test_generate_baseline import FakeBackend
 from tests.unit.test_watermark import MODEL, echo_client
 
 
-# ---------------------------------------------------------------------- griglie
 def test_repository_grids() -> None:
+    """Checks the sizes of the grids of the repository and the PromptMark trajectories.
+
+    The SWEET grid includes the extension of D31. PromptMark has three trajectories, replayed
+    into 27 candidates, plus one candidate run directly.
+    """
     sizes = {m: len(load_grid(m).candidates()) for m in ("sweet", "stone", "acw", "mcgmark")}
-    assert sizes == {"sweet": 67, "stone": 18, "acw": 4, "mcgmark": 3}  # SWEET: estensione D31
+    assert sizes == {"sweet": 67, "stone": 18, "acw": 4, "mcgmark": 3}
     pm = load_grid("promptmark")
     assert len(pm.candidates()) == 28 and len(pm.trajectories()) == 3
     trajectories = [p.hparams for p in pm.trajectories()]
@@ -65,6 +77,11 @@ def test_repository_grids() -> None:
 
 
 def test_grid_errors(tmp_path: Path) -> None:
+    """Checks the errors of malformed or missing grids.
+
+    Args:
+        tmp_path: Temporary directory of the grids.
+    """
     (tmp_path / "x.yaml").write_text("method: y\nspace: {a: [1]}\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="method must be"):
         load_grid("x", tmp_path)
@@ -93,8 +110,13 @@ local:
 
 
 def test_local_points_apply_only_to_their_cells(tmp_path: Path) -> None:
-    """Estensione locale della griglia (D31): i punti di ``local`` valgono solo nelle celle
-    elencate; senza modello e linguaggio la griglia li comprende tutti."""
+    """Checks that the ``local`` points apply only to their cells (D31).
+
+    Without model and language, the grid includes all of them.
+
+    Args:
+        tmp_path: Temporary directory of the grids.
+    """
     (tmp_path / "x.yaml").write_text(LOCAL_GRID, encoding="utf-8")
     grid = load_grid("x", tmp_path)
     deltas = lambda points: sorted(p.hparams["delta"] for p in points)  # noqa: E731
@@ -119,6 +141,13 @@ def test_local_points_apply_only_to_their_cells(tmp_path: Path) -> None:
     ],
 )  # fmt: skip
 def test_local_points_errors(tmp_path: Path, local: str, message: str) -> None:
+    """Checks the errors of malformed ``local`` points.
+
+    Args:
+        tmp_path: Temporary directory of the grids.
+        local: YAML text of the ``local`` entry.
+        message: Expected part of the error message.
+    """
     text = "method: x\nspace: {gamma: [0.25], delta: [3.0, 4.0]}\nlocal:\n" + local
     (tmp_path / "x.yaml").write_text(text, encoding="utf-8")
     with pytest.raises(ConfigError, match=message):
@@ -126,18 +155,32 @@ def test_local_points_errors(tmp_path: Path, local: str, message: str) -> None:
 
 
 class FakeAdapter:
-    """Adapter minimo per ``resolve``: hash = SHA-256 degli iperparametri."""
+    """Minimal adapter for ``resolve``, whose hash is the SHA-256 of the hyperparameters.
+
+    Attributes:
+        name: Name of the method.
+    """
 
     name = "stone"
 
     def default_hparams(self) -> dict[str, Any]:
+        """Returns fixed default hyperparameters."""
         return {"gamma": 0.5, "delta": 1.0}
 
     def config_hash(self, hp: dict[str, Any]) -> str:
+        """Returns the first 12 hex digits of the SHA-256 of the sorted JSON of ``hp``.
+
+        Args:
+            hp: Hyperparameters.
+
+        Returns:
+            The configuration hash.
+        """
         return hashlib.sha256(json.dumps(hp, sort_keys=True).encode()).hexdigest()[:12]
 
 
 def test_resolve_default_grid_point_and_unknown_hash() -> None:
+    """Checks that ``resolve`` gives the default, a point of the grid, or an error."""
     adapter, cfg = FakeAdapter(), SimpleNamespace()
     hp, h, point = resolve(cfg, adapter, None)  # type: ignore[arg-type]
     assert hp == {"gamma": 0.5, "delta": 1.0} and h == adapter.config_hash(hp)
@@ -148,20 +191,33 @@ def test_resolve_default_grid_point_and_unknown_hash() -> None:
         resolve(cfg, adapter, "deadbeef")  # type: ignore[arg-type]
 
 
-# ---------------------------------------------------------------------- criterio
 def _cand(h: str, tpr: float, drop: float) -> Candidate:
+    """Builds a candidate with 100 positives and a baseline Pass@1 of 0.7.
+
+    Args:
+        h: Configuration hash.
+        tpr: TPR on dev, possibly NaN.
+        drop: Drop of Pass@1 in percentage points.
+
+    Returns:
+        The candidate.
+    """
     detected = 0 if math.isnan(tpr) else round(tpr * 100)
     return Candidate(h, {}, 100, detected, tpr, 0.7, 0.7 + drop / 100, drop)
 
 
 def test_criterion_max_tpr_within_the_constraint() -> None:
+    """Checks that the criterion picks the highest TPR within the Pass@1 constraint.
+
+    Ties on TPR go to the smallest drop, then to the smallest hash. With no admissible
+    candidate, the smallest drop is picked and the constraint is marked as not satisfied (a
+    case to report). A NaN TPR or no candidate raises ``ConfigError``.
+    """
     crit = ConstrainedTprCriterion(3.0)
     sel = crit.select([_cand("a", 0.9, 5.0), _cand("b", 0.5, 2.0), _cand("c", 0.6, 3.0)])
     assert sel.candidate.config_hash == "c" and sel.constraint_satisfied and sel.n_admissible == 2
-    # Parità di TPR: minima perdita, poi hash minore.
     sel = crit.select([_cand("b", 0.6, 1.0), _cand("a", 0.6, 2.0), _cand("c", 0.6, 1.0)])
     assert sel.candidate.config_hash == "b"
-    # Nessun ammissibile: minima perdita, vincolo non rispettato (caso da segnalare).
     sel = crit.select([_cand("a", 0.9, 9.0), _cand("b", 0.1, 4.0)])
     assert sel.candidate.config_hash == "b" and not sel.constraint_satisfied
     with pytest.raises(ConfigError):
@@ -170,8 +226,17 @@ def test_criterion_max_tpr_within_the_constraint() -> None:
         crit.select([])
 
 
-# ---------------------------------------------------------------------- PromptMark, ADR-009
 def _it(t: int, correct: bool, p: float) -> dict[str, Any]:
+    """Builds one iteration of a PromptMark trajectory.
+
+    Args:
+        t: Index of the iteration.
+        correct: Whether the code of the iteration is correct.
+        p: Exact p-value of the iteration.
+
+    Returns:
+        The iteration, as recorded by the worker.
+    """
     return {
         "iteration": t,
         "correctness": correct,
@@ -187,6 +252,7 @@ TRAJECTORY = [_it(0, False, 0.5), _it(1, True, 0.04), _it(2, True, 0.01), _it(3,
 
 
 def test_replay_selection() -> None:
+    """Checks the iteration chosen by the replay and the number of iterations used."""
     assert replay_selection(TRAJECTORY, 5, 2.12) == (2, 3)
     assert replay_selection(TRAJECTORY, 5, 1.64) == (1, 2)
     assert replay_selection(TRAJECTORY, 2, 2.12) == (1, 2)
@@ -195,6 +261,14 @@ def test_replay_selection() -> None:
 
 
 def _trajectory_result(item_id: str) -> WorkerResult:
+    """Builds a worker result that carries ``TRAJECTORY``.
+
+    Args:
+        item_id: Identifier of the item.
+
+    Returns:
+        The worker result.
+    """
     return WorkerResult(
         item_id=item_id,
         sample_index=0,
@@ -215,6 +289,10 @@ def _trajectory_result(item_id: str) -> WorkerResult:
 
 
 def test_replay_result_fields() -> None:
+    """Checks the fields of a replayed result.
+
+    The fields not tied to the choice stay; a failed result is returned unchanged.
+    """
     out = replay_result(_trajectory_result("humaneval/0#0"), 3, 2.12)
     assert out.raw_output == TRAJECTORY[2]["response"]
     extra = out.extra
@@ -223,12 +301,21 @@ def test_replay_result_fields() -> None:
     assert extra["n_free_identifiers"] == 3 and extra["seeds"] == [1, 2, 3]
     assert extra["n_retries_correctness"] == 1 and extra["n_retries_watermark"] == 1
     assert [it["meets_z"] for it in extra["iterations"]] == [False, False, True]
-    assert extra["n_example_tests"] == 2  # i campi non legati alla scelta restano
+    assert extra["n_example_tests"] == 2
     failed = replace_status(_trajectory_result("x#0"), "FAILED")
     assert replay_result(failed, 3, 2.12) is failed
 
 
 def replace_status(result: WorkerResult, status: str) -> WorkerResult:
+    """Returns a copy of a worker result with another status.
+
+    Args:
+        result: Worker result.
+        status: New status.
+
+    Returns:
+        The copy.
+    """
     import dataclasses
 
     return dataclasses.replace(result, status=status)
@@ -237,6 +324,16 @@ def replace_status(result: WorkerResult, status: str) -> WorkerResult:
 def test_embed_from_trajectory(
     cfg: ExperimentConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Checks that PromptMark samples can be rebuilt from a stored trajectory.
+
+    No worker runs; a trajectory with fewer samples than requested raises ``ConfigError``.
+
+    Args:
+        cfg: Real configuration.
+        tmp_path: Temporary directory for the trajectory.
+        monkeypatch: Pytest fixture used to fix the source commit and the native
+            hyperparameters.
+    """
     monkeypatch.setattr(MethodAdapter, "source_commit", lambda self: "b" * 40)
     monkeypatch.setattr(PromptMarkAdapter, "to_native_hparams", lambda self, hp: dict(hp))
     adapter = PromptMarkAdapter(cfg.methods_catalog["promptmark"], cfg, echo_client(cfg, 60))
@@ -272,12 +369,16 @@ def test_embed_from_trajectory(
 
 
 def test_replay_without_correctness_loop_depends_only_on_p_and_eta() -> None:
-    """L2 (D27): con ``test_list`` vuota ogni iterazione è corretta; lo stop dipende solo da p e η
-    e la candidata senza stop è la prima, come in ``run_phase1`` (ADR-009 valida anche su L2)."""
+    """Checks the replay without the correctness loop, used on L2 (D27).
+
+    With an empty ``test_list`` every iteration is correct: the stop depends only on p and η,
+    and without a stop the candidate is the first one, as in ``run_phase1``. So ADR-009 holds
+    on L2 too.
+    """
     its = [_it(0, True, 0.5), _it(1, True, 0.04), _it(2, True, 0.01), _it(3, True, 0.3)]
     assert replay_selection(its, 5, 2.12) == (2, 3)
     assert replay_selection(its, 5, 1.64) == (1, 2)
-    assert replay_selection(its, 2, 2.58) == (0, 2)  # nessuno stop: la prima (best)
+    assert replay_selection(its, 2, 2.58) == (0, 2)
     assert replay_selection(its, 5, 1e6) == (0, 4)
     extra = replay_result(
         dataclasses.replace(_trajectory_result("codenet/p0#0"), extra={"iterations": its}),
@@ -290,6 +391,17 @@ def test_replay_without_correctness_loop_depends_only_on_p_and_eta() -> None:
 def test_embed_from_trajectory_checks_the_correctness_loop(
     cfg: ExperimentConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Checks that the replay refuses a trajectory recorded with another correctness loop.
+
+    A trajectory without the field had the loop active, as on L1, so it does not fit a CodeNet
+    problem; a trajectory recorded without the loop does.
+
+    Args:
+        cfg: Real configuration.
+        tmp_path: Temporary directory for the trajectory.
+        monkeypatch: Pytest fixture used to fix the source commit and the native
+            hyperparameters.
+    """
     monkeypatch.setattr(MethodAdapter, "source_commit", lambda self: "b" * 40)
     monkeypatch.setattr(PromptMarkAdapter, "to_native_hparams", lambda self, hp: dict(hp))
     adapter = PromptMarkAdapter(cfg.methods_catalog["promptmark"], cfg, echo_client(cfg, 60))
@@ -312,6 +424,7 @@ def test_embed_from_trajectory_checks_the_correctness_loop(
     model = cfg.models_catalog[MODEL]
 
     def write(loop: bool | None) -> None:
+        """Writes a trajectory of two samples, with or without the ``correctness_loop`` field."""
         rows = []
         for i in range(2):
             row = _trajectory_result(f"codenet/p00001#{i}").to_dict()
@@ -322,7 +435,7 @@ def test_embed_from_trajectory_checks_the_correctness_loop(
             "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8"
         )
 
-    write(None)  # traiettoria senza il campo: ciclo attivo, come su L1
+    write(None)
     with pytest.raises(ConfigError, match="correctness loop differs"):
         adapter.embed_from_trajectory([problem], hp, model, "k1", 2, trajectory_dir)
     write(False)
@@ -330,7 +443,6 @@ def test_embed_from_trajectory_checks_the_correctness_loop(
     assert run.native_hparams["correctness_loop"] is False
 
 
-# ---------------------------------------------------------------------- sweep completo
 GRID = "method: stone\nspace:\n  gamma: [0.5]\n  delta: [1.0, 2.0]\n"
 
 
@@ -338,11 +450,25 @@ GRID = "method: stone\nspace:\n  gamma: [0.5]\n  delta: [1.0, 2.0]\n"
 def sweep(
     cfg: ExperimentConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> BenchmarkFacade:
+    """Prepares a sweep of STONE on the ``tiny`` data with fake backends.
+
+    The grid is replaced by ``GRID``; the baseline, the ground truth and the execution of the
+    baseline are run before.
+
+    Args:
+        cfg: Real configuration.
+        tmp_path: Temporary directory for the grids.
+        monkeypatch: Pytest fixture used to replace the grid path and the backends.
+
+    Returns:
+        The facade of the sweep, which executes only the watermarked samples.
+    """
     grids = tmp_path / "grids"
     grids.mkdir()
     (grids / "stone.yaml").write_text(GRID, encoding="utf-8")
 
     def fake_grid_path(method: str, root: Path | None = None) -> Path:
+        """Returns the path of the grid of a method in the temporary grids directory."""
         return (root or grids) / f"{method}.yaml"
 
     monkeypatch.setattr(grid_mod, "grid_path", fake_grid_path)
@@ -374,6 +500,14 @@ def sweep(
 
 
 def test_sweep_cells_and_tune(sweep: BenchmarkFacade) -> None:
+    """Checks the cells of the sweep and the selection of ``tune``.
+
+    Every stage has one cell per candidate; the provisional selection follows the criterion
+    applied to the table of candidates.
+
+    Args:
+        sweep: Facade of the sweep.
+    """
     cfg = sweep.cfg
     planner = CellPlanner(cfg)
     hashes = {c.config_hash for c in planner.cells_for(WatermarkStage)}
@@ -393,7 +527,6 @@ def test_sweep_cells_and_tune(sweep: BenchmarkFacade) -> None:
     chosen = table[table["selected"]].iloc[0]
     assert chosen["config_hash"] == selected.config_hash
     assert json.loads(chosen["hparams_json"]) == selected.hparams
-    # La scelta segue il criterio sulla tabella dei candidati.
     expect = ConstrainedTprCriterion(cfg.hpo.max_pass1_drop_pp).select(
         [
             Candidate(
@@ -415,8 +548,15 @@ def test_sweep_cells_and_tune(sweep: BenchmarkFacade) -> None:
 
 
 def test_local_point_in_sweep_and_tune(sweep: BenchmarkFacade, tmp_path: Path) -> None:
-    """Un punto di ``local`` per la cella dello sweep entra in watermark → tune; uno per
-    un'altra cella non entra né nello sweep né nella selezione (D31)."""
+    """Checks the ``local`` points in the sweep and in ``tune`` (D31).
+
+    A local point for the cell of the sweep goes through watermark → tune; one for another cell
+    enters neither the sweep nor the selection.
+
+    Args:
+        sweep: Facade of the sweep.
+        tmp_path: Temporary directory of the grids.
+    """
     (tmp_path / "grids" / "stone.yaml").write_text(
         GRID
         + "local:\n"

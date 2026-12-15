@@ -1,4 +1,8 @@
-"""Test della fase generate_baseline con un backend finto (nessuna GPU)."""
+"""Tests of the ``generate_baseline`` stage with a fake backend (no GPU).
+
+Attributes:
+    MODEL: Identifier of the model of the tests.
+"""
 
 from __future__ import annotations
 
@@ -19,30 +23,73 @@ MODEL = "qwen25_coder_7b"
 
 
 class FakeBackend:
-    """Restituisce codice che definisce l'entry point; il campione 5 non contiene codice."""
+    """Fake generation backend that returns code defining the entry point.
+
+    The last sample of each request contains no code. The records are class attributes,
+    shared by every instance and reset by the fixtures.
+
+    Attributes:
+        calls: Entry point of each request, in order.
+        fail_after: Number of requests after which the next one raises, to simulate an
+            interruption; ``None`` to never raise.
+        decoding: Decoding configuration of the backend.
+    """
 
     calls: ClassVar[list[str]] = []
     fail_after: ClassVar[int | None] = None
 
     def __init__(self, model: ModelSpec, decoding: DecodingConfig) -> None:
+        """Initializes the backend.
+
+        Args:
+            model: Model; ignored.
+            decoding: Decoding configuration.
+        """
         self.decoding = decoding
 
     def generate(self, messages: list[dict[str, str]], n: int, seed: int) -> list[str]:
+        """Returns ``n`` outputs, all but the last with a fenced function.
+
+        The function is named after the entry point that the user prompt asks to call, or
+        ``main`` when there is none (CodeNet, L2: a program without entry point); it returns a
+        value derived from the seed.
+
+        Args:
+            messages: Chat messages; the second one is the user prompt.
+            n: Number of outputs.
+            seed: Seed of the generation.
+
+        Returns:
+            The outputs.
+
+        Raises:
+            RuntimeError: When ``fail_after`` requests have already been made.
+        """
         if FakeBackend.fail_after is not None and len(FakeBackend.calls) >= FakeBackend.fail_after:
             raise RuntimeError("simulated SLURM timeout")
         user = messages[1]["content"]
         match = re.search(r"call `([^`]+)`", user)
-        entry = match.group(1) if match else "main"  # CodeNet (L2): programma, nessun entry point
+        entry = match.group(1) if match else "main"
         FakeBackend.calls.append(entry)
         outs = [f"```\ndef {entry}(*args):\n    return {seed % 97 + i}\n```" for i in range(n - 1)]
         return [*outs, "I am not able to answer."]
 
     def info(self) -> dict[str, Any]:
+        """Returns a fake description of the generation configuration and the device."""
         return {"generation_config": {"top_k": 0}, "device": "fake"}
 
 
 @pytest.fixture
 def facade(cfg: ExperimentConfig, monkeypatch: pytest.MonkeyPatch) -> BenchmarkFacade:
+    """Prepares the ``tiny`` data and installs the fake backend.
+
+    Args:
+        cfg: Real configuration.
+        monkeypatch: Pytest fixture used to replace the backend.
+
+    Returns:
+        The facade for Qwen, Python and Java, dev and test.
+    """
     build_tiny_datasets(cfg.paths.datasets)
     tcfg = tiny_config(cfg)
     BenchmarkFacade(tcfg).run_stage("prepare_data")
@@ -54,8 +101,16 @@ def facade(cfg: ExperimentConfig, monkeypatch: pytest.MonkeyPatch) -> BenchmarkF
 
 
 def test_counts_seeds_and_extraction(facade: BenchmarkFacade) -> None:
+    """Checks the number of samples, their seeds, the extraction and the manifest.
+
+    There are 4 cells (1 model x 2 languages x 2 splits). All the samples of a problem share
+    the seed of the problem, and only the last one fails the extraction.
+
+    Args:
+        facade: Facade with the fake backend.
+    """
     report = facade.run_stage("generate_baseline")
-    assert report.ran == 4  # 1 modello x 2 linguaggi x 2 parti
+    assert report.ran == 4
     n = facade.cfg.decoding["level1"].n
     py_dev = facade.store.read_table(gb.baseline_ref(MODEL, "L1", "python", "dev"))
     assert len(py_dev) == (HE_DEV + MBPP_DEV) * n
@@ -83,6 +138,11 @@ def test_counts_seeds_and_extraction(facade: BenchmarkFacade) -> None:
 
 
 def test_second_run_is_skipped(facade: BenchmarkFacade) -> None:
+    """Checks that a second run skips every cell without calling the backend.
+
+    Args:
+        facade: Facade with the fake backend.
+    """
     facade.run_stage("generate_baseline")
     calls = len(FakeBackend.calls)
     assert facade.run_stage("generate_baseline").skipped == 4
@@ -90,6 +150,13 @@ def test_second_run_is_skipped(facade: BenchmarkFacade) -> None:
 
 
 def test_resume_after_interruption(facade: BenchmarkFacade) -> None:
+    """Checks that an interrupted generation resumes from its partial file.
+
+    No problem is generated again, and the partial file is removed at the end.
+
+    Args:
+        facade: Facade with the fake backend.
+    """
     from bench.pipeline.stage import Cell
 
     cell = Cell(model_id=MODEL, level="L1", language="python", split="test")
@@ -102,7 +169,7 @@ def test_resume_after_interruption(facade: BenchmarkFacade) -> None:
     FakeBackend.fail_after = None
     facade.run_stage("generate_baseline", cells=[cell])
     total = HE_TOTAL - HE_DEV + MBPP_TOTAL - MBPP_DEV
-    assert len(FakeBackend.calls) == total  # nessun problema rigenerato
+    assert len(FakeBackend.calls) == total
     assert FakeBackend.calls[:3] == done_before
     assert not partial.exists()
     manifest = facade.store.read_manifest(gb.baseline_ref(MODEL, "L1", "python", "test"))
@@ -110,6 +177,11 @@ def test_resume_after_interruption(facade: BenchmarkFacade) -> None:
 
 
 def test_partial_with_other_configuration_is_discarded(facade: BenchmarkFacade) -> None:
+    """Checks that a partial file written with another configuration is discarded.
+
+    Args:
+        facade: Facade with the fake backend.
+    """
     from bench.pipeline.stage import Cell
 
     cell = Cell(model_id=MODEL, level="L1", language="java", split="dev")
@@ -127,11 +199,21 @@ def test_partial_with_other_configuration_is_discarded(facade: BenchmarkFacade) 
 
 
 class RecordingBackend(FakeBackend):
-    """Come ``FakeBackend``, con il ``max_new_tokens`` di ogni backend creato."""
+    """``FakeBackend`` that records the ``max_new_tokens`` of every backend created.
+
+    Attributes:
+        created: ``max_new_tokens`` of each backend, in order of creation.
+    """
 
     created: ClassVar[list[int]] = []
 
     def __init__(self, model: ModelSpec, decoding: DecodingConfig) -> None:
+        """Initializes the backend and records its ``max_new_tokens``.
+
+        Args:
+            model: Model; ignored.
+            decoding: Decoding configuration.
+        """
         super().__init__(model, decoding)
         RecordingBackend.created.append(decoding.max_new_tokens)
 
@@ -139,7 +221,15 @@ class RecordingBackend(FakeBackend):
 def test_classeval_has_its_own_decoding(
     cfg: ExperimentConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """D40: nella cella L3 Python ClassEval usa 2.048 token, gli altri dataset 1.024."""
+    """Checks that ClassEval has its own decoding in the L3 Python cell (D40).
+
+    ClassEval uses 2,048 new tokens and the other L3 datasets 1,024; a separate backend is
+    created for each, and the manifest reports both.
+
+    Args:
+        cfg: Real configuration.
+        monkeypatch: Pytest fixture used to install the recording backend.
+    """
     from bench.domain.enums import Language, Level, Split
     from bench.domain.models import Problem
     from bench.pipeline.stage import Cell, StageContext
