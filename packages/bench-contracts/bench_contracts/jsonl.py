@@ -1,8 +1,11 @@
-"""Lettura e scrittura JSONL in streaming (scambio di file con i worker, SPEC §8).
+"""Streaming JSONL reading and writing (file exchange with the workers, SPEC §8).
 
-La scrittura per riga fa ``flush`` + ``os.fsync``: un worker interrotto lascia un file
-con righe complete, da cui si riprende (``read_done_ids``). Un'eventuale ultima riga
-troncata viene ignorata in lettura.
+Writing one line does ``flush`` and ``os.fsync``: an interrupted worker leaves a file of
+complete lines, from which it resumes (``read_done_ids``). A truncated last line, if any, is
+ignored when reading.
+
+Attributes:
+    PathLike: Type of a file path (string or ``os.PathLike``).
 """
 
 from __future__ import annotations
@@ -16,23 +19,49 @@ PathLike = Union[str, "os.PathLike[str]"]
 
 
 def _dump(record: Mapping[str, Any]) -> str:
+    """Serializes a record as one JSON line (sorted keys, no NaN, non-ASCII kept).
+
+    Args:
+        record: Record to serialize.
+
+    Returns:
+        The JSON text, without the newline.
+    """
     return json.dumps(record, ensure_ascii=False, sort_keys=True, allow_nan=False)
 
 
 def _sync(handle: IO[str]) -> None:
+    """Flushes a file and forces its content to disk.
+
+    Args:
+        handle: Open file.
+    """
     handle.flush()
     os.fsync(handle.fileno())
 
 
 def append_jsonl(path: PathLike, record: Mapping[str, Any]) -> None:
-    """Aggiunge una riga al file e la rende persistente su disco prima di tornare."""
+    """Appends a line to a file and makes it persistent on disk before returning.
+
+    Args:
+        path: File to append to.
+        record: Record to write.
+    """
     with open(path, "a", encoding="utf-8", newline="\n") as handle:
         handle.write(_dump(record) + "\n")
         _sync(handle)
 
 
 def write_jsonl(path: PathLike, records: Iterable[Mapping[str, Any]]) -> int:
-    """Scrive (sovrascrivendo) tutte le righe e restituisce quante ne ha scritte."""
+    """Writes all the lines of a file, replacing its content.
+
+    Args:
+        path: File to write.
+        records: Records to write.
+
+    Returns:
+        The number of lines written.
+    """
     count = 0
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         for record in records:
@@ -43,13 +72,20 @@ def write_jsonl(path: PathLike, records: Iterable[Mapping[str, Any]]) -> int:
 
 
 def iter_jsonl(path: PathLike) -> Iterator[dict[str, Any]]:
-    """Itera sulle righe del file come dizionari.
+    """Iterates over the lines of a file as dictionaries.
 
-    Le righe vuote si saltano. Un'ultima riga senza ``\\n`` finale e non decodificabile
-    (scrittura interrotta) si ignora; qualunque altra riga malformata solleva errore.
+    Empty lines are skipped. A last line without a final ``\\n`` that cannot be decoded (an
+    interrupted write) is ignored; any other malformed line raises an error.
+
+    Args:
+        path: File to read.
+
+    Yields:
+        One dictionary per non-empty line.
 
     Raises:
-        ValueError: se una riga intermedia non è JSON valido o non è un oggetto.
+        ValueError: If a line that is not the truncated last one is not valid JSON, or if a
+            line is not a JSON object.
     """
     with open(path, encoding="utf-8", newline="") as handle:
         lines = handle.readlines()
@@ -68,9 +104,18 @@ def iter_jsonl(path: PathLike) -> Iterator[dict[str, Any]]:
 
 
 def read_done_ids(path: PathLike, key: str = "item_id") -> set[str]:
-    """Restituisce gli identificativi già presenti in un file di output (ripresa).
+    """Returns the identifiers already present in an output file, to resume.
 
-    Se il file non esiste restituisce l'insieme vuoto.
+    Args:
+        path: Output file.
+        key: Field that holds the identifier.
+
+    Returns:
+        The identifiers of the records that have ``key``; the empty set if the file does not
+        exist.
+
+    Raises:
+        ValueError: If the file has a malformed line (see :func:`iter_jsonl`).
     """
     if not os.path.exists(path):
         return set()

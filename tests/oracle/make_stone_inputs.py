@@ -1,15 +1,20 @@
-"""Input fissi dell'oracle di STONE (SPEC §21.4), da lanciare con bench-core sul cluster.
+"""Fixed inputs of the STONE oracle (SPEC §21.4), to run with bench-core on the cluster.
 
     python tests/oracle/make_stone_inputs.py
 
-Scrive ``tests/fixtures/oracle/stone/inputs.json``:
-- 5 prompt fissi di HumanEval+ (``humaneval/0`` … ``humaneval/4``) con i messaggi chat del
-  ``PromptBuilder`` e il seme di generazione della baseline (Qwen);
-- codici fissati per la rilevazione: soluzioni canoniche e il campione 0 della baseline Qwen;
-- chiave, iperparametri di default e decoding neutro con n = 1.
+It writes ``tests/fixtures/oracle/stone/inputs.json``:
+- 5 fixed HumanEval+ prompts (``humaneval/0`` … ``humaneval/4``) with the chat messages of the
+  ``PromptBuilder`` and the generation seed of the baseline (Qwen);
+- fixed codes for detection: canonical solutions and sample 0 of the Qwen baseline;
+- key, default hyperparameters and neutral decoding with n = 1.
 
-Il percorso originale (``stone_original.py``, ambiente ``stone``) e lo shim leggono gli stessi
-input: così il confronto non dipende da come ciascuno costruisce i prompt.
+The original path (``stone_original.py``, ``stone`` environment) and the shim read the same
+inputs: so the comparison does not depend on how each one builds the prompts.
+
+Attributes:
+    MODEL: Model whose baseline and seeds are used.
+    KEYS: Fixed HumanEval+ problems.
+    OUT: Output file.
 """
 
 from __future__ import annotations
@@ -34,6 +39,11 @@ OUT = repo_root() / "tests" / "fixtures" / "oracle" / "stone" / "inputs.json"
 
 
 def main() -> int:
+    """Builds the STONE inputs and writes them to ``OUT``.
+
+    Returns:
+        0.
+    """
     cfg = load_experiment(["paths=cluster", "stage=watermark", "levels=[L1]"])
     store = ArtifactStore(cfg.paths.artifacts)
     problems = store.read_table(problems_ref("L1", "python")).set_index("problem_key")

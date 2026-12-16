@@ -1,4 +1,4 @@
-"""Funzioni di hashing per file, byte e configurazioni."""
+"""Hashing functions for files, bytes and configurations."""
 
 from __future__ import annotations
 
@@ -12,12 +12,26 @@ _CHUNK = 1 << 20
 
 
 def sha256_bytes(data: bytes) -> str:
-    """SHA-256 esadecimale di una sequenza di byte."""
+    """Returns the hexadecimal SHA-256 of a sequence of bytes.
+
+    Args:
+        data: Bytes to hash.
+
+    Returns:
+        The hash.
+    """
     return hashlib.sha256(data).hexdigest()
 
 
 def sha256_file(path: Path) -> str:
-    """SHA-256 esadecimale del contenuto di un file, letto a blocchi."""
+    """Returns the hexadecimal SHA-256 of the content of a file, read in blocks of 1 MiB.
+
+    Args:
+        path: File to hash.
+
+    Returns:
+        The hash.
+    """
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
         for chunk in iter(lambda: handle.read(_CHUNK), b""):
@@ -26,5 +40,12 @@ def sha256_file(path: Path) -> str:
 
 
 def sha256_json(obj: Any) -> str:
-    """SHA-256 del JSON canonico di un oggetto (es. la configurazione risolta)."""
+    """Returns the SHA-256 of the canonical JSON of an object (e.g. the resolved configuration).
+
+    Args:
+        obj: Object to hash.
+
+    Returns:
+        The hash.
+    """
     return sha256_bytes(canonical_json(obj).encode("utf-8"))

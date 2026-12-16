@@ -1,17 +1,33 @@
-"""Executor dei test (SPEC §11.3, ADR-001).
+"""Executors of the tests (SPEC §11.3, ADR-001).
 
-Un executor riceve un problema e i suoi campioni e restituisce un ``ExecutionRecord`` per
-campione: nessun campione sparisce (I1). I campioni con ``extraction_ok=False`` non vengono
-eseguiti (``EXTRACTION_FAILED``). Gli altri girano in **un'unica invocazione** della sandbox
-per problema; il runner (``containers/runner/wmb_runner.py``) li esegue uno per uno.
+An executor receives a problem and its samples and returns one ``ExecutionRecord`` per sample:
+no sample disappears (I1). The samples with ``extraction_ok=False`` are not run
+(``EXTRACTION_FAILED``). The others run in **a single invocation** of the sandbox per problem;
+the runner (``containers/runner/wmb_runner.py``) runs them one by one.
 
-- ``evalplus`` (HumanEval+, MBPP+): test base+plus con le funzioni di EvalPlus 0.3.1 e la
-  ground truth calcolata una volta dalla fase ``evalplus_groundtruth``;
-- ``humanevalpack`` (Java, C++, JavaScript): logica di ``humanevalsynthesize-<lang>`` di
+- ``evalplus`` (HumanEval+, MBPP+): base+plus tests with the functions of EvalPlus 0.3.1 and the
+  ground truth computed once by the stage ``evalplus_groundtruth``;
+- ``humanevalpack`` (Java, C++, JavaScript): logic of ``humanevalsynthesize-<lang>`` of
   bigcode-evaluation-harness (``bench.execution.harness``);
-- ``syntax`` (dati senza test, L3/L4): tree-sitter sull'host, poi compilazione o controllo
-  sintattico nella sandbox;
-- ``classeval`` (L3): la classe con i test ufficiali di ClassEval (``classeval_check.py``).
+- ``syntax`` (data without tests, L3/L4): tree-sitter on the host, then compilation or syntax
+  check in the sandbox;
+- ``classeval`` (L3): the class with the official tests of ClassEval (``classeval_check.py``).
+
+The executor ``codenet`` (L2, ``io_check.py``) is described in ``CodeNetExecutor``.
+
+Attributes:
+    logger: Logger of the module.
+    EXECUTORS: Registry of the executors.
+    INVOCATION_MARGIN_S: Margin of an invocation beyond the sum of the times of the samples
+        (start of the container).
+    SYNTAX_CMD: Syntax check by language: command in the sandbox and source file (rule of the
+        runner).
+    CODENET_COMPILE: CodeNet compilation (or syntax check) command by language.
+    CODENET_RUN: CodeNet run command of the complete program by language.
+    IO_CHECK: Path of ``io_check.py``, copied into the job.
+    CLASSEVAL_CHECK: Path of ``classeval_check.py``, copied into the job.
+    CLASSEVAL_CLASS_TIMEOUT_S: Limit of each ClassEval test class, in seconds
+        (``func_set_timeout(5)`` of ``test_pipeline.py``).
 """
 
 from __future__ import annotations
@@ -39,13 +55,20 @@ logger = logging.getLogger(__name__)
 
 EXECUTORS: Registry[Executor] = Registry("executor")
 
-# Margine dell'invocazione oltre la somma dei tempi dei campioni (avvio del container).
 INVOCATION_MARGIN_S = 60.0
 
 
 @dataclass(frozen=True)
 class SampleToRun:
-    """Campione da eseguire: identità e codice."""
+    """Sample to run: identity and code.
+
+    Attributes:
+        sample_id: Identifier of the sample.
+        problem_key: Key of the problem.
+        sample_index: Index of the sample, if any.
+        code: Code to run.
+        extraction_ok: Whether the code extraction succeeded.
+    """
 
     sample_id: str
     problem_key: str
@@ -55,13 +78,16 @@ class SampleToRun:
 
 
 class Executor(ABC):
-    """Strategia di esecuzione di un dataset.
+    """Execution strategy of a dataset.
 
-    Args:
-        config: configurazione validata.
-        sandbox: sandbox in cui eseguire il runner.
-        language: linguaggio della cella.
-        workdir_root: cartella sotto cui creare le cartelle di lavoro temporanee.
+    Attributes:
+        name: Name of the executor (``ExecutionRecord.executor``).
+        config: Validated configuration.
+        exec_cfg: Execution section of the configuration.
+        sandbox: Sandbox where the runner runs.
+        language: Language of the cell.
+        workdir_root: Folder under which the temporary work folders are created.
+        last_versions: Versions of the tools of the image, from the last invocation.
     """
 
     name: ClassVar[str]
@@ -69,35 +95,79 @@ class Executor(ABC):
     def __init__(
         self, config: ExperimentConfig, sandbox: Sandbox, language: Language, workdir_root: Path
     ) -> None:
+        """Initializes the executor.
+
+        Args:
+            config: Validated configuration.
+            sandbox: Sandbox where the runner runs.
+            language: Language of the cell.
+            workdir_root: Folder under which the temporary work folders are created.
+        """
         self.config = config
         self.exec_cfg = config.execution
         self.sandbox = sandbox
         self.language = language
         self.workdir_root = workdir_root
-        self.last_versions: dict[str, str] = {}  # versioni degli strumenti dell'immagine
+        self.last_versions: dict[str, str] = {}
 
-    # ------------------------------------------------------------------ da ridefinire
     @abstractmethod
     def job(
         self, problem: Problem, samples: list[SampleToRun]
     ) -> tuple[dict[str, Any], dict[str, bytes]]:
-        """``job.json`` del runner e file accessori (nome → contenuto) per un problema."""
+        """Builds the ``job.json`` of the runner and the accessory files of a problem.
+
+        Args:
+            problem: Problem.
+            samples: Samples to run.
+
+        Returns:
+            The job and the accessory files (name → content).
+        """
 
     @abstractmethod
     def budget_s(self, n_samples: int) -> float:
-        """Tempo massimo dell'invocazione per ``n_samples`` campioni."""
+        """Returns the time limit of an invocation, in seconds.
+
+        Args:
+            n_samples: Number of samples in the invocation.
+
+        Returns:
+            The limit.
+        """
 
     def canonical(self, problem: Problem) -> str:
-        """Programma della soluzione canonica (come lo comporrebbe l'harness)."""
+        """Returns the program of the canonical solution (as the harness would compose it).
+
+        Args:
+            problem: Problem.
+
+        Returns:
+            Prompt plus canonical solution.
+        """
         return (problem.prompt_text or "") + (problem.canonical_solution or "")
 
     def precheck(self, sample: SampleToRun) -> ExecutionRecord | None:
-        """Esito deciso senza eseguire (``None`` = da eseguire)."""
+        """Decides the outcome of a sample without running it, when possible.
+
+        Args:
+            sample: Sample.
+
+        Returns:
+            The record, or ``None`` if the sample must be run.
+        """
         return None
 
-    # ------------------------------------------------------------------ comune
     def record(self, sample: SampleToRun, status: ExecStatus, **fields: Any) -> ExecutionRecord:
-        """``ExecutionRecord`` con executor e hash dell'immagine."""
+        """Builds the ``ExecutionRecord`` of a sample, with the executor and the image hash.
+
+        Args:
+            sample: Sample.
+            status: Outcome.
+            **fields: Optional ``n_tests``, ``n_passed``, ``duration_s`` and ``stderr_tail``.
+
+        Returns:
+            The record.
+        """
         return ExecutionRecord(
             sample_id=sample.sample_id,
             status=status,
@@ -110,7 +180,15 @@ class Executor(ABC):
         )
 
     def run_problem(self, problem: Problem, samples: list[SampleToRun]) -> list[ExecutionRecord]:
-        """Esegue i campioni di un problema; l'ordine dei record segue quello dei campioni."""
+        """Runs the samples of a problem.
+
+        Args:
+            problem: Problem.
+            samples: Samples.
+
+        Returns:
+            One record per sample, in the order of the samples.
+        """
         decided: dict[str, ExecutionRecord] = {}
         todo: list[SampleToRun] = []
         for sample in samples:
@@ -127,6 +205,18 @@ class Executor(ABC):
         return [decided[s.sample_id] for s in samples]
 
     def _invoke(self, problem: Problem, todo: list[SampleToRun]) -> dict[str, ExecutionRecord]:
+        """Runs the samples in one invocation of the sandbox, in a temporary work folder.
+
+        If the runner writes no ``result.json`` every sample gets ``SANDBOX_ERROR``; a sample
+        missing from the results gets ``SANDBOX_ERROR`` too. The work folder is always removed.
+
+        Args:
+            problem: Problem.
+            todo: Samples to run.
+
+        Returns:
+            The records by ``sample_id``.
+        """
         workdir = self.workdir_root / f"exec_{os.getpid()}_{uuid.uuid4().hex[:12]}"
         workdir.mkdir(parents=True, exist_ok=False)
         try:
@@ -172,6 +262,14 @@ class Executor(ABC):
             shutil.rmtree(workdir, ignore_errors=True)
 
     def _base_job(self, kind: str) -> dict[str, Any]:
+        """Returns the fields of a job common to all the executors.
+
+        Args:
+            kind: Kind of job of the runner.
+
+        Returns:
+            Mode, kind, language, time and memory limits, length of the stderr tail.
+        """
         lang = str(self.language)
         return {
             "mode": "samples",
@@ -186,19 +284,31 @@ class Executor(ABC):
 
 @EXECUTORS.register("humanevalpack")
 class HumanEvalPackExecutor(Executor):
-    """HumanEvalPack: programma = generazione preparata + test, compilato ed eseguito."""
+    """HumanEvalPack: program = prepared generation + test, compiled and run."""
 
     name: ClassVar[str] = "humanevalpack"
 
     def __init__(
         self, config: ExperimentConfig, sandbox: Sandbox, language: Language, workdir_root: Path
     ) -> None:
+        """Initializes the executor and loads the tests of the language.
+
+        Args:
+            config: Validated configuration.
+            sandbox: Sandbox where the runner runs.
+            language: Language of the cell.
+            workdir_root: Folder under which the temporary work folders are created.
+
+        Raises:
+            ConfigError: If the language is not supported.
+        """
         super().__init__(config, sandbox, language, workdir_root)
         if language not in harness.RUN_CMD:
             raise ConfigError(f"humanevalpack executor does not support {language}")
         self._tests = self._load_tests()
 
     def _load_tests(self) -> dict[str, str]:
+        """Reads the tests of the language from the dataset, by ``task_id``."""
         from bench.data.loaders.base import read_parquet
         from bench.data.loaders.humanevalpack import DIRS
 
@@ -207,18 +317,30 @@ class HumanEvalPackExecutor(Executor):
         return {str(t): str(x) for t, x in zip(frame["task_id"], frame["test"], strict=True)}
 
     def test_for(self, problem: Problem) -> str:
-        """Test del problema (colonna ``test`` del dataset)."""
+        """Returns the test of a problem (column ``test`` of the dataset).
+
+        Args:
+            problem: Problem.
+
+        Returns:
+            The test.
+
+        Raises:
+            ConfigError: If there is no test for the problem.
+        """
         if problem.test_ref not in self._tests:
             raise ConfigError(f"no humanevalpack test for {problem.test_ref}")
         return self._tests[problem.test_ref]
 
     def budget_s(self, n_samples: int) -> float:
+        """Returns compile and run time plus 5 s per sample, plus the margin."""
         per_sample = self.exec_cfg.compile_timeout_s + self.exec_cfg.timeouts_s[str(self.language)]
         return n_samples * (per_sample + 5) + INVOCATION_MARGIN_S
 
     def job(
         self, problem: Problem, samples: list[SampleToRun]
     ) -> tuple[dict[str, Any], dict[str, bytes]]:
+        """Builds a ``program`` job with the harness commands; no accessory files."""
         test = self.test_for(problem)
         job = self._base_job("program")
         job.update(
@@ -237,11 +359,11 @@ class HumanEvalPackExecutor(Executor):
 
 @EXECUTORS.register("evalplus")
 class EvalPlusExecutor(Executor):
-    """HumanEval+ e MBPP+: test base+plus di EvalPlus con la ground truth precalcolata.
+    """HumanEval+ and MBPP+: base+plus tests of EvalPlus with the precomputed ground truth.
 
-    Args:
-        groundtruth: ``task_id`` → riga della ground truth (``payload`` pickle e
-            ``canonical_program``), prodotta da ``evalplus_groundtruth``.
+    Attributes:
+        DATASETS: EvalPlus dataset name of each benchmark dataset.
+        groundtruth: ``task_id`` → row of the ground truth.
     """
 
     name: ClassVar[str] = "evalplus"
@@ -255,27 +377,57 @@ class EvalPlusExecutor(Executor):
         workdir_root: Path,
         groundtruth: dict[str, dict[str, Any]] | None = None,
     ) -> None:
+        """Initializes the executor.
+
+        Args:
+            config: Validated configuration.
+            sandbox: Sandbox where the runner runs.
+            language: Language of the cell.
+            workdir_root: Folder under which the temporary work folders are created.
+            groundtruth: ``task_id`` → row of the ground truth (``payload`` pickle and
+                ``canonical_program``), produced by ``evalplus_groundtruth``.
+
+        Raises:
+            ConfigError: If the language is not Python.
+        """
         super().__init__(config, sandbox, language, workdir_root)
         if language is not Language.PYTHON:
             raise ConfigError("evalplus executor is Python only")
         self.groundtruth = groundtruth or {}
 
     def _entry(self, problem: Problem) -> dict[str, Any]:
+        """Returns the ground truth row of a problem.
+
+        Args:
+            problem: Problem.
+
+        Returns:
+            The row.
+
+        Raises:
+            ConfigError: If there is no ground truth for the problem.
+        """
         entry = self.groundtruth.get(problem.test_ref or "")
         if entry is None:
             raise ConfigError(f"no EvalPlus ground truth for {problem.test_ref}")
         return entry
 
     def canonical(self, problem: Problem) -> str:
+        """Returns the canonical program of the ground truth."""
         return str(self._entry(problem)["canonical_program"])
 
     def budget_s(self, n_samples: int) -> float:
-        # untrusted_check: al più min(60, somma dei limiti) + 3 s per parte (base e plus).
+        """Returns 2 × 65 s per sample, plus the margin.
+
+        ``untrusted_check`` takes at most min(60, sum of the limits) + 3 s per part (base and
+        plus).
+        """
         return n_samples * 2 * 65.0 + INVOCATION_MARGIN_S
 
     def job(
         self, problem: Problem, samples: list[SampleToRun]
     ) -> tuple[dict[str, Any], dict[str, bytes]]:
+        """Builds an ``evalplus`` job; the accessory file is the pickled payload."""
         entry = self._entry(problem)
         job = self._base_job("evalplus")
         job.update(
@@ -292,7 +444,6 @@ class EvalPlusExecutor(Executor):
         return job, {"payload.pkl": bytes(entry["payload"])}
 
 
-# Controllo sintattico per linguaggio: comando nella sandbox e file sorgente (regola del runner).
 SYNTAX_CMD: dict[Language, list[str]] = {
     Language.PYTHON: ["python3", "-m", "py_compile", "main.py"],
     Language.JAVA: ["javac", "-d", "classes", "Main.java"],
@@ -303,15 +454,18 @@ SYNTAX_CMD: dict[Language, list[str]] = {
 
 @EXECUTORS.register("syntax")
 class SyntaxExecutor(Executor):
-    """Validità sintattica (tree-sitter) e compilazione per i dati senza test (SPEC §11.3).
+    """Syntax validity (tree-sitter) and compilation for the data without tests (SPEC §11.3).
 
-    La misura di riferimento è la validità con tree-sitter (``tree_sitter_valid``: nessun nodo
-    ERROR, con gli involucri delle funzioni isolate): se manca, ``SYNTAX_ERROR`` con
-    ``tree-sitter: ERROR node`` senza invocare la sandbox. Gli altri campioni passano a ``javac``,
-    ``g++ -fsyntax-only``, ``node --check`` o ``py_compile``, solo informativi per Java e C++
-    (decisione dell'utente del 29 ottobre 2026, ADR-016): staccati dal loro progetto falliscono
-    anche su codice corretto. I metodi Java isolati vanno in una classe prima di ``javac``; il
-    codice Python perde l'indentazione comune.
+    The reference measure is the validity with tree-sitter (``tree_sitter_valid``: no ERROR
+    node, with the wrappers of the isolated functions): if it fails, ``SYNTAX_ERROR`` with
+    ``tree-sitter: ERROR node`` without invoking the sandbox. The other samples go to ``javac``,
+    ``g++ -fsyntax-only``, ``node --check`` or ``py_compile``, only informative for Java and C++
+    (decision of the user of 29 October 2026, ADR-016): detached from their project they fail
+    even on correct code. Isolated Java methods go into a class before ``javac``; Python code
+    loses its common indentation.
+
+    Attributes:
+        parsers: Parser service.
     """
 
     name: ClassVar[str] = "syntax"
@@ -319,12 +473,21 @@ class SyntaxExecutor(Executor):
     def __init__(
         self, config: ExperimentConfig, sandbox: Sandbox, language: Language, workdir_root: Path
     ) -> None:
+        """Initializes the executor and the parsers.
+
+        Args:
+            config: Validated configuration.
+            sandbox: Sandbox where the runner runs.
+            language: Language of the cell.
+            workdir_root: Folder under which the temporary work folders are created.
+        """
         super().__init__(config, sandbox, language, workdir_root)
         from bench.lang.parsers import default_parsers
 
         self.parsers = default_parsers()
 
     def precheck(self, sample: SampleToRun) -> ExecutionRecord | None:
+        """Returns ``SYNTAX_ERROR`` if tree-sitter finds an ERROR node, else ``None``."""
         from bench.data.l3_prompts import tree_sitter_valid
 
         if not tree_sitter_valid(sample.code, self.language, self.parsers):
@@ -334,15 +497,25 @@ class SyntaxExecutor(Executor):
         return None
 
     def canonical(self, problem: Problem) -> str:
-        """La funzione umana completa (in L3 il prompt ne è già una parte, ADR-016)."""
+        """Returns the complete human function (in L3 the prompt is part of it, ADR-016)."""
         return problem.canonical_solution or ""
 
     def budget_s(self, n_samples: int) -> float:
+        """Returns compile time plus 5 s per sample, plus the margin."""
         return n_samples * (self.exec_cfg.compile_timeout_s + 5) + INVOCATION_MARGIN_S
 
     def source(self, code: str) -> str:
-        """Sorgente controllato e compilato: i metodi Java isolati vanno in una classe; il codice
-        Python perde l'indentazione comune (``textwrap.dedent``: metodi di CodeSearchNet, ADR-016).
+        """Returns the source that is checked and compiled.
+
+        Isolated Java methods go into a class ``Main`` (and ``public`` classes lose the
+        modifier); Python code loses its common indentation (``textwrap.dedent``: CodeSearchNet
+        methods, ADR-016).
+
+        Args:
+            code: Code of the sample.
+
+        Returns:
+            The source.
         """
         if self.language is Language.PYTHON:
             return textwrap.dedent(code)
@@ -365,6 +538,7 @@ class SyntaxExecutor(Executor):
     def job(
         self, problem: Problem, samples: list[SampleToRun]
     ) -> tuple[dict[str, Any], dict[str, bytes]]:
+        """Builds a ``program`` job with the syntax command and no run command."""
         job = self._base_job("program")
         job.update(
             {
@@ -379,7 +553,6 @@ class SyntaxExecutor(Executor):
         return job, {}
 
 
-# CodeNet: compilazione (o controllo sintattico) ed esecuzione del programma completo.
 CODENET_COMPILE: dict[Language, list[str]] = {
     Language.PYTHON: ["python3", "-m", "py_compile", "main.py"],
     Language.JAVA: ["javac", "Main.java"],
@@ -397,17 +570,18 @@ IO_CHECK = Path(__file__).with_name("io_check.py")
 
 @EXECUTORS.register("codenet")
 class CodeNetExecutor(Executor):
-    """CodeNet (L2): programma completo con l'input del problema su stdin, stdout confrontato.
+    """CodeNet (L2): complete program with the input of the problem on stdin, stdout compared.
 
-    Usa la modalità ``program`` del runner già nell'immagine, senza ricostruirla: i nomi dei file
-    vengono dalle regole ``syntax_<lang>`` (``main.py``, ``Main.java``, ``main.cpp``, ``main.js``),
-    la compilazione dà ``COMPILE_ERROR`` (C++, Java) o ``SYNTAX_ERROR`` (Python, JavaScript), e
-    l'esecuzione passa per ``io_check.py`` (file accessorio del job), che fornisce l'input e
-    confronta l'output: la regola generica di ``classify`` dà PASSED, FAILED o RUNTIME_ERROR.
-    Un solo caso di I/O per problema (``derived/input_output/data/<pid>``, cluster_info §8.6).
+    It uses the ``program`` mode of the runner already in the image, without rebuilding it: the
+    file names come from the rules ``syntax_<lang>`` (``main.py``, ``Main.java``, ``main.cpp``,
+    ``main.js``), the compilation gives ``COMPILE_ERROR`` (C++, Java) or ``SYNTAX_ERROR`` (Python,
+    JavaScript), and the run goes through ``io_check.py`` (accessory file of the job), which gives
+    the input and compares the output: the generic rule of ``classify`` gives PASSED, FAILED or
+    RUNTIME_ERROR. A single I/O case per problem (``derived/input_output/data/<pid>``,
+    cluster_info §8.6).
 
-    Args:
-        io_root: cartella dei casi di I/O (default: ``datasets.codenet.dirs.io_data``).
+    Attributes:
+        io_root: Folder of the I/O cases.
     """
 
     name: ClassVar[str] = "codenet"
@@ -420,6 +594,18 @@ class CodeNetExecutor(Executor):
         workdir_root: Path,
         io_root: Path | None = None,
     ) -> None:
+        """Initializes the executor.
+
+        Args:
+            config: Validated configuration.
+            sandbox: Sandbox where the runner runs.
+            language: Language of the cell.
+            workdir_root: Folder under which the temporary work folders are created.
+            io_root: Folder of the I/O cases (default: ``datasets.codenet.dirs.io_data``).
+
+        Raises:
+            ConfigError: If the language is not supported.
+        """
         super().__init__(config, sandbox, language, workdir_root)
         if language not in CODENET_RUN:
             raise ConfigError(f"codenet executor does not support {language}")
@@ -428,10 +614,16 @@ class CodeNetExecutor(Executor):
         self.io_root = io_root
 
     def io_case(self, problem: Problem) -> tuple[bytes, bytes]:
-        """Input ed output attesi del problema.
+        """Reads the input and the expected output of a problem.
+
+        Args:
+            problem: Problem.
+
+        Returns:
+            The input and the expected output.
 
         Raises:
-            ConfigError: se il caso manca.
+            ConfigError: If the case is missing.
         """
         pid = (problem.test_ref or problem.problem_key).rsplit("/", 1)[-1]
         folder = self.io_root / pid
@@ -441,15 +633,18 @@ class CodeNetExecutor(Executor):
         return files[0].read_bytes(), files[1].read_bytes()
 
     def canonical(self, problem: Problem) -> str:
+        """Returns the canonical solution of the problem."""
         return problem.canonical_solution or ""
 
     def budget_s(self, n_samples: int) -> float:
+        """Returns compile and run time plus 5 s per sample, plus the margin."""
         per_sample = self.exec_cfg.compile_timeout_s + self.exec_cfg.timeouts_s[str(self.language)]
         return n_samples * (per_sample + 5) + INVOCATION_MARGIN_S
 
     def job(
         self, problem: Problem, samples: list[SampleToRun]
     ) -> tuple[dict[str, Any], dict[str, bytes]]:
+        """Builds a ``program`` job run through ``io_check.py``, with input and expected output."""
         stdin, expected = self.io_case(problem)
         job = self._base_job("program")
         job.update(
@@ -476,14 +671,20 @@ class CodeNetExecutor(Executor):
 
 
 CLASSEVAL_CHECK = Path(__file__).with_name("classeval_check.py")
-CLASSEVAL_CLASS_TIMEOUT_S = 5  # func_set_timeout(5) di test_pipeline.py, per classe di test
+CLASSEVAL_CLASS_TIMEOUT_S = 5
 
 
 def add_static_statement(code: str) -> str:
-    """``AutoTest.add_static_statement`` di ClassEval, riga per riga.
+    """Reproduces ``AutoTest.add_static_statement`` of ClassEval, line by line.
 
-    Toglie i ``@staticmethod`` e lo rimette davanti ai metodi (indentazione 4) senza ``self`` né
-    ``cls`` nella riga della firma.
+    It removes the ``@staticmethod`` lines and puts one back before the methods (indentation 4)
+    without ``self`` or ``cls`` in the signature line.
+
+    Args:
+        code: Code of the class.
+
+    Returns:
+        The code with the ``@staticmethod`` decorators.
     """
     lines = [line for line in code.split("\n") if "@staticmethod" not in line]
     out: list[str] = []
@@ -501,26 +702,33 @@ def add_static_statement(code: str) -> str:
 
 
 def classeval_program(code: str, imports: list[str], test: str) -> str:
-    """Programma eseguito: import della classe + generazione + ``"\\n"`` + test.
+    """Builds the executed program: imports of the class + generation + ``"\\n"`` + test.
 
-    Come ``gen_code_list`` e ``gen_py_file`` di ``test_pipeline.py``; l'estrazione del codice è
-    quella unica del benchmark (D4), non ``extract_code`` di ClassEval.
+    As ``gen_code_list`` and ``gen_py_file`` of ``test_pipeline.py``; the code extraction is the
+    single one of the benchmark (D4), not ``extract_code`` of ClassEval.
+
+    Args:
+        code: Generated code.
+        imports: Import lines of the class.
+        test: Tests of the class.
+
+    Returns:
+        The program.
     """
     return "\n".join(imports) + "\n" + add_static_statement(code) + "\n" + test
 
 
 @EXECUTORS.register("classeval")
 class ClassEvalExecutor(Executor):
-    """ClassEval (L3): la classe con i test ufficiali, ogni classe di test entro 5 s.
+    """ClassEval (L3): the class with the official tests, each test class within 5 s.
 
-    Usa la modalità ``program`` del runner come ``codenet``: ``main.py`` (regola
-    ``syntax_python``), ``py_compile`` (``SYNTAX_ERROR``), poi ``classeval_check.py`` (file
-    accessorio) importa il modulo ed esegue le classi di test: PASSED solo se passano tutte (il
-    ``success`` di ClassEval). Le dipendenze dei test sono nell'immagine ``sandbox_l3``.
+    It uses the ``program`` mode of the runner like ``codenet``: ``main.py`` (rule
+    ``syntax_python``), ``py_compile`` (``SYNTAX_ERROR``), then ``classeval_check.py`` (accessory
+    file) imports the module and runs the test classes: PASSED only if all of them pass (the
+    ``success`` of ClassEval). The dependencies of the tests are in the image ``sandbox_l3``.
 
-    Args:
-        tests: ``task_id`` → ``test``, ``test_classes``, ``import_statement`` (default: dal loader
-            di ClassEval).
+    Attributes:
+        tests: ``task_id`` → ``test``, ``test_classes``, ``import_statement``.
     """
 
     name: ClassVar[str] = "classeval"
@@ -533,6 +741,19 @@ class ClassEvalExecutor(Executor):
         workdir_root: Path,
         tests: dict[str, dict[str, Any]] | None = None,
     ) -> None:
+        """Initializes the executor.
+
+        Args:
+            config: Validated configuration.
+            sandbox: Sandbox where the runner runs.
+            language: Language of the cell.
+            workdir_root: Folder under which the temporary work folders are created.
+            tests: ``task_id`` → ``test``, ``test_classes``, ``import_statement`` (default: from
+                the ClassEval loader).
+
+        Raises:
+            ConfigError: If the language is not Python.
+        """
         super().__init__(config, sandbox, language, workdir_root)
         if language is not Language.PYTHON:
             raise ConfigError("classeval executor is Python only")
@@ -543,19 +764,38 @@ class ClassEvalExecutor(Executor):
         self.tests = tests
 
     def test_for(self, problem: Problem) -> dict[str, Any]:
-        """Test, classi di test e import della classe."""
+        """Returns the tests, the test classes and the imports of a class.
+
+        Args:
+            problem: Problem.
+
+        Returns:
+            The test entry.
+
+        Raises:
+            ConfigError: If there is no test for the problem.
+        """
         if problem.test_ref not in self.tests:
             raise ConfigError(f"no ClassEval test for {problem.test_ref}")
         return self.tests[problem.test_ref]
 
     def canonical(self, problem: Problem) -> str:
+        """Returns the canonical solution of the problem."""
         return problem.canonical_solution or ""
 
     def class_timeout_s(self, problem: Problem) -> float:
-        """Tempo dell'esecuzione: 5 s per classe di test più l'avvio."""
+        """Returns the run time limit of a problem: 5 s per test class plus 10 s for the start.
+
+        Args:
+            problem: Problem.
+
+        Returns:
+            The limit, in seconds.
+        """
         return CLASSEVAL_CLASS_TIMEOUT_S * len(self.test_for(problem)["test_classes"]) + 10.0
 
     def budget_s(self, n_samples: int) -> float:
+        """Returns the budget per sample, sized on the class with the most test classes."""
         most = max((len(t["test_classes"]) for t in self.tests.values()), default=1)
         per_sample = self.exec_cfg.compile_timeout_s + CLASSEVAL_CLASS_TIMEOUT_S * most + 10
         return n_samples * (per_sample + 5) + INVOCATION_MARGIN_S
@@ -563,6 +803,7 @@ class ClassEvalExecutor(Executor):
     def job(
         self, problem: Problem, samples: list[SampleToRun]
     ) -> tuple[dict[str, Any], dict[str, bytes]]:
+        """Builds a ``program`` job run through ``classeval_check.py``."""
         entry = self.test_for(problem)
         job = self._base_job("program")
         job.update(
@@ -592,7 +833,17 @@ class ClassEvalExecutor(Executor):
 
 
 def executor_name(dataset: str) -> str:
-    """Executor di un dataset (SPEC §11.3)."""
+    """Returns the executor of a dataset (SPEC §11.3).
+
+    Args:
+        dataset: Name of the dataset.
+
+    Returns:
+        The name of the executor.
+
+    Raises:
+        ConfigError: If the dataset has no executor.
+    """
     names = {
         "humanevalplus": "evalplus",
         "mbppplus": "evalplus",

@@ -1,1 +1,1 @@
-"""Configurazione validata dell'orchestratore (Hydra + Pydantic v2)."""
+"""Validated configuration of the orchestrator (Hydra and Pydantic v2)."""

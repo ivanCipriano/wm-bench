@@ -1,1 +1,1 @@
-"""Esecuzione dei test nella sandbox (SPEC §11, ADR-001)."""
+"""Execution of the tests in the sandbox (SPEC §11, ADR-001)."""

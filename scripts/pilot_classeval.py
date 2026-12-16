@@ -1,22 +1,30 @@
-"""Pilota di ClassEval prima della generazione di L3 (decisione dell'utente del 29 ottobre 2026).
+"""ClassEval pilot before the L3 generation (decision of the user of 29 October 2026).
 
-Uso (bench-core; vedi scripts/pilot_classeval.sh, che lancia i job):
-    python scripts/pilot_classeval.py generate   # gpuq: baseline delle 10 classi, 2 modelli
-    python scripts/pilot_classeval.py execute    # defq: test ufficiali (immagine sandbox_l3)
-    python scripts/pilot_classeval.py report     # nodo di login: troncamento e classi risolte
+Usage (bench-core; see scripts/pilot_classeval.sh, which submits the jobs):
+    python scripts/pilot_classeval.py generate   # gpuq: baseline of the 10 classes, 2 models
+    python scripts/pilot_classeval.py execute    # defq: official tests (sandbox_l3 image)
+    python scripts/pilot_classeval.py report     # login node: truncation and solved classes
 
-Classi: le prime ``N_CLASSES`` delle 94 di L3 nell'ordine ``derive_seed(global_seed,
-"classeval-pilot", problem_key)``. Generazione identica a quella della baseline (template
-``classeval_python.j2``, system prompt, decoding ``level234``: 6 campioni, 1.024 token nuovi, stesso
-seme per problema), con in più il numero di token generati: una risposta è **troncata** se non
-contiene il token di fine sequenza entro il limite. Il report dà, per modello e in totale, le
-risposte troncate, i campioni e le classi che passano i test e l'esito delle canoniche.
+Classes: the first ``N_CLASSES`` of the 94 of L3 in the order ``derive_seed(global_seed,
+"classeval-pilot", problem_key)``. Generation identical to that of the baseline (template
+``classeval_python.j2``, system prompt, ``level234`` decoding: 6 samples, 1,024 new tokens, same
+seed per problem), plus the number of generated tokens: an answer is **truncated** if it does not
+contain the end-of-sequence token within the limit. The report gives, per model and in total, the
+truncated answers, the samples and the classes that pass the tests, and the outcome of the
+canonical solutions.
 
-**Regola fissata dall'utente prima del pilota:** se più del 5% delle risposte è troncato ci si
-ferma e si propone una soluzione prima del lancio. Il primo pilota (1.024 token) l'ha superata
-(7,5%): da allora ClassEval ha il decoding ``classeval`` con 2.048 token (D40) e il pilota si ripete
-sulle stesse classi. Scrive solo in ``$WMB/tmp/classeval_pilot_<max_new_tokens>/`` (il primo
-pilota è in ``$WMB/tmp/classeval_pilot/``).
+**Rule set by the user before the pilot:** if more than 5% of the answers are truncated, the work
+stops and a solution is proposed before the launch. The first pilot (1,024 tokens) went over it
+(7.5%): since then ClassEval has the ``classeval`` decoding with 2,048 tokens (D40) and the pilot
+is repeated on the same classes. It writes only in ``$WMB/tmp/classeval_pilot_<max_new_tokens>/``
+(the first pilot is in ``$WMB/tmp/classeval_pilot/``).
+
+Attributes:
+    MODELS: Models of the pilot.
+    N_CLASSES: Classes of the pilot.
+    N_ALL: Limit high enough to take all the L3 classes, for the canonical solutions.
+    MAX_TRUNCATED: Maximum share of truncated answers.
+    L3_IMAGE: Name of the L3 sandbox image.
 """
 
 from __future__ import annotations
@@ -44,12 +52,21 @@ from bench.pipeline.stages.generate_baseline import decoding_for
 
 MODELS = ("qwen25_coder_7b", "deepseek_coder_6p7b")
 N_CLASSES = 10
-N_ALL = 1000  # per le canoniche: tutte le classi di L3
+N_ALL = 1000
 MAX_TRUNCATED = 0.05
 L3_IMAGE = "sandbox_l3"
 
 
 def _problems(cfg: Any, n: int = N_CLASSES) -> list[Problem]:
+    """Returns the first ClassEval problems in the order of the pilot, with the test split.
+
+    Args:
+        cfg: Configuration of the experiment.
+        n: Number of problems.
+
+    Returns:
+        The problems.
+    """
     loader = ClassEvalLoader(cfg.datasets["classeval"])
     problems = [
         p.model_copy(update={"split": Split.TEST}) for p in loader.load_problems(Language.PYTHON)
@@ -59,11 +76,25 @@ def _problems(cfg: Any, n: int = N_CLASSES) -> list[Problem]:
 
 
 def _eos_ids(generator: HFTextGenerator) -> set[int]:
+    """Returns the end-of-sequence token ids of the generator.
+
+    Args:
+        generator: Text generator.
+
+    Returns:
+        The ids.
+    """
     eos = generator.generation_config.eos_token_id
     return set(eos if isinstance(eos, list) else [eos]) - {None}
 
 
 def generate(cfg: Any, out: Path) -> None:
+    """Generates the baseline of the pilot classes with each model into ``generate.json``.
+
+    Args:
+        cfg: Configuration of the experiment.
+        out: Output folder.
+    """
     import torch
 
     decoding = decoding_for(cfg, "L3", "classeval")
@@ -116,7 +147,14 @@ def generate(cfg: Any, out: Path) -> None:
 
 
 def l3_config(cfg: Any) -> Any:
-    """Configurazione con l'immagine della sandbox di L3 (ADR-016)."""
+    """Returns the configuration with the image of the L3 sandbox (ADR-016).
+
+    Args:
+        cfg: Configuration of the experiment.
+
+    Returns:
+        The updated configuration.
+    """
     containers = cfg.paths.wmb / "containers"
     execution = cfg.execution.model_copy(
         update={
@@ -128,6 +166,14 @@ def l3_config(cfg: Any) -> Any:
 
 
 def execute(cfg: Any, out: Path) -> None:
+    """Runs the tests on the pilot samples and on the canonical solutions of all classes.
+
+    The results go into ``execute.json``.
+
+    Args:
+        cfg: Configuration of the experiment.
+        out: Output folder, with ``generate.json``.
+    """
     data = json.loads((out / "generate.json").read_text(encoding="utf-8"))
     cfg = l3_config(cfg)
     sandbox = make_sandbox(cfg.execution)
@@ -136,7 +182,7 @@ def execute(cfg: Any, out: Path) -> None:
     executor = ClassEvalExecutor(cfg, sandbox, Language.PYTHON, root)
     results: dict[str, dict[str, Any]] = {}
     pilot = {p.problem_key for p in _problems(cfg)}
-    for problem in _problems(cfg, N_ALL):  # canoniche di tutte le classi, campioni del pilota
+    for problem in _problems(cfg, N_ALL):
         rows = [r for r in data["rows"] if r["problem_key"] == problem.problem_key]
         if problem.problem_key not in pilot:
             rows = []
@@ -161,12 +207,29 @@ def execute(cfg: Any, out: Path) -> None:
 
 
 def _pct(k: int, n: int) -> str:
+    """Formats a count as ``k/n = p%``.
+
+    Args:
+        k: Count.
+        n: Total.
+
+    Returns:
+        The text, or ``0/0`` if the total is 0.
+    """
     return f"{k}/{n} = {100 * k / n:.1f}%" if n else "0/0"
 
 
 def _model_report(
     model_id: str, rows: list[dict[str, Any]], results: dict[str, Any], n: int
 ) -> None:
+    """Prints the truncation and, if executed, the test outcomes of a model.
+
+    Args:
+        model_id: Model identifier.
+        rows: Generated rows.
+        results: Execution results by ``problem_key|sample_id``; empty if not executed.
+        n: Samples per problem.
+    """
     w = sys.stdout.write
     mine = [r for r in rows if r["model_id"] == model_id]
     tokens = sorted(r["new_tokens"] for r in mine)
@@ -203,6 +266,11 @@ def _model_report(
 
 
 def _canonical_report(results: dict[str, Any]) -> None:
+    """Prints the canonical solutions that pass every repeat, and the errors of the others.
+
+    Args:
+        results: Execution results by ``problem_key|sample_id``.
+    """
     w = sys.stdout.write
     canon: dict[str, list[dict[str, Any]]] = {}
     for k, v in sorted(results.items()):
@@ -218,6 +286,11 @@ def _canonical_report(results: dict[str, Any]) -> None:
 
 
 def report(out: Path) -> None:
+    """Prints the report of the pilot and the verdict of the truncation rule.
+
+    Args:
+        out: Output folder, with ``execute.json`` or ``generate.json``.
+    """
     path = out / "execute.json"
     data = json.loads((path if path.is_file() else out / "generate.json").read_text("utf-8"))
     rows, results = data["rows"], data.get("execution", {})
@@ -240,6 +313,11 @@ def report(out: Path) -> None:
 
 
 def main() -> int:
+    """Runs the requested mode.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("mode", choices=["generate", "execute", "report"])
     args = parser.parse_args()

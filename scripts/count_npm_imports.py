@@ -1,16 +1,23 @@
-"""T4.2: quanti campioni JavaScript di L1 importano pacchetti npm, e ``--packages=external`` cambia
-qualcosa per gli altri? (decisioni dell'utente del 28 ottobre 2026; ADR-014 §4.3)
+"""T4.2: npm packages in the L1 JavaScript samples, and the effect of ``--packages=external``.
 
-Uso (con bench-core e Node di ``tools/js``, nodo di login; qualche minuto):
+How many L1 JavaScript samples import npm packages, and does ``--packages=external`` change
+anything for the others? (Decisions of the user of 28 October 2026; ADR-014 §4.3.)
+
+Usage (with bench-core and the Node of ``tools/js``, on the login node; a few minutes):
     python scripts/count_npm_imports.py | tee docs/milestone_logs/M11_t4_2_npm_2.txt
-    (file nuovo: non riscrivere un log già committato; se esiste, usare un altro nome)
+    (new file: do not overwrite a log already committed; if it exists, use another name)
 
-Campioni: baseline di L1 (sviluppo e test) di ogni modello e marcati di SWEET su L1 sviluppo con la
-configurazione scelta su L1+L2 (l'unico metodo in JavaScript; il test di SWEET non c'è ancora). Per
-ogni gruppo: campioni, campioni con pacchetti npm (``require``/``import`` non relativi, non
-``node:``, non predefiniti di Node), pacchetti e problemi coinvolti; per i campioni **senza**
-pacchetti npm, quanti hanno l'output di T4.2 identico con e senza ``--packages=external`` (atteso:
-tutti); per quelli **con** pacchetti, i ``TOOL_ERROR`` nelle due varianti.
+Samples: L1 baseline (dev and test) of each model, and SWEET watermarked samples on L1 dev with the
+configuration chosen on L1+L2 (the only method in JavaScript; the SWEET test split is not there
+yet). For each group: samples, samples with npm packages (``require``/``import`` not relative, not
+``node:``, not built into Node), packages and problems involved; for the samples **without** npm
+packages, how many have the same T4.2 output with and without ``--packages=external`` (expected:
+all); for those **with** packages, the ``TOOL_ERROR`` in the two variants.
+
+Attributes:
+    LEVEL: Level of the samples.
+    LANG: Language of the samples.
+    FINAL: Levels of the final SWEET selection.
 """
 
 from __future__ import annotations
@@ -33,7 +40,15 @@ FINAL = ["L1", "L2"]
 
 
 def groups(store: ArtifactStore, models: list[str]) -> list[tuple[str, Any]]:
-    """(nome del gruppo, riferimento dei campioni) per i gruppi presenti nello store."""
+    """Lists the groups of samples present in the store.
+
+    Args:
+        store: Artifact store.
+        models: Model identifiers.
+
+    Returns:
+        The name of each group and the reference of its samples.
+    """
     out: list[tuple[str, Any]] = []
     for model in models:
         for split in ("dev", "test"):
@@ -49,6 +64,11 @@ def groups(store: ArtifactStore, models: list[str]) -> list[tuple[str, Any]]:
 
 
 def main() -> int:
+    """Prints, for each group, the npm packages and the outputs of T4.2 in the two variants.
+
+    Returns:
+        Always 0.
+    """
     cfg = load_experiment(["paths=cluster", "stage=attack"])
     store = ArtifactStore(cfg.paths.artifacts)
     tools = ToolRunner(repo_root() / "tools", cfg.paths.tmp / "count_npm_imports")

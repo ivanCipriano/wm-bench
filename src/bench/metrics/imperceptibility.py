@@ -1,26 +1,31 @@
-"""Misure d'impercettibilità accoppiate: CodeBLEU e perplexity (SPEC §13.4; ADR-015; D9 e D37).
+"""Paired imperceptibility measures: CodeBLEU and perplexity (SPEC §13.4; ADR-015; D9 and D37).
 
-Decisioni dell'utente del 28 ottobre 2026 (estensione di D9, D37):
+Decisions of the user of 28 October 2026 (extension of D9, D37):
 
-- **CodeBLEU, misura principale per tutti i metodi:** ogni campione marcato contro **ciascuno** dei
-  campioni di riferimento dello stesso problema, poi la media (riferimento: la baseline; per
-  MCGMark la gemella). Niente riferimenti multipli (gonfiano il punteggio). **Variabilità
-  naturale:** lo stesso calcolo fra i campioni del riferimento dello stesso problema (ognuno contro
-  gli altri); si riporta anche la differenza principale − naturale, per problema;
-- **CodeBLEU secondaria:** per STONE e SWEET il confronto per indice (stesso seme, SPEC); per ACW
-  il confronto con il campione da cui deriva (``parent_id``);
-- **ΔNLL e ΔPPL, misura principale per tutti i metodi:** per problema, media dei marcati − media
-  del riferimento (NLL per token e perplexity = exp(NLL) del singolo campione); media e mediana sui
-  problemi. Secondaria per STONE e SWEET (indice) e per ACW (esatta): media delle differenze per
-  coppia. Per ACW, senza campioni vuoti, la differenza delle medie per problema coincide con la
-  media delle differenze esatte (cambia solo l'intervallo);
-- **codice vuoto** (estrazione fallita, stringa vuota): escluso da tutte le misure (dalle medie per
-  problema; nelle coppie cade la coppia); i campioni con inserimento ``FAILED`` o ``PARTIAL`` con
-  codice restano.
+- **CodeBLEU, main measure for every method:** each watermarked sample against **each** of the
+  reference samples of the same problem, then the mean (reference: the baseline; for MCGMark
+  the twin). No multiple references (they inflate the score). **Natural variability:** the same
+  computation among the reference samples of the same problem (each against the others); the
+  difference main − natural, per problem, is reported too;
+- **secondary CodeBLEU:** for STONE and SWEET the comparison by index (same seed, SPEC); for ACW
+  the comparison with the sample it derives from (``parent_id``);
+- **ΔNLL and ΔPPL, main measure for every method:** per problem, mean of the watermarked −
+  mean of the reference (NLL per token and perplexity = exp(NLL) of the single sample); mean
+  and median over the problems. Secondary for STONE and SWEET (index) and for ACW (exact):
+  mean of the differences per pair. For ACW, without empty samples, the difference of the
+  means per problem equals the mean of the exact differences (only the interval changes);
+- **empty code** (failed extraction, empty string): excluded from every measure (from the
+  means per problem; in the pairs the pair is dropped); samples with embedding ``FAILED`` or
+  ``PARTIAL`` that have code are kept.
 
-Tutte le tabelle hanno almeno ``sample_id``, ``problem_key`` e ``code``; le misure per problema
-restituiscono una serie indicizzata da ``problem_key`` (ordinata), da passare al bootstrap per
-problema.
+Every table has at least ``sample_id``, ``problem_key`` and ``code``; the measures per problem
+return a series indexed by ``problem_key`` (sorted), to pass to the bootstrap by problem.
+
+Attributes:
+    MIN_WITHIN: Minimum number of reference samples of a problem for the natural variability.
+    CODEBLEU_LANG: Language name passed to ``codebleu`` for each benchmark language.
+    TAB_WIDTH: Spaces per tab of rule 45 of ACW (``tab_convert_process``).
+    Scorer: Type of a function that scores a hypothesis against one reference.
 """
 
 from __future__ import annotations
@@ -31,33 +36,62 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-MIN_WITHIN = 2  # campioni del riferimento per la variabilità naturale
+MIN_WITHIN = 2
 CODEBLEU_LANG = {"python": "python", "java": "java", "cpp": "cpp", "javascript": "javascript"}
 
 
 def is_empty(code: Any) -> bool:
-    """Codice davvero vuoto: assente o solo spazi."""
+    """Tells whether a code is really empty.
+
+    Args:
+        code: Code value of a table (it may be ``None`` or NaN).
+
+    Returns:
+        ``True`` if the code is missing, NaN or only whitespace.
+    """
     return code is None or (isinstance(code, float) and np.isnan(code)) or not str(code).strip()
 
 
 def non_empty(table: pd.DataFrame) -> pd.DataFrame:
-    """Righe con codice non vuoto."""
+    """Keeps the rows with non-empty code.
+
+    Args:
+        table: Table with a ``code`` column.
+
+    Returns:
+        The rows whose code is not empty.
+    """
     return table[[not is_empty(c) for c in table["code"]]]
 
 
 def empty_counts(table: pd.DataFrame) -> tuple[int, int]:
-    """(campioni vuoti, campioni) di una tabella."""
+    """Counts the empty samples of a table.
+
+    Args:
+        table: Table with a ``code`` column.
+
+    Returns:
+        ``(empty samples, samples)``.
+    """
     return sum(is_empty(c) for c in table["code"]), len(table)
 
 
-TAB_WIDTH = 4  # spazi per tab della regola 45 di ACW (``tab_convert_process``)
+TAB_WIDTH = 4
 
 
 def format_free(code: str) -> str:
-    """Codice "al netto della formattazione" di ACW (decisione dell'utente del 29 ottobre 2026):
-    i tab dell'indentazione diventano 4 spazi (inverso della regola 45) e le sequenze di righe
-    vuote si riducono a una (regola 44, autopep8 E301/E302/E305/E306). Si applica allo stesso modo
-    a marcati e riferimento."""
+    """Removes the formatting changes of ACW from a code (decision of the user of 29 October 2026).
+
+    The tabs of the indentation become 4 spaces (the inverse of rule 45) and runs of blank lines
+    are reduced to one (rule 44, autopep8 E301/E302/E305/E306). It is applied in the same way to
+    the watermarked samples and to the reference.
+
+    Args:
+        code: Source code.
+
+    Returns:
+        The code without those formatting differences.
+    """
     out: list[str] = []
     previous_blank = False
     for raw in code.split("\n"):
@@ -71,7 +105,16 @@ def format_free(code: str) -> str:
 
 
 def codebleu_score(reference: str, hypothesis: str, language: str) -> float:
-    """CodeBLEU (``codebleu==0.7.0``) di ``hypothesis`` rispetto a un solo riferimento."""
+    """Computes the CodeBLEU of a hypothesis against a single reference (``codebleu==0.7.0``).
+
+    Args:
+        reference: Reference code.
+        hypothesis: Code to score.
+        language: Benchmark language of the codes.
+
+    Returns:
+        The CodeBLEU score; 1.0 when the two codes are identical (without calling ``codebleu``).
+    """
     if reference == hypothesis:
         return 1.0
     from codebleu import calc_codebleu
@@ -84,6 +127,14 @@ Scorer = Callable[[str, str], float]
 
 
 def _groups(table: pd.DataFrame) -> dict[str, list[tuple[str, str]]]:
+    """Groups the non-empty samples of a table by problem.
+
+    Args:
+        table: Table with ``problem_key``, ``sample_id`` and ``code``.
+
+    Returns:
+        For each problem, the list of ``(sample_id, code)``.
+    """
     out: dict[str, list[tuple[str, str]]] = {}
     for row in non_empty(table).itertuples(index=False):
         out.setdefault(str(row.problem_key), []).append((str(row.sample_id), str(row.code)))
@@ -91,8 +142,20 @@ def _groups(table: pd.DataFrame) -> dict[str, list[tuple[str, str]]]:
 
 
 def cross_mean(marked: pd.DataFrame, reference: pd.DataFrame, score: Scorer) -> pd.Series:
-    """Per problema: media, sui campioni marcati, della media dei punteggi contro ciascun campione
-    del riferimento dello stesso problema (problemi con almeno un campione per parte)."""
+    """Scores the watermarked samples against every reference sample of the same problem.
+
+    For each problem: the mean, over the watermarked samples, of the mean of their scores
+    against each reference sample. Only problems with at least one non-empty sample on each
+    side are included.
+
+    Args:
+        marked: Watermarked samples.
+        reference: Reference samples.
+        score: Scorer, called as ``score(reference_code, marked_code)``.
+
+    Returns:
+        The value per problem, indexed by ``problem_key`` (sorted).
+    """
     refs = _groups(reference)
     values: dict[str, float] = {}
     for problem, samples in sorted(_groups(marked).items()):
@@ -105,8 +168,19 @@ def cross_mean(marked: pd.DataFrame, reference: pd.DataFrame, score: Scorer) -> 
 
 
 def within_mean(reference: pd.DataFrame, score: Scorer) -> pd.Series:
-    """Variabilità naturale per problema: ogni campione del riferimento contro gli altri campioni
-    dello stesso problema, media per campione e poi per problema (almeno 2 campioni)."""
+    """Computes the natural variability of the reference, per problem.
+
+    Each reference sample is scored against the other samples of the same problem; the mean is
+    taken per sample and then per problem. Problems with fewer than ``MIN_WITHIN`` non-empty
+    samples are skipped.
+
+    Args:
+        reference: Reference samples.
+        score: Scorer, called as ``score(other_code, code)``.
+
+    Returns:
+        The value per problem, indexed by ``problem_key`` (sorted).
+    """
     values: dict[str, float] = {}
     for problem, samples in sorted(_groups(reference).items()):
         if len(samples) < MIN_WITHIN:
@@ -120,9 +194,22 @@ def within_mean(reference: pd.DataFrame, score: Scorer) -> pd.Series:
 
 
 def paired(marked: pd.DataFrame, reference: pd.DataFrame, on: tuple[str, str]) -> pd.DataFrame:
-    """Coppie (marcato, riferimento) senza codice vuoto: ``on`` = (colonna del marcato, colonna
-    del riferimento), es. ``("sample_index", "sample_index")`` con ``problem_key`` o
-    ``("parent_id", "sample_id")`` per ACW. Colonne ``problem_key``, ``*_m`` e ``*_r``."""
+    """Pairs watermarked and reference samples, without empty code.
+
+    The pairs are joined on ``problem_key`` and the given columns, except that ``parent_id`` on
+    the watermarked side and ``sample_id`` on the reference side are joined without
+    ``problem_key``.
+
+    Args:
+        marked: Watermarked samples.
+        reference: Reference samples.
+        on: ``(column of the watermarked, column of the reference)``, for example
+            ``("sample_index", "sample_index")`` or ``("parent_id", "sample_id")`` for ACW.
+
+    Returns:
+        One row per pair, with ``problem_key`` and the other columns suffixed ``_m``
+        (watermarked) and ``_r`` (reference).
+    """
     left, right = on
     m = non_empty(marked)
     r = non_empty(reference)
@@ -135,8 +222,18 @@ def paired(marked: pd.DataFrame, reference: pd.DataFrame, on: tuple[str, str]) -
 
 
 def difference_of_means(marked: pd.DataFrame, reference: pd.DataFrame, column: str) -> pd.Series:
-    """Per problema: media di ``column`` dei marcati − media del riferimento (problemi con
-    entrambe le parti; codice vuoto escluso)."""
+    """Computes, per problem, the mean of a column of the watermarked minus that of the reference.
+
+    Only problems with both parts are included; empty code is excluded.
+
+    Args:
+        marked: Watermarked samples.
+        reference: Reference samples.
+        column: Column to compare (for example the NLL).
+
+    Returns:
+        The difference per problem, indexed by ``problem_key`` (sorted).
+    """
     a = non_empty(marked).groupby("problem_key")[column].mean()
     b = non_empty(reference).groupby("problem_key")[column].mean()
     common = a.index.intersection(b.index)
@@ -144,14 +241,33 @@ def difference_of_means(marked: pd.DataFrame, reference: pd.DataFrame, column: s
 
 
 def per_problem_of_pairs(pairs: pd.DataFrame, values: pd.Series) -> pd.Series:
-    """Media per problema di un valore per coppia (per il bootstrap per problema)."""
+    """Averages a value per pair over the pairs of each problem (for the bootstrap by problem).
+
+    Args:
+        pairs: Pairs, as returned by :func:`paired`.
+        values: One value per pair, aligned with ``pairs``.
+
+    Returns:
+        The mean per problem, indexed by ``problem_key`` (sorted).
+    """
     return values.groupby(pairs["problem_key"].to_numpy()).mean().astype(float).sort_index()
 
 
 def bootstrap_stat(
     per_problem: pd.Series, statistic: Callable[[Any], float], seed: int, n: int
 ) -> tuple[float, tuple[float, float]]:
-    """Statistica sui valori per problema e intervallo percentile 95% del bootstrap per problema."""
+    """Computes a statistic of the values per problem and its 95% bootstrap interval.
+
+    Args:
+        per_problem: One value per problem.
+        statistic: Statistic (for example the mean or the median).
+        seed: Seed of the random generator.
+        n: Number of resamples.
+
+    Returns:
+        The statistic and its percentile interval ``(low, high)``; NaN values when there are
+        no problems.
+    """
     values = per_problem.to_numpy(dtype=float)
     if values.size == 0:
         return float("nan"), (float("nan"), float("nan"))

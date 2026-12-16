@@ -1,18 +1,25 @@
-"""Stato del Livello 3 (Milestone 13): artefatti completi per passo di ``submit_l3.sh``.
+"""State of Level 3 (Milestone 13): complete artifacts per step of ``submit_l3.sh``.
 
-Uso (con bench-core, nodo di login, nessun job):
+Usage (with bench-core, on the login node, no job):
     python scripts/check_l3.py [--missing] [--report]
 
-Passi: ``data`` (split, problemi e negativi per linguaggio), ``canonical`` (esecuzione delle
-canoniche), ``baseline`` (2 modelli × 4 linguaggi, solo test) ed ``execute`` (esecuzione della
-baseline). Un passo è finito solo se è ``COMPLETE``; altrimenti si rilancia lo stesso comando di
-``submit_l3.sh``. Con ``--report``, per esecuzione e dataset (ADR-016):
+Steps: ``data`` (split, problems and negatives per language), ``canonical`` (execution of the
+canonical solutions), ``baseline`` (2 models × 4 languages, test only) and ``execute`` (execution
+of the baseline). A step is finished only if it is ``COMPLETE``; otherwise the same command of
+``submit_l3.sh`` is launched again. With ``--report``, per execution and dataset (ADR-016):
 
-- ClassEval: Pass@1 (frazione PASSED) sulle 91 classi, senza le 3 di D41, e sulle 94;
-- CodeSearchNet e The Stack: **validità con tree-sitter** (misura di riferimento: campioni senza
-  ``tree-sitter: ERROR node`` né estrazione fallita) e, solo informativa, la frazione che supera
-  anche ``py_compile``, ``javac``, ``g++ -fsyntax-only`` o ``node --check`` (PASSED);
-- per la baseline anche la frazione di estrazioni riuscite.
+- ClassEval: Pass@1 (fraction PASSED) on the 91 classes, without the 3 of D41, and on the 94;
+- CodeSearchNet and The Stack: **validity with tree-sitter** (reference measure: samples without
+  ``tree-sitter: ERROR node`` and without a failed extraction) and, only as information, the
+  fraction that also passes ``py_compile``, ``javac``, ``g++ -fsyntax-only`` or ``node --check``
+  (PASSED);
+- for the baseline, also the fraction of successful extractions.
+
+Attributes:
+    MODELS: Models of the baseline.
+    LEVEL: Level checked.
+    SPLIT: Split checked.
+    TREE_SITTER: Start of the error tail of a sample that tree-sitter finds invalid.
 """
 
 from __future__ import annotations
@@ -38,6 +45,11 @@ TREE_SITTER = "tree-sitter: ERROR node"
 
 
 def main() -> int:
+    """Prints the complete artifacts of each step and, with ``--report``, the outcomes.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--missing", action="store_true")
     parser.add_argument("--report", action="store_true")
@@ -77,6 +89,13 @@ def main() -> int:
 def report(
     store: ArtifactStore, steps: dict[str, list[tuple[str, Any]]], excluded: dict[str, str]
 ) -> None:
+    """Prints the outcomes per dataset of each execution and the extractions of the baseline.
+
+    Args:
+        store: Artifact store.
+        steps: Artifacts of each step, with their names.
+        excluded: ClassEval classes excluded from Pass@1 (D41).
+    """
     out = sys.stdout.write
     out(f"\n##### esiti per dataset (ClassEval: Pass@1 senza le {len(excluded)} classi di D41; "
         "CodeSearchNet e The Stack: tree-sitter, compilazione informativa)\n")  # fmt: skip
@@ -99,7 +118,17 @@ def report(
 
 
 def summary(dataset: str, part: pd.DataFrame, excluded: dict[str, str]) -> str:
-    """Riga di report di un dataset in un'esecuzione."""
+    """Returns the report line of a dataset in an execution.
+
+    Args:
+        dataset: Name of the dataset.
+        part: Executions of the dataset.
+        excluded: ClassEval classes excluded from Pass@1 (D41).
+
+    Returns:
+        Pass@1 for ClassEval; tree-sitter validity and the informative compile rate for the
+        others.
+    """
     statuses = part["status"].value_counts().to_dict()
     passed = (part["status"] == "PASSED").astype(float)
     if dataset == "classeval":

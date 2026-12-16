@@ -1,10 +1,15 @@
-"""Congelamento dei metodi prima della parte di test (ADR-013, M10) su artefatti finti.
+"""Freezing of the methods before the test split (ADR-013, M10) on fake artifacts.
 
-Si scrivono a mano la scelta definitiva, la tabella dei candidati e la soglia L1+L2 di STONE
-(Python, un modello) e si verificano: il record di congelamento, il rifiuto di selezioni o soglie
-provvisorie e di una griglia cambiata, il blocco di ``calibrate`` e ``tune`` su un metodo
-congelato (salvo override), la configurazione congelata nelle celle di test e il controllo della
-soglia in ``metrics``.
+The final selection, the table of candidates and the L1+L2 threshold of STONE (Python, one
+model) are written by hand, and the tests check: the freeze record, the refusal of provisional
+selections or thresholds and of a changed grid, the block of ``calibrate`` and ``tune`` on a
+frozen method (unless overridden), the frozen configuration in the test cells and the check of
+the threshold in ``metrics``.
+
+Attributes:
+    METHOD: Watermarking method of the tests.
+    MODEL: Identifier of the model.
+    LANG: Language.
 """
 
 from __future__ import annotations
@@ -41,19 +46,51 @@ METHOD, MODEL, LANG = "stone", "qwen25_coder_7b", "python"
 
 @pytest.fixture
 def stone(cfg: ExperimentConfig) -> ExperimentConfig:
+    """Restricts the real configuration to the ``freeze`` stage of STONE, Qwen and Python.
+
+    Args:
+        cfg: Real configuration.
+
+    Returns:
+        The restricted configuration.
+    """
     return rebuild(cfg, stage="freeze", methods=[METHOD], models=[MODEL], languages=[LANG])
 
 
 def _hashes(cfg: ExperimentConfig) -> list[str]:
+    """Returns the configuration hashes of the candidates of the STONE grid.
+
+    Args:
+        cfg: Configuration.
+
+    Returns:
+        The hashes, in the order of the grid.
+    """
     adapter = make_adapter(cfg, METHOD)
     return [adapter.config_hash(p.hparams) for p in load_grid(METHOD).candidates()]
 
 
 def _ctx(facade: BenchmarkFacade, stage: str = "tune") -> StageContext:
+    """Builds a stage context for STONE.
+
+    Args:
+        facade: Facade of the context.
+        stage: Name of the stage.
+
+    Returns:
+        The context.
+    """
     return StageContext(facade.cfg, facade.store, facade.provenance, stage, Cell(method=METHOD))
 
 
 def _write(facade: BenchmarkFacade, ref: ArtifactRef, obj: Any) -> None:
+    """Writes a table or a model to the store with a minimal manifest.
+
+    Args:
+        facade: Facade whose store is written.
+        ref: Reference of the artifact.
+        obj: Table (``pd.DataFrame``) or model to write.
+    """
     ctx = _ctx(facade)
     manifest = ctx.make_manifest(ref, n_rows_in=None, n_rows_out=None, n_rows_expected=None)
     if isinstance(obj, pd.DataFrame):
@@ -69,7 +106,19 @@ def write_final(
     provisional_threshold: bool = False,
     candidates: list[str] | None = None,
 ) -> str:
-    """Scelta, candidati e soglia definitivi di STONE; restituisce l'hash scelto."""
+    """Writes the final selection, candidates and threshold of STONE.
+
+    The chosen configuration is the fourth candidate of the grid.
+
+    Args:
+        facade: Facade whose store is written.
+        provisional_selection: Whether the selection is provisional (L1 only).
+        provisional_threshold: Whether the threshold is provisional (L1 only).
+        candidates: Hashes of the table of candidates; ``None`` for those of the grid.
+
+    Returns:
+        The hash of the chosen configuration.
+    """
     hashes = _hashes(facade.cfg)
     chosen = hashes[3]
     now = datetime.now(UTC)
@@ -110,6 +159,13 @@ def write_final(
 
 
 def test_freeze_record(stone: ExperimentConfig) -> None:
+    """Checks the freeze record and that freezing is idempotent but cannot be repeated.
+
+    Once the record exists the pipeline skips the stage, and forcing a new freeze is refused.
+
+    Args:
+        stone: Configuration of the ``freeze`` stage.
+    """
     facade = BenchmarkFacade(stone)
     chosen = write_final(facade)
     assert facade.run_stage("freeze").ran == 1
@@ -121,7 +177,6 @@ def test_freeze_record(stone: ExperimentConfig) -> None:
     assert cell is not None and cell.config_hash == chosen and cell.threshold == 4.2
     thr = threshold_ref(METHOD, MODEL, LANG, chosen, FINAL_LEVELS)
     assert cell.threshold_sha256 == facade.store.read_manifest(thr).data_sha256  # type: ignore[union-attr]
-    # Idempotente: il record esiste, la pipeline lo salta; un nuovo congelamento è rifiutato.
     assert facade.run_stage("freeze").ran == 0
     with pytest.raises(ConfigError, match="already frozen"):
         BenchmarkFacade(rebuild(stone, force=True)).run_stage("freeze")
@@ -138,6 +193,13 @@ def test_freeze_record(stone: ExperimentConfig) -> None:
 def test_freeze_refuses_what_is_not_final(
     stone: ExperimentConfig, kwargs: dict[str, Any], message: str
 ) -> None:
+    """Checks that freezing refuses provisional selections or thresholds and a changed grid.
+
+    Args:
+        stone: Configuration of the ``freeze`` stage.
+        kwargs: Arguments of ``write_final``.
+        message: Expected part of the error message.
+    """
     facade = BenchmarkFacade(stone)
     write_final(facade, **kwargs)
     with pytest.raises(ConfigError, match=message):
@@ -153,13 +215,23 @@ def test_freeze_expects_the_candidates_of_each_cell(
     local_model: str,
     ok: bool,
 ) -> None:
-    """Con un punto di ``local`` (D31) ogni cella si confronta con i suoi candidati: un punto di
-    un'altra cella non manca nella tabella; uno della cella sì. Il record li elenca tutti."""
+    """Checks that each cell is compared with its own candidates, with a ``local`` point (D31).
+
+    A local point of another cell is not missing from the table of this cell; a local point of
+    this cell is. The record lists all the candidates.
+
+    Args:
+        stone: Configuration of the ``freeze`` stage.
+        tmp_path: Temporary directory for the modified grid.
+        monkeypatch: Pytest fixture used to point to the modified grid.
+        local_model: Model of the cell of the local point.
+        ok: Whether freezing must succeed.
+    """
     import bench.hpo.grid as grid_mod
     import bench.pipeline.stages.freeze as freeze_mod
     import bench.pipeline.stages.tune as tune_mod
 
-    hashes = _hashes(stone)  # griglia del repository, prima della modifica
+    hashes = _hashes(stone)
     grids = tmp_path / "grids"
     grids.mkdir()
     (grids / "stone.yaml").write_text(
@@ -170,6 +242,7 @@ def test_freeze_expects_the_candidates_of_each_cell(
     )
 
     def fake_grid_path(method: str, root: Path | None = None) -> Path:
+        """Returns the path of the grid of a method in the modified grids directory."""
         return (root or grids) / f"{method}.yaml"
 
     for module in (grid_mod, tune_mod, freeze_mod):
@@ -186,11 +259,21 @@ def test_freeze_expects_the_candidates_of_each_cell(
 
 
 def test_freeze_lists_everything_that_is_missing(stone: ExperimentConfig) -> None:
+    """Checks that freezing without a final selection raises ``ConfigError``.
+
+    Args:
+        stone: Configuration of the ``freeze`` stage.
+    """
     with pytest.raises(ConfigError, match="no final selection"):
         BenchmarkFacade(stone).run_stage("freeze")
 
 
 def test_a_frozen_method_cannot_be_recalibrated(stone: ExperimentConfig) -> None:
+    """Checks that ``calibrate`` and ``tune`` refuse a frozen method, unless overridden.
+
+    Args:
+        stone: Configuration of the ``freeze`` stage.
+    """
     facade = BenchmarkFacade(stone)
     write_final(facade)
     assert ensure_not_frozen(facade.store, METHOD, "calibrate", override=False) is False
@@ -206,6 +289,14 @@ def test_a_frozen_method_cannot_be_recalibrated(stone: ExperimentConfig) -> None
 
 
 def test_test_cells_take_the_frozen_configuration(stone: ExperimentConfig) -> None:
+    """Checks that the test cells take the frozen configuration and dev cells do not.
+
+    Before freezing, the test cells are refused. With a sweep (``hpo.grid``) or
+    ``use_selected=false`` there is no replacement.
+
+    Args:
+        stone: Configuration of the ``freeze`` stage.
+    """
     facade = BenchmarkFacade(stone)
     test = rebuild(stone, stage="watermark", levels=["L1"], splits=["dev", "test"])
     with pytest.raises(ConfigError, match="not frozen"):
@@ -215,12 +306,18 @@ def test_test_cells_take_the_frozen_configuration(stone: ExperimentConfig) -> No
     cells = CellPlanner(test).cells_for(WatermarkStage)
     by_split = {c.split: c.config_hash for c in cells}
     assert by_split == {"dev": None, "test": chosen}
-    # Sweep (hpo.grid) o use_selected=false: nessuna sostituzione.
     sweep = rebuild(test, hpo={**test.hpo.model_dump(), "use_selected": False})
     assert {c.config_hash for c in CellPlanner(sweep).cells_for(WatermarkStage)} == {None}
 
 
 def test_test_metrics_need_the_frozen_threshold(stone: ExperimentConfig) -> None:
+    """Checks that the metrics on test accept only the frozen threshold.
+
+    A threshold rewritten after freezing is no longer the frozen one and is refused.
+
+    Args:
+        stone: Configuration of the ``freeze`` stage.
+    """
     facade = BenchmarkFacade(stone)
     chosen = write_final(facade)
     facade.run_stage("freeze")
@@ -234,8 +331,7 @@ def test_test_metrics_need_the_frozen_threshold(stone: ExperimentConfig) -> None
     cell = Cell(METHOD, MODEL, LANG, "L1", "test", config_hash=chosen)
     ref = threshold_ref(METHOD, MODEL, LANG, chosen, FINAL_LEVELS)
     thresholds = facade.store.read_model(ref, ThresholdSet)
-    stage._check_test(_ctx(facade, "metrics"), cell, ref, thresholds)  # congelata: va bene
-    # Una soglia riscritta dopo il congelamento non è più quella congelata.
+    stage._check_test(_ctx(facade, "metrics"), cell, ref, thresholds)
     _write(facade, ref, thresholds.model_copy(update={"threshold": 9.9}))
     changed = facade.store.read_model(ref, ThresholdSet)
     with pytest.raises(ConfigError, match="differs from the frozen one"):

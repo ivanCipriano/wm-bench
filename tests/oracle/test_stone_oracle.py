@@ -1,14 +1,18 @@
-"""Oracle di STONE (SPEC §21.4): lo shim riproduce il percorso originale. Cluster, nodo NVIDIA.
+"""Oracle of STONE (SPEC §21.4): the shim reproduces the original path. Cluster, NVIDIA node.
 
-Prerequisiti (``scripts/oracle_stone.sh``):
+Prerequisites (``scripts/oracle_stone.sh``):
 1. ``tests/oracle/make_stone_inputs.py`` (bench-core) → ``inputs.json``;
-2. ``tests/oracle/stone_original.py`` (ambiente ``stone``) → ``original.json``.
+2. ``tests/oracle/stone_original.py`` (``stone`` environment) → ``original.json``.
 
-Verifiche:
-- generazione a una sequenza: stesso testo dello shim e del percorso originale;
-- rilevazione su codice fissato: stessi z-score (tolleranza 1e-6) e stessi casi falliti;
-- decoding effettivo dello shim: temperature 0,2, top_p 0,95, ``max_new_tokens`` del request;
-- equivalenza per riga del processor con 6 sequenze (patch 0001).
+Checks:
+- one-sequence generation: same text from the shim and from the original path;
+- detection on fixed code: same z-scores (tolerance 1e-6) and same failed cases;
+- effective decoding of the shim: temperature 0.2, top_p 0.95, ``max_new_tokens`` of the request;
+- row-wise equivalence of the processor with 6 sequences (patch 0001).
+
+Attributes:
+    FIXTURES: Folder of the STONE oracle files.
+    TOLERANCE: Maximum difference between z-scores.
 """
 
 from __future__ import annotations
@@ -35,6 +39,13 @@ TOLERANCE = 1e-6
 
 
 def _require(path: Path) -> None:
+    """Skips the test if a required file is missing, or fails it when data are required.
+
+    The test fails instead of being skipped when ``WMB_REQUIRE_DATA=1``.
+
+    Args:
+        path: Required file.
+    """
     if path.is_file():
         return
     message = f"{path} not found: run scripts/oracle_stone.sh"
@@ -45,6 +56,11 @@ def _require(path: Path) -> None:
 
 @pytest.fixture(scope="module")
 def data() -> dict[str, Any]:
+    """Loads the inputs and the output of the original path.
+
+    Returns:
+        The two JSON files, under ``inputs`` and ``original``.
+    """
     _require(FIXTURES / "inputs.json")
     _require(FIXTURES / "original.json")
     inputs = json.loads((FIXTURES / "inputs.json").read_text(encoding="utf-8"))
@@ -54,12 +70,25 @@ def data() -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def cfg() -> ExperimentConfig:
+    """Loads the experiment configuration of the cluster for the watermark stage.
+
+    Returns:
+        The configuration.
+    """
     return load_experiment(["paths=cluster", "stage=watermark"])
 
 
 @pytest.fixture(scope="module")
 def adapter(cfg: ExperimentConfig) -> StoneAdapter:
-    _require(cfg.envs["stone"].python)  # interprete dell'ambiente del metodo (solo sul cluster)
+    """Builds the STONE adapter; skips without the method environment (cluster only).
+
+    Args:
+        cfg: Experiment configuration.
+
+    Returns:
+        The adapter.
+    """
+    _require(cfg.envs["stone"].python)
     method_cfg = cfg.methods_catalog["stone"]
     return StoneAdapter(method_cfg, cfg, make_worker_client(cfg, method_cfg.worker_timeout_s))
 
@@ -67,6 +96,18 @@ def adapter(cfg: ExperimentConfig) -> StoneAdapter:
 def _request(
     adapter: StoneAdapter, cfg: ExperimentConfig, inputs: dict[str, Any], op: str, run_dir: Path
 ) -> Any:
+    """Builds a worker request and checks its key and hyperparameters against the inputs.
+
+    Args:
+        adapter: STONE adapter.
+        cfg: Experiment configuration.
+        inputs: Oracle inputs.
+        op: Operation, ``"embed"`` or ``"detect"``.
+        run_dir: Working folder of the worker.
+
+    Returns:
+        The request.
+    """
     model = cfg.models_catalog[inputs["model_id"]]
     request = adapter.build_request(
         op, model, adapter.default_hparams(), "k1", inputs["decoding"], "", run_dir, "cuda:0"
@@ -78,6 +119,16 @@ def _request(
 def test_generation_matches_the_original(
     data: dict[str, Any], adapter: StoneAdapter, cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
+    """Checks that the shim generates the same text as the original path.
+
+    It also checks the effective decoding of the shim (SPEC §21.4 point 4).
+
+    Args:
+        data: Oracle files.
+        adapter: STONE adapter.
+        cfg: Experiment configuration.
+        tmp_path: Temporary folder of the test.
+    """
     inputs, original = data["inputs"], data["original"]
     request = _request(adapter, cfg, inputs, "embed", tmp_path / "embed")
     items = [
@@ -100,7 +151,6 @@ def test_generation_matches_the_original(
         assert gen["prompt_ids_match"], gen["problem_key"]
         assert gen["new_text"] is not None, gen["problem_key"]
         assert by_key[gen["problem_key"]].raw_output == gen["new_text"], gen["problem_key"]
-    # Decoding effettivo (SPEC §21.4 punto 4).
     effective = next(
         r.extra["generation_config"] for r in run.results if "generation_config" in r.extra
     )
@@ -114,6 +164,21 @@ def test_generation_matches_the_original(
 def test_detection_matches_the_original(
     data: dict[str, Any], adapter: StoneAdapter, cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
+    """Checks that the shim detects as the original path does.
+
+    Codes that failed in the original must be ``FAILED``; the others must have the same score
+    and decision, consistent token counts and a paper z-score when there are non-syntax tokens.
+    It then prints both scores per code, as diagnostics and not as a fidelity criterion (SPEC
+    §21.4): with the official z-score (denominator on the syntax tokens, audit §5) the
+    separation between watermarked and human code is not guaranteed; the two scores are
+    compared in M7.
+
+    Args:
+        data: Oracle files.
+        adapter: STONE adapter.
+        cfg: Experiment configuration.
+        tmp_path: Temporary folder of the test.
+    """
     inputs, original = data["inputs"], data["original"]
     request = _request(adapter, cfg, inputs, "detect", tmp_path / "detect")
     detections = original["detections"]
@@ -145,9 +210,6 @@ def test_detection_matches_the_original(
         assert extra["n_syntax"] + extra["n_nonsyntax"] == extra["n_tokens"]
         if extra["n_nonsyntax"] > 0:
             assert extra["z_nonsyntax"] is not None
-    # Diagnostica, non criterio di fedeltà (SPEC §21.4): i due punteggi per tipo di codice.
-    # Con lo z-score ufficiale (denominatore sui token sintattici, audit §5) la separazione
-    # fra codice marcato e codice umano non è garantita; si confrontano i due punteggi in M7.
     print("\nid                          official   z_nonsyntax  n_syntax  n_nonsyntax")
     for d in detections:
         result = by_id[d["id"]]
@@ -161,6 +223,12 @@ def test_detection_matches_the_original(
 
 
 def test_rowwise_equivalence_of_the_processor(adapter: StoneAdapter, cfg: ExperimentConfig) -> None:
+    """Checks the row-wise equivalence of the processor with ``stone_rowwise.py`` (patch 0001).
+
+    Args:
+        adapter: STONE adapter.
+        cfg: Experiment configuration.
+    """
     inputs_path = FIXTURES / "inputs.json"
     _require(inputs_path)
     model_path = json.loads(inputs_path.read_text(encoding="utf-8"))["model_path"]

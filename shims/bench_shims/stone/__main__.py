@@ -1,18 +1,21 @@
-"""Shim di STONE (SPEC §9.3; audit ``docs/audit/stone.md``). Compatibile con Python 3.9.
+"""Shim of STONE (SPEC §9.3; audit ``docs/audit/stone.md``). Compatible with Python 3.9.
 
-Gira nell'ambiente ``stone`` con ``PYTHONPATH`` = ``shims/`` +
-``build/patched/stone/stone_implementation`` (gli import del repository sono assoluti:
+It runs in the ``stone`` environment with ``PYTHONPATH`` = ``shims/`` +
+``build/patched/stone/stone_implementation`` (the imports of the repository are absolute:
 ``watermark``, ``utils``, ``visualize``, ``exceptions``).
 
-- **embed**: il processor ufficiale (``STONE.logits_processor``, con la patch 0001 per riga)
-  passato a ``model.generate`` con il prompt chat del framework, il decoding neutro del request,
-  il seme del problema e ``num_return_sequences = n``;
-- **detect**: ``STONE.detect_watermark(code)`` dà lo ``score`` ufficiale; ``score_sequence``
-  dà flag e pesi per lo z-score con il denominatore del paper (``z_nonsyntax`` in ``extra``,
-  decisione dell'utente, audit §5).
+- **embed**: the official processor (``STONE.logits_processor``, with the row-wise patch 0001)
+  passed to ``model.generate`` with the chat prompt of the framework, the neutral decoding of the
+  request, the seed of the problem and ``num_return_sequences = n``;
+- **detect**: ``STONE.detect_watermark(code)`` gives the official ``score``; ``score_sequence``
+  gives the flags and weights for the z-score with the denominator of the paper
+  (``z_nonsyntax`` in ``extra``, decision of the user, audit §5).
 
-La green list usa il vocabolario del generatore (``vocab_size=None`` → ``len(tokenizer)``,
-audit §7). Una istanza ``STONE`` per linguaggio; il modello si carica una volta.
+The green list uses the vocabulary of the generator (``vocab_size=None`` gives
+``len(tokenizer)``, audit §7). One ``STONE`` instance per language; the model is loaded once.
+
+Attributes:
+    SUPPORTED_LANGUAGES: Languages handled by STONE (audit §4).
 """
 
 from __future__ import annotations
@@ -37,9 +40,15 @@ SUPPORTED_LANGUAGES = ("python", "cpp", "java")
 
 
 def z_nonsyntax(n_green: int, n_nonsyntax: int, gamma: float) -> Optional[float]:
-    """Z-score del paper (Algoritmo 2): ``(N_GE - g*N_E) / sqrt(g(1-g)*N_E)``.
+    """Computes the z-score of the paper (Algorithm 2): ``(N_GE - g*N_E) / sqrt(g(1-g)*N_E)``.
 
-    ``None`` se N_E < 1.
+    Args:
+        n_green: Number of green non-syntax tokens (``N_GE``).
+        n_nonsyntax: Number of non-syntax tokens (``N_E``).
+        gamma: Fraction of the green list (``g``).
+
+    Returns:
+        The z-score, or ``None`` when ``N_E < 1``.
     """
     if n_nonsyntax < 1:
         return None
@@ -47,11 +56,26 @@ def z_nonsyntax(n_green: int, n_nonsyntax: int, gamma: float) -> Optional[float]
 
 
 class StoneShim(ShimBase):
-    """Inserimento e rilevazione con l'implementazione ufficiale di STONE."""
+    """Embedding and detection with the official implementation of STONE.
+
+    Attributes:
+        method: Name of the method (``stone``).
+        request: Request of the worker.
+        hp: Hyperparameters of the request.
+        device: Device of the model.
+        tokenizer: Tokenizer of the generator.
+        model: Generator, loaded only for embed (``None`` for detect).
+        generation_config: Generation configuration (embed only).
+    """
 
     method = "stone"
 
     def setup(self, request: WorkerRequest) -> None:
+        """Loads the tokenizer and, for embed, the model and its generation configuration.
+
+        Args:
+            request: Request of the worker.
+        """
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         self.request = request
@@ -73,7 +97,21 @@ class StoneShim(ShimBase):
         self._logged_config = False
 
     def stone(self, language: str) -> Any:
-        """Istanza ``STONE`` del linguaggio, costruita come in ``run.py`` (salvo il vocabolario)."""
+        """Returns the ``STONE`` instance of a language, building it on first use.
+
+        It is built as in ``run.py`` of the original repository, except for the vocabulary:
+        ``vocab_size`` from the hyperparameters, where ``None`` means ``len(tokenizer)``
+        (audit §7).
+
+        Args:
+            language: Language of the item.
+
+        Returns:
+            The instance.
+
+        Raises:
+            ValueError: If STONE does not support the language (audit §4).
+        """
         if language not in SUPPORTED_LANGUAGES:
             raise ValueError(f"STONE does not support {language!r} (audit §4)")
         if language not in self._instances:
@@ -83,7 +121,7 @@ class StoneShim(ShimBase):
             config = TransformersConfig(
                 model=self.model,
                 tokenizer=self.tokenizer,
-                vocab_size=self.hp.get("vocab_size"),  # None -> len(tokenizer) (audit §7)
+                vocab_size=self.hp.get("vocab_size"),
                 device=self.device,
             )
             self._instances[language] = STONEAutoWatermark.load(
@@ -101,6 +139,20 @@ class StoneShim(ShimBase):
         return self._instances[language]
 
     def embed(self, item: WorkerItem) -> List[WorkerResult]:
+        """Generates ``n`` watermarked samples for a prompt.
+
+        The first result of the first item of the worker also records the effective
+        generation configuration (SPEC §21.4 point 4).
+
+        Args:
+            item: Item with the prompt.
+
+        Returns:
+            ``n`` results with the raw outputs.
+
+        Raises:
+            ValueError: If STONE does not support the language.
+        """
         import torch
         from transformers import LogitsProcessorList
 
@@ -118,7 +170,6 @@ class StoneShim(ShimBase):
         texts = decode_new_tokens(self.tokenizer, output, input_ids.shape[1])
         extra: Dict[str, Any] = {"vocab_size": stone.config.vocab_size}
         if not self._logged_config:
-            # Configurazione effettiva (SPEC §21.4 punto 4), una volta per worker.
             extra["generation_config"] = effective_config(self.generation_config)
             self._logged_config = True
         return [
@@ -129,11 +180,26 @@ class StoneShim(ShimBase):
         ]
 
     def detect(self, item: WorkerItem) -> WorkerResult:
+        """Scores a code with the official z-score and the z-score of the paper.
+
+        The score is the z-score of the official code (audit §5). When no token is a syntax
+        token (T < 1, audit §10) the official detector raises ``ValueError``: the result is then
+        ``FAILED``. ``extra`` holds the z-score of the paper and the token counts.
+
+        Args:
+            item: Item with the code.
+
+        Returns:
+            The result.
+
+        Raises:
+            ValueError: If STONE does not support the language.
+        """
         stone = self.stone(item.language)
         code = item.code or ""
         try:
-            official = stone.detect_watermark(code)  # z-score del codice ufficiale (audit §5)
-        except ValueError as exc:  # nessun token sintattico: T < 1 (audit §10)
+            official = stone.detect_watermark(code)
+        except ValueError as exc:
             return self.result(item, DetectStatus.FAILED, error=f"ValueError: {exc}")
         encoded = self.tokenizer(code, return_tensors="pt", add_special_tokens=False)["input_ids"][
             0

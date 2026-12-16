@@ -71,7 +71,8 @@ identico all'originale dove γ = 0,25 non compare. Lo speed-up misurato è ripor
 ## 0004-outlier-del-paper.patch
 
 Componente del paper assente nel codice in forma attivabile (terza regola delle discrepanze di
-`CLAUDE.md`, decisione dell'utente del 21 ottobre 2026; D32, audit di MCGMark §3.3). Il paper
+`docs/decisions/method-integration-rules.md`, decisione dell'utente del 21 ottobre
+2026; D32, audit di MCGMark §3.3). Il paper
 (§4.3, Eq. (1), Algoritmo 1) include gli outlier superiori della distribuzione nella parte
 favorita del vocabolario; il repository li calcola ma li usa solo in codice commentato, che non
 funzionerebbe (con un solo outlier itera su un intero) e per il bit 0 li metterebbe nella parte

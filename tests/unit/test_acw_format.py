@@ -1,5 +1,11 @@
-"""ACW al netto della formattazione (M12, ADR-015 §7): normalizzazione del codice, punteggio senza
-le regole 44 e 45, celle delle fasi e metriche su dati finti."""
+"""ACW without its formatting rules (M12, ADR-015 §7).
+
+Tests the normalization of the code, the score without rules 44 and 45, the cells of the
+format-free stages and their metrics on fake data.
+
+Attributes:
+    MODEL: Identifier of the model used in the tests.
+"""
 
 from __future__ import annotations
 
@@ -41,17 +47,28 @@ MODEL = "qwen25_coder_7b"
 
 
 def test_format_free_undoes_rules_44_and_45() -> None:
+    """Checks that ``format_free`` undoes the formatting of rules 44 and 45.
+
+    Tab indentation becomes spaces and the extra blank lines between definitions are removed.
+    The function is idempotent, code indented with spaces does not change, and only the
+    indentation is touched (tabs elsewhere in a line stay).
+    """
     acw = 'def f(x):\n\t"""Doc\n\t\triga."""\n\tif x:\n\t\treturn 1\n\n\n\ndef g():\n\treturn 2\n'
     plain = (
         'def f(x):\n    """Doc\n        riga."""\n    if x:\n        return 1\n'
         "\ndef g():\n    return 2\n"
     )
     assert format_free(acw) == plain
-    assert format_free(plain) == plain  # idempotente; il codice con spazi non cambia
-    assert format_free("a = '\\t'\nb\t= 1\n") == "a = '\\t'\nb\t= 1\n"  # solo l'indentazione
+    assert format_free(plain) == plain
+    assert format_free("a = '\\t'\nb\t= 1\n") == "a = '\\t'\nb\t= 1\n"
 
 
 def test_format_free_score_excludes_format_rules() -> None:
+    """Checks the score and the view that leave out rules 44 and 45.
+
+    The score is the fraction of the other rules left unchanged, or ``None`` when there is no
+    other rule; in the view, a detection without a score becomes ``FAILED``.
+    """
     assert (
         format_free_score({"rule_unchanged": {"3": True, "7": False, "44": False, "45": True}})
         == 0.5
@@ -70,6 +87,7 @@ def test_format_free_score_excludes_format_rules() -> None:
 
 
 def test_format_free_stages_only_for_acw() -> None:
+    """Checks that the format-free stages have cells only for ACW, unlike the plain ones."""
     for method, kept in (("acw", True), ("stone", False)):
         cell = Cell(method=method, model_id=MODEL, level="L1", language="python", split="test")
         for stage in (AdversarialLogregFormatFreeStage, AdversarialUnixcoderFormatFreeStage,
@@ -81,6 +99,14 @@ def test_format_free_stages_only_for_acw() -> None:
 
 
 def _write(facade: BenchmarkFacade, ref: ArtifactRef, obj: Any, extra: Any = None) -> None:
+    """Writes a table or a model to the store with a minimal manifest.
+
+    Args:
+        facade: Facade whose store is written.
+        ref: Reference of the artifact.
+        obj: Table (``pd.DataFrame``) or model to write.
+        extra: Extra data of the manifest.
+    """
     ctx = StageContext(facade.cfg, facade.store, facade.provenance, "test", Cell())
     manifest = ctx.make_manifest(
         ref, n_rows_in=None, n_rows_out=None, n_rows_expected=None, extra=extra
@@ -92,7 +118,18 @@ def _write(facade: BenchmarkFacade, ref: ArtifactRef, obj: Any, extra: Any = Non
 
 
 def _det(prefix: str, rules: list[tuple[bool, bool, bool, bool]]) -> pd.DataFrame:
-    """Rilevazioni con l'esito per regola (1, 2, 44, 45); punteggio = frazione invariata."""
+    """Builds fake ACW detections with the outcome of rules 1, 2, 44 and 45.
+
+    The score of each detection is the fraction of unchanged rules; the problem keys alternate
+    between ``p0`` and ``p1``.
+
+    Args:
+        prefix: Prefix of the sample ids.
+        rules: For each detection, whether rules 1, 2, 44 and 45 are unchanged.
+
+    Returns:
+        The detection table.
+    """
     extras = [{"rule_unchanged": dict(zip(("1", "2", "44", "45"), r, strict=True))} for r in rules]
     return pd.DataFrame({
         "sample_id": [f"{prefix}{i}" for i in range(len(rules))],
@@ -105,6 +142,17 @@ def _det(prefix: str, rules: list[tuple[bool, bool, bool, bool]]) -> pd.DataFram
 
 
 def test_acw_format_metrics(cfg: ExperimentConfig) -> None:
+    """Checks the metrics of ``metrics_acw_format`` on fake detections and adversarial scores.
+
+    The negatives give an official threshold of 0.75 and a format-free threshold of 0.5. The
+    ``neg_human`` detections of L1 dev are also the test reference, through a native table with
+    only their ids. On clean positives the official TPR is 0.5 (scores 1.0 and 0.75 reach the
+    threshold) and the format-free one is 0.75; T1.1 removes rules 44 and 45, so its official
+    TPR is 0 while the format-free one stays 0.75.
+
+    Args:
+        cfg: Real configuration.
+    """
     detection = {**cfg.detection.model_dump(mode="json"), "threshold_levels": ["L1", "L2"]}
     mcfg = rebuild(
         cfg, stage="metrics_acw_format", methods=["acw"], models=[MODEL], languages=["python"],
@@ -115,15 +163,15 @@ def test_acw_format_metrics(cfg: ExperimentConfig) -> None:
     h = WatermarkStage(mcfg).config_hash("acw")
 
     def dref(subject: str, level: str = "L1") -> ArtifactRef:
+        """Returns the reference of the ACW detections of a subject on Python dev."""
         return detection_ref("acw", MODEL, h, subject, level, "python", "dev")
 
     none, mostly = (
         (False,) * 4,
         (True, False, True, True),
-    )  # ufficiale 0,75, senza formattazione 0,5
+    )
     dev = {"neg_human": _det("n", [none] * 99 + [mostly]), "L2": _det("m", [none] * 99 + [mostly]),
            "integration": _det("i", [none] * 100)}  # fmt: skip
-    # neg_human di L1 dev è anche il riferimento di test (parte dev): nativi = solo i suoi id
     _write(facade, dref("neg_human"), dev["neg_human"])
     _write(
         facade,
@@ -163,9 +211,9 @@ def test_acw_format_metrics(cfg: ExperimentConfig) -> None:
     assert v["threshold_official"] == v["threshold_official_recomputed"] == 0.75
     assert v["threshold_format_free"] == calibrator.fit([0.0] * 298 + [0.5, 0.5]).threshold == 0.5
     assert v["n_rules_k1"] == 4 and v["n_format_rules_in_k1"] == 2
-    assert v["tpr_at_fpr_official|clean"] == pytest.approx(0.5)  # 1,0 e 0,75
-    assert v["tpr_at_fpr_format_free|clean"] == pytest.approx(0.75)  # 1,0, 0,5 e 1,0
-    assert v["tpr_at_fpr_official|T1.1"] == pytest.approx(0.0)  # T1.1 toglie 44 e 45
+    assert v["tpr_at_fpr_official|clean"] == pytest.approx(0.5)
+    assert v["tpr_at_fpr_format_free|clean"] == pytest.approx(0.75)
+    assert v["tpr_at_fpr_official|T1.1"] == pytest.approx(0.0)
     assert v["tpr_at_fpr_format_free|T1.1"] == pytest.approx(0.75)
     assert v["fpr_human_test_official"] == v["fpr_human_test_format_free"] == pytest.approx(0.01)
     assert v["adversarial_logreg_fmtfree_auroc_oof"] == 1.0

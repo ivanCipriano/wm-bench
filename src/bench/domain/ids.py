@@ -1,4 +1,10 @@
-"""Identificatori canonici: problem_key, sample_id, config_hash (SPEC §5.3)."""
+"""Canonical identifiers: problem_key, sample_id, config_hash (SPEC §5.3).
+
+Attributes:
+    SAMPLE_ID_FIELDS: Order of the fields in the canonical concatenation of ``sample_id``
+        (SPEC §5.3).
+    CONFIG_HASH_LENGTH: Number of hexadecimal characters of a ``config_hash``.
+"""
 
 from __future__ import annotations
 
@@ -19,7 +25,6 @@ __all__ = [
     "sample_id",
 ]
 
-# Ordine dei campi della concatenazione canonica di sample_id (SPEC §5.3).
 SAMPLE_ID_FIELDS: tuple[str, ...] = (
     "source",
     "problem_key",
@@ -38,18 +43,31 @@ CONFIG_HASH_LENGTH = 12
 
 
 def canonical_json(obj: Any) -> str:
-    """Serializza in JSON canonico: chiavi ordinate, separatori compatti, UTF-8, niente NaN."""
+    """Serializes to canonical JSON: sorted keys, compact separators, UTF-8, no NaN.
+
+    Args:
+        obj: Object to serialize.
+
+    Returns:
+        The JSON text.
+    """
     return json.dumps(
         obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
     )
 
 
 def problem_key(family: str, problem_id: str | int) -> str:
-    """Costruisce la chiave canonica cross-linguaggio ``"{famiglia}/{id}"``.
+    """Builds the canonical cross-language key ``"{family}/{id}"``.
 
     Args:
-        family: famiglia del problema (``humaneval``, ``mbpp``, ``codenet``, ...).
-        problem_id: identificativo del problema nella famiglia.
+        family: Family of the problem (``humaneval``, ``mbpp``, ``codenet``, ...).
+        problem_id: Identifier of the problem in the family.
+
+    Returns:
+        The problem key.
+
+    Raises:
+        ValueError: If ``family`` is empty or contains ``/``.
     """
     if not family or "/" in family:
         raise ValueError(f"invalid problem family: {family!r}")
@@ -70,10 +88,26 @@ def sample_id(
     attack_id: str | None = None,
     attack_params_hash: str | None = None,
 ) -> str:
-    """Calcola ``sample_id``: xxh3_128 esadecimale della concatenazione canonica.
+    """Computes ``sample_id``: the hexadecimal xxh3_128 of the canonical concatenation.
 
-    I campi sono uniti con ``|`` nell'ordine di ``SAMPLE_ID_FIELDS``; i campi assenti
-    valgono stringa vuota.
+    The fields are joined with ``|`` in the order of ``SAMPLE_ID_FIELDS``; missing fields are
+    empty strings.
+
+    Args:
+        source: Source of the sample.
+        problem_key: Canonical key of the problem.
+        language: Language.
+        model_id: Generator model, if any.
+        method: Watermarking method, if any.
+        config_hash: Configuration hash of the method, if any.
+        key_id: Watermark key, if any.
+        sample_index: Index of the sample for the problem, if any.
+        parent_id: ``sample_id`` of the parent sample (for attacked samples), if any.
+        attack_id: Attack identifier, if any.
+        attack_params_hash: Hash of the attack parameters, if any.
+
+    Returns:
+        The sample identifier.
     """
     values: list[object | None] = [
         source,
@@ -97,10 +131,18 @@ def config_hash(
     submodule_commit: str,
     contract_version: str = SCHEMA_VERSION,
 ) -> str:
-    """Hash di 12 caratteri della configurazione effettiva di un metodo.
+    """Returns the 12-character hash of the effective configuration of a method.
 
-    È lo SHA-256 (troncato) del JSON canonico di iperparametri effettivi, versione del
-    contratto e commit del submodule del metodo (ADR-003).
+    It is the truncated SHA-256 of the canonical JSON of the effective hyperparameters, the
+    contract version and the commit of the submodule of the method (ADR-003).
+
+    Args:
+        hparams: Effective hyperparameters.
+        submodule_commit: Commit of the submodule of the method.
+        contract_version: Version of the contract schema.
+
+    Returns:
+        The configuration hash.
     """
     payload = canonical_json(
         {

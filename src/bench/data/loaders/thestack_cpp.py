@@ -1,16 +1,19 @@
-"""The Stack C++ nel Livello 3: funzioni del bucket ``l3_test`` (cluster_info §8.5; ADR-016 §2).
+"""The Stack C++ in Level 3: functions of the bucket ``l3_test`` (cluster_info §8.5; ADR-016 §2).
 
-Una sola passata sui file dei repository assegnati al bucket ``l3_test`` della partizione fissa
-(``configs/negatives/default.yaml``, disgiunta per repository dagli altri usi):
+A single pass on the files of the repositories assigned to the bucket ``l3_test`` of the fixed
+partition (``configs/negatives/default.yaml``, disjoint by repository from the other uses):
 
-- **prompt candidati**: le funzioni con un commento di documentazione subito sopra, che passa i
-  filtri (``bench.data.l3_prompts.cpp_prompts``); prompt = commento + firma;
-- **negativi**: tutte le funzioni più esterne senza errori di sintassi (come l'integrazione di L1,
+- **candidate prompts**: the functions with a documentation comment right above, which passes
+  the filters (``bench.data.l3_prompts.cpp_prompts``); prompt = comment + signature;
+- **negatives**: all the outermost functions without syntax errors (like the L1 integration,
   ``TheStackCppSource``).
 
-``problem_key`` = ``thestack/<hexsha>:<riga>`` (la chiave dei negativi): la funzione di un prompt è
-anche un negativo con la stessa chiave. La scelta dei 500 prompt e dei 10.000 negativi la fa
-``prepare_data``. Tutto con ``contamination_risk=True`` (I6).
+``problem_key`` = ``thestack/<hexsha>:<line>`` (the key of the negatives): the function of a
+prompt is also a negative with the same key. The choice of the 500 prompts and of the 10,000
+negatives is done by ``prepare_data``. Everything with ``contamination_risk=True`` (I6).
+
+Attributes:
+    BUCKET: Bucket of the partition used by L3.
 """
 
 from __future__ import annotations
@@ -36,11 +39,10 @@ BUCKET = "l3_test"
 
 @LOADERS.register("thestack_cpp")
 class TheStackCppLoader(DatasetLoader):
-    """Prompt e negativi di L3 dai repository del bucket ``l3_test`` di The Stack.
+    """Prompts and negatives of L3 from the repositories of the bucket ``l3_test`` of The Stack.
 
-    Args:
-        partition: frazioni della partizione per repository (``negatives.thestack_partition``).
-        seed: seme globale (la partizione deriva da ``derive_seed``).
+    Attributes:
+        source: Source of The Stack, which assigns the repositories to the buckets.
     """
 
     name: ClassVar[str] = "thestack_cpp"
@@ -50,6 +52,18 @@ class TheStackCppLoader(DatasetLoader):
 
     def __init__(self, spec: Any, partition: dict[str, float] | None = None, seed: int = 0,
                  parsers: Any = None) -> None:  # fmt: skip
+        """Initializes the loader.
+
+        Args:
+            spec: Configuration of the dataset.
+            partition: Fractions of the partition by repository
+                (``negatives.thestack_partition``).
+            seed: Global seed (the partition derives from ``derive_seed``).
+            parsers: Parser service; ``None`` uses the default one.
+
+        Raises:
+            ConfigError: If the partition has no ``l3_test`` bucket.
+        """
         super().__init__(spec, parsers)
         if not partition or BUCKET not in partition:
             raise ConfigError(f"thestack_cpp: the partition has no '{BUCKET}' bucket")
@@ -57,7 +71,11 @@ class TheStackCppLoader(DatasetLoader):
 
     @cached_property
     def pools(self) -> tuple[list[Problem], list[Candidate], dict[str, Any]]:
-        """Prompt candidati, negativi candidati e conteggi, in una sola passata sui file."""
+        """Candidate prompts, candidate negatives and counts, in a single pass on the files.
+
+        Raises:
+            DataError: If a file is missing.
+        """
         prompts: list[Problem] = []
         negatives: list[Candidate] = []
         counts: Counter[str] = Counter()
@@ -110,9 +128,11 @@ class TheStackCppLoader(DatasetLoader):
         return prompts, negatives, info
 
     def load_problems(self, language: Language) -> list[Problem]:
+        """Loads all the candidate prompts (see ``pools``)."""
         self._check_language(language)
         return self.pools[0]
 
     def load_human_negatives(self, language: Language) -> list[CodeSample]:
+        """Loads all the candidate negatives (see ``pools``)."""
         lang = self._check_language(language)
         return [human_negative(c, lang, self.name) for c in self.pools[1]]

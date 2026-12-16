@@ -1,4 +1,8 @@
-"""HumanEval+ (EvalPlus v0.1.10): 164 problemi Python di L1 (cluster_info §8.1)."""
+"""HumanEval+ (EvalPlus v0.1.10): 164 Python problems of L1 (cluster_info §8.1).
+
+Attributes:
+    FIELDS: Required fields of each row.
+"""
 
 from __future__ import annotations
 
@@ -22,7 +26,7 @@ FIELDS = ("task_id", "prompt", "entry_point", "canonical_solution")
 
 @LOADERS.register("humanevalplus")
 class HumanEvalPlusLoader(DatasetLoader):
-    """Legge ``HumanEvalPlus-v0.1.10.jsonl`` direttamente (mai dalla cache di EvalPlus)."""
+    """Reads ``HumanEvalPlus-v0.1.10.jsonl`` directly (never from the cache of EvalPlus)."""
 
     name: ClassVar[str] = "humanevalplus"
     levels: ClassVar[frozenset[Level]] = frozenset({Level.L1})
@@ -30,11 +34,17 @@ class HumanEvalPlusLoader(DatasetLoader):
     contamination_risk: ClassVar[bool] = False
 
     def _rows(self) -> list[dict[str, Any]]:
+        """Reads the rows of the file, checking fields and count."""
         rows = read_jsonl(self.spec.file("data"), FIELDS)
         check_rows(self.spec, "data", len(rows))
         return rows
 
     def load_problems(self, language: Language) -> list[Problem]:
+        """Loads the 164 problems.
+
+        ``loc_to_generate`` counts only the part to generate: the solution parsed after the
+        prompt.
+        """
         lang = self._check_language(language)
         problems = []
         for row in self._rows():
@@ -52,7 +62,6 @@ class HumanEvalPlusLoader(DatasetLoader):
                     canonical_solution=solution,
                     test_ref=row["task_id"],
                     contamination_risk=self.contamination_risk,
-                    # Solo la parte da generare: la soluzione analizzata dopo il prompt.
                     loc_to_generate=count_code_lines(
                         prompt + solution,
                         lang,
@@ -64,6 +73,7 @@ class HumanEvalPlusLoader(DatasetLoader):
         return problems
 
     def load_human_negatives(self, language: Language) -> list[CodeSample]:
+        """Loads one human negative per problem: prompt + canonical solution."""
         lang = self._check_language(language)
         return [
             human_sample(

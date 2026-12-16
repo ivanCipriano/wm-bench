@@ -1,15 +1,18 @@
-"""Valore effettivo di ``clean_up_tokenization_spaces`` di un tokenizer, nell'ambiente corrente.
+"""Actual value of ``clean_up_tokenization_spaces`` of a tokenizer, in the current environment.
 
-Uso (con l'interprete dell'ambiente da provare; vedi scripts/check_tokenizer_cleanup.sh):
+Usage (with the interpreter of the environment to test; see scripts/check_tokenizer_cleanup.sh):
     python scripts/check_tokenizer_cleanup.py ENV MODEL_ID TOKENIZER_PATH
 
-Richiesta dell'utente del 24 ottobre 2026: il codice marcato è stato generato negli ambienti dei
-metodi, con versioni di transformers diverse da quella di bench-core, e il default della pulizia
-degli spazi potrebbe essere diverso anche se ``tokenizer_config.json`` dice ``false``. Stampa una
-riga per (ambiente, modello): versione di transformers, classe del tokenizer, valore dell'attributo
-dopo il caricamento, e il testo di prova ricostruito con ``decode`` come lo chiamano la baseline
-e gli shim (solo ``skip_special_tokens=True``).
-Compatibile con Python 3.9, senza dipendenze di bench.
+Request of the user of 24 October 2026: the watermarked code was generated in the environments of
+the methods, with versions of transformers other than that of bench-core, and the default of the
+space cleanup could differ even if ``tokenizer_config.json`` says ``false``. It prints one JSON
+line per (environment, model): version of transformers, class of the tokenizer, value of the
+attribute after loading, and the probe text rebuilt with ``decode`` as the baseline and the shims
+call it (only ``skip_special_tokens=True``).
+Compatible with Python 3.9, without dependencies on bench.
+
+Attributes:
+    PROBE: Probe text with the sequences that the cleanup changes.
 """
 
 from __future__ import annotations
@@ -22,6 +25,13 @@ PROBE = 'print("Yes !") ; a != b , c .. x ? y : z ; it \'s'
 
 
 def main() -> int:
+    """Loads the tokenizer, decodes the probe text and prints the result as one JSON line.
+
+    Without transformers, the line only says so.
+
+    Returns:
+        Always 0.
+    """
     env, model_id, path = sys.argv[1], sys.argv[2], sys.argv[3]
     row: dict[str, Any] = {"env": env, "model": model_id, "python": sys.version.split()[0]}
     try:

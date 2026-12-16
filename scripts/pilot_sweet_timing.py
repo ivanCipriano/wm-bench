@@ -1,18 +1,26 @@
-"""Pilota dei tempi di SWEET con Qwen su A100 (gpuq) e H100 (aiq) (piano della chiusura, fase 1).
+"""Pilot of the SWEET times with Qwen on A100 (gpuq) and H100 (aiq) (closing plan, phase 1).
 
-Uso (bench-core; vedi scripts/pilot_sweet_timing.sh, che lancia un job per partizione):
-    python scripts/pilot_sweet_timing.py run      # in un job GPU: misura e scrive <partizione>.json
-    python scripts/pilot_sweet_timing.py report   # nodo di login: confronto fra le partizioni
+Usage (bench-core; see scripts/pilot_sweet_timing.sh, which submits one job per partition):
+    python scripts/pilot_sweet_timing.py run      # in a GPU job: measures, writes <partition>.json
+    python scripts/pilot_sweet_timing.py report   # login node: comparison between the partitions
 
-Nella stima di L3 (``M13_l3_cost_2.txt``) i tempi di SWEET con Qwen variano fino a 40 volte fra le
-configurazioni dello sweep sugli stessi dati, quelli di DeepSeek no: il pilota misura su un nodo
-fisso, con la configurazione scelta su L1+L2 per (Qwen, Java):
+In the L3 estimate (``M13_l3_cost_2.txt``) the SWEET times with Qwen vary up to 40 times between
+the configurations of the sweep on the same data, those of DeepSeek do not: the pilot measures on
+a fixed node, with the configuration selected on L1+L2 for (Qwen, Java):
 
-- generazione: ``N_PROBLEMS`` problemi di L2 dev (6 campioni ciascuno, decoding di L2);
-- rilevazione: ``N_DETECT`` negativi umani di L2 dev Java (contesto del loro problema).
+- generation: ``N_PROBLEMS`` L2 dev problems (6 samples each, L2 decoding);
+- detection: ``N_DETECT`` L2 dev Java human negatives (with the context of their problem).
 
-Solo dati di sviluppo; scrive solo in ``$WMB/tmp/sweet_timing/`` (nessun artefatto). Il tempo per
-campione è quello del worker (``elapsed_s``) e la durata reale del processo, con il caricamento.
+Only development data; it writes only in ``$WMB/tmp/sweet_timing/`` (no artifact). The time per
+sample is that of the worker (``elapsed_s``), plus the real duration of the process, with the
+loading.
+
+Attributes:
+    MODEL: Model of the pilot.
+    LANG: Language of the pilot.
+    LEVEL: Level of the pilot.
+    N_PROBLEMS: Problems of the generation.
+    N_DETECT: Human negatives of the detection.
 """
 
 from __future__ import annotations
@@ -45,6 +53,12 @@ N_PROBLEMS, N_DETECT = 5, 50
 
 
 def run(cfg: Any, out: Path) -> None:
+    """Measures generation and detection on this node and writes ``<partition>.json``.
+
+    Args:
+        cfg: Configuration of the experiment.
+        out: Output folder.
+    """
     store = ArtifactStore(Path(cfg.paths.artifacts))
     selected = store.read_model(selected_ref("sweet", MODEL, LANG, FINAL_LEVELS), SelectedConfig)
     adapter = make_adapter(cfg, "sweet")
@@ -109,6 +123,11 @@ def run(cfg: Any, out: Path) -> None:
 
 
 def report(out: Path) -> None:
+    """Prints the times of each partition and the reference values of the L3 estimate.
+
+    Args:
+        out: Output folder, with the ``.json`` files of the partitions.
+    """
     w = sys.stdout.write
     w(f"##### SWEET timing pilot: {MODEL}, {LANG}, {LEVEL} dev\n")
     for path in sorted(out.glob("*.json")):
@@ -128,6 +147,11 @@ def report(out: Path) -> None:
 
 
 def main() -> int:
+    """Runs the requested mode.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("mode", choices=["run", "report"])
     args = parser.parse_args()

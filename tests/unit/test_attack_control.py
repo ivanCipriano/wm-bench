@@ -1,6 +1,15 @@
-"""Controllo negativo degli attacchi (D34) su dati finti: punti della griglia con
-``negative_control``, celle delle tre fasi, riscrittura della baseline con un attaccante finto,
-riferimenti della rilevazione e metriche (FPR sulla baseline riscritta, AUROC fra riscritti)."""
+"""Negative control of the attacks (D34) on fake data.
+
+Tests the grid points with ``negative_control``, the cells of the three stages, the rewriting
+of the baseline with a fake attacker, the references of the detection and the metrics (FPR on
+the rewritten baseline, AUROC between rewritten samples).
+
+Attributes:
+    METHOD: Watermarking method of the tests.
+    MODEL: Identifier of the model.
+    LANG: Language.
+    CODES: Code of the two baseline samples; the second one is empty.
+"""
 
 from __future__ import annotations
 
@@ -41,6 +50,14 @@ CODES = ["def f(a, b):\n    return a + b\n", ""]
 
 @pytest.fixture
 def ccfg(cfg: ExperimentConfig) -> ExperimentConfig:
+    """Restricts the real configuration to ACW, Qwen, Python L1 dev and attack T2.2.
+
+    Args:
+        cfg: Real configuration.
+
+    Returns:
+        The configuration of the ``attack_baseline`` stage.
+    """
     return rebuild(
         cfg,
         stage="attack_baseline",
@@ -54,15 +71,25 @@ def ccfg(cfg: ExperimentConfig) -> ExperimentConfig:
 
 
 def _full_rewrite_hash() -> str:
+    """Returns the parameter hash of the ``full_rewrite`` variant of T2.2."""
     (h,) = (h for h, a in grid_attacks("T2.2").items() if a.params["variant"] == "full_rewrite")
     return h
 
 
 def test_only_full_rewrite_has_the_control(ccfg: ExperimentConfig) -> None:
+    """Checks that only the ``full_rewrite`` variant of T2.2 has a negative control.
+
+    The attack stage still has cells for both variants. The cells and the resources of the
+    three control stages are checked too: the baseline is rewritten on GPU, the detection of
+    the control follows the method (CPU for ACW, GPU for STONE), the metrics run on CPU.
+
+    Args:
+        ccfg: Configuration restricted to T2.2.
+    """
     assert list(negative_control_attacks("T2.2")) == [_full_rewrite_hash()]
     assert negative_control_attacks("T1.4") == {}
     planner = CellPlanner(ccfg)
-    assert len(planner.cells_for(AttackStage)) == 2  # entrambe le varianti
+    assert len(planner.cells_for(AttackStage)) == 2
     (base,) = planner.cells_for(AttackBaselineStage)
     assert base.method is None and base.attack_params_hash == _full_rewrite_hash()
     for stage in (DetectAttackControlStage, MetricsAttackControlStage):
@@ -76,21 +103,42 @@ def test_only_full_rewrite_has_the_control(ccfg: ExperimentConfig) -> None:
 
 
 class FakeLLM:
-    """Riscrive ogni codice con un nome di variabile diverso."""
+    """Fake attacker LLM that rewrites every code with a different variable name.
+
+    Attributes:
+        calls: Number of conversations received.
+    """
 
     def __init__(self) -> None:
+        """Initializes the counter of conversations."""
         self.calls = 0
 
     def generate(self, conversations: Sequence[list[dict[str, str]]]) -> list[Completion]:
+        """Returns the same rewritten function for every conversation.
+
+        Args:
+            conversations: Conversations to complete.
+
+        Returns:
+            One completion per conversation.
+        """
         self.calls += len(conversations)
         text = "```python\ndef f(a, b):\n    total = a + b\n    return total\n```"
         return [Completion(text, 12, False) for _ in conversations]
 
     def info(self) -> dict[str, Any]:
+        """Returns the description of the fake attacker."""
         return {"model_id": "fake"}
 
 
 def _write(facade: BenchmarkFacade, ref: ArtifactRef, obj: Any) -> None:
+    """Writes a table or a model to the store with a minimal manifest.
+
+    Args:
+        facade: Facade whose store is written.
+        ref: Reference of the artifact.
+        obj: Table (``pd.DataFrame``) or model to write.
+    """
     ctx = StageContext(facade.cfg, facade.store, facade.provenance, "test", Cell())
     manifest = ctx.make_manifest(ref, n_rows_in=None, n_rows_out=None, n_rows_expected=None)
     if isinstance(obj, pd.DataFrame):
@@ -100,6 +148,14 @@ def _write(facade: BenchmarkFacade, ref: ArtifactRef, obj: Any) -> None:
 
 
 def _baseline(facade: BenchmarkFacade) -> list[CodeSample]:
+    """Writes one MBPP problem and its baseline samples, one per entry of ``CODES``.
+
+    Args:
+        facade: Facade whose store is written.
+
+    Returns:
+        The baseline samples.
+    """
     problem = Problem(
         problem_key="mbpp/1", dataset="mbppplus", level="L1", language=LANG, split="dev",
         prompt_text="", entry_point="f", canonical_solution=None, test_ref=None,
@@ -146,6 +202,14 @@ def _baseline(facade: BenchmarkFacade) -> list[CodeSample]:
 
 
 def test_attack_baseline_rewrites_each_baseline_sample(ccfg: ExperimentConfig) -> None:
+    """Checks that ``attack_baseline`` rewrites every baseline sample with the attacker.
+
+    There is one attacked sample per parent (I1), without a method; the empty code stays
+    ``UNCHANGED``. The manifest records the attacker and the hash of the prompts.
+
+    Args:
+        ccfg: Configuration restricted to T2.2.
+    """
     facade = BenchmarkFacade(ccfg)
     parents = _baseline(facade)
     stage = AttackBaselineStage(ccfg)
@@ -159,10 +223,10 @@ def test_attack_baseline_rewrites_each_baseline_sample(ccfg: ExperimentConfig) -
     (ref,) = stage.outputs(cell)
     assert ref == attacked_baseline_ref("T2.2", _full_rewrite_hash(), MODEL, "L1", LANG, "dev")
     table = facade.store.read_table(ref)
-    assert len(table) == len(parents)  # I1
+    assert len(table) == len(parents)
     assert list(table["parent_id"]) == [s.sample_id for s in parents]
     assert set(table["source"]) == {"attacked"} and table["method"].isna().all()
-    assert list(table["attack_status"]) == ["APPLIED", "UNCHANGED"]  # il codice vuoto resta
+    assert list(table["attack_status"]) == ["APPLIED", "UNCHANGED"]
     assert "total" in table.loc[0, "code"]
     assert llm.calls == 1
     extra = facade.store.read_manifest(ref).extra  # type: ignore[union-attr]
@@ -170,6 +234,14 @@ def test_attack_baseline_rewrites_each_baseline_sample(ccfg: ExperimentConfig) -
 
 
 def _detections(scores: list[float]) -> pd.DataFrame:
+    """Builds successful detections with the given scores, alternating two problems.
+
+    Args:
+        scores: Detection scores.
+
+    Returns:
+        The detection table.
+    """
     return pd.DataFrame(
         {
             "problem_key": [f"mbpp/{i % 2}" for i in range(len(scores))],
@@ -182,6 +254,15 @@ def _detections(scores: list[float]) -> pd.DataFrame:
 
 
 def test_control_metrics(ccfg: ExperimentConfig) -> None:
+    """Checks the detection references and the metrics of the negative control.
+
+    With a threshold of 1.0, the rewritten watermarked samples give a TPR of 0.5, the rewritten
+    baseline an FPR of 0.25 and the original LLM negatives an FPR of 0; the AUROC between the
+    rewritten watermarked and the rewritten baseline samples is 0.625.
+
+    Args:
+        ccfg: Configuration restricted to T2.2.
+    """
     cfg = rebuild(ccfg, stage="metrics_attack_control")
     facade = BenchmarkFacade(cfg)
     h = _full_rewrite_hash()
@@ -197,6 +278,7 @@ def test_control_metrics(ccfg: ExperimentConfig) -> None:
     )
 
     def dref(subject: str) -> ArtifactRef:
+        """Returns the reference of the detections of a subject on Python L1 dev."""
         return detection_ref(METHOD, MODEL, cfg_hash, subject, "L1", LANG, "dev")
 
     _write(facade, dref(attacked_subject("T2.2", h)), _detections([5.0, 5.0, 0.0, 0.0]))

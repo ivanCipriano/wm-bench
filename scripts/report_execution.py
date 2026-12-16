@@ -1,13 +1,20 @@
-"""Riepilogo dell'esecuzione dei test (Milestone 4): Pass@1 con IC, stati, canoniche fallite.
+"""Summary of the test execution (Milestone 4): Pass@1 with CI, statuses, failed canonicals.
 
-Uso (con bench-core):
+Usage (with bench-core):
     python scripts/report_execution.py [--artifacts DIR] [--level L1] [--resamples 1000]
 
-Per le canoniche stampa la quota che passa e, per ogni canonica fallita, lo stato e la coda di
-stderr. Per la baseline stampa, per modello e linguaggio (dev, test e dev+test), Pass@1
-(stimatore non distorto con N = 6: media dei c/n per problema) con IC al 95% da bootstrap per
-problema (SPEC §13.6) e la distribuzione degli stati; infine lo stato dei campioni con un blocco
-di codice mai chiuso (probabile troncamento a max_new_tokens, cfr. report_baseline.py).
+For the canonical solutions it prints the share that passes and, for each failed canonical
+solution, the status and the tail of stderr. For the baseline it prints, per model and language
+(dev, test and dev+test), Pass@1 (unbiased estimator with N = 6: mean of c/n per problem) with a
+95% CI from a bootstrap per problem (SPEC §13.6) and the distribution of the statuses; then the
+retry of the TIMEOUT samples (ADR-007), and finally the status of the samples with a code block
+never closed (likely truncation at max_new_tokens, see report_baseline.py).
+
+Attributes:
+    DEFAULT_ARTIFACTS: Root of the artifacts on the cluster.
+    GLOBAL_SEED: Global seed of the experiment, for the bootstrap seeds.
+    STATUSES: Execution statuses, in the printing order.
+    SHORT: Short name of each status.
 """
 
 from __future__ import annotations
@@ -46,15 +53,37 @@ SHORT = {
 
 
 def _manifest(path: Path) -> dict:  # type: ignore[type-arg]
+    """Reads the manifest of a Parquet artifact.
+
+    Args:
+        path: Parquet file.
+
+    Returns:
+        The manifest.
+    """
     return json.loads(Path(f"{path}.manifest.json").read_text(encoding="utf-8"))
 
 
 def _statuses(df: pd.DataFrame) -> str:
+    """Formats the counts of the statuses present, such as ``pass=10 fail=2``.
+
+    Args:
+        df: Execution records.
+
+    Returns:
+        The text.
+    """
     counts = df["status"].value_counts()
     return " ".join(f"{SHORT[s]}={counts.get(s, 0)}" for s in STATUSES if counts.get(s, 0))
 
 
 def canonical_report(root: Path, level: str) -> None:
+    """Prints the execution of the canonical solutions of a level.
+
+    Args:
+        root: Root of the artifacts.
+        level: Level.
+    """
     sys.stdout.write("##### canonical solutions (expected: all PASSED or documented)\n")
     for path in sorted((root / "execution" / "canonical").glob(f"{level}_*.parquet")):
         df = pd.read_parquet(path)
@@ -82,6 +111,16 @@ def canonical_report(root: Path, level: str) -> None:
 
 
 def baseline_report(root: Path, level: str, resamples: int) -> None:
+    """Prints Pass@1 of the baseline, the retry of the TIMEOUT samples and the truncated samples.
+
+    Columns that are all empty (e.g. ``n_tests`` of HumanEvalPack) are dropped before joining
+    the cells, to avoid a pandas warning.
+
+    Args:
+        root: Root of the artifacts.
+        level: Level.
+        resamples: Bootstrap resamples.
+    """
     sys.stdout.write("\n##### baseline Pass@1 (95% CI, bootstrap per problem)\n")
     base = root / "execution" / "llm_baseline"
     frames = []
@@ -93,7 +132,6 @@ def baseline_report(root: Path, level: str, resamples: int) -> None:
     if not frames:
         sys.stdout.write("  no baseline execution artifacts\n")
         return
-    # Colonne tutte vuote (es. n_tests di HumanEvalPack) escluse: evita l'avviso di pandas.
     allx = pd.concat([f.dropna(axis=1, how="all") for f in frames], ignore_index=True)
     sys.stdout.write(
         f"  {'model':22s} {'language':11s} {'split':8s} {'problems':>8s} {'pass@1':>7s}  "
@@ -121,7 +159,6 @@ def baseline_report(root: Path, level: str, resamples: int) -> None:
         f"sandbox errors: {(allx['status'] == 'SANDBOX_ERROR').sum()}\n"
     )
 
-    # Ripetizione dei TIMEOUT (ADR-007): quanti campioni recuperati, per modello e linguaggio.
     if "retry_status" in allx:
         sys.stdout.write("\n##### retry of TIMEOUT samples (alone, once; ADR-007)\n")
         sys.stdout.write(
@@ -138,7 +175,6 @@ def baseline_report(root: Path, level: str, resamples: int) -> None:
                 f"{recovered:9d} {still:13d}\n"
             )
 
-    # Campioni probabilmente troncati: stato dopo l'esecuzione.
     trunc = []
     for path in sorted((root / "baseline").glob(f"*/{level}_*.parquet")):
         samples = pd.read_parquet(path, columns=["sample_id", "raw_output"])
@@ -153,6 +189,11 @@ def baseline_report(root: Path, level: str, resamples: int) -> None:
 
 
 def main() -> int:
+    """Prints the summary.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--artifacts", default=DEFAULT_ARTIFACTS)
     parser.add_argument("--level", default="L1")

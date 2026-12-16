@@ -1,4 +1,10 @@
-"""``prepare_data`` del Livello 2 (CodeNet) e integrazione di sviluppo combinata L1+L2 (M9)."""
+"""``prepare_data`` of Level 2 (CodeNet) and the pooled L1+L2 dev integration (M9).
+
+Attributes:
+    N_PROBLEMS: Number of problems of the mini CodeNet.
+    N_DEV: Number of dev problems.
+    PROGRAMS: Template of a program per language, formatted with a constant ``k``.
+"""
 
 from __future__ import annotations
 
@@ -40,7 +46,17 @@ PROGRAMS = {
 
 
 def _codenet(root: Path) -> Path:
-    """Mini CodeNet: descrizioni, sottomissioni estratte e selezione versionata."""
+    """Writes a mini CodeNet: descriptions, extracted submissions and versioned selection.
+
+    Each problem has six submissions per language: the first is the canonical solution, the
+    others are the negatives.
+
+    Args:
+        root: Directory of the datasets.
+
+    Returns:
+        The path of the selection file.
+    """
     base = root / "Project_CodeNet"
     problems = []
     for p in range(N_PROBLEMS):
@@ -76,6 +92,14 @@ def _codenet(root: Path) -> Path:
 
 @pytest.fixture
 def run_l2(cfg: ExperimentConfig) -> tuple[BenchmarkFacade, ExperimentConfig]:
+    """Runs ``prepare_data`` on the ``tiny`` data and the mini CodeNet, one cell per level.
+
+    Args:
+        cfg: Real configuration.
+
+    Returns:
+        The facade and the configuration with levels L1 and L2.
+    """
     build_tiny_datasets(cfg.paths.datasets)
     selected = _codenet(cfg.paths.datasets)
     base = tiny_config(cfg)
@@ -86,11 +110,19 @@ def run_l2(cfg: ExperimentConfig) -> tuple[BenchmarkFacade, ExperimentConfig]:
     tcfg = rebuild(base, datasets=data["datasets"], split=data["split"], levels=["L1", "L2"])
     facade = BenchmarkFacade(tcfg)
     report = facade.run_stage("prepare_data")
-    assert report.ran == 2  # una cella per livello
+    assert report.ran == 2
     return facade, tcfg
 
 
 def test_l2_artifacts_counts_and_split(run_l2: tuple[BenchmarkFacade, ExperimentConfig]) -> None:
+    """Checks the L2 split, problems and native negatives.
+
+    The dev problems are the same in all languages (I4), and a canonical solution is never
+    among the negatives.
+
+    Args:
+        run_l2: Facade and configuration after ``prepare_data`` of L1 and L2.
+    """
     facade, _ = run_l2
     store = facade.store
     split = store.read_table(split_ref("L2"))
@@ -101,7 +133,7 @@ def test_l2_artifacts_counts_and_split(run_l2: tuple[BenchmarkFacade, Experiment
     for lang in Language:
         problems = store.read_table(problems_ref(lang, "L2"))
         assert len(problems) == N_PROBLEMS
-        assert set(problems.loc[problems["split"] == "dev", "problem_key"]) == dev_keys  # I4
+        assert set(problems.loc[problems["split"] == "dev", "problem_key"]) == dev_keys
         assert problems["entry_point"].isna().all()
         assert not problems["prompt_text"].str.contains("Score").any()
         assert problems["prompt_text"].str.contains("```\nN\n```").all()
@@ -110,13 +142,17 @@ def test_l2_artifacts_counts_and_split(run_l2: tuple[BenchmarkFacade, Experiment
         assert len(natives) == N_PROBLEMS * 5 and natives["sample_id"].is_unique
         assert sorted(set(natives["sample_index"])) == [0, 1, 2, 3, 4]
         assert set(natives["problem_key"]) == set(problems["problem_key"])
-        # canonica mai fra i negativi
         assert not set(problems["canonical_solution"]) & set(natives["code"])
 
 
 def test_pooled_integration_uses_the_combined_reference(
     run_l2: tuple[BenchmarkFacade, ExperimentConfig],
 ) -> None:
+    """Checks that the pooled integration fills the dev set over the L1 and L2 natives.
+
+    Args:
+        run_l2: Facade and configuration after ``prepare_data`` of L1 and L2.
+    """
     facade, _ = run_l2
     store = facade.store
     for lang in Language:
@@ -134,6 +170,11 @@ def test_pooled_integration_uses_the_combined_reference(
 def test_l1_artifacts_are_untouched_and_rerun_is_skipped(
     run_l2: tuple[BenchmarkFacade, ExperimentConfig],
 ) -> None:
+    """Checks that a second run skips both cells and does not rewrite the L1 artifacts.
+
+    Args:
+        run_l2: Facade and configuration after ``prepare_data`` of L1 and L2.
+    """
     facade, _ = run_l2
     path = facade.store.path_of(native_ref(Language.PYTHON))
     before = path.stat().st_mtime_ns

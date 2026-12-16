@@ -1,4 +1,10 @@
-"""Adapter di SWEET (SPEC §9.1; audit ``docs/audit/sweet.md``)."""
+"""Adapter of SWEET (SPEC §9.1; audit ``docs/audit/sweet.md``).
+
+Attributes:
+    FIXED_NATIVE: Fixed values as in the repository (audit §3): context of 1 token
+        (``simple_1``); ``z_threshold`` is the native threshold, diagnostics only (D2).
+    PROTOCOL: Hyperparameters of the protocol.
+"""
 
 from __future__ import annotations
 
@@ -9,26 +15,42 @@ from bench.domain.errors import ConfigError
 from bench.methods.base import Detector, PromptEmbedder
 from bench.registry import METHODS
 
-# Valori fissi come nel repository (audit §3).
 FIXED_NATIVE: dict[str, Any] = {
-    "seeding_scheme": "simple_1",  # contesto di 1 token
+    "seeding_scheme": "simple_1",
     "select_green_tokens": True,
-    "z_threshold": 4.0,  # soglia nativa: solo diagnostica (D2)
+    "z_threshold": 4.0,
 }
 PROTOCOL = ("gamma", "delta", "entropy_threshold")
 
 
 @METHODS.register("sweet")
 class SweetAdapter(PromptEmbedder, Detector):
-    """SWEET: green list solo sui passi ad alta entropia; la rilevazione usa il modello."""
+    """SWEET: green list only on the high-entropy steps; the detection uses the model.
+
+    Attributes:
+        gpu_for_detect: ``True``: forward pass of the model for the entropy (audit §2).
+    """
 
     name: ClassVar[str] = "sweet"
     family: ClassVar[MethodFamily] = MethodFamily.LOGIT
     gpu_for_embed: ClassVar[bool] = True
-    gpu_for_detect: ClassVar[bool] = True  # forward del modello per l'entropia (audit §2)
+    gpu_for_detect: ClassVar[bool] = True
 
     def to_native_hparams(self, hp: dict[str, Any]) -> dict[str, Any]:
-        """γ, δ e soglia hanno gli stessi nomi nel repository; la chiave va in ``key``."""
+        """Maps the protocol hyperparameters to the native ones, plus the fixed values.
+
+        γ, δ and the threshold have the same names in the repository; the key goes in ``key``.
+
+        Args:
+            hp: Protocol hyperparameters.
+
+        Returns:
+            The native hyperparameters.
+
+        Raises:
+            ConfigError: If a hyperparameter is unknown or missing, if γ is not in (0, 1), or if
+                the entropy threshold is negative.
+        """
         unknown = sorted(set(hp) - set(PROTOCOL))
         if unknown:
             raise ConfigError(f"sweet: unknown hyperparameters {unknown}")

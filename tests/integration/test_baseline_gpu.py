@@ -1,6 +1,6 @@
-"""Generazione reale su GPU (marker ``gpu``): configurazione neutra e riproducibilità del seme.
+"""Real generation on GPU (marker ``gpu``): neutral configuration and reproducibility of the seed.
 
-Da lanciare su un nodo gpuq. Salta senza CUDA, a meno che ``WMB_REQUIRE_GPU=1``.
+To be run on a gpuq node. It is skipped without CUDA, unless ``WMB_REQUIRE_GPU=1``.
 """
 
 from __future__ import annotations
@@ -21,6 +21,17 @@ pytestmark = pytest.mark.gpu
 
 
 def test_qwen_neutral_config_and_seed(data_cfg: ExperimentConfig) -> None:
+    """Checks the generation configuration of Qwen and the reproducibility of its outputs.
+
+    The effective configuration must be neutral (sampling, ``top_k`` 0, repetition penalty 1.0)
+    with the requested temperature, ``top_p`` and number of new tokens. On the first two Python
+    problems of HumanEval+, two generations with the same seed must give the same non-empty
+    outputs, with code that can be extracted from at least one of them. The same seed gives the
+    same output on the same GPU (SPEC §18); this is not guaranteed across different GPUs.
+
+    Args:
+        data_cfg: Real configuration.
+    """
     torch = pytest.importorskip("torch")
     if not torch.cuda.is_available():
         if os.environ.get("WMB_REQUIRE_GPU") == "1":
@@ -46,6 +57,5 @@ def test_qwen_neutral_config_and_seed(data_cfg: ExperimentConfig) -> None:
         first = gen.generate(messages, 2, seed)
         second = gen.generate(messages, 2, seed)
         assert len(first) == 2 and all(first)
-        # Stesso seme sulla stessa GPU: stesso output (SPEC §18; non garantito tra GPU diverse).
         assert first == second
         assert any(FencedCodeExtractor().extract(text, problem)[1] for text in first)

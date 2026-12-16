@@ -1,4 +1,9 @@
-"""MBPP originale: 974 soluzioni Python, usate solo come negativi umani (cluster_info §8.3, D7)."""
+"""Original MBPP: 974 Python solutions, used only as human negatives (cluster_info §8.3, D7).
+
+Attributes:
+    ROLES: The four Parquet files of ``mbpp/full``.
+    COLUMNS: Columns read; ``code`` is the reference solution (checked in M2).
+"""
 
 from __future__ import annotations
 
@@ -14,12 +19,12 @@ from bench.domain.models import CodeSample, Problem
 from bench.registry import LOADERS
 
 ROLES = ("train", "test", "validation", "prompt")
-COLUMNS = ("task_id", "code")  # "code" è la soluzione di riferimento (verificato in M2)
+COLUMNS = ("task_id", "code")
 
 
 @LOADERS.register("mbpp_original")
 class MbppOriginalLoader(DatasetLoader):
-    """Unione dei quattro file Parquet di ``mbpp/full`` (insieme = 974 problemi)."""
+    """Union of the four Parquet files of ``mbpp/full`` (together = 974 problems)."""
 
     name: ClassVar[str] = "mbpp_original"
     levels: ClassVar[frozenset[Level]] = frozenset({Level.L1})
@@ -27,6 +32,14 @@ class MbppOriginalLoader(DatasetLoader):
     contamination_risk: ClassVar[bool] = False
 
     def _frame(self) -> pd.DataFrame:
+        """Reads and joins the four files, sorted by ``task_id``.
+
+        Returns:
+            The table.
+
+        Raises:
+            DataError: If a ``task_id`` is duplicated.
+        """
         frames = []
         for role in ROLES:
             frame = read_parquet(self.spec.file(role), COLUMNS)
@@ -40,11 +53,12 @@ class MbppOriginalLoader(DatasetLoader):
         return data.sort_values("task_id", kind="stable").reset_index(drop=True)
 
     def load_problems(self, language: Language) -> list[Problem]:
-        """Nessun problema: le soluzioni MBPP originali non sono mai usate come prompt (D7)."""
+        """Returns no problem: the original MBPP solutions are never used as prompts (D7)."""
         self._check_language(language)
         return []
 
     def load_human_negatives(self, language: Language) -> list[CodeSample]:
+        """Loads one human negative per task: the reference solution, with key ``mbpp/N``."""
         lang = self._check_language(language)
         frame = self._frame()
         return [

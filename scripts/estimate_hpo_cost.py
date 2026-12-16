@@ -1,19 +1,37 @@
-"""Stima del costo dell'HPO (Milestone 8) dai tempi misurati in M7, più il rifacimento in M9.
+"""Estimate of the cost of the HPO (Milestone 8) from the times measured in M7, plus the M9 redo.
 
-Uso (con bench-core, nodo di login, nessun job):
+Usage (with bench-core, on the login node, no job):
     python scripts/estimate_hpo_cost.py [--artifacts DIR] [--no-sacct]
 
-Costi unitari misurati sugli artefatti della M7 (configurazione di default):
-- generazione e rilevazione: ``elapsed_s`` per item nei ``results.jsonl`` dei worker (``_runs/``),
-  completi anche dopo le riprese; avvio del worker da ``worker.log``;
-- esecuzione dei test: ``_timing/timings.jsonl`` (fase ``execute``, campioni marcati);
-- attesa in coda: ``sacct`` dell'account dal 1° ottobre 2026 (Start - Submit per partizione).
+Unit costs measured on the M7 artifacts (default configuration):
+- generation and detection: ``elapsed_s`` per item in the ``results.jsonl`` of the workers
+  (``_runs/``), complete also after the resumes; startup of the worker from ``worker.log``;
+- execution of the tests: ``_timing/timings.jsonl`` (``execute`` stage, watermarked samples);
+- queue wait: ``sacct`` of the account from 1 October 2026 (Start - Submit per partition).
 
-Modelli di costo per configurazione: SWEET e STONE come il default; PromptMark proporzionale alle
-iterazioni effettive (``min(iterazioni, k)``); ACW proporzionale alle chiamate a Sourcery attese
-(``n·35/43 + 2`` per lotto). Le configurazioni di default sono già calcolate in M7 e non si contano.
-M9 riusa i risultati di L1 della M8 (stesse configurazioni): il costo in più è solo L2 dev, stimato
-con i costi per campione di L1 (limite inferiore: il codice di CodeNet è più lungo).
+Cost models per configuration: SWEET and STONE as the default; PromptMark proportional to the
+actual iterations (``min(iterations, k)``); ACW proportional to the expected Sourcery calls
+(``n·35/43 + 2`` per batch). The default configurations are already computed in M7 and are not
+counted. M9 reuses the L1 results of M8 (same configurations): the extra cost is only L2 dev,
+estimated with the per-sample costs of L1 (a lower bound: CodeNet code is longer).
+
+Attributes:
+    DEFAULT_ARTIFACTS: Root of the artifacts on the cluster.
+    MODELS: Models of the HPO.
+    LANGS: Languages of each method.
+    GPU_GEN: Methods that generate on GPU.
+    GPU_DET: Methods that detect on GPU.
+    SUBJECTS: Detection subjects.
+    BUDGET_S: Target duration of a job, in seconds, per resource: at most 80% of the limit
+        (cluster_info §1).
+    L2_COUNTS: L2 dev samples per language and model (estimates from SPEC §10.2: ~50 prompts × 6,
+        ~1/5 of the 1,250 negatives).
+    ACW_SOURCERY: ACW rules applied through Sourcery.
+    ACW_RULES: Total ACW rules.
+    SACCT_FIELDS: Number of fields of a ``sacct`` line.
+    DEFAULTS: Default hyperparameters of each method.
+    DETECT_KEYS: Hyperparameters on which the detection score depends (to share the negatives).
+    HEADER: Header of the cost tables.
 """
 
 from __future__ import annotations
@@ -43,8 +61,7 @@ LANGS = {
 GPU_GEN = {"sweet", "stone", "mcgmark", "promptmark"}
 GPU_DET = {"sweet", "stone", "mcgmark"}
 SUBJECTS = ["positives", "neg_human", "neg_llm"]
-BUDGET_S = {"gpu": 5.5 * 3600, "cpu": 7.0 * 3600}  # obiettivo ≤ 80% del limite (cluster_info §1)
-# L2 dev per linguaggio e modello (stime da SPEC §10.2: ~50 prompt × 6, ~1/5 dei 1.250 negativi).
+BUDGET_S = {"gpu": 5.5 * 3600, "cpu": 7.0 * 3600}
 L2_COUNTS = {"positives": 300, "neg_human": 250, "neg_llm": 300}
 ACW_SOURCERY = 35
 ACW_RULES = 43
@@ -57,7 +74,6 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "promptmark": {"iter_cap": 5, "z_threshold": 2.12, "green_size": None},
     "acw": {"num_transforms": 43},
 }
-# Iperparametri da cui dipende il punteggio di rilevazione (per la condivisione dei negativi).
 DETECT_KEYS = {
     "sweet": ("gamma", "entropy_threshold"),
     "stone": ("gamma",),
@@ -68,12 +84,24 @@ DETECT_KEYS = {
 
 
 def _product(**axes: Any) -> list[dict[str, Any]]:
+    """Returns the Cartesian product of the axes as a list of configurations.
+
+    Args:
+        **axes: Values of each hyperparameter.
+
+    Returns:
+        One configuration per combination.
+    """
     keys = list(axes)
     return [dict(zip(keys, values, strict=True)) for values in itertools.product(*axes.values())]
 
 
 def grids() -> dict[str, tuple[str, list[dict[str, Any]]]]:
-    """Griglie candidate: nome → (metodo, configurazioni, default compreso)."""
+    """Returns the candidate grids.
+
+    Returns:
+        For each grid name, the method and its configurations, default included.
+    """
     sweet_full = _product(
         gamma=[0.1, 0.25, 0.5],
         delta=[0.5, 1.0, 2.0, 3.0, 4.0],
@@ -95,20 +123,38 @@ def grids() -> dict[str, tuple[str, list[dict[str, Any]]]]:
     }
 
 
-# ---------------------------------------------------------------------- misure
 @dataclass
 class Unit:
-    """Costi unitari misurati di una cella (metodo, modello, linguaggio) di L1 dev."""
+    """Measured unit costs of an L1 dev cell (method, model, language).
 
-    gen_s: float = 0.0  # secondi di worker per campione generato
+    Attributes:
+        gen_s: Worker seconds per generated sample.
+        n_pos: Number of generated samples.
+        iterations: Iterations of each sample (PromptMark).
+        det_s: Seconds per detected code, per subject.
+        n_det: Number of detected codes, per subject.
+        exec_s: Execution seconds per watermarked sample.
+    """
+
+    gen_s: float = 0.0
     n_pos: int = 0
-    iterations: list[int] = field(default_factory=list)  # PromptMark
-    det_s: dict[str, float] = field(default_factory=dict)  # secondi per codice, per soggetto
+    iterations: list[int] = field(default_factory=list)
+    det_s: dict[str, float] = field(default_factory=dict)
     n_det: dict[str, int] = field(default_factory=dict)
-    exec_s: float = 0.0  # secondi di esecuzione per campione marcato
+    exec_s: float = 0.0
 
 
 def _results(path: Path) -> list[dict[str, Any]]:
+    """Reads a JSON lines file, skipping lines that do not parse.
+
+    A line may be empty or still being written by an active worker (e.g. ACW).
+
+    Args:
+        path: File to read.
+
+    Returns:
+        The rows; empty if the file is missing.
+    """
     if not path.is_file():
         return []
     rows = []
@@ -117,18 +163,37 @@ def _results(path: Path) -> list[dict[str, Any]]:
             try:
                 rows.append(json.loads(line))
             except json.JSONDecodeError:
-                continue  # riga vuota o in scrittura da un worker ancora attivo (es. ACW)
+                continue
     return rows
 
 
 def _cfg(root: Path, method: str, model: str) -> str | None:
+    """Returns the only watermarked configuration of the method and model.
+
+    Args:
+        root: Root of the artifacts.
+        method: Name of the method.
+        model: Model identifier.
+
+    Returns:
+        The configuration hash, or ``None`` if there is not exactly one.
+    """
     folder = root / "watermarked" / method / model
     hashes = sorted(p.name for p in folder.iterdir()) if folder.is_dir() else []
     return hashes[0] if len(hashes) == 1 else None
 
 
 def startup_seconds(log: Path) -> list[float]:
-    """Avvio del worker per tentativo: dalla riga ``=====`` a ``N items, M already done``."""
+    """Measures the startup of the worker for each attempt.
+
+    The startup goes from the ``=====`` line to the ``N items, M already done`` line.
+
+    Args:
+        log: ``worker.log`` of the worker.
+
+    Returns:
+        The startup seconds of each attempt; empty if the log is missing.
+    """
     out: list[float] = []
     start: datetime | None = None
     if not log.is_file():
@@ -145,6 +210,14 @@ def startup_seconds(log: Path) -> list[float]:
 
 
 def _parse_time(text: str) -> datetime | None:
+    """Parses a ``%Y-%m-%d %H:%M:%S`` time.
+
+    Args:
+        text: Text of the time.
+
+    Returns:
+        The time, or ``None`` if the text does not parse.
+    """
     try:
         return datetime.strptime(text, "%Y-%m-%d %H:%M:%S")
     except ValueError:
@@ -152,7 +225,14 @@ def _parse_time(text: str) -> datetime | None:
 
 
 def execute_seconds(root: Path) -> dict[tuple[str, str, str], float]:
-    """Secondi della fase execute per (metodo, modello, linguaggio), campioni marcati."""
+    """Sums the seconds of the ``execute`` stage on the watermarked dev samples.
+
+    Args:
+        root: Root of the artifacts.
+
+    Returns:
+        The seconds per (method, model, language).
+    """
     path = root / "_timing" / "timings.jsonl"
     totals: dict[tuple[str, str, str], float] = defaultdict(float)
     for row in _results(path):
@@ -167,7 +247,15 @@ def execute_seconds(root: Path) -> dict[tuple[str, str, str], float]:
 
 
 def measure(root: Path) -> tuple[dict[tuple[str, str, str], Unit], dict[str, float]]:
-    """Costi unitari per cella e avvio mediano del worker per metodo."""
+    """Measures the unit costs of each cell and the median startup of the worker per method.
+
+    Args:
+        root: Root of the artifacts.
+
+    Returns:
+        The unit costs per (method, model, language), and the median startup per method (60 s
+        if never measured).
+    """
     units: dict[tuple[str, str, str], Unit] = {}
     startups: dict[str, list[float]] = defaultdict(list)
     exec_totals = execute_seconds(root)
@@ -205,7 +293,22 @@ def measure(root: Path) -> tuple[dict[tuple[str, str, str], Unit], dict[str, flo
 
 
 def _detect_count(root: Path, method: str, model: str, cfg: str, subject: str, cell: str) -> int:
-    """Codici di un soggetto dal manifest della rilevazione (anche se il worker non ha finito)."""
+    """Counts the codes of a detection subject.
+
+    The count comes from the manifest of the detection or, if the worker has not finished, from
+    its items.
+
+    Args:
+        root: Root of the artifacts.
+        method: Name of the method.
+        model: Model identifier.
+        cfg: Configuration hash.
+        subject: Detection subject.
+        cell: Name of the cell, such as ``L1_python_dev``.
+
+    Returns:
+        The number of codes.
+    """
     manifest = root / "detection" / method / model / cfg / subject / f"{cell}.parquet.manifest.json"
     if manifest.is_file():
         data = json.loads(manifest.read_text(encoding="utf-8"))
@@ -214,9 +317,17 @@ def _detect_count(root: Path, method: str, model: str, cfg: str, subject: str, c
     return len(_results(items))
 
 
-# ---------------------------------------------------------------------- modelli di costo
 def gen_factor(method: str, hp: dict[str, Any], iterations: list[int]) -> float:
-    """Costo di generazione di una configurazione rispetto al default misurato."""
+    """Returns the generation cost of a configuration relative to the measured default.
+
+    Args:
+        method: Name of the method.
+        hp: Hyperparameters of the configuration.
+        iterations: Iterations of each sample of the default (PromptMark).
+
+    Returns:
+        The factor.
+    """
     if method == "promptmark":
         total = sum(iterations)
         if not total:
@@ -228,21 +339,57 @@ def gen_factor(method: str, hp: dict[str, Any], iterations: list[int]) -> float:
 
 
 def acw_factor(n: int) -> float:
-    """Chiamate a Sourcery attese per lotto con n regole su 43, rispetto a tutte le 43."""
-    calls = n * ACW_SOURCERY / ACW_RULES + 2  # regole Sourcery singole + congiunta + canarino
+    """Returns the expected Sourcery calls per batch with n rules of 43, relative to all 43.
+
+    The calls are the single Sourcery rules, plus the joint one and the canary.
+
+    Args:
+        n: Number of transforms.
+
+    Returns:
+        The factor.
+    """
+    calls = n * ACW_SOURCERY / ACW_RULES + 2
     return calls / (ACW_SOURCERY + 2)
 
 
 def det_factor(method: str, hp: dict[str, Any]) -> float:
+    """Returns the detection cost of a configuration relative to the default.
+
+    Args:
+        method: Name of the method.
+        hp: Hyperparameters of the configuration.
+
+    Returns:
+        ``acw_factor`` for ACW, 1 otherwise.
+    """
     return acw_factor(int(hp["num_transforms"])) if method == "acw" else 1.0
 
 
 def detect_signature(method: str, hp: dict[str, Any]) -> tuple[Any, ...]:
+    """Returns the hyperparameters on which the detection score depends.
+
+    Args:
+        method: Name of the method.
+        hp: Hyperparameters of the configuration.
+
+    Returns:
+        Their values, in the order of ``DETECT_KEYS``.
+    """
     return tuple(hp.get(k) for k in DETECT_KEYS[method])
 
 
 def pack_jobs(durations: list[float], budget: float, startup: float) -> list[float]:
-    """Impacchettamento first-fit decreasing; una cella più lunga del budget si divide."""
+    """Packs the cells into jobs, first-fit decreasing; a cell longer than the budget is split.
+
+    Args:
+        durations: Duration of each cell, in seconds.
+        budget: Target duration of a job, in seconds.
+        startup: Startup of a job, in seconds.
+
+    Returns:
+        The duration of each job.
+    """
     pieces: list[float] = []
     for d in durations:
         parts = max(1, math.ceil(d / max(1.0, budget - startup)))
@@ -260,18 +407,36 @@ def pack_jobs(durations: list[float], budget: float, startup: float) -> list[flo
 
 @dataclass
 class Cost:
+    """Cost of a grid, in hours per resource and in jobs.
+
+    Attributes:
+        gpu_gen_h: GPU hours of generation.
+        gpu_det_h: GPU hours of detection.
+        cpu_gen_h: CPU hours of generation.
+        cpu_det_h: CPU hours of detection.
+        cpu_exec_h: CPU hours of execution.
+        jobs: Durations of the jobs, in seconds, per group.
+    """
+
     gpu_gen_h: float = 0.0
     gpu_det_h: float = 0.0
     cpu_gen_h: float = 0.0
     cpu_det_h: float = 0.0
     cpu_exec_h: float = 0.0
-    jobs: dict[str, list[float]] = field(default_factory=dict)  # gruppo → durate dei job (s)
+    jobs: dict[str, list[float]] = field(default_factory=dict)
 
     def add_jobs(self, group: str, durations: list[float]) -> None:
+        """Adds the durations of some jobs to a group.
+
+        Args:
+            group: Name of the group.
+            durations: Durations of the jobs, in seconds.
+        """
         self.jobs.setdefault(group, []).extend(durations)
 
     @property
     def n_jobs(self) -> int:
+        """Total number of jobs."""
         return sum(len(v) for v in self.jobs.values())
 
 
@@ -283,7 +448,20 @@ def grid_cost(
     level: str,
     share_negatives: bool,
 ) -> Cost:
-    """Costo di una griglia: L1 (M8, senza il default già fatto) o L2 (M9, tutte le config)."""
+    """Estimates the cost of a grid on L1 (M8, without the default already done) or L2 (M9, all).
+
+    Args:
+        method: Name of the method.
+        configs: Configurations of the grid.
+        units: Unit costs per (method, model, language).
+        startup: Startup of the worker, in seconds.
+        level: ``L1`` or ``L2``.
+        share_negatives: Whether configurations with the same detection signature share the
+            detection of the negatives.
+
+    Returns:
+        The cost.
+    """
     if level == "L1":
         configs = [c for c in configs if c != DEFAULTS[method]]
     default_sig = detect_signature(method, DEFAULTS[method])
@@ -335,7 +513,18 @@ def grid_cost(
 
 
 def wall_days(cost: Cost, slots: int, wait_h: dict[str, float]) -> float:
-    """Ondate sequenziali per gruppo: ceil(job / slot) × (durata media + attesa mediana)."""
+    """Estimates the wall-clock days with sequential waves per group.
+
+    Each group takes ceil(jobs / slots) × (mean duration + median wait).
+
+    Args:
+        cost: Cost of the grid.
+        slots: Jobs running at the same time.
+        wait_h: Median queue wait in hours, per resource.
+
+    Returns:
+        The days.
+    """
     hours = 0.0
     for group, durations in cost.jobs.items():
         if not durations:
@@ -346,9 +535,18 @@ def wall_days(cost: Cost, slots: int, wait_h: dict[str, float]) -> float:
     return hours / 24
 
 
-# ---------------------------------------------------------------------- coda
 def queue_wait_hours(use_sacct: bool) -> dict[str, float]:
-    """Attesa mediana in coda (ore) per gpu (gpuq) e cpu (defq) dall'account."""
+    """Measures the median queue wait of the ``wmb-*`` jobs of the account with ``sacct``.
+
+    It also prints the median, the 90th percentile and the maximum.
+
+    Args:
+        use_sacct: Whether to call ``sacct``.
+
+    Returns:
+        The median wait in hours for ``gpu`` (gpuq, aiq) and ``cpu`` (the others); empty if
+        ``sacct`` is not used or fails.
+    """
     if not use_sacct:
         return {}
     cmd = [
@@ -383,8 +581,18 @@ def queue_wait_hours(use_sacct: bool) -> dict[str, float]:
     return report
 
 
-# ---------------------------------------------------------------------- report
 def _row(name: str, n_cfg: int | str, cost: Cost, wait: dict[str, float]) -> str:
+    """Formats a row of the cost table, with the days at 6 and at 3 slots.
+
+    Args:
+        name: Name of the grid.
+        n_cfg: Number of configurations.
+        cost: Cost of the grid.
+        wait: Median queue wait in hours, per resource.
+
+    Returns:
+        The row.
+    """
     return (
         f"{name:<20} {n_cfg!s:>4}{cost.gpu_gen_h:>8.1f} {cost.gpu_det_h:>8.1f} "
         f"{cost.cpu_gen_h:>8.1f} {cost.cpu_det_h:>8.1f} {cost.cpu_exec_h:>8.1f} "
@@ -399,6 +607,7 @@ HEADER = (
 
 
 def main() -> None:
+    """Prints the unit costs, the queue wait, the cost of each grid and the totals."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--artifacts", default=DEFAULT_ARTIFACTS)
     parser.add_argument("--no-sacct", action="store_true")

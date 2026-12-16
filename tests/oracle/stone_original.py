@@ -1,16 +1,16 @@
-"""Percorso **originale** di STONE per l'oracle (SPEC §21.4). Ambiente ``stone`` (Python 3.9).
+"""**Original** path of STONE for the oracle (SPEC §21.4). Environment ``stone`` (Python 3.9).
 
     PYTHONPATH=build/patched/stone/stone_implementation \\
-        <python di stone> tests/oracle/stone_original.py \\
+        <stone python> tests/oracle/stone_original.py \\
         --inputs tests/fixtures/oracle/stone/inputs.json \\
         --out tests/fixtures/oracle/stone/original.json
 
-Usa il codice del repository come in ``run.py``: ``TransformersConfig`` +
-``STONEAutoWatermark.load``
-e i metodi ``generate_watermarked_text`` e ``detect_watermark`` dell'istanza ``STONE``. Le sole
-differenze da ``run.py`` sono quelle decise nell'audit: vocabolario del generatore
-(``vocab_size=None``), prompt chat del framework (stringa del chat template) e decoding neutro con
-il seme del problema; n = 1 (una sequenza: comportamento identico all'originale anche senza 0001).
+It uses the code of the repository as in ``run.py``: ``TransformersConfig`` +
+``STONEAutoWatermark.load`` and the methods ``generate_watermarked_text`` and ``detect_watermark``
+of the ``STONE`` instance. The only differences from ``run.py`` are those decided in the audit:
+vocabulary of the generator (``vocab_size=None``), chat prompt of the framework (string of the
+chat template) and neutral decoding with the seed of the problem; n = 1 (one sequence: behaviour
+identical to the original even without 0001).
 """
 
 from __future__ import annotations
@@ -22,6 +22,15 @@ from typing import Any
 
 
 def main() -> int:
+    """Generates and detects with the original STONE code and writes the JSON output.
+
+    The generation configuration is passed to ``TransformersConfig``, which hands it to
+    ``generate_watermarked_text`` as ``gen_kwargs``. The detected codes are the fixed ones plus
+    the new text of each generation; a ``ValueError`` of the detector is recorded as an error.
+
+    Returns:
+        0.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument("--inputs", required=True)
     parser.add_argument("--out", required=True)
@@ -51,13 +60,14 @@ def main() -> int:
     instances: dict[str, Any] = {}
 
     def stone(language: str) -> Any:
+        """Returns the ``STONE`` instance of a language, building it on first use."""
         if language not in instances:
             config = TransformersConfig(
                 model=model,
                 tokenizer=tokenizer,
                 vocab_size=hp["vocab_size"],
                 device=ns.device,
-                generation_config=generation_config,  # gen_kwargs di generate_watermarked_text
+                generation_config=generation_config,
             )
             instances[language] = STONEAutoWatermark.load(
                 "STONE",
@@ -141,6 +151,14 @@ def main() -> int:
 
 
 def _ids(value: Any) -> list[int]:
+    """Turns a token id, a list of ids or ``None`` into a list of ids.
+
+    Args:
+        value: Token id, ids or ``None``.
+
+    Returns:
+        The ids (empty for ``None``).
+    """
     if value is None:
         return []
     if isinstance(value, int):

@@ -1,1 +1,1 @@
-"""Analisi sintattica con tree-sitter: parser, conteggio delle righe, estrazione di funzioni."""
+"""Syntax analysis with tree-sitter: parsers, counting of code lines, extraction of functions."""

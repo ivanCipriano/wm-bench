@@ -1,10 +1,24 @@
-"""Client dei worker dei metodi (SPEC §7.3, §8.3; ADR-008).
+"""Client of the workers of the methods (SPEC §7.3, §8.3; ADR-008).
 
-Lancia ``<python dell'ambiente> -m bench_shims.<metodo> --request <run_dir>/request.json``
-con ``PYTHONPATH`` = ``shims/`` + la copia patchata del metodo, un ambiente ripulito e i
-log in ``log_path``. Alla scadenza del tempo (o se il processo muore) lo rilancia **una
-volta**: la ripresa del runner evita di rifare il lavoro già scritto. Poi verifica I1: i
-risultati mancanti diventano ``FAILED`` con ``error="missing_result"``.
+It launches ``<python of the environment> -m bench_shims.<method> --request
+<run_dir>/request.json`` with ``PYTHONPATH`` = ``shims/`` + the patched copy of the method, a
+clean environment and the logs in ``log_path``. When the time runs out (or if the process dies)
+it relaunches it **once**: the resume of the runner avoids redoing the work already written.
+Then it checks I1: the missing results become ``FAILED`` with ``error="missing_result"``.
+
+Attributes:
+    logger: Logger of the module.
+    EXIT_SETUP: Exit code of a worker that failed its setup (not relaunched).
+    EXIT_VERSION: Exit code of a worker with a wrong contract version (not relaunched).
+    LOG_TAIL_LINES: Lines of the log shown in the errors.
+    MISSING_RESULT: ``error`` of the results filled in for the missing ones.
+    PASSTHROUGH: Variables of the caller's environment that pass to the worker (the others do
+        not: no ``PYTHONPATH`` or variables of bench-core). ``SYSTEMROOT``, ``TEMP`` and
+        ``TMP`` serve Windows (local tests only). ``SOURCERY_TOKEN`` only for ACW (SPEC §8.1),
+        never on disk.
+    FIXED_ENV: Variables always set for the worker: offline Hugging Face, fixed hash seed, and
+        ``PYTHONIOENCODING=utf-8`` so that the logs are readable whatever the locale of the
+        node.
 """
 
 from __future__ import annotations
@@ -34,8 +48,6 @@ EXIT_VERSION = 3
 LOG_TAIL_LINES = 50
 MISSING_RESULT = "missing_result"
 
-# Variabili dell'ambiente del chiamante che passano al worker (le altre no: niente PYTHONPATH
-# o variabili di bench-core). SOURCERY_TOKEN solo per ACW (SPEC §8.1), mai su disco.
 PASSTHROUGH = (
     "PATH",
     "HOME",
@@ -46,7 +58,7 @@ PASSTHROUGH = (
     "TMPDIR",
     "LD_LIBRARY_PATH",
     "CUDA_VISIBLE_DEVICES",
-    "SYSTEMROOT",  # Windows (solo test locali)
+    "SYSTEMROOT",
     "TEMP",
     "TMP",
 )
@@ -58,16 +70,18 @@ FIXED_ENV = {
     "PYTHONHASHSEED": "0",
     "PYTHONDONTWRITEBYTECODE": "1",
     "PYTHONUNBUFFERED": "1",
-    "PYTHONIOENCODING": "utf-8",  # log leggibili qualunque sia la locale del nodo
+    "PYTHONIOENCODING": "utf-8",
 }
 
 
 @dataclass(frozen=True)
 class MethodSource:
-    """Codice del metodo: cartella da mettere nel ``PYTHONPATH`` e radice della copia patchata.
+    """Code of the method: folder to put in the ``PYTHONPATH`` and root of the patched copy.
 
-    ``root`` è ``build/patched/<metodo>``: accanto ci sono ``<metodo>.source_commit`` e
-    ``<metodo>.patches.sha256``, letti dall'introspezione del worker.
+    Attributes:
+        pythonpath: Folder to put in the ``PYTHONPATH``.
+        root: ``build/patched/<method>``; next to it are ``<method>.source_commit`` and
+            ``<method>.patches.sha256``, read by the introspection of the worker.
     """
 
     pythonpath: Path
@@ -76,7 +90,15 @@ class MethodSource:
 
 @dataclass
 class WorkerRun:
-    """Esito di un'invocazione: risultati (uno per risultato atteso) e diagnostica."""
+    """Outcome of an invocation: results (one per expected result) and diagnostics.
+
+    Attributes:
+        results: Results, one per expected result.
+        missing: Number of missing results filled as ``FAILED``.
+        attempts: Number of launches (1 or 2).
+        log_path: Log of the worker.
+        extra: Further diagnostics.
+    """
 
     results: list[WorkerResult]
     missing: int = 0
@@ -86,23 +108,30 @@ class WorkerRun:
 
 
 def expected_results(request: WorkerRequest, item: WorkerItem) -> int:
-    """Risultati attesi per item (SPEC §8.3): ``n`` per embed da prompt, altrimenti uno."""
+    """Returns the number of expected results of an item (SPEC §8.3).
+
+    Args:
+        request: Worker request.
+        item: Item.
+
+    Returns:
+        ``n`` for an embed from a prompt, otherwise one.
+    """
     if request.op == "embed" and item.prompt_messages is not None:
         return int(item.n)
     return 1
 
 
 class WorkerClient:
-    """Invocazione dei worker (SPEC §8.3).
+    """Invocation of the workers (SPEC §8.3).
 
-    Args:
-        envs: nome dell'ambiente → interprete Python.
-        shims_root: cartella ``shims/`` (contiene ``bench_shims``).
-        timeout_s: tempo massimo di un tentativo.
-        env: variabili da aggiungere (es. ``HF_HOME``); default: ``os.environ`` filtrato.
-        on_missing: callback per i risultati mancanti (es. ``InvariantObserver``).
-        extra_pythonpath: cartelle in più nel ``PYTHONPATH`` (solo test: ``bench_contracts``
-            non installato).
+    Attributes:
+        envs: Name of the environment → Python interpreter.
+        shims_root: Folder ``shims/`` (it contains ``bench_shims``).
+        timeout_s: Time limit of an attempt.
+        extra_env: Variables to add to the environment of the worker.
+        on_missing: Callback for the missing results.
+        extra_pythonpath: Extra folders in the ``PYTHONPATH``.
     """
 
     def __init__(
@@ -114,6 +143,18 @@ class WorkerClient:
         on_missing: Callable[[str, int], None] | None = None,
         extra_pythonpath: Sequence[Path] = (),
     ) -> None:
+        """Initializes the client.
+
+        Args:
+            envs: Name of the environment → Python interpreter.
+            shims_root: Folder ``shims/`` (it contains ``bench_shims``).
+            timeout_s: Time limit of an attempt.
+            env: Variables to add (e.g. ``HF_HOME``); default: ``os.environ`` filtered.
+            on_missing: Callback for the missing results (e.g. ``InvariantObserver``), called
+                with the method and the number of missing results.
+            extra_pythonpath: Extra folders in the ``PYTHONPATH`` (tests only:
+                ``bench_contracts`` not installed).
+        """
         self.envs = {k: Path(v) for k, v in envs.items()}
         self.shims_root = shims_root
         self.timeout_s = timeout_s
@@ -121,11 +162,19 @@ class WorkerClient:
         self.on_missing = on_missing
         self.extra_pythonpath = [Path(p) for p in extra_pythonpath]
 
-    # ------------------------------------------------------------------ ambiente
     def environment(
         self, source: MethodSource | None, secrets: Sequence[str] = ()
     ) -> dict[str, str]:
-        """Ambiente ripulito del worker con ``PYTHONPATH`` = shims + copia patchata."""
+        """Builds the clean environment of the worker, with ``PYTHONPATH`` = shims + patched copy.
+
+        Args:
+            source: Code of the method, or ``None``.
+            secrets: Names of secret variables, taken only from the user's environment
+                (SPEC §8.1).
+
+        Returns:
+            The environment.
+        """
         env = {k: os.environ[k] for k in PASSTHROUGH if k in os.environ}
         for key in ("HF_HOME", "HF_HUB_CACHE"):
             if key in os.environ:
@@ -138,21 +187,46 @@ class WorkerClient:
             env["WMB_METHOD_SOURCE"] = str(source.root)
         paths.extend(str(p) for p in self.extra_pythonpath)
         env["PYTHONPATH"] = os.pathsep.join(paths)
-        for name in secrets:  # solo dall'ambiente dell'utente (SPEC §8.1)
+        for name in secrets:
             if name in os.environ:
                 env[name] = os.environ[name]
         return env
 
     def _python(self, env_name: str) -> Path:
+        """Returns the Python interpreter of an environment.
+
+        Args:
+            env_name: Name of the environment.
+
+        Returns:
+            The interpreter.
+
+        Raises:
+            WorkerError: If the environment is unknown.
+        """
         if env_name not in self.envs:
             raise WorkerError(f"unknown environment '{env_name}'")
         return self.envs[env_name]
 
-    # ------------------------------------------------------------------ introspezione
     def introspect(
         self, env_name: str, method: str, source: MethodSource | None = None, timeout_s: float = 600
     ) -> dict[str, Any]:
-        """Versioni dell'ambiente del worker (``--introspect``), per il manifest."""
+        """Returns the versions of the environment of the worker (``--introspect``).
+
+        They go in the manifest.
+
+        Args:
+            env_name: Name of the environment.
+            method: Name of the method.
+            source: Code of the method, or ``None``.
+            timeout_s: Time limit, in seconds.
+
+        Returns:
+            The JSON of the last line of the output.
+
+        Raises:
+            WorkerError: If the introspection fails.
+        """
         proc = subprocess.run(
             [str(self._python(env_name)), "-m", f"bench_shims.{method}", "--introspect"],
             capture_output=True,
@@ -165,7 +239,6 @@ class WorkerClient:
             raise WorkerError(f"{method} --introspect failed: {proc.stderr.strip()[-2000:]}")
         return dict(json.loads(proc.stdout.strip().splitlines()[-1]))
 
-    # ------------------------------------------------------------------ esecuzione
     def run(
         self,
         env_name: str,
@@ -175,7 +248,23 @@ class WorkerClient:
         source: MethodSource | None = None,
         secrets: Sequence[str] = (),
     ) -> WorkerRun:
-        """Esegue il worker su tutti gli item e restituisce i risultati verificati (I1)."""
+        """Runs the worker on all the items and returns the checked results (I1).
+
+        Args:
+            env_name: Name of the environment.
+            method: Name of the method.
+            request: Worker request; the items and ``request.json`` are written next to
+                ``items_path``.
+            items: Items.
+            source: Code of the method, or ``None``.
+            secrets: Names of secret variables to pass.
+
+        Returns:
+            The results, the number of missing ones, the attempts and the log.
+
+        Raises:
+            WorkerError: If the worker fails its setup or version check, or fails twice.
+        """
         items_path = Path(request.items_path)
         items_path.parent.mkdir(parents=True, exist_ok=True)
         write_jsonl(items_path, [it.to_dict() for it in items])
@@ -217,7 +306,19 @@ class WorkerClient:
         return run
 
     def _launch(self, cmd: list[str], env: dict[str, str], log_path: Path, cwd: Path) -> int | str:
-        """Un tentativo: codice di uscita, oppure ``"timeout"``."""
+        """Runs one attempt of the worker, appending its output to the log.
+
+        On POSIX the worker runs in a new session, so that the whole group can be killed.
+
+        Args:
+            cmd: Command.
+            env: Environment.
+            log_path: Log file.
+            cwd: Work folder.
+
+        Returns:
+            The exit code, or ``"timeout"``.
+        """
         log_path.parent.mkdir(parents=True, exist_ok=True)
         with open(log_path, "a", encoding="utf-8") as log:
             log.write(f"\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} {' '.join(cmd)}\n")
@@ -243,29 +344,51 @@ class WorkerClient:
 
     @staticmethod
     def _kill(proc: subprocess.Popen[Any]) -> None:
+        """Kills a worker: its process group on POSIX, the process on Windows (local tests only).
+
+        Args:
+            proc: Worker process.
+        """
         if sys.platform != "win32":
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(proc.pid, signal.SIGKILL)
-        else:  # solo test locali
+        else:
             proc.kill()
         proc.wait()
 
     @staticmethod
     def _tail(log_path: Path) -> str:
+        """Returns the last ``LOG_TAIL_LINES`` lines of a log, or ``"(no log)"``.
+
+        Args:
+            log_path: Log file.
+
+        Returns:
+            The tail.
+        """
         if not log_path.is_file():
             return "(no log)"
         lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
         return "\n".join(lines[-LOG_TAIL_LINES:])
 
-    # ------------------------------------------------------------------ I1
     def collect(self, request: WorkerRequest, items: Sequence[WorkerItem]) -> WorkerRun:
-        """Risultati in ordine di item (e di ``sample_index``), con i mancanti ``FAILED`` (I1)."""
+        """Reads the results in the order of the items, with the missing ones ``FAILED`` (I1).
+
+        With repeated rows, the last one wins.
+
+        Args:
+            request: Worker request.
+            items: Items.
+
+        Returns:
+            The results, in the order of the items and of ``sample_index``, and the number of
+            missing ones.
+        """
         by_item: dict[str, dict[Any, WorkerResult]] = {}
         output = Path(request.output_path)
         if output.is_file():
             for row in iter_jsonl(output):
                 result = WorkerResult.from_dict(row)
-                # In caso di righe ripetute vale l'ultima.
                 by_item.setdefault(result.item_id, {})[result.sample_index] = result
         status = DetectStatus.FAILED if request.op == "detect" else EmbedStatus.FAILED
         results: list[WorkerResult] = []

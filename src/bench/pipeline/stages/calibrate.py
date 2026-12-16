@@ -1,18 +1,23 @@
-"""Fase ``calibrate``: soglie congelate sui negativi umani di sviluppo (SPEC §13.2, I3).
+"""Stage ``calibrate``: thresholds frozen on the human development negatives (SPEC §13.2, I3).
 
-Una cella = (metodo, modello, linguaggio): una soglia per configurazione, calcolata sui negativi
-umani della parte **dev** dei livelli della configurazione (``levels``).
+One cell = (method, model, language): one threshold per configuration, computed on the human
+negatives of the **dev** split of the levels of the configuration (``levels``).
 
-- **Solo L1** (M7, M8): nativi e integrazione di L1 (``neg_human`` delle celle L1 dev). La soglia è
-  **provvisoria** (``provisional=True``, D24) e la fase ``metrics`` non la usa sul test. Output:
-  ``thresholds/<metodo>/<modello>/<lang>/<cfg>.json``.
-- **L1+L2** (M9, soglie definitive, ADR-011): nativi di sviluppo di L1 (le righe dei nativi di
-  ``neg_human`` delle celle L1 dev: i punteggi dell'integrazione di L1 non si usano), nativi di L2
-  (``neg_human`` delle celle L2 dev) e integrazione combinata L1+L2 (``neg_integration``, TODO 3,
-  opzione 2). Output su un percorso proprio,
-  ``thresholds/<metodo>/<modello>/<lang>/L1L2/<cfg>.json``, così le soglie provvisorie restano e
-  non vengono saltate per errore. Il manifest riporta l'FPR di sviluppo per parte (nativi L1,
-  nativi L2, integrazione), come chiesto dall'utente il 13 ottobre 2026.
+- **L1 only** (M7, M8): natives and integration of L1 (``neg_human`` of the L1 dev cells). The
+  threshold is **provisional** (``provisional=True``, D24) and the ``metrics`` stage does not use
+  it on the test. Output: ``thresholds/<method>/<model>/<lang>/<cfg>.json``.
+- **L1+L2** (M9, final thresholds, ADR-011): development natives of L1 (the native rows of
+  ``neg_human`` of the L1 dev cells: the scores of the L1 integration are not used), natives of
+  L2 (``neg_human`` of the L2 dev cells) and combined L1+L2 integration (``neg_integration``,
+  item 3 of the project TODO list, option 2). Output on a path of its own,
+  ``thresholds/<method>/<model>/<lang>/L1L2/<cfg>.json``, so the provisional thresholds stay and
+  are not skipped by mistake. The manifest reports the development FPR per part (L1 natives, L2
+  natives, integration), as asked by the user on 13 October 2026.
+
+Attributes:
+    logger: Logger of the module.
+    CALIBRATION_SPLIT: Split of the calibration negatives.
+    FULL_LEVELS: Levels foreseen by the SPEC for the final thresholds.
 """
 
 from __future__ import annotations
@@ -44,12 +49,21 @@ from bench.store.refs import ArtifactRef
 logger = logging.getLogger(__name__)
 
 CALIBRATION_SPLIT = "dev"
-FULL_LEVELS = frozenset({"L1", "L2"})  # livelli previsti dalla SPEC per le soglie definitive
+FULL_LEVELS = frozenset({"L1", "L2"})
 
 
 def levels_tag(levels: Sequence[str]) -> str | None:
-    """Etichetta dei livelli di calibrazione nei percorsi: nessuna per il solo L1 (percorsi della
-    M7 e della M8), altrimenti i livelli concatenati (``L1L2``)."""
+    """Returns the tag of the calibration levels in the paths.
+
+    Args:
+        levels: Calibration levels.
+
+    Returns:
+        ``None`` for L1 only (paths of M7 and M8), otherwise the joined levels (``L1L2``).
+
+    Raises:
+        ConfigError: If there are no levels.
+    """
     ordered = sorted({str(level) for level in levels})
     if not ordered:
         raise ConfigError("calibration needs at least one level")
@@ -64,8 +78,22 @@ def threshold_ref(
     levels: Sequence[str] = ("L1",),
     key_id: str = MAIN_KEY_ID,
 ) -> ArtifactRef:
-    """Soglia congelata di (metodo, modello, linguaggio, configurazione) calibrata su ``levels``;
-    per una chiave diversa da k1 (T3.1) nella sottocartella ``<key_id>/``."""
+    """Returns the reference of the frozen threshold of (method, model, language, configuration).
+
+    The threshold is calibrated on ``levels``; for a key other than k1 (T3.1) it is in the
+    subfolder ``<key_id>/``.
+
+    Args:
+        method: Method.
+        model_id: Model.
+        language: Language.
+        cfg_hash: Configuration hash.
+        levels: Calibration levels.
+        key_id: Key.
+
+    Returns:
+        The reference.
+    """
     tag = levels_tag(levels)
     folder = f"thresholds/{method}/{model_id}/{language}" + (f"/{tag}" if tag else "")
     if key_id != MAIN_KEY_ID:
@@ -74,17 +102,26 @@ def threshold_ref(
 
 
 def json_threshold(value: float) -> float | str:
-    """Soglia per i manifest: ``"Infinity"`` invece di ``null`` per la soglia irraggiungibile."""
+    """Returns a threshold for the manifests: ``"Infinity"`` instead of ``null`` if unreachable."""
     return value if math.isfinite(value) else "Infinity"
 
 
 def primary_view(table: pd.DataFrame, adapter: Any) -> pd.DataFrame:
-    """La tabella di rilevazione con il punteggio principale del metodo in ``score``.
+    """Returns the detection table with the primary score of the method in ``score``.
 
-    Se il metodo prende il principale da ``extra`` (``primary_score``, es. STONE, D16), il punteggio
-    nativo si sposta in ``extra`` con il nome ``native_score_name`` (secondario) e ``score`` diventa
-    il principale; senza valore (NaN) la rilevazione conta come non riuscita. Le rilevazioni salvate
-    non cambiano: la scelta vale per calibrazione, metriche e HPO.
+    If the method takes the primary score from ``extra`` (``primary_score``, e.g. STONE, D16), the
+    native score moves into ``extra`` with the name ``native_score_name`` (secondary) and
+    ``score`` becomes the primary one; without a value (NaN) the detection counts as failed. The
+    status stays that of the detection: a missing score already counts as failed
+    (``negative_scores``, ``detected``) and the native one stays usable as secondary. The saved
+    detections do not change: the choice holds for calibration, metrics and HPO.
+
+    Args:
+        table: Detection table.
+        adapter: Method adapter.
+
+    Returns:
+        The table, or a copy with ``score`` and ``extra_json`` replaced.
     """
     key = getattr(adapter, "primary_score", None)
     if key is None:
@@ -101,15 +138,23 @@ def primary_view(table: pd.DataFrame, adapter: Any) -> pd.DataFrame:
         json.loads(raw).get(key) if status == "OK" else None
         for raw, status in zip(out["extra_json"], out["status"], strict=True)
     ]
-    # Lo stato resta quello della rilevazione: un punteggio mancante conta già come non riuscito
-    # (``negative_scores``, ``detected``) e il nativo resta usabile come secondario.
     out["score"] = [math.nan if v is None else float(v) for v in values]
     return out
 
 
 def with_secondary(table: pd.DataFrame, adapter: Any, name: str) -> pd.DataFrame:
-    """La tabella di rilevazione con il punteggio secondario ``name`` al posto di ``score``;
-    senza valore la rilevazione conta come non riuscita (punteggio minimo)."""
+    """Returns the detection table with the secondary score ``name`` in place of ``score``.
+
+    Without a value the detection counts as failed (minimum score).
+
+    Args:
+        table: Detection table.
+        adapter: Method adapter.
+        name: Secondary score.
+
+    Returns:
+        A copy of the table with ``score`` and ``status`` replaced.
+    """
     values = [
         adapter.secondary_score(name, json.loads(raw)) if status == "OK" else None
         for raw, status in zip(table["extra_json"], table["status"], strict=True)
@@ -124,7 +169,7 @@ def with_secondary(table: pd.DataFrame, adapter: Any, name: str) -> pd.DataFrame
 
 
 def negative_scores(table: pd.DataFrame) -> list[float]:
-    """Punteggi dei negativi: ``MIN_SCORE`` per le rilevazioni non riuscite (SPEC §13.2)."""
+    """Returns the scores of the negatives: ``MIN_SCORE`` for failed detections (SPEC §13.2)."""
     ok = table["status"] == "OK"
     scores = pd.to_numeric(table["score"], errors="coerce")
     return [
@@ -133,7 +178,16 @@ def negative_scores(table: pd.DataFrame) -> list[float]:
 
 
 def fpr_by_part(table: pd.DataFrame, scores: list[float], threshold: float) -> dict[str, Any]:
-    """Negativi e FPR alla soglia per ogni valore di ``part`` della tabella."""
+    """Counts negatives and FPR at the threshold for each value of ``part`` of the table.
+
+    Args:
+        table: Negatives with a ``part`` column.
+        scores: Scores of the negatives, in order.
+        threshold: Threshold.
+
+    Returns:
+        Negatives, false positives and FPR by part.
+    """
     out: dict[str, Any] = {}
     parts = table["part"].tolist()
     for part in dict.fromkeys(parts):
@@ -149,30 +203,53 @@ def fpr_by_part(table: pd.DataFrame, scores: list[float], threshold: float) -> d
 
 @STAGES.register("calibrate")
 class CalibrateStage(Stage):
-    """Soglia all'FPR obiettivo sui negativi umani di sviluppo."""
+    """Threshold at the target FPR on the human development negatives.
+
+    Attributes:
+        key_id: Watermark key (k2: stage ``calibrate_k2``, T3.1).
+        config: Validated configuration, if given.
+    """
 
     name: ClassVar[str] = "calibrate"
     resources: ClassVar[ResourceClass] = ResourceClass.CPU
     output_kinds: ClassVar[frozenset[str]] = frozenset({"threshold"})
     cell_axes: ClassVar[tuple[str, ...]] = ("method", "model_id", "language")
     sweep_roles: ClassVar[tuple[str, ...]] = ("candidate",)
-    key_id: ClassVar[str] = MAIN_KEY_ID  # k2: fase ``calibrate_k2`` (T3.1)
+    key_id: ClassVar[str] = MAIN_KEY_ID
 
     def __init__(self, config: ExperimentConfig | None = None) -> None:
+        """Initializes the stage.
+
+        Args:
+            config: Validated configuration; required by ``run``.
+        """
         self.config = config
         self._hashes: dict[str, str] = {}
 
     @classmethod
     def create(cls, config: ExperimentConfig) -> Stage:
+        """Creates the stage with the configuration."""
         return cls(config)
 
     def _cfg(self) -> ExperimentConfig:
+        """Returns the configuration.
+
+        Raises:
+            ConfigError: If the stage has no configuration.
+        """
         if self.config is None:
             raise ConfigError("calibrate needs the experiment configuration")
         return self.config
 
     def config_hash(self, cell: Cell | str) -> str:
-        """Hash della configurazione della cella (con un nome di metodo: il default)."""
+        """Returns the configuration hash of the cell (with a method name: the default one).
+
+        Args:
+            cell: Cell, or a method name.
+
+        Returns:
+            The hash, cached.
+        """
         if isinstance(cell, str):
             cell = Cell(method=cell)
         key = f"{cell.method}:{cell.config_hash}"
@@ -183,21 +260,37 @@ class CalibrateStage(Stage):
 
     @staticmethod
     def _require(cell: Cell) -> tuple[str, str, str]:
+        """Returns method, model and language of the cell.
+
+        Raises:
+            ConfigError: If one of them is missing.
+        """
         if not (cell.method and cell.model_id and cell.language):
             raise ConfigError(f"calibrate needs method, model_id, language: {cell.key()}")
         return cell.method, cell.model_id, cell.language
 
     def levels(self) -> list[str]:
+        """Returns the calibration levels of the configuration, sorted."""
         return sorted(str(level) for level in self._cfg().levels)
 
     def _parts(self, cell: Cell) -> dict[str, ArtifactRef]:
-        """Negativi di sviluppo per parte: ``L1`` (solo L1, provvisorio) oppure ``L1_native``,
-        ``L2_native`` e ``integration_L1L2`` (calibrazione con L2)."""
+        """Returns the development negatives by part.
+
+        The parts are ``L1`` (L1 only, provisional) or ``L1_native``, ``L2_native`` and
+        ``integration_L1L2`` (calibration with L2).
+
+        Args:
+            cell: Cell.
+
+        Returns:
+            Detection tables by part.
+        """
         method, model_id, language = self._require(cell)
         cfg_hash = self.config_hash(cell)
         levels = self.levels()
 
         def det(subject: str, level: str) -> ArtifactRef:
+            """Returns the dev detection table of a subject at a level."""
             return detection_ref(
                 method, model_id, cfg_hash, subject, level, language, CALIBRATION_SPLIT,
                 self.key_id,
@@ -210,13 +303,15 @@ class CalibrateStage(Stage):
         return parts
 
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the negatives by part, plus the natives to keep only the L1 natives."""
         _, _, language = self._require(cell)
         refs = list(self._parts(cell).values())
         if "L1_native" in self._parts(cell):
-            refs.append(native_ref(Language(language)))  # per tenere i soli nativi di L1
+            refs.append(native_ref(Language(language)))
         return refs
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the threshold of the cell."""
         method, model_id, language = self._require(cell)
         return [
             threshold_ref(
@@ -225,19 +320,40 @@ class CalibrateStage(Stage):
         ]
 
     def _negatives(self, ctx: StageContext, cell: Cell) -> pd.DataFrame:
-        """Tabella dei negativi di sviluppo con la colonna ``part``."""
+        """Returns the table of the development negatives with the ``part`` column.
+
+        The ``neg_human`` of L1 dev are natives plus L1 integration: only the natives are kept.
+
+        Args:
+            ctx: Stage context.
+            cell: Cell.
+
+        Returns:
+            The negatives.
+        """
         _, _, language = self._require(cell)
         frames = []
         for part, ref in self._parts(cell).items():
             table = ctx.store.read_table(ref)
             if part == "L1_native":
-                # neg_human di L1 dev = nativi + integrazione di L1: si tengono i soli nativi.
                 natives = ctx.store.read_table(native_ref(Language(language)))
                 table = table[table["sample_id"].isin(set(natives["sample_id"]))]
             frames.append(table.assign(part=part))
         return pd.concat(frames, ignore_index=True)
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Calibrates the primary and secondary thresholds and writes them with the manifest.
+
+        The manifest records the development FPR at the threshold per part (L1 and L2, decision
+        of 13 October); ``not_applicable`` when all the detections are ``NOT_APPLICABLE``
+        (language not supported by the method: the threshold has no meaning); and
+        ``frozen_override`` for the recalibration of a frozen method (ADR-013), a deviation to
+        record.
+
+        Args:
+            cell: Cell.
+            ctx: Stage context.
+        """
         cfg = self._cfg()
         method, model_id, language = self._require(cell)
         override = ensure_not_frozen(
@@ -287,15 +403,12 @@ class CalibrateStage(Stage):
             "underpowered": result.underpowered,
             "provisional": provisional,
             "levels": levels,
-            # FPR di sviluppo alla soglia, separato per parte (L1 e L2, decisione del 13 ottobre).
             "fpr_dev_by_part": by_part,
             "unreachable": result.threshold == float("inf"),
             "secondary": {
                 k: {**v, "threshold": json_threshold(v["threshold"])} for k, v in secondary.items()
             },
-            # Linguaggio non supportato dal metodo: tutti NOT_APPLICABLE, soglia senza significato.
             "not_applicable": bool((table["status"] == "NOT_APPLICABLE").all()),
-            # Ricalibrazione di un metodo congelato (ADR-013): deviazione da registrare.
             "frozen_override": override,
         }
         ctx.store.write_model(

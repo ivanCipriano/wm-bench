@@ -1,5 +1,15 @@
-"""T2.4 troncamento (SPEC §12; ADR-014 §2): conteggio delle istruzioni, arrotondamento, corpo
-bersaglio (funzione d'ingresso, ``main``, file), stati per campione."""
+"""T2.4 truncation (SPEC §12; ADR-014 §2).
+
+Tests the count of the statements, the rounding, the target body (entry function, ``main``,
+file) and the statuses per sample.
+
+Attributes:
+    PY: Python language.
+    JAVA: Java language.
+    CPP: C++ language.
+    JS: JavaScript language.
+    P: Default tree-sitter parsers.
+"""
 
 # ruff: noqa: E501  (programmi di prova su una riga)
 from __future__ import annotations
@@ -19,12 +29,28 @@ P = default_parsers()
 
 
 def _attack(p: float) -> TruncateAttack:
+    """Returns the T2.4 attack of the grid with the given ``p``.
+
+    Args:
+        p: Fraction of statements to keep.
+
+    Returns:
+        The attack.
+    """
     (attack,) = (a for a in grid_attacks("T2.4").values() if a.params["p"] == p)
     assert isinstance(attack, TruncateAttack)
     return attack
 
 
 def _ctx(entry: str | None) -> AttackContext:
+    """Builds an attack context for a problem with or without an entry point.
+
+    Args:
+        entry: Entry point of a HumanEval+ problem, or ``None`` for a CodeNet problem.
+
+    Returns:
+        The attack context.
+    """
     problem = Problem(
         problem_key="x/1", dataset="humanevalplus" if entry else "codenet", level="L1",
         language="python", split="test", prompt_text="", entry_point=entry,
@@ -34,6 +60,7 @@ def _ctx(entry: str | None) -> AttackContext:
 
 
 def test_grid_and_rounding() -> None:
+    """Checks the grid of T2.4 and the number of statements kept, at least one."""
     assert sorted(p["p"] for p in attack_grid("T2.4").points) == [0.5, 0.75]
     half, three_q = _attack(0.5), _attack(0.75)
     assert [half.keep(n) for n in (1, 2, 3, 4, 5)] == [1, 1, 1, 2, 2]
@@ -55,6 +82,16 @@ def test_grid_and_rounding() -> None:
     ],
 )  # fmt: skip
 def test_entry_body_prefix(lang: Language, code: str, kept: list[str], gone: list[str]) -> None:
+    """Checks that T2.4 keeps the first half of the statements of the entry function.
+
+    The docstring and the comments do not count as statements, and the result still parses.
+
+    Args:
+        lang: Language of the code.
+        code: Code with an entry function ``f`` of four statements.
+        kept: Texts that must remain.
+        gone: Texts that must be removed.
+    """
     out = _attack(0.5).safe_apply(code, lang, _ctx("f"))
     assert out.status is AttackStatus.APPLIED
     assert out.detail["n"] == 4 and out.detail["kept"] == 2 and out.detail["target"] == "entry"
@@ -63,6 +100,10 @@ def test_entry_body_prefix(lang: Language, code: str, kept: list[str], gone: lis
 
 
 def test_codenet_main_and_top_level() -> None:
+    """Checks the targets of CodeNet problems: ``main`` in C++, the top-level code in Python.
+
+    In Python the imports and the definitions stay.
+    """
     cpp = "#include <iostream>\nint main() {\n    int n;\n    std::cin >> n;\n    n *= 2;\n    std::cout << n;\n    return 0;\n}\n"
     out = _attack(0.5).safe_apply(cpp, CPP, _ctx(None))
     assert out.detail["target"] == "main" and out.detail["n"] == 5 and out.detail["kept"] == 2
@@ -73,6 +114,11 @@ def test_codenet_main_and_top_level() -> None:
 
 
 def test_sample_level_states() -> None:
+    """Checks the statuses of the samples that cannot be truncated.
+
+    A single statement or an arrow function without a body stays ``UNCHANGED``; a missing entry
+    function, an empty code or a missing ``main`` is ``NOT_APPLICABLE`` with its reason.
+    """
     attack = _attack(0.5)
     one = attack.safe_apply("def f(a):\n    return a\n", PY, _ctx("f"))
     assert one.status is AttackStatus.UNCHANGED and one.detail["n"] == 1

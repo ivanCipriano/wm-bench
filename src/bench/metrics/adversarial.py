@@ -1,21 +1,36 @@
-"""Classificatori avversari dell'impercettibilità (SPEC §13.4; ADR-015).
+"""Adversarial classifiers of imperceptibility (SPEC §13.4; ADR-015).
 
-Positivi: codice marcato; negativi: riferimento dello stesso modello e linguaggio (baseline; per
-MCGMark la gemella, con la baseline normale come confronto secondario, TODO 10). Codice vuoto
-escluso (D37). Due varianti, con gli stessi fold ``StratifiedGroupKFold(n_splits=5)`` raggruppati
-per ``problem_key`` (nessun problema in due fold: :func:`check_folds`):
+Positives: watermarked code; negatives: the reference of the same model and language (the
+baseline; for MCGMark the twin, with the normal baseline as secondary comparison, TODO 10).
+Empty code is excluded (D37). Two variants, with the same folds
+``StratifiedGroupKFold(n_splits=5)`` grouped by ``problem_key`` (no problem in two folds:
+:func:`check_folds`):
 
-- ``adversarial_logreg``: regressione logistica su feature esplicite (stile dei nomi, istogramma
-  dei tipi di nodo tree-sitter, n-grammi di token 1–3 TF-IDF con vocabolario ≤ 20.000), ``C``
-  scelto con una CV interna raggruppata per problema sul fold di training;
-- ``adversarial_unixcoder``: ``microsoft/unixcoder-base`` con testa di classificazione, max 512
-  token, lr 2e-5, ≤ 3 epoche, batch 16, early stopping sull'AUROC di un 10% interno al fold di
-  training (diviso per problema).
+- ``adversarial_logreg``: logistic regression on explicit features (naming style, histogram of
+  the tree-sitter node types, TF-IDF token 1–3-grams with a vocabulary of at most 20,000), with
+  ``C`` chosen by an inner cross-validation grouped by problem on the training fold;
+- ``adversarial_unixcoder``: ``microsoft/unixcoder-base`` with a classification head, at most
+  512 tokens, lr 2e-5, at most 3 epochs, batch 16, early stopping on the AUROC of an inner 10%
+  of the training fold (split by problem).
 
-L'output di entrambe è la tabella delle predizioni out-of-fold (``sample_id``, ``problem_key``,
-``label``, ``score``, ``fold``); le metriche (AUROC medio ± deviazione standard fra i fold, AUROC
-sulle predizioni aggregate con IC bootstrap per problema) le calcola la fase
-``metrics_imperceptibility``.
+The output of both is the table of out-of-fold predictions (``sample_id``, ``problem_key``,
+``label``, ``score``, ``fold``); the metrics (mean AUROC ± standard deviation across folds,
+AUROC of the pooled predictions with a bootstrap-by-problem interval) are computed by the
+``metrics_imperceptibility`` stage.
+
+Attributes:
+    N_SPLITS: Number of outer folds.
+    INNER_SPLITS: Number of inner folds used to choose ``C`` of the logistic regression.
+    LOGREG_CS: Candidate values of ``C``.
+    MAX_FEATURES: Maximum size of the TF-IDF vocabulary.
+    UNIXCODER: Hyperparameters of the UniXcoder fine-tuning.
+    Array: Type of the NumPy arrays of labels, groups, indices and scores.
+    Splits: Type of a list of folds, each a pair ``(train indices, test indices)``.
+    _TOKEN: Pattern of the n-gram tokens: identifiers, numbers and single symbols.
+    _SNAKE: Pattern of a snake_case identifier (at least one underscore).
+    _CAMEL: Pattern of a camelCase identifier.
+    _PASCAL: Pattern of a PascalCase identifier.
+    _IDENTIFIER_TYPES: tree-sitter node types whose text is an identifier.
 """
 
 from __future__ import annotations
@@ -51,11 +66,28 @@ _IDENTIFIER_TYPES = frozenset(
 
 
 def code_tokens(code: str) -> list[str]:
-    """Token per gli n-grammi: identificatori, numeri e singoli simboli."""
+    """Splits code into the tokens of the n-grams.
+
+    Args:
+        code: Source code.
+
+    Returns:
+        The identifiers, numbers and single symbols of ``code``, in order.
+    """
     return _TOKEN.findall(code)
 
 
 def _walk(code: str, language: Language, parsers: ParserService) -> Iterator[Any]:
+    """Yields every node of the syntax tree of a code, depth first.
+
+    Args:
+        code: Source code.
+        language: Language of ``code``.
+        parsers: Parser service.
+
+    Yields:
+        The tree-sitter nodes.
+    """
     stack = [parsers.parse(code, language).root_node]
     while stack:
         node = stack.pop()
@@ -66,7 +98,18 @@ def _walk(code: str, language: Language, parsers: ParserService) -> Iterator[Any
 def style_features(
     code: str, language: Language, parsers: ParserService | None = None
 ) -> dict[str, float]:
-    """Stile dei nomi e istogramma dei tipi di nodo (frazioni) di un campione."""
+    """Computes the naming style and the histogram of node types of a sample.
+
+    Args:
+        code: Source code of the sample.
+        language: Language of ``code``.
+        parsers: Parser service (default: the shared one).
+
+    Returns:
+        Features as fractions: the share of snake_case, camelCase and PascalCase identifiers,
+        the mean identifier length, the share of each initial letter (``initial_<letter>``,
+        ``_`` for a non-letter) and the share of each node type (``node_<type>``).
+    """
     parsers = parsers or default_parsers()
     names: list[str] = []
     types: Counter[str] = Counter()
@@ -91,7 +134,21 @@ def style_features(
 
 
 def folds(groups: pd.Series, labels: pd.Series, seed: int) -> Splits:
-    """Fold ``StratifiedGroupKFold(n_splits=5, shuffle)`` per problema, controllati."""
+    """Builds the outer folds, grouped by problem, and checks them.
+
+    Uses ``StratifiedGroupKFold(n_splits=5, shuffle=True)`` with ``seed % 2**32``.
+
+    Args:
+        groups: Problem of each sample.
+        labels: Label of each sample.
+        seed: Seed of the split.
+
+    Returns:
+        The folds.
+
+    Raises:
+        ValueError: If the folds overlap (see :func:`check_folds`).
+    """
     from sklearn.model_selection import StratifiedGroupKFold
 
     splitter = StratifiedGroupKFold(n_splits=N_SPLITS, shuffle=True, random_state=seed % 2**32)
@@ -101,10 +158,16 @@ def folds(groups: pd.Series, labels: pd.Series, seed: int) -> Splits:
 
 
 def check_folds(groups: pd.Series, splits: Splits) -> None:
-    """Nessun problema sia nel training sia nel test di un fold, e ogni campione testato una volta.
+    """Checks that no problem is in both the training and the test part of a fold.
+
+    It also checks that every sample is tested exactly once.
+
+    Args:
+        groups: Problem of each sample.
+        splits: Folds to check.
 
     Raises:
-        ValueError: se i fold si sovrappongono.
+        ValueError: If the folds overlap or a sample is not tested exactly once.
     """
     g = groups.to_numpy()
     seen = np.zeros(len(g), dtype=int)
@@ -121,7 +184,25 @@ def logreg_oof(
     codes: list[str], labels: Array, groups: Array, splits: Splits, language: Language,
     seed: int,
 ) -> tuple[Array, list[dict[str, Any]]]:  # fmt: skip
-    """Predizioni out-of-fold della regressione logistica e, per fold, la ``C`` scelta."""
+    """Computes the out-of-fold predictions of the logistic regression.
+
+    For each fold, ``C`` is the candidate with the best mean AUROC on an inner grouped
+    cross-validation of the training part; the model is then trained on the whole training part.
+    Features: TF-IDF of the token n-grams plus the style features, scaled with
+    ``MaxAbsScaler``.
+
+    Args:
+        codes: Codes of the samples.
+        labels: Label of each sample (1 = watermarked).
+        groups: Problem of each sample.
+        splits: Outer folds.
+        language: Language of the codes.
+        seed: Seed of the inner folds (``seed + fold``).
+
+    Returns:
+        The out-of-fold scores (probability of the positive class) and, per fold, the chosen
+        ``C`` with its inner AUROC.
+    """
     from scipy.sparse import csr_matrix, hstack
     from sklearn.feature_extraction import DictVectorizer
     from sklearn.feature_extraction.text import TfidfVectorizer
@@ -134,6 +215,7 @@ def logreg_oof(
     style = [style_features(c, language, parsers) for c in codes]
 
     def fit_predict(train: Array, test: Array, c: float) -> Array:
+        """Trains the model with ``C = c`` and returns its scores on the test indices."""
         tfidf = TfidfVectorizer(
             tokenizer=code_tokens, lowercase=False, token_pattern=None, ngram_range=(1, 3),
             max_features=MAX_FEATURES,
@@ -173,7 +255,25 @@ def unixcoder_oof(
     codes: list[str], labels: Array, groups: Array, splits: Splits, model_path: str,
     seed: int, device: str = "cuda:0",
 ) -> tuple[Array, list[dict[str, Any]]]:  # fmt: skip
-    """Predizioni out-of-fold di UniXcoder con testa di classificazione (fine-tuning per fold)."""
+    """Computes the out-of-fold predictions of UniXcoder with a classification head.
+
+    The model is fine-tuned again for each fold. Early stopping: after each epoch the AUROC on
+    an inner 10% of the training part (split by problem) is computed, and the weights of the
+    best epoch are kept.
+
+    Args:
+        codes: Codes of the samples.
+        labels: Label of each sample (1 = watermarked).
+        groups: Problem of each sample.
+        splits: Outer folds.
+        model_path: Local path of ``microsoft/unixcoder-base``.
+        seed: Seed of the fine-tuning (``seed + fold``).
+        device: Device of the model.
+
+    Returns:
+        The out-of-fold scores (probability of the positive class) and, per fold, the best
+        epoch with its validation AUROC.
+    """
     import torch
     from sklearn.metrics import roc_auc_score
     from sklearn.model_selection import GroupShuffleSplit
@@ -188,6 +288,7 @@ def unixcoder_oof(
     y = torch.tensor(labels, dtype=torch.long)
 
     def predict(model: Any, idx: Array) -> Array:
+        """Returns the probability of the positive class for the given indices."""
         model.eval()
         out = []
         with torch.no_grad():
@@ -228,7 +329,7 @@ def unixcoder_oof(
                 loss.backward()
                 optim.step()
             auc = float(roc_auc_score(labels[val], predict(model, val)))
-            if auc > best_auc:  # early stopping: si tiene l'epoca migliore sul 10% interno
+            if auc > best_auc:
                 best_auc, best_epoch = auc, epoch + 1
                 best_state = {n: p.detach().cpu().clone() for n, p in model.state_dict().items()}
         if best_state is not None:

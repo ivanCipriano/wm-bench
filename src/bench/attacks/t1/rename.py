@@ -1,21 +1,23 @@
-"""T1.4 rinomina di variabili locali e parametri (SPEC §12; ADR-012).
+"""T1.4 renaming of local variables and parameters (SPEC §12; ADR-012).
 
-Griglia ``ratio ∈ {0.25, 0.5, 0.75, 1.0} × name_kind ∈ {random, natural}``. Un **candidato** è una
-coppia (funzione, nome) di un parametro o di una variabile locale; se ne rinominano
-``max(1, round(ratio × candidati))``, scelti con il seme dell'attacco. Tutte le occorrenze del nome
-nella funzione cambiano insieme. Nomi nuovi: ``random`` = lettera + 7 caratteri alfanumerici
-minuscoli; ``natural`` = dalla raccolta di nomi del linguaggio (``attack_pools``). Mai collisioni
-con parole riservate, builtin o parole già presenti nel file.
+Grid ``ratio ∈ {0.25, 0.5, 0.75, 1.0} × name_kind ∈ {random, natural}``. A **candidate** is a
+pair (function, name) of a parameter or of a local variable; ``max(1, round(ratio ×
+candidates))`` of them are renamed, chosen with the seed of the attack. All the occurrences of
+the name in the function change together. New names: ``random`` = letter + 7 lower-case
+alphanumerics; ``natural`` = from the name pool of the language (``attack_pools``). Never
+collisions with reserved words, builtins or words already in the file.
 
-**Python** (``libcst`` con ``ScopeProvider``): gruppi di assegnazioni dello stesso nome in uno scope
-di funzione, fatti solo di nomi e parametri (niente ``import``, ``def``, ``class``). Esclusi:
-``self``, ``cls``, nomi in ``global``/``nonlocal``, nomi usati come argomento con nome in una
-chiamata (``f(n=...)``), funzioni che usano ``locals``, ``vars``, ``eval`` o ``exec``.
+**Python** (``libcst`` with ``ScopeProvider``): groups of assignments of the same name in a
+function scope, made only of names and parameters (no ``import``, ``def``, ``class``).
+Excluded: ``self``, ``cls``, names in ``global``/``nonlocal``, names used as keyword argument in
+a call (``f(n=...)``), functions that use ``locals``, ``vars``, ``eval`` or ``exec`` (also
+nested).
 
-**Java, C++, JavaScript** (tree-sitter, analisi limitata a parametri e dichiarazioni locali di ogni
-funzione più esterna): mai campi, membri, globali, nomi di funzioni o classi, ``entry_point``. Un
-nome è escluso anche se, nella funzione, compare in una posizione che non è una variabile (membro,
-nome qualificato, etichetta) o come funzione chiamata: l'analisi resta conservativa.
+**Java, C++, JavaScript** (tree-sitter, analysis limited to parameters and local declarations of
+each outermost function): never fields, members, globals, names of functions or classes,
+``entry_point``. A name is excluded also if, in the function, it appears in a position that is
+not a variable (member, qualified name, label) or as a called function: the analysis stays
+conservative.
 """
 
 from __future__ import annotations
@@ -42,24 +44,39 @@ _PY_DYNAMIC_CALL = re.compile(r"\b(?:locals|vars|eval|exec)\s*\(")
 
 @dataclass
 class Candidate:
-    """Nome rinominabile in una funzione: intervalli (in caratteri) da riscrivere."""
+    """Renamable name in a function: the spans (in characters) to rewrite.
+
+    Attributes:
+        name: Name.
+        function: Index of the function.
+        spans: Spans of the occurrences.
+        shorthand: Spans of JavaScript shorthand properties (``{x}`` → ``{x: new}``).
+    """
 
     name: str
     function: int
     spans: list[tuple[int, int]] = field(default_factory=list)
-    shorthand: list[tuple[int, int]] = field(default_factory=list)  # JS: {x} -> {x: nuovo}
+    shorthand: list[tuple[int, int]] = field(default_factory=list)
 
     @property
     def first(self) -> int:
+        """Start of the first occurrence."""
         return min(s for s, _ in [*self.spans, *self.shorthand])
 
 
-# ---------------------------------------------------------------------- Python (libcst)
 def _python_spans(
     assignments: list[Any], span: Callable[[Any], tuple[int, int]]
 ) -> list[tuple[int, int]] | None:
-    """Intervalli di un gruppo di assegnazioni e dei loro usi; ``None`` se il gruppo contiene
-    altro che nomi e parametri (``import``, ``def``, ``class``, nomi in stringhe)."""
+    """Returns the spans of a group of assignments and of their uses.
+
+    Args:
+        assignments: libcst assignments of the same name.
+        span: Function that gives the span of a node.
+
+    Returns:
+        The sorted spans, or ``None`` if the group contains anything other than names and
+        parameters (``import``, ``def``, ``class``, names in strings).
+    """
     import libcst as cst
 
     spans: list[tuple[int, int]] = []
@@ -79,7 +96,17 @@ def _python_spans(
 
 
 def python_candidates(code: str, entry_point: str | None) -> list[Candidate]:
-    """Gruppi rinominabili di uno scope di funzione."""
+    """Returns the renamable groups of the function scopes of Python code.
+
+    Code that does not parse makes ``ast.parse`` raise ``SyntaxError``.
+
+    Args:
+        code: Python code.
+        entry_point: Name never to rename.
+
+    Returns:
+        The candidates, in order of first occurrence.
+    """
     import libcst as cst
     from libcst.metadata import FunctionScope, MetadataWrapper, PositionProvider, ScopeProvider
 
@@ -97,6 +124,7 @@ def python_candidates(code: str, entry_point: str | None) -> list[Candidate]:
         line_starts.append(line_starts[-1] + len(line))
 
     def span(node: Any) -> tuple[int, int]:
+        """Returns the character span of a libcst node."""
         rng = positions[node]
         return (
             line_starts[rng.start.line - 1] + rng.start.column,
@@ -111,7 +139,6 @@ def python_candidates(code: str, entry_point: str | None) -> list[Candidate]:
             continue
         seen.add(id(scope))
         function_index += 1
-        # Funzioni con locals/vars/eval/exec (anche annidate): nessuna rinomina.
         if _PY_DYNAMIC_CALL.search(wrapper.module.code_for_node(scope.node)):
             continue
         groups: dict[str, list[Any]] = defaultdict(list)
@@ -132,12 +159,20 @@ def python_candidates(code: str, entry_point: str | None) -> list[Candidate]:
     return sorted(out, key=lambda c: (c.first, c.name))
 
 
-# ---------------------------------------------------------------------- tree-sitter
 _TS_IDENT = "identifier"
 
 
 def _cpp_declarator_names(node: Node | None) -> list[Node]:
-    """Identificatori dichiarati da un dichiaratore C++ (puntatori, riferimenti, array)."""
+    """Returns the identifiers declared by a C++ declarator (pointers, references, arrays).
+
+    A function declarator declares no variable.
+
+    Args:
+        node: Declarator node.
+
+    Returns:
+        The identifier nodes.
+    """
     out: list[Node] = []
     while node is not None:
         if node.type == "identifier":
@@ -145,7 +180,7 @@ def _cpp_declarator_names(node: Node | None) -> list[Node]:
         if node.type == "structured_binding_declarator":
             return [c for c in node.named_children if c.type == "identifier"]
         if node.type == "function_declarator":
-            return []  # dichiarazione di funzione, non una variabile
+            return []
         nxt = node.child_by_field_name("declarator")
         if nxt is None:
             nxt = next((c for c in node.named_children if c.type.endswith("declarator")), None)
@@ -156,7 +191,14 @@ def _cpp_declarator_names(node: Node | None) -> list[Node]:
 
 
 def _js_pattern_names(node: Node | None) -> list[Node]:
-    """Identificatori legati da un pattern JavaScript (parametri, destrutturazioni)."""
+    """Returns the identifiers bound by a JavaScript pattern (parameters, destructuring).
+
+    Args:
+        node: Pattern node.
+
+    Returns:
+        The identifier nodes.
+    """
     if node is None:
         return []
     if node.type in ("identifier", "shorthand_property_identifier_pattern"):
@@ -176,6 +218,7 @@ _JAVA_NAMED = frozenset(
 
 
 def _java_declared(node: Node) -> list[Node]:
+    """Returns the Java parameters and local variables declared by a node."""
     t = node.type
     parent = node.parent.type if node.parent is not None else ""
     if t in _JAVA_NAMED or (
@@ -193,6 +236,7 @@ def _java_declared(node: Node) -> list[Node]:
 
 
 def _cpp_declared(node: Node) -> list[Node]:
+    """Returns the C++ parameters and local variables declared by a node."""
     if node.type in ("parameter_declaration", "optional_parameter_declaration", "for_range_loop"):
         return _cpp_declarator_names(node.child_by_field_name("declarator"))
     if node.type == "declaration":
@@ -205,6 +249,7 @@ def _cpp_declared(node: Node) -> list[Node]:
 
 
 def _js_declared(node: Node) -> list[Node]:
+    """Returns the JavaScript parameters and local variables declared by a node."""
     t = node.type
     if t == "formal_parameters":
         return _js_pattern_names(node)
@@ -222,13 +267,19 @@ _DECLARED = {Language.JAVA: _java_declared, Language.CPP: _cpp_declared,
 
 
 def _declared(fn: Node, lang: Language) -> list[Node]:
-    """Identificatori dichiarati come parametri o variabili locali dentro una funzione."""
+    """Returns the identifiers declared as parameters or local variables inside a function.
+
+    Args:
+        fn: Function node.
+        lang: Language (Java, C++ or JavaScript).
+
+    Returns:
+        The identifier nodes.
+    """
     collect = _DECLARED[Language(lang)]
     return [n for node in iter_nodes(fn) for n in collect(node)]
 
 
-# Genitori di un identificatore che non è un uso della variabile (membro, nome qualificato,
-# etichetta, dichiarazione di funzione o classe).
 _BLOCKED_PARENTS = {
     Language.JAVA: frozenset({
         "method_reference", "scoped_identifier", "labeled_statement", "break_statement",
@@ -244,7 +295,6 @@ _BLOCKED_PARENTS = {
         "continue_statement", "generator_function_declaration", "function_expression", "class",
     }),
 }  # fmt: skip
-# (genitore, campo): il nome del membro o della funzione chiamata.
 _BLOCKED_FIELDS = {
     Language.JAVA: (("field_access", "field"), ("method_invocation", "name")),
     Language.CPP: (("call_expression", "function"),),
@@ -253,8 +303,18 @@ _BLOCKED_FIELDS = {
 
 
 def _blocked_position(node: Node, lang: Language) -> bool:
-    """Occorrenza di un identificatore che non è un uso della variabile (membro, nome
-    qualificato, etichetta, funzione chiamata)."""
+    """Tells whether an identifier occurrence is not a use of the variable.
+
+    That is a member, a qualified name, a label, a function or class declaration (by parent
+    type), or the name of a member or of a called function (by parent and field).
+
+    Args:
+        node: Identifier node.
+        lang: Language.
+
+    Returns:
+        ``True`` if the position is blocked.
+    """
     parent = node.parent
     if parent is None:
         return False
@@ -274,14 +334,26 @@ _OCCURRENCE_TYPES = frozenset(
 def ts_candidates(
     code: str, lang: Language, parsers: Any, entry_point: str | None
 ) -> list[Candidate]:
-    """Candidati delle funzioni più esterne (Java, C++, JavaScript)."""
+    """Returns the candidates of the outermost functions (Java, C++, JavaScript).
+
+    Names visible outside the functions (fields, globals, classes, imports, macros) are never
+    renamed.
+
+    Args:
+        code: Code.
+        lang: Language.
+        parsers: Parser service.
+        entry_point: Name never to rename.
+
+    Returns:
+        The candidates, in order of first occurrence.
+    """
     root = parsers.parse(code, lang).root_node
     to_char = byte_to_char(code)
     functions = outermost_functions(root, lang)
     inside: set[int] = set()
     for fn in functions:
         inside.update(n.id for n in iter_nodes(fn))
-    # Nomi visibili fuori dalle funzioni (campi, globali, classi, import, macro): mai rinominati.
     outer = {
         n.text.decode("utf-8")
         for n in iter_nodes(root)
@@ -322,7 +394,15 @@ def ts_candidates(
 
 
 def rewrite(code: str, renames: list[tuple[Candidate, str]]) -> str:
-    """Applica le rinomine (dal fondo del codice verso l'inizio)."""
+    """Applies the renames, from the end of the code towards the start.
+
+    Args:
+        code: Code.
+        renames: Candidates and their new names.
+
+    Returns:
+        The new code.
+    """
     edits: list[tuple[int, int, str]] = []
     for cand, new in renames:
         edits.extend((s, e, new) for s, e in cand.spans)
@@ -335,13 +415,22 @@ def rewrite(code: str, renames: list[tuple[Candidate, str]]) -> str:
 
 @ATTACKS.register("T1.4")
 class RenameAttack(Attack):
-    """T1.4: rinomina di una frazione ``ratio`` dei candidati con nomi ``name_kind``."""
+    """T1.4: renaming of a fraction ``ratio`` of the candidates with ``name_kind`` names."""
 
     attack_id: ClassVar[str] = "T1.4"
     group: ClassVar[str] = "T1"
     needs_pools: ClassVar[bool] = True
 
     def __init__(self, params: dict[str, Any]) -> None:
+        """Initializes the attack and checks the parameters.
+
+        Args:
+            params: ``ratio`` and ``name_kind``.
+
+        Raises:
+            ConfigError: If ``ratio`` is not in (0, 1] or ``name_kind`` is not ``random`` or
+                ``natural``.
+        """
         super().__init__(params)
         if not 0 < float(self.params.get("ratio", 0)) <= 1:
             raise ConfigError("T1.4: ratio must be in (0, 1]")
@@ -349,6 +438,20 @@ class RenameAttack(Attack):
             raise ConfigError("T1.4: name_kind must be random or natural")
 
     def apply(self, code: str, language: Language, ctx: AttackContext) -> AttackOutcome:
+        """Renames a fraction of the candidates of a sample.
+
+        Args:
+            code: Code of the sample.
+            language: Language.
+            ctx: Context of the attack (parsers, seeded generator, pools, problem).
+
+        Returns:
+            The outcome; ``TOOL_ERROR`` with the original code if the Python code does not parse
+            before or after, or if the renamed code no longer parses.
+
+        Raises:
+            ConfigError: If ``name_kind`` is ``natural`` and the name pool is empty.
+        """
         lang = Language(language)
         entry = ctx.problem.entry_point if ctx.problem is not None else None
         kind = str(self.params["name_kind"])

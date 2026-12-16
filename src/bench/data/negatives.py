@@ -1,14 +1,15 @@
-"""Integrazione dei negativi umani con campionamento stratificato (SPEC §10.4, ADR-004).
+"""Integration of the human negatives with stratified sampling (SPEC §10.4, ADR-004).
 
-Decisioni dell'utente (3 ottobre 2026):
+Decisions of the user (3 October 2026):
 
-- la distribuzione di riferimento è quella delle righe dei negativi umani **nativi** della
-  stessa parte (sviluppo o test) e dello stesso linguaggio;
-- i candidati si scelgono per decili di quella distribuzione; se un decile non ha
-  abbastanza candidati si prende dai decili adiacenti e lo spostamento si registra;
-- il seme deriva da ``derive_seed`` (SPEC §18).
+- the reference distribution is that of the lines of the **native** human negatives of the
+  same split (development or test) and of the same language;
+- the candidates are chosen by deciles of that distribution; if a decile does not have enough
+  candidates, they are taken from the adjacent deciles and the move is recorded;
+- the seed derives from ``derive_seed`` (SPEC §18).
 
-Le righe di riferimento e dei candidati si contano allo stesso modo (``function_loc``).
+The lines of the reference and of the candidates are counted in the same way
+(``function_loc``).
 """
 
 from __future__ import annotations
@@ -27,19 +28,30 @@ from bench.domain.errors import DataError
 
 
 def code_fingerprint(code: str) -> str:
-    """Impronta del codice indipendente da spazi e a capo (per la deduplicazione)."""
+    """Returns a fingerprint of the code independent of spaces and newlines (for deduplication).
+
+    Args:
+        code: Code.
+
+    Returns:
+        The fingerprint.
+    """
     return xxhash.xxh3_64_hexdigest(" ".join(code.split()).encode("utf-8"))
 
 
 def deduplicate(
     candidates: Iterable[Candidate], exclude: Iterable[str] = ()
 ) -> tuple[list[Candidate], int]:
-    """Toglie i duplicati (stessa impronta) e i candidati uguali a codice da escludere.
+    """Removes the duplicates (same fingerprint) and the candidates equal to code to exclude.
 
-    A parità di impronta resta il candidato con la chiave minore (deterministico).
+    With the same fingerprint, the candidate with the smallest key stays (deterministic).
+
+    Args:
+        candidates: Candidates.
+        exclude: Fingerprints of the code to exclude.
 
     Returns:
-        I candidati rimasti, ordinati per chiave, e quanti ne sono stati tolti.
+        The remaining candidates, sorted by key, and how many were removed.
     """
     seen = set(exclude)
     kept: list[Candidate] = []
@@ -55,9 +67,16 @@ def deduplicate(
 
 
 def largest_remainder(weights: Sequence[float], n: int) -> list[int]:
-    """Ripartisce ``n`` unità in proporzione ai pesi (metodo dei resti maggiori).
+    """Splits ``n`` units in proportion to the weights (largest remainder method).
 
-    A parità di resto vince l'indice minore.
+    With equal remainders, the smallest index wins.
+
+    Args:
+        weights: Weights.
+        n: Units to split.
+
+    Returns:
+        The units of each weight; all zero if ``n`` or the total weight is not positive.
     """
     total = float(sum(weights))
     if n <= 0 or total <= 0:
@@ -72,7 +91,17 @@ def largest_remainder(weights: Sequence[float], n: int) -> list[int]:
 
 @dataclass
 class SampleResult:
-    """Esito del campionamento."""
+    """Outcome of the sampling.
+
+    Attributes:
+        selected: Selected candidates, sorted by key.
+        moved: Candidates taken from an adjacent group.
+        edges: Upper edges of the groups; the last one is the maximum of the reference.
+        targets: Target of each group.
+        available: Candidates available in each group.
+        taken: Candidates taken from each own group.
+        details: Further diagnostics.
+    """
 
     selected: list[Candidate]
     moved: int
@@ -83,11 +112,11 @@ class SampleResult:
     details: dict[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
-        """Diagnostica per il manifest."""
+        """Returns the diagnostics for the manifest."""
         return {
             "selected": len(self.selected),
             "moved_between_bins": self.moved,
-            "bin_upper_edges": self.edges,  # l'ultimo è il massimo del riferimento
+            "bin_upper_edges": self.edges,
             "bin_targets": self.targets,
             "bin_available": self.available,
             "bin_taken": self.taken,
@@ -96,22 +125,37 @@ class SampleResult:
 
 
 class StratifiedSampler:
-    """Campionamento stratificato per quantili delle righe di un riferimento.
+    """Stratified sampling by quantiles of the lines of a reference.
 
-    I gruppi sono delimitati dai quantili del riferimento e, agli estremi, dal suo minimo e
-    dal suo massimo: un candidato fuori da ``[min, max]`` non appartiene a nessun quantile
-    e non viene scelto (contato in ``out_of_range``).
+    The groups are delimited by the quantiles of the reference and, at the ends, by its minimum
+    and its maximum: a candidate outside ``[min, max]`` belongs to no quantile and is not chosen
+    (counted in ``out_of_range``).
 
-    Args:
-        n_bins: numero di quantili (10 = decili). Soglie ripetute (valori discreti) si
-            fondono, quindi i gruppi effettivi possono essere meno di ``n_bins``.
+    Attributes:
+        n_bins: Number of quantiles.
     """
 
     def __init__(self, n_bins: int = 10) -> None:
+        """Initializes the sampler.
+
+        Args:
+            n_bins: Number of quantiles (10 = deciles). Repeated edges (discrete values) merge,
+                so the actual groups can be fewer than ``n_bins``.
+        """
         self.n_bins = n_bins
 
     def edges(self, reference: Sequence[int]) -> list[float]:
-        """Soglie superiori dei gruppi; l'ultima è il massimo del riferimento."""
+        """Returns the upper edges of the groups; the last one is the maximum of the reference.
+
+        Args:
+            reference: Lines of the reference.
+
+        Returns:
+            The sorted distinct edges.
+
+        Raises:
+            DataError: If the reference is empty.
+        """
         if not reference:
             raise DataError("stratified sampling needs a non-empty reference")
         qs = [i / self.n_bins for i in range(1, self.n_bins)]
@@ -120,7 +164,16 @@ class StratifiedSampler:
 
     @staticmethod
     def bin_of(edges: Sequence[float], low: float, loc: float) -> int | None:
-        """Gruppo di un valore (``edges[i-1] < loc <= edges[i]``), ``None`` se fuori campo."""
+        """Returns the group of a value (``edges[i-1] < loc <= edges[i]``).
+
+        Args:
+            edges: Upper edges of the groups.
+            low: Minimum of the reference.
+            loc: Value.
+
+        Returns:
+            The index of the group, or ``None`` if out of range.
+        """
         if loc < low or loc > edges[-1]:
             return None
         return bisect.bisect_left(edges, loc)
@@ -128,10 +181,19 @@ class StratifiedSampler:
     def sample(
         self, reference: Sequence[int], candidates: Sequence[Candidate], n: int, seed: int
     ) -> SampleResult:
-        """Sceglie ``n`` candidati con la distribuzione di righe del riferimento.
+        """Chooses ``n`` candidates with the line distribution of the reference.
+
+        Args:
+            reference: Lines of the reference.
+            candidates: Candidates.
+            n: Number to choose.
+            seed: Sampling seed.
+
+        Returns:
+            The outcome of the sampling.
 
         Raises:
-            DataError: se i candidati nel campo del riferimento sono meno di ``n``.
+            DataError: If the candidates in the range of the reference are fewer than ``n``.
         """
         edges = self.edges(reference)
         low = float(min(reference))
@@ -142,7 +204,7 @@ class StratifiedSampler:
         ref_counts = [0] * n_groups
         for loc in reference:
             group = self.bin_of(edges, low, loc)
-            assert group is not None  # il riferimento è nel proprio campo per costruzione
+            assert group is not None
             ref_counts[group] += 1
         targets = largest_remainder(ref_counts, n)
 
@@ -173,7 +235,7 @@ class StratifiedSampler:
             deficit = targets[group] - taken[group]
             while deficit > 0:
                 donor = self._nearest_donor(group, cursor, pools)
-                if donor is None:  # impossibile: in_range >= n
+                if donor is None:
                     raise DataError("stratified sampling: no donor group left")
                 selected.append(pools[donor][cursor[donor]])
                 cursor[donor] += 1
@@ -185,7 +247,17 @@ class StratifiedSampler:
 
     @staticmethod
     def _nearest_donor(group: int, cursor: list[int], pools: list[list[Candidate]]) -> int | None:
-        """Gruppo adiacente più vicino con candidati residui (a parità, quello inferiore)."""
+        """Returns the nearest adjacent group with candidates left (ties: the lower one).
+
+        Args:
+            group: Group in deficit.
+            cursor: Candidates already taken from each group.
+            pools: Shuffled candidates of each group.
+
+        Returns:
+            The donor group, or ``None`` (impossible when there are at least ``n`` candidates
+            in range).
+        """
         for distance in range(1, len(pools)):
             for other in (group - distance, group + distance):
                 if 0 <= other < len(pools) and cursor[other] < len(pools[other]):
@@ -194,7 +266,18 @@ class StratifiedSampler:
 
 
 def ks_statistic(a: Sequence[float], b: Sequence[float]) -> float:
-    """Statistica di Kolmogorov–Smirnov a due campioni (massima distanza fra le ripartizioni)."""
+    """Returns the two-sample Kolmogorov–Smirnov statistic (maximum distance between the CDFs).
+
+    Args:
+        a: First sample.
+        b: Second sample.
+
+    Returns:
+        The statistic.
+
+    Raises:
+        DataError: If a sample is empty.
+    """
     x, y = np.sort(np.asarray(a, dtype=float)), np.sort(np.asarray(b, dtype=float))
     if not len(x) or not len(y):
         raise DataError("KS statistic needs two non-empty samples")

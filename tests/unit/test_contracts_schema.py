@@ -1,4 +1,4 @@
-"""Test delle dataclass di contratto (SPEC §5.1)."""
+"""Tests of the contract dataclasses (SPEC §5.1)."""
 
 from __future__ import annotations
 
@@ -19,6 +19,14 @@ from bench_contracts.schema import MAX_ERROR_CHARS
 
 
 def _request(**overrides: object) -> WorkerRequest:
+    """Builds a valid STONE embedding request, with some fields replaced.
+
+    Args:
+        **overrides: Fields to add or replace.
+
+    Returns:
+        The request, built with ``WorkerRequest.from_dict``.
+    """
     data: dict[str, object] = {
         "schema_version": SCHEMA_VERSION,
         "op": WorkerOp.EMBED,
@@ -41,6 +49,7 @@ def _request(**overrides: object) -> WorkerRequest:
 
 
 def test_request_roundtrip_through_json() -> None:
+    """Checks that a request survives a round trip through JSON and has the right version."""
     req = _request()
     again = WorkerRequest.from_dict(json.loads(json.dumps(req.to_dict())))
     assert again == req
@@ -48,16 +57,19 @@ def test_request_roundtrip_through_json() -> None:
 
 
 def test_request_wrong_version_rejected() -> None:
+    """Checks that a request with another schema version is rejected."""
     with pytest.raises(ContractError):
         _request(schema_version="0.9").check_version()
 
 
 def test_unknown_field_rejected() -> None:
+    """Checks that an unknown field is rejected."""
     with pytest.raises(ContractError, match="unknown"):
         _request(extra_field=1)
 
 
 def test_missing_field_rejected() -> None:
+    """Checks that a missing field is rejected."""
     data = _request().to_dict()
     del data["key"]
     with pytest.raises(ContractError, match="missing"):
@@ -65,6 +77,7 @@ def test_missing_field_rejected() -> None:
 
 
 def test_item_roundtrip() -> None:
+    """Checks that a worker item survives a round trip through JSON."""
     item = WorkerItem(
         item_id="p1",
         language="python",
@@ -79,6 +92,7 @@ def test_item_roundtrip() -> None:
 
 
 def test_result_defaults_and_error_truncation() -> None:
+    """Checks the defaults of a worker result and the truncation of a long error."""
     res = WorkerResult.from_dict(
         {
             "item_id": "p1",
@@ -99,6 +113,7 @@ def test_result_defaults_and_error_truncation() -> None:
 
 
 def test_status_constants() -> None:
+    """Checks the sets of embedding statuses, detection statuses and worker operations."""
     assert {"OK", "PARTIAL", "FAILED", "NOT_APPLICABLE"} == EmbedStatus.ALL
     assert {"OK", "FAILED", "NOT_APPLICABLE"} == DetectStatus.ALL
     assert {"embed", "detect"} == WorkerOp.ALL

@@ -1,6 +1,9 @@
-"""MBPP+ (EvalPlus v0.2.0): 378 problemi Python di L1 (cluster_info §8.1).
+"""MBPP+ (EvalPlus v0.2.0): 378 Python problems of L1 (cluster_info §8.1).
 
-I negativi umani dei problemi MBPP sono le soluzioni originali (loader ``mbpp_original``).
+The human negatives of the MBPP problems are the original solutions (loader ``mbpp_original``).
+
+Attributes:
+    FIELDS: Required fields of each row.
 """
 
 from __future__ import annotations
@@ -19,7 +22,7 @@ FIELDS = ("task_id", "prompt", "entry_point", "canonical_solution")
 
 @LOADERS.register("mbppplus")
 class MbppPlusLoader(DatasetLoader):
-    """Legge ``MbppPlus-v0.2.0.jsonl`` direttamente (mai dalla cache di EvalPlus)."""
+    """Reads ``MbppPlus-v0.2.0.jsonl`` directly (never from the cache of EvalPlus)."""
 
     name: ClassVar[str] = "mbppplus"
     levels: ClassVar[frozenset[Level]] = frozenset({Level.L1})
@@ -27,11 +30,17 @@ class MbppPlusLoader(DatasetLoader):
     contamination_risk: ClassVar[bool] = False
 
     def _rows(self) -> list[dict[str, Any]]:
+        """Reads the rows of the file, checking fields and count."""
         rows = read_jsonl(self.spec.file("data"), FIELDS)
         check_rows(self.spec, "data", len(rows))
         return rows
 
     def load_problems(self, language: Language) -> list[Problem]:
+        """Loads the 378 problems.
+
+        The prompt is only text: the model generates the whole function, so
+        ``loc_to_generate`` counts the whole canonical solution.
+        """
         lang = self._check_language(language)
         return [
             Problem(
@@ -45,7 +54,6 @@ class MbppPlusLoader(DatasetLoader):
                 canonical_solution=row["canonical_solution"],
                 test_ref=row["task_id"],
                 contamination_risk=self.contamination_risk,
-                # Il prompt è solo testo: il modello genera l'intera funzione.
                 loc_to_generate=count_code_lines(
                     row["canonical_solution"], lang, parsers=self.parsers
                 ),
@@ -54,6 +62,9 @@ class MbppPlusLoader(DatasetLoader):
         ]
 
     def load_human_negatives(self, language: Language) -> list[CodeSample]:
-        """MBPP+ non fornisce negativi propri: vengono da ``mbpp_original`` (SPEC §10.1)."""
+        """Returns no negative: MBPP+ has none of its own, they come from ``mbpp_original``.
+
+        SPEC §10.1.
+        """
         self._check_language(language)
         return []

@@ -1,22 +1,22 @@
-"""Avanzamento dei worker in corso: campioni fatti e mancanti per esecuzione (``_runs``).
+"""Progress of the running workers: samples done and missing per run (``_runs``).
 
-Uso (con bench-core, nodo di login, nessun job; legge soltanto):
-    python scripts/progress.py                         # esecuzioni toccate nelle ultime 24 ore
-    python scripts/progress.py --method acw --stage watermark   # con un filtro: di qualunque data
+Usage (with bench-core, login node, no job; read only):
+    python scripts/progress.py                         # runs touched in the last 24 hours
+    python scripts/progress.py --method acw --stage watermark   # with a filter: of any date
     python scripts/progress.py --method acw --stage watermark
-    python scripts/progress.py --hours 0 --incomplete  # tutte quelle non finite, di qualunque data
+    python scripts/progress.py --hours 0 --incomplete  # all the unfinished ones, of any date
 
-Per ogni cartella ``_runs/<fase>/<metodo>/.../<livello>_<linguaggio>_<parte>`` con ``items.jsonl``:
+For each folder ``_runs/<stage>/<method>/.../<level>_<language>_<split>`` with ``items.jsonl``:
 
-- attesi: un risultato per item, o ``n`` per gli item che generano da un prompt (``embed`` con
-  ``prompt_messages``);
-- fatti: risultati distinti per ``(item_id, sample_index)`` in ``results.jsonl`` (le righe
-  ripetute dopo una ripresa contano una volta);
-- secondi per campione (mediana di ``elapsed_s``), stima del tempo che manca con un worker e ora
-  dell'ultima scrittura (UTC): se è vecchia mentre il job risulta in esecuzione, il worker è fermo.
+- expected: one result per item, or ``n`` for the items that generate from a prompt (``embed``
+  with ``prompt_messages``);
+- done: distinct results per ``(item_id, sample_index)`` in ``results.jsonl`` (the lines repeated
+  after a resume count once);
+- seconds per sample (median of ``elapsed_s``), estimate of the time left with one worker, and
+  time of the last write (UTC): if it is old while the job is running, the worker is stuck.
 
-L'artefatto della fase si scrive solo alla fine: un'esecuzione al 100% non è ancora ``DONE`` finché
-il job non ha finito.
+The artifact of the stage is written only at the end: a run at 100% is not ``DONE`` yet until the
+job has finished.
 """
 
 from __future__ import annotations
@@ -34,6 +34,14 @@ from bench.config.builder import load_experiment
 
 
 def expected(items_path: Path) -> int:
+    """Counts the expected results of a run.
+
+    Args:
+        items_path: ``items.jsonl`` of the run.
+
+    Returns:
+        One per item, or ``n`` for the items with ``prompt_messages``.
+    """
     total = 0
     with items_path.open(encoding="utf-8") as handle:
         for line in handle:
@@ -45,7 +53,17 @@ def expected(items_path: Path) -> int:
 
 
 def done(results_path: Path) -> tuple[int, float | None]:
-    """Risultati distinti e mediana dei secondi per campione."""
+    """Counts the distinct results of a run and the median seconds per sample.
+
+    A last line that does not parse (being written by the worker) is skipped.
+
+    Args:
+        results_path: ``results.jsonl`` of the run.
+
+    Returns:
+        The number of distinct ``(item_id, sample_index)`` and the median of ``elapsed_s``
+        (``None`` without results).
+    """
     if not results_path.is_file():
         return 0, None
     last: dict[tuple[Any, Any], float] = {}
@@ -55,7 +73,7 @@ def done(results_path: Path) -> tuple[int, float | None]:
                 continue
             try:
                 row = json.loads(line)
-            except json.JSONDecodeError:  # ultima riga a metà mentre il worker scrive
+            except json.JSONDecodeError:
                 continue
             last[(row.get("item_id", i), row.get("sample_index"))] = float(
                 row.get("elapsed_s") or 0.0
@@ -64,11 +82,26 @@ def done(results_path: Path) -> tuple[int, float | None]:
 
 
 def _hms(seconds: float) -> str:
+    """Formats seconds as hours and minutes, such as ``3h05``.
+
+    Args:
+        seconds: Seconds.
+
+    Returns:
+        The text.
+    """
     h, rest = divmod(int(seconds), 3600)
     return f"{h}h{rest // 60:02d}"
 
 
 def main() -> int:
+    """Prints the progress of the selected runs.
+
+    The ``--method`` filter matches the second part of ``_runs/<stage>/<method>/...``.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--stage", default="", help="es. watermark, detect, attack")
     parser.add_argument("--method", default="", help="es. acw, sweet")
@@ -89,7 +122,7 @@ def main() -> int:
     for items in sorted(base.rglob("items.jsonl")):
         run = items.parent
         rel = run.relative_to(runs)
-        if args.method and rel.parts[1:2] != (args.method,):  # _runs/<fase>/<metodo>/...
+        if args.method and rel.parts[1:2] != (args.method,):
             continue
         results = run / "results.jsonl"
         stamp = (results if results.is_file() else items).stat().st_mtime

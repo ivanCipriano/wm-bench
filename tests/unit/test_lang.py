@@ -1,4 +1,4 @@
-"""Test di parser, conteggio delle righe ed estrazione di funzioni (SPEC §10.3)."""
+"""Tests of the parsers, the line count and the extraction of functions (SPEC §10.3)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,11 @@ from bench.lang.parsers import default_parsers
 
 
 def test_python_comments_blank_lines_and_docstrings() -> None:
+    """Checks that comments, blank lines and docstrings are not counted as lines of code.
+
+    The lines of code are the import, the ``def``, the two lines of ``s =``, the ``return``,
+    the ``class`` and ``y = 1``.
+    """
     code = '''"""Docstring del modulo."""
 import os  # commento in coda
 
@@ -35,11 +40,11 @@ class A:
 
     y = 1
 '''
-    # Righe di codice: import, def, s = (2 righe), return, class, y = 1.
     assert count_code_lines(code, Language.PYTHON) == 7
 
 
 def test_python_region_to_generate() -> None:
+    """Checks the count of the lines to generate after the prompt."""
     prompt = 'def add(a, b):\n    """Somma."""\n'
     solution = "    # commento\n    c = a + b\n\n    return c\n"
     assert prompt_line_count(prompt) == 2
@@ -59,10 +64,21 @@ def test_python_region_to_generate() -> None:
     ],
 )
 def test_other_languages(lang: Language, code: str, expected: int) -> None:
+    """Checks the count of the lines of code in Java, C++ and JavaScript.
+
+    Args:
+        lang: Language of the code.
+        code: Code with comments and blank lines.
+        expected: Expected number of lines of code.
+    """
     assert count_code_lines(code, lang) == expected
 
 
 def test_function_loc_ignores_boilerplate() -> None:
+    """Checks that the lines of the functions leave out imports and classes around them.
+
+    Without functions, the whole file counts.
+    """
     java = (
         "import java.util.*;\n\nclass Solution {\n"
         "    public int f(int x) {\n        return x + 1;\n    }\n}\n"
@@ -70,15 +86,17 @@ def test_function_loc_ignores_boilerplate() -> None:
     assert function_loc(java, Language.JAVA) == 3
     py = "from typing import List\n\n\ndef f(x):\n    '''doc'''\n    return x\n"
     assert function_loc(py, Language.PYTHON) == 2
-    assert function_loc("x = 1\ny = 2\n", Language.PYTHON) == 2  # nessuna funzione: tutto il file
+    assert function_loc("x = 1\ny = 2\n", Language.PYTHON) == 2
 
 
 def test_javascript_arrow_functions_count_as_functions() -> None:
+    """Checks that JavaScript arrow functions count as functions."""
     code = "const add = (a, b) => {\n  return a + b;\n};\nconsole.log(add(1, 2));\n"
     assert function_loc(code, Language.JAVASCRIPT) == 3
 
 
 def test_standalone_java_method_needs_wrapper() -> None:
+    """Checks that an isolated Java method is parsed in a wrapper, and broken code is not."""
     method = "public int f(int x) {\n    return x;\n}"
     assert parse_standalone(method, Language.JAVA) is not None
     assert standalone_function_loc(method, Language.JAVA) == 3
@@ -86,6 +104,7 @@ def test_standalone_java_method_needs_wrapper() -> None:
 
 
 def test_extract_cpp_functions_skips_broken_ones() -> None:
+    """Checks that C++ functions and methods are extracted, without the broken ones."""
     source = (
         "#include <cstdio>\n"
         "int a(int x) {\n  return x;\n}\n"
@@ -99,6 +118,7 @@ def test_extract_cpp_functions_skips_broken_ones() -> None:
 
 
 def test_parser_service_is_shared_and_detects_errors() -> None:
+    """Checks that the default parsers are shared and detect syntax errors."""
     parsers = default_parsers()
     assert parsers is default_parsers()
     assert parsers.has_error("def f(:\n", Language.PYTHON)

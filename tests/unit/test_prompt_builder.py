@@ -1,4 +1,9 @@
-"""Test di PromptBuilder: system prompt bloccato e template approvati (ADR-006)."""
+"""Tests of ``PromptBuilder``: locked system prompt and approved templates (ADR-006).
+
+Attributes:
+    SYSTEM: Approved text of the system prompt.
+    NAMES: Name and fence tag of each language.
+"""
 
 from __future__ import annotations
 
@@ -32,6 +37,14 @@ NAMES = {
 
 @pytest.fixture
 def problems(cfg: ExperimentConfig) -> list[Problem]:
+    """Returns the first ``tiny`` problem of each dataset and language of L1.
+
+    Args:
+        cfg: Real configuration.
+
+    Returns:
+        The problems.
+    """
     build_tiny_datasets(cfg.paths.datasets)
     t = tiny_config(cfg)
     out = HumanEvalPlusLoader(t.datasets["humanevalplus"]).load_problems(Language.PYTHON)[:1]
@@ -43,17 +56,35 @@ def problems(cfg: ExperimentConfig) -> list[Problem]:
 
 
 def test_system_prompt_is_the_approved_text(cfg: ExperimentConfig) -> None:
+    """Checks that the system prompt is the approved text.
+
+    Args:
+        cfg: Real configuration.
+    """
     builder = PromptBuilder.from_config(cfg.prompt)
     assert builder.system_prompt == SYSTEM
 
 
 def test_system_prompt_is_locked(cfg: ExperimentConfig) -> None:
+    """Checks that a system prompt with another hash raises ``ConfigError``.
+
+    Args:
+        cfg: Real configuration.
+    """
     changed = cfg.prompt.model_copy(update={"system_prompt_sha256": "0" * 64})
     with pytest.raises(ConfigError, match="must not change"):
         PromptBuilder.from_config(changed)
 
 
 def test_messages_and_verbatim_prompt(cfg: ExperimentConfig, problems: list[Problem]) -> None:
+    """Checks the messages and the user prompt.
+
+    The prompt of the dataset is copied word for word, inside the block of the language.
+
+    Args:
+        cfg: Real configuration.
+        problems: One problem per dataset and language of L1.
+    """
     builder = PromptBuilder.from_config(cfg.prompt)
     for problem in problems:
         messages = builder.build(problem)
@@ -63,12 +94,17 @@ def test_messages_and_verbatim_prompt(cfg: ExperimentConfig, problems: list[Prob
         assert user.startswith(f"Complete the following {name} code.\n")
         assert f"the tests call `{problem.entry_point}` by name." in user
         assert f"in a single ```{fence} code block." in user
-        # Prompt del dataset parola per parola, dentro il blocco del linguaggio.
         assert f"```{fence}\n{problem.prompt_text}```" in user
         assert user.endswith("```")
 
 
 def test_same_structure_in_all_templates(cfg: ExperimentConfig, problems: list[Problem]) -> None:
+    """Checks that all templates have the same text, apart from prompt, names and language.
+
+    Args:
+        cfg: Real configuration.
+        problems: One problem per dataset and language of L1.
+    """
     builder = PromptBuilder.from_config(cfg.prompt)
     shapes = set()
     for problem in problems:
@@ -82,6 +118,14 @@ def test_same_structure_in_all_templates(cfg: ExperimentConfig, problems: list[P
 
 
 def test_hashes_cover_system_and_templates(cfg: ExperimentConfig) -> None:
+    """Checks that the hashes cover the system prompt and every template.
+
+    The Level 2 templates were approved on 13 October 2026; the Level 3 ones await approval
+    after the pilot (M13).
+
+    Args:
+        cfg: Real configuration.
+    """
     hashes = PromptBuilder.from_config(cfg.prompt).prompt_hashes()
     assert set(hashes) == {
         "system.txt",
@@ -90,12 +134,10 @@ def test_hashes_cover_system_and_templates(cfg: ExperimentConfig) -> None:
         "humanevalpack_java.j2",
         "humanevalpack_cpp.j2",
         "humanevalpack_javascript.j2",
-        # Livello 2 (approvati il 13 ottobre 2026)
         "codenet_python.j2",
         "codenet_java.j2",
         "codenet_cpp.j2",
         "codenet_javascript.j2",
-        # Livello 3 (in attesa di approvazione dopo il pilota, M13)
         "classeval_python.j2",
         "codesearchnet_python.j2",
         "codesearchnet_java.j2",
@@ -106,6 +148,12 @@ def test_hashes_cover_system_and_templates(cfg: ExperimentConfig) -> None:
 
 
 def test_missing_template_or_entry_point(cfg: ExperimentConfig, problems: list[Problem]) -> None:
+    """Checks that an unknown dataset or a missing entry point raise ``ConfigError``.
+
+    Args:
+        cfg: Real configuration.
+        problems: One problem per dataset and language of L1.
+    """
     builder = PromptBuilder.from_config(cfg.prompt)
     with pytest.raises(ConfigError, match="no user template"):
         builder.render_user(problems[0].model_copy(update={"dataset": "unknown"}))

@@ -1,22 +1,25 @@
-"""Test di una classe ClassEval (executor ``classeval``, SPEC §11.3; ADR-016).
+"""Tests of a ClassEval class (executor ``classeval``, SPEC §11.3; ADR-016).
 
-Gira **dentro** la sandbox come file accessorio del job, con il Python dell'immagine, quindi usa
-solo la libreria standard e non importa nulla del framework. Uso::
+It runs **inside** the sandbox as an accessory file of the job, with the Python of the image, so
+it uses only the standard library and imports nothing of the framework. Usage::
 
-    python3 ../classeval_check.py MODULO CLASSE_DI_TEST[,CLASSE_DI_TEST...] [TIMEOUT_S]
+    python3 ../classeval_check.py MODULE TEST_CLASS[,TEST_CLASS...] [TIMEOUT_S]
 
-Riproduce ``AutoTest.test`` di ``classeval_evaluation/test_pipeline.py``: importa il modulo
-(generazione + test), esegue ogni classe di test con ``unittest`` e un limite di ``TIMEOUT_S``
-secondi (default 5, ``func_set_timeout(5)`` dell'originale). La classe è risolta (``success`` di
-ClassEval) se ogni classe di test esegue almeno un test e nessuno ha errori o fallimenti. Codici di
-uscita, letti dalla regola generica di ``classify`` del runner:
+It reproduces ``AutoTest.test`` of ``classeval_evaluation/test_pipeline.py``: it imports the
+module (generation + tests), runs each test class with ``unittest`` and a limit of ``TIMEOUT_S``
+seconds (default 5, ``func_set_timeout(5)`` of the original). The class is solved (``success`` of
+ClassEval) if each test class runs at least one test and none has errors or failures. Exit
+codes, read by the generic rule of ``classify`` of the runner:
 
-- 0 se tutte le classi di test passano (PASSED);
-- 1 con ``Assertion: ...`` su stderr se almeno un test fallisce, va in errore, non viene eseguito
-  o supera il limite (FAILED);
-- 1 senza ``Assertion`` se il modulo non si importa (RUNTIME_ERROR).
+- 0 if all the test classes pass (PASSED);
+- 1 with ``Assertion: ...`` on stderr if at least one test fails, errors, is not run or exceeds
+  the limit (FAILED);
+- 1 without ``Assertion`` if the module cannot be imported (RUNTIME_ERROR).
 
-Su stdout una riga JSON con i conteggi per classe di test.
+On stdout, one JSON line with the counts by test class.
+
+Attributes:
+    DEFAULT_TIMEOUT_S: Default limit of a test class, in seconds.
 """
 
 from __future__ import annotations
@@ -34,22 +37,49 @@ DEFAULT_TIMEOUT_S = 5
 
 
 class _Timeout(Exception):
+    """Raised by the alarm when a test class exceeds its time limit."""
+
     pass
 
 
 def _alarm(signum: int, frame: Any) -> None:
+    """Handles ``SIGALRM``.
+
+    Args:
+        signum: Signal number.
+        frame: Current stack frame.
+
+    Raises:
+        _Timeout: Always.
+    """
     raise _Timeout
 
 
 def _arm(seconds: int) -> None:
-    """Avvia (``seconds`` > 0) o ferma (0) il limite; su Windows (solo test locali) niente."""
+    """Starts (``seconds`` > 0) or stops (0) the time limit.
+
+    On Windows (local tests only) it does nothing.
+
+    Args:
+        seconds: Limit in seconds, or 0 to stop it.
+    """
     if sys.platform != "win32":
         signal.signal(signal.SIGALRM, _alarm)
         signal.alarm(seconds)
 
 
 def run_class(module: Any, name: str, timeout_s: int) -> dict[str, Any]:
-    """Conteggi di una classe di test (``testsRun`` = 0 se manca, va in errore o in timeout)."""
+    """Runs a test class and returns its counts.
+
+    Args:
+        module: Imported module.
+        name: Name of the test class.
+        timeout_s: Time limit of the class, in seconds.
+
+    Returns:
+        ``testsRun``, ``failures``, ``errors`` and ``error``; ``testsRun`` is 0 if the class is
+        missing, errors or times out.
+    """
     item: dict[str, Any] = {"testsRun": 0, "failures": 0, "errors": 0, "error": None}
     _arm(timeout_s)
     try:
@@ -68,11 +98,27 @@ def run_class(module: Any, name: str, timeout_s: int) -> dict[str, Any]:
 
 
 def solved(item: dict[str, Any]) -> bool:
-    """``success`` di ``get_test_answer``: test eseguiti, nessun errore o fallimento."""
+    """Tells whether a test class passed, as ``success`` of ``get_test_answer``.
+
+    Args:
+        item: Counts of the class, from ``run_class``.
+
+    Returns:
+        ``True`` if tests were run and none had errors or failures.
+    """
     return bool(item["testsRun"] > 0 and item["errors"] + item["failures"] == 0)
 
 
 def main(argv: list[str]) -> int:
+    """Imports the module and runs the test classes.
+
+    Args:
+        argv: Command line: ``classeval_check.py MODULE TEST_CLASSES [TIMEOUT_S]``.
+
+    Returns:
+        0 if all the classes pass, 1 if one fails or the module cannot be imported, 2 for a
+        wrong command line.
+    """
     if len(argv) not in (3, 4):
         sys.stderr.write("usage: classeval_check.py MODULE TEST_CLASSES [TIMEOUT_S]\n")
         return 2

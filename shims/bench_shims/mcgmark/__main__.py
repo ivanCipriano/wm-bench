@@ -1,33 +1,40 @@
-"""Shim di MCGMark (SPEC §9.5; audit ``docs/audit/mcgmark.md``). Compatibile con Python 3.9.
+"""Shim of MCGMark (SPEC §9.5; audit ``docs/audit/mcgmark.md``). Compatible with Python 3.9.
 
-Gira nell'ambiente ``mcgmark`` con ``PYTHONPATH`` = ``shims/`` + ``build/patched/mcgmark/Watermark``
-(patch 0000 degli import e dei simboli mancanti, 0001 γ fisso, 0002 senza decodifica inutile
-del vocabolario, 0003 senza calcoli inutili, 0004 outlier del paper dietro un'opzione).
+It runs in the ``mcgmark`` environment with ``PYTHONPATH`` = ``shims/`` +
+``build/patched/mcgmark/Watermark`` (patch 0000 for the imports and the missing symbols, 0001
+fixed γ, 0002 without the useless decoding of the vocabulary, 0003 without useless computations,
+0004 outliers of the paper behind an option).
 
-Il processor non supporta più sequenze per volta e tiene stato in variabili globali di modulo
-(``First_watermark_token``, ``Bich_kaiwen_First_watermark_token``, ``_global_dict``): ogni item
-è **un solo campione** (l'adapter manda un item per campione, con seme e messaggio propri) e lo
-stato globale si azzera prima di ogni campione e di ogni rilevazione.
+The processor does not support several sequences at a time and keeps state in module-level
+global variables (``First_watermark_token``, ``Bich_kaiwen_First_watermark_token``,
+``_global_dict``): every item is **a single sample** (the adapter sends one item per sample,
+with its own seed and message) and the global state is reset before every sample and every
+detection.
 
-- **embed**: ``WatermarkLogitsProcessor`` costruito come in ``Watermark/watermark.py:225-234``
-  (vocabolario ordinato per id), messaggio di 12 bit impostato con ``set_old_water_info``,
-  ``model.generate`` con il prompt chat, il decoding neutro e il seme del campione. Il turno
-  dell'assistente inizia con ``hparams.assistant_prefill`` (fence di apertura, D20): i suoi
-  token stanno nel prompt, non vengono generati, e ``raw_output`` è prefill + testo generato.
-  Stato: ``OK`` con almeno un ciclo completo (24 posizioni marcate, come ``dww`` del
-  repository), ``PARTIAL`` altrimenti (anche con 0 posizioni).
-  Con ``hparams.watermark = False`` (baseline gemella) la generazione è identica ma senza
-  processor: stato ``OK``.
-  Con ``hparams.outlier_scale`` = S (patch 0004, D32) il processor include gli outlier del
-  paper (§4.3, Algoritmo 1) nelle posizioni d'informazione; senza la chiave il processor è
-  costruito come prima e il testo è identico. Per posizione d'informazione ``extra["outliers"]``
-  registra outlier trovati, inclusi, spostati di parte e se il token scelto era uno spostato.
-- **detect**: estrazione dal solo codice composta da due parti del repository:
-  ``WatermarkDetector._pseudo_generate_mask`` (la macchina a stati rigiocata sui token, che
-  ricostruisce le posizioni marcate) e ``WatermarkLogitsProcessor.detect`` (i bit dalle green
-  list per posizione); poi, per ciclo di 24, ``informazione XOR correzione`` come la funzione
-  ``detection_result`` interna a ``__call__``. Punteggio = bit del primo ciclo uguali al
-  messaggio atteso (0–12, D1).
+- **embed**: ``WatermarkLogitsProcessor`` built as in ``Watermark/watermark.py:225-234``
+  (vocabulary sorted by id), 12-bit message set with ``set_old_water_info``, ``model.generate``
+  with the chat prompt, the neutral decoding and the seed of the sample. The assistant turn
+  starts with ``hparams.assistant_prefill`` (opening fence, D20): its tokens are in the prompt,
+  they are not generated, and ``raw_output`` is the prefill plus the generated text.
+  Status: ``OK`` with at least one complete round (24 watermarked positions, like ``dww`` of the
+  repository), ``PARTIAL`` otherwise (also with 0 positions).
+  With ``hparams.watermark = False`` (twin baseline) the generation is the same but without the
+  processor: status ``OK``.
+  With ``hparams.outlier_scale`` = S (patch 0004, D32) the processor includes the outliers of the
+  paper (§4.3, Algorithm 1) in the information positions; without the key the processor is built
+  as before and the text is identical. For each information position ``extra["outliers"]``
+  records how many outliers were found, included and moved to the other part of the partition,
+  and whether the sampled token was a moved one.
+- **detect**: extraction from the code alone, made of two parts of the repository:
+  ``WatermarkDetector._pseudo_generate_mask`` (the state machine replayed on the tokens, which
+  rebuilds the watermarked positions) and ``WatermarkLogitsProcessor.detect`` (the bits from the
+  green lists per position); then, for each round of 24, ``information XOR correction`` like the
+  function ``detection_result`` inside ``__call__``. Score = bits of the first round equal to
+  the expected message (0–12, D1).
+
+Attributes:
+    ROUND: Positions per round: 12 of information and 12 of correction (paper §4.5).
+    INFO: Information positions per round, which is also the length of the message.
 """
 
 from __future__ import annotations
@@ -51,17 +58,32 @@ from bench_shims._common.decoding import (
 )
 from bench_shims._common.runner import main
 
-ROUND = 24  # posizioni per ciclo: 12 di informazione + 12 di correzione (paper §4.5)
+ROUND = 24
 INFO = 12
 
 
 def xor_decode(info_bits: str, coll_bits: str) -> str:
-    """Decodifica di un ciclo, come ``detection_result`` in ``__call__`` del processor."""
+    """Decodes one round, like ``detection_result`` in ``__call__`` of the processor.
+
+    Args:
+        info_bits: Bits of the information positions.
+        coll_bits: Bits of the correction positions.
+
+    Returns:
+        The bitwise XOR of the two strings.
+    """
     return "".join("1" if a != b else "0" for a, b in zip(info_bits, coll_bits))
 
 
 def decode_rounds(bits: str) -> List[str]:
-    """Messaggi decodificati dai cicli completi di 24 bit."""
+    """Decodes the messages of the complete 24-bit rounds.
+
+    Args:
+        bits: Bits of the watermarked positions, in order.
+
+    Returns:
+        One 12-bit message per complete round; an incomplete last round is ignored.
+    """
     return [
         xor_decode(bits[r * ROUND : r * ROUND + INFO], bits[r * ROUND + INFO : (r + 1) * ROUND])
         for r in range(len(bits) // ROUND)
@@ -69,18 +91,47 @@ def decode_rounds(bits: str) -> List[str]:
 
 
 def matches(a: str, b: str) -> int:
-    """Bit uguali in posizione."""
+    """Counts the positions where two bit strings are equal.
+
+    Args:
+        a: First string.
+        b: Second string.
+
+    Returns:
+        The number of equal positions (up to the shorter length).
+    """
     return sum(1 for x, y in zip(a, b) if x == y)
 
 
 class McgmarkShim(ShimBase):
-    """Inserimento e rilevazione con l'implementazione di MCGMark."""
+    """Embedding and detection with the implementation of MCGMark.
+
+    Attributes:
+        method: Name of the method (``mcgmark``).
+        wg: Module ``watermark_global`` of the repository (global state).
+        wp: Module ``watermark_processor`` of the repository.
+        request: Request of the worker.
+        hp: Hyperparameters of the request.
+        device: Device of the model.
+        tokenizer: Tokenizer of the generator.
+        vocab: Token ids of the vocabulary, sorted by id.
+        model: Generator, loaded only for embed (``None`` for detect).
+        generation_config: Generation configuration (embed only).
+    """
 
     method = "mcgmark"
 
     def setup(self, request: WorkerRequest) -> None:
-        # Variabili lette da watermark_global all'import (patch 0000): risultati del repository
-        # nella cartella di lavoro.
+        """Imports the repository modules and loads the tokenizer and, for embed, the model.
+
+        ``watermark_global`` reads ``MCG_RESULT_DIR`` at import time (patch 0000): it is set to
+        a ``mcgmark_results`` folder next to the output file, so the files the repository
+        writes stay in the working folder. The vocabulary is sorted by id as in
+        ``watermark.py:225-228``.
+
+        Args:
+            request: Request of the worker.
+        """
         run_dir = os.path.dirname(os.path.abspath(request.output_path))
         os.environ["MCG_RESULT_DIR"] = os.path.join(run_dir, "mcgmark_results")
         os.makedirs(os.environ["MCG_RESULT_DIR"], exist_ok=True)
@@ -97,7 +148,6 @@ class McgmarkShim(ShimBase):
             request.tokenizer_path, local_files_only=True
         )
         vocab_dict = self.tokenizer.get_vocab()
-        # Come watermark.py:225-228: id del vocabolario in ordine.
         self.vocab = list(OrderedDict(sorted(vocab_dict.items(), key=lambda x: x[1])).values())
         self.model = None
         self.generation_config = None
@@ -111,9 +161,12 @@ class McgmarkShim(ShimBase):
             )
         self._logged_config = False
 
-    # ------------------------------------------------------------------ stato globale
     def reset_state(self, message: str) -> None:
-        """Azzera lo stato globale di modulo del repository e imposta il messaggio di 12 bit."""
+        """Resets the module-level global state of the repository and sets the 12-bit message.
+
+        Args:
+            message: Message to embed or to look for.
+        """
         self.wg.First_watermark_token.clear()
         self.wg.Bich_kaiwen_First_watermark_token.clear()
         del self.wg.second_watermark_token[:]
@@ -124,29 +177,55 @@ class McgmarkShim(ShimBase):
         self.wg.set_waterinfo_12_global(None)
 
     def _common(self) -> Dict[str, Any]:
+        """Returns the arguments shared by the logits processor and the detector.
+
+        ``delta`` is passed but ignored by the repository (the bias is the gap between
+        logits). ``outlier_scale`` is passed only when the hyperparameter is set: without it
+        the constructor receives the same arguments as before patch 0004.
+
+        Returns:
+            The constructor arguments.
+        """
         common: Dict[str, Any] = {
             "vocab": self.vocab,
             "gamma": float(self.hp["gamma"]),
-            "delta": float(self.hp["delta"]),  # ignorato dal repository (bias = scarto dei logit)
+            "delta": float(self.hp["delta"]),
             "seeding_scheme": self.hp["seeding_scheme"],
             "hash_key": int(self.request.key),
             "select_green_tokens": bool(self.hp["select_green_tokens"]),
         }
         if self.hp.get("outlier_scale") is not None:
-            # Solo con la chiave: senza, il costruttore riceve gli argomenti di prima della 0004.
             common["outlier_scale"] = float(self.hp["outlier_scale"])
         return common
 
     @staticmethod
     def _message(item: WorkerItem) -> str:
+        """Returns the expected message of an item after checking it.
+
+        Args:
+            item: Item.
+
+        Returns:
+            The 12-bit message.
+
+        Raises:
+            ValueError: If the message is not 12 characters of ``0`` and ``1``.
+        """
         message = item.expected_message or ""
         if len(message) != INFO or set(message) - {"0", "1"}:
             raise ValueError(f"expected_message must be 12 bits, got {message!r}")
         return message
 
-    # ------------------------------------------------------------------ inserimento
     def prompt_ids(self, item: WorkerItem, prefill: str) -> Any:
-        """Prompt chat con ``add_generation_prompt`` seguito dai token del prefill."""
+        """Encodes the chat prompt with ``add_generation_prompt``, followed by the prefill tokens.
+
+        Args:
+            item: Item with the prompt.
+            prefill: Start of the assistant turn (empty for none).
+
+        Returns:
+            The input ids, on the device of the model.
+        """
         import torch
 
         input_ids = encode_chat(self.tokenizer, item.prompt_messages or [], self.device)
@@ -157,6 +236,20 @@ class McgmarkShim(ShimBase):
         return torch.cat([input_ids, tail], dim=1)
 
     def embed(self, item: WorkerItem) -> List[WorkerResult]:
+        """Generates one sample with the 12-bit message of the item.
+
+        The output that the repository prints at every token is captured and discarded.
+
+        Args:
+            item: Item with the prompt, the seed and the expected message.
+
+        Returns:
+            One result: ``OK`` with at least one complete round (or without watermark),
+            ``PARTIAL`` otherwise; ``extra`` holds the embedded bits and tokens.
+
+        Raises:
+            ValueError: If ``n`` is not 1 or the message is not 12 bits.
+        """
         import torch
         from transformers import LogitsProcessorList
 
@@ -175,7 +268,7 @@ class McgmarkShim(ShimBase):
         input_ids = self.prompt_ids(item, prefill)
         set_seed(item.seed)
         log = io.StringIO()
-        with torch.no_grad(), contextlib.redirect_stdout(log):  # il repository stampa a ogni token
+        with torch.no_grad(), contextlib.redirect_stdout(log):
             output = self.model.generate(  # type: ignore[union-attr]
                 input_ids=input_ids,
                 attention_mask=torch.ones_like(input_ids),
@@ -206,13 +299,15 @@ class McgmarkShim(ShimBase):
             self._logged_config = True
         return [self.result(item, status, sample_index=0, raw_output=text, extra=extra)]
 
-    # ------------------------------------------------------------------ rilevazione
     def context_ids(self) -> List[int]:
-        """Token che la macchina a stati vede prima del codice (audit §2).
+        """Returns the tokens that the state machine sees before the code (audit §2).
 
-        In generazione il primo passo del processor riceve l'ultimo token del prompt, cioè
-        l'ultimo token del prefill (a capo): la rilevazione parte dallo stesso token, così
-        contatori e posizioni idonee restano allineati alla generazione.
+        In generation the first step of the processor receives the last token of the prompt,
+        that is the last token of the prefill (a newline): detection starts from the same token,
+        so counters and eligible positions stay aligned with generation.
+
+        Returns:
+            The last token of the prefill, or an empty list without prefill.
         """
         prefill = str(self.hp.get("assistant_prefill") or "")
         if not prefill:
@@ -220,7 +315,18 @@ class McgmarkShim(ShimBase):
         return [int(self.tokenizer(prefill, add_special_tokens=False)["input_ids"][-1])]
 
     def extract(self, code: str, message: str) -> Tuple[str, List[str], List[str]]:
-        """Bit per posizione marcata, messaggi per ciclo e token marcati ricostruiti dal codice."""
+        """Rebuilds from the code the watermarked tokens, their bits and the round messages.
+
+        A leading BOS token is removed and the context tokens are put before the code.
+
+        Args:
+            code: Code to analyse.
+            message: Expected message (set in the global state).
+
+        Returns:
+            The bits of the watermarked positions, the messages of the complete rounds and the
+            watermarked tokens; empty values when no position is found.
+        """
         self.reset_state(message)
         detector = self.wp.WatermarkDetector(
             device=self.device, tokenizer=self.tokenizer, **self._common()
@@ -247,6 +353,21 @@ class McgmarkShim(ShimBase):
         return bits, decode_rounds(bits), tokens
 
     def detect(self, item: WorkerItem) -> WorkerResult:
+        """Extracts the message from a code and compares it with the expected one.
+
+        Without a complete round the extraction is impossible and the result is ``FAILED``
+        (minimum score in M7, SPEC §9.5).
+
+        Args:
+            item: Item with the code and the expected message.
+
+        Returns:
+            The result, with the number of bits of the first round equal to the message as
+            score (0–12) and the exact match as native decision.
+
+        Raises:
+            ValueError: If the message is not 12 bits.
+        """
         message = self._message(item)
         bits, rounds, tokens = self.extract(item.code or "", message)
         extra: Dict[str, Any] = {
@@ -258,7 +379,6 @@ class McgmarkShim(ShimBase):
             "round_matches": [matches(r, message) for r in rounds],
         }
         if not rounds:
-            # Nessun ciclo completo: estrazione impossibile (punteggio minimo in M7, SPEC §9.5).
             return self.result(
                 item, DetectStatus.FAILED, error="no complete 24-position round", extra=extra
             )

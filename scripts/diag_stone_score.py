@@ -1,22 +1,30 @@
-"""Verifiche sul punteggio di STONE (Milestone 8, prima dell'HPO): composizione e AUROC per fonte.
+"""Checks on the STONE score (Milestone 8, before the HPO): composition and AUROC per source.
 
-Uso (con bench-core, nodo di login, nessun job):
+Usage (with bench-core, on the login node, no job):
     python scripts/diag_stone_score.py [--artifacts DIR]
 
-Lo z ufficiale (``stone.py:228``) è ``(G_ns − γ·N_syn) / sqrt(γ(1−γ)·N_syn)``: verdi contati
-fra i token non sintattici, ma T = token sintattici. Sotto l'ipotesi nulla (ogni token non
-sintattico verde con probabilità γ) vale ``E[z] = γ(N_ns − N_syn) / sqrt(γ(1−γ)·N_syn)``,
-diverso da 0: lo z ufficiale misura anche la composizione del codice.
+The official z (``stone.py:228``) is ``(G_ns − γ·N_syn) / sqrt(γ(1−γ)·N_syn)``: green tokens
+counted among the non-syntax tokens, but T = syntax tokens. Under the null hypothesis (each
+non-syntax token green with probability γ) it is ``E[z] = γ(N_ns − N_syn) / sqrt(γ(1−γ)·N_syn)``,
+which is not 0: the official z also measures the composition of the code.
 
-Lo script legge le rilevazioni della M7 (``detection/stone/...``; in ``extra_json``:
-``n_syntax``, ``n_nonsyntax``, ``n_green_nonsyntax``, ``z_nonsyntax``) e stampa:
+The script reads the M7 detections (``detection/stone/...``; in ``extra_json``: ``n_syntax``,
+``n_nonsyntax``, ``n_green_nonsyntax``, ``z_nonsyntax``) and prints:
 
-(a) per soggetto e fonte: mediane di N_syn, N_ns, N_ns/N_syn, frazione di verdi fra i non
-    sintattici, z ufficiale, E[z] sotto l'ipotesi nulla;
-(b) AUROC (positivi contro ciascun gruppo di negativi) di: z ufficiale, ``z_nonsyntax``, sola
-    composizione (E[z] nullo) e residuo ``z − E[z]`` = ``(G_ns − γ·N_ns) / sqrt(γ(1−γ)·N_syn)``.
-    I negativi umani si dividono per dataset: nativi (soluzioni canoniche, il confronto degli
-    autori in ``run.py``) e integrazione (CodeSearchNet, The Stack).
+(a) per subject and source: medians of N_syn, N_ns, N_ns/N_syn, fraction of green tokens among
+    the non-syntax ones, official z, E[z] under the null hypothesis;
+(b) AUROC (positives against each group of negatives) of: official z, ``z_nonsyntax``,
+    composition only (null E[z]) and residual ``z − E[z]`` = ``(G_ns − γ·N_ns) /
+    sqrt(γ(1−γ)·N_syn)``. The human negatives are split by dataset: natives (canonical solutions,
+    the comparison of the authors in ``run.py``) and integration (CodeSearchNet, The Stack).
+
+Attributes:
+    DEFAULT_ARTIFACTS: Root of the artifacts on the cluster.
+    MODELS: Models of the check.
+    LANGS: Languages of STONE.
+    INTEGRATION: Datasets of the integration negatives.
+    SCORES: Scores compared.
+    MIN_GROUP: Minimum number of scores per group for the AUROC.
 """
 
 from __future__ import annotations
@@ -41,21 +49,48 @@ MIN_GROUP = 5
 
 
 def null_z(n_syntax: float, n_nonsyntax: float, gamma: float) -> float:
-    """E[z ufficiale] sotto l'ipotesi nulla: γ(N_ns − N_syn) / sqrt(γ(1−γ)·N_syn)."""
+    """Returns E[official z] under the null hypothesis: γ(N_ns − N_syn) / sqrt(γ(1−γ)·N_syn).
+
+    Args:
+        n_syntax: Number of syntax tokens.
+        n_nonsyntax: Number of non-syntax tokens.
+        gamma: γ of STONE.
+
+    Returns:
+        The expected z, or NaN without syntax tokens.
+    """
     if n_syntax < 1:
         return math.nan
     return gamma * (n_nonsyntax - n_syntax) / math.sqrt(gamma * (1 - gamma) * n_syntax)
 
 
 def residual_z(n_green: float, n_syntax: float, n_nonsyntax: float, gamma: float) -> float:
-    """z ufficiale meno il suo valore atteso nullo: (G_ns − γ·N_ns) / sqrt(γ(1−γ)·N_syn)."""
+    """Returns the official z minus its null expected value: (G_ns − γ·N_ns) / sqrt(γ(1−γ)·N_syn).
+
+    Args:
+        n_green: Number of green non-syntax tokens.
+        n_syntax: Number of syntax tokens.
+        n_nonsyntax: Number of non-syntax tokens.
+        gamma: γ of STONE.
+
+    Returns:
+        The residual z, or NaN without syntax tokens.
+    """
     if n_syntax < 1:
         return math.nan
     return (n_green - gamma * n_nonsyntax) / math.sqrt(gamma * (1 - gamma) * n_syntax)
 
 
 def expand(df: pd.DataFrame, gamma: float) -> pd.DataFrame:
-    """Colonne dei conteggi e dei punteggi derivati da ``extra_json``."""
+    """Adds the counts and the derived scores from ``extra_json``, keeping the ``OK`` rows.
+
+    Args:
+        df: Detection table.
+        gamma: γ of the configuration.
+
+    Returns:
+        The table with the new columns.
+    """
     extra = [json.loads(x) if isinstance(x, str) else {} for x in df["extra_json"]]
     out = df.copy()
     out["n_syntax"] = [float(e.get("n_syntax") or 0) for e in extra]
@@ -78,7 +113,15 @@ def expand(df: pd.DataFrame, gamma: float) -> pd.DataFrame:
 
 
 def auroc(pos: pd.Series, neg: pd.Series) -> float:
-    """AUROC (positivi = 1) senza valori mancanti; NaN se un gruppo è troppo piccolo."""
+    """Computes the AUROC (positives = 1) without missing values.
+
+    Args:
+        pos: Scores of the positives.
+        neg: Scores of the negatives.
+
+    Returns:
+        The AUROC, or NaN if a group has fewer than ``MIN_GROUP`` scores.
+    """
     p, n = pos.dropna().to_numpy(), neg.dropna().to_numpy()
     if len(p) < MIN_GROUP or len(n) < MIN_GROUP:
         return math.nan
@@ -87,13 +130,31 @@ def auroc(pos: pd.Series, neg: pd.Series) -> float:
 
 
 def _cfg(root: Path, model: str) -> str | None:
+    """Returns the only STONE configuration detected for the model.
+
+    Args:
+        root: Root of the artifacts.
+        model: Model identifier.
+
+    Returns:
+        The configuration hash, or ``None`` if there is not exactly one.
+    """
     folder = root / "detection" / "stone" / model
     hashes = sorted(p.name for p in folder.iterdir()) if folder.is_dir() else []
     return hashes[0] if len(hashes) == 1 else None
 
 
 def _gamma(root: Path, model: str, cfg: str) -> float:
-    """γ della configurazione dal manifest dei campioni marcati (default 0,5)."""
+    """Reads γ of the configuration from the manifests of the watermarked samples.
+
+    Args:
+        root: Root of the artifacts.
+        model: Model identifier.
+        cfg: Configuration hash.
+
+    Returns:
+        γ, or 0.5 if no manifest has it.
+    """
     for path in (root / "watermarked" / "stone" / model / cfg).glob("*.manifest.json"):
         data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
         hp = data.get("hparams") or (data.get("extra") or {}).get("hparams") or {}
@@ -103,7 +164,17 @@ def _gamma(root: Path, model: str, cfg: str) -> float:
 
 
 def groups(root: Path, model: str, lang: str) -> dict[str, pd.DataFrame]:
-    """Positivi, negativi umani (tutti, nativi per dataset, integrazione) e negativi LLM."""
+    """Loads the groups of detections of a model and language.
+
+    Args:
+        root: Root of the artifacts.
+        model: Model identifier.
+        lang: Language.
+
+    Returns:
+        Positives, human negatives (all, natives per dataset, integration) and LLM negatives;
+        empty if the configuration or a detection is missing.
+    """
     cfg = _cfg(root, model)
     if cfg is None:
         return {}
@@ -126,6 +197,11 @@ def groups(root: Path, model: str, lang: str) -> dict[str, pd.DataFrame]:
 
 
 def report(root: Path) -> None:
+    """Prints the composition and the AUROC tables of each model and language.
+
+    Args:
+        root: Root of the artifacts.
+    """
     for model in MODELS:
         for lang in LANGS:
             g = groups(root, model, lang)
@@ -162,6 +238,7 @@ def report(root: Path) -> None:
 
 
 def main() -> None:
+    """Prints the report on the given artifacts."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--artifacts", default=DEFAULT_ARTIFACTS)
     args = parser.parse_args()

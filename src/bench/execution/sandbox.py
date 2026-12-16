@@ -1,19 +1,27 @@
-"""Sandbox per eseguire codice generato (SPEC §11.2, ADR-001).
+"""Sandboxes to run generated code (SPEC §11.2, ADR-001).
 
-- ``ApptainerSandbox``: ``apptainer exec`` sull'immagine in formato **directory** derivata
-  dal ``.sif`` (sul cluster manca ``squashfuse``: un ``exec`` sul ``.sif`` lo convertirebbe
-  ogni volta in una sandbox temporanea, cluster_info §5), senza rete, senza home, con
-  l'ambiente ripulito e la sola cartella di lavoro montata in scrittura.
-- ``LocalSandbox``: sottoprocesso senza container, **solo per i test** sul PC.
+- ``ApptainerSandbox``: ``apptainer exec`` on the image in **directory** format derived from
+  the ``.sif`` (the cluster lacks ``squashfuse``: an ``exec`` on the ``.sif`` would convert it
+  each time into a temporary sandbox, cluster_info §5), without network, without home, with a
+  clean environment and only the work folder mounted for writing.
+- ``LocalSandbox``: subprocess without container, **only for the tests** on the PC.
 
-Entrambe eseguono il runner del progetto (``containers/runner/wmb_runner.py``) su un
-``job.json`` scritto nella cartella di lavoro.
+Both run the runner of the project (``containers/runner/wmb_runner.py``) on a ``job.json``
+written in the work folder.
 
-**Disco locale del nodo** (diagnosi del 4 ottobre 2026, ADR-001): con l'immagine o la cartella
-di lavoro su beegfs, ``apptainer exec`` si blocca a intermittenza (anche ``true``) e l'avvio di
-Python dentro il container richiede decine di secondi. Per questo, sui nodi di calcolo,
-l'immagine viene estratta dal ``.sif`` (dopo averne verificato l'hash) sul disco locale del
-nodo (``$TMPDIR`` o ``/tmp``) una volta per nodo, e le cartelle di lavoro stanno lì.
+**Local disk of the node** (diagnosis of 4 October 2026, ADR-001): with the image or the work
+folder on beegfs, ``apptainer exec`` hangs intermittently (even ``true``) and the start of
+Python inside the container takes tens of seconds. For this reason, on the compute nodes, the
+image is extracted from the ``.sif`` (after checking its hash) to the local disk of the node
+(``$TMPDIR`` or ``/tmp``) once per node, and the work folders are there.
+
+Attributes:
+    logger: Logger of the module.
+    RUNNER_IN_IMAGE: Path of the runner inside the image.
+    WORK_MOUNT: Mount point of the work folder inside the container.
+    KILL_AFTER_S: Seconds between the TERM and the KILL of ``timeout``.
+    READY_MARKER: Marker file of a completely extracted image.
+    EXTRACT_TIMEOUT_S: Time limit of the extraction of the image, in seconds.
 """
 
 from __future__ import annotations
@@ -44,13 +52,21 @@ EXTRACT_TIMEOUT_S = 1800
 
 
 def node_local_root() -> Path:
-    """Disco locale del nodo: ``$WMB_NODE_TMP``, poi ``$TMPDIR``, poi ``/tmp``."""
+    """Returns the local disk of the node: ``$WMB_NODE_TMP``, then ``$TMPDIR``, then ``/tmp``."""
     return Path(os.environ.get("WMB_NODE_TMP") or os.environ.get("TMPDIR") or "/tmp")
 
 
 @dataclass(frozen=True)
 class SandboxResult:
-    """Esito di un'invocazione della sandbox (non del codice: quello è nel ``result.json``)."""
+    """Outcome of an invocation of the sandbox (not of the code: that is in ``result.json``).
+
+    Attributes:
+        returncode: Exit code (124 or 137 for a timeout).
+        stdout: Standard output.
+        stderr: Standard error.
+        duration_s: Duration, in seconds.
+        timed_out: Whether the invocation ran out of time.
+    """
 
     returncode: int
     stdout: str
@@ -60,49 +76,91 @@ class SandboxResult:
 
 
 class Sandbox(ABC):
-    """Esecuzione isolata del runner."""
+    """Isolated execution of the runner."""
 
     @property
     @abstractmethod
     def image_hash(self) -> str:
-        """SHA-256 dell'immagine (``.sif``) registrato in ogni ``ExecutionRecord``."""
+        """SHA-256 of the image (``.sif``), recorded in each ``ExecutionRecord``."""
 
     @abstractmethod
     def runner_command(self, workdir: Path) -> list[str]:
-        """Comando che esegue il runner sul ``job.json`` di ``workdir``."""
+        """Returns the command that runs the runner on the ``job.json`` of ``workdir``.
+
+        Args:
+            workdir: Work folder on the host.
+
+        Returns:
+            The command.
+        """
 
     @abstractmethod
     def work_path(self, workdir: Path, name: str) -> str:
-        """Percorso di un file di ``workdir`` come lo vede il runner."""
+        """Returns the path of a file of ``workdir`` as the runner sees it.
+
+        Args:
+            workdir: Work folder on the host.
+            name: Name of the file.
+
+        Returns:
+            The path.
+        """
 
     def workdir_root(self, default: Path) -> Path:
-        """Cartella delle cartelle di lavoro (``default`` se la sandbox non ha preferenze)."""
+        """Returns the folder of the work folders.
+
+        Args:
+            default: Folder to use if the sandbox has no preference.
+
+        Returns:
+            ``default``.
+        """
         return default
 
     @abstractmethod
     def run(
         self, cmd: list[str], workdir: Path, timeout_s: float, mem_mb: int | None = None
     ) -> SandboxResult:
-        """Esegue ``cmd`` con ``workdir`` come cartella di lavoro.
+        """Runs ``cmd`` with ``workdir`` as the work folder.
 
         Args:
-            cmd: comando (percorsi come li vede la sandbox).
-            workdir: cartella dell'host montata in scrittura.
-            timeout_s: tempo massimo dell'intera invocazione.
-            mem_mb: memoria virtuale massima dell'invocazione (``None`` = nessun limite).
+            cmd: Command (paths as the sandbox sees them).
+            workdir: Folder of the host mounted for writing.
+            timeout_s: Time limit of the whole invocation.
+            mem_mb: Maximum virtual memory of the invocation (``None`` means no limit).
+
+        Returns:
+            The outcome of the invocation.
         """
 
 
 def _run(
     cmd: list[str], cwd: Path | None, timeout_s: float, env: dict[str, str] | None
 ) -> SandboxResult:
+    """Runs a command as a subprocess, with a safety timeout beyond ``timeout_s``.
+
+    The stdin is never the one of the job (``srun`` forwards it). Exit code 124 is the one of
+    ``timeout`` when the time runs out; 137 is a kill.
+
+    Args:
+        cmd: Command.
+        cwd: Work folder, or ``None``.
+        timeout_s: Time limit of the command.
+        env: Environment, or ``None`` to inherit it.
+
+    Returns:
+        The outcome; a Python timeout gives code 124 and ``timed_out=True``.
+
+    Raises:
+        SandboxError: If the executable is not found.
+    """
     start = time.perf_counter()
     try:
         proc = subprocess.run(
             cmd,
             cwd=cwd,
             capture_output=True,
-            stdin=subprocess.DEVNULL,  # mai lo stdin del job (srun lo inoltra)
+            stdin=subprocess.DEVNULL,
             text=True,
             errors="replace",
             timeout=timeout_s + KILL_AFTER_S + 5,
@@ -115,7 +173,6 @@ def _run(
         out = exc.stdout if isinstance(exc.stdout, str) else ""
         err = exc.stderr if isinstance(exc.stderr, str) else ""
         return SandboxResult(124, out, err, time.perf_counter() - start, True)
-    # 124 = codice di uscita di ``timeout`` allo scadere del tempo.
     timed_out = proc.returncode in (124, 137)
     return SandboxResult(
         proc.returncode, proc.stdout, proc.stderr, time.perf_counter() - start, timed_out
@@ -123,6 +180,14 @@ def _run(
 
 
 def _sha256(path: Path) -> str:
+    """Returns the hexadecimal SHA-256 of a file, read in blocks of 1 MiB.
+
+    Args:
+        path: File to hash.
+
+    Returns:
+        The hash.
+    """
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
         for chunk in iter(lambda: handle.read(1 << 20), b""):
@@ -131,24 +196,31 @@ def _sha256(path: Path) -> str:
 
 
 class ApptainerSandbox(Sandbox):
-    """``apptainer exec`` sull'immagine in formato directory.
+    """``apptainer exec`` on the image in directory format.
 
-    Args:
-        config: configurazione dell'esecuzione.
-        apptainer: eseguibile (``apptainer`` nel PATH dopo ``module load``).
+    Attributes:
+        config: Execution configuration.
+        apptainer: Executable.
     """
 
     def __init__(self, config: ExecutionConfig, apptainer: str = "apptainer") -> None:
+        """Initializes the sandbox.
+
+        Args:
+            config: Execution configuration.
+            apptainer: Executable (``apptainer`` in the PATH after ``module load``).
+        """
         self.config = config
         self.apptainer = apptainer
         self._hash: str | None = None
         self._image: Path | None = None
 
     def check(self) -> None:
-        """Verifica Apptainer e immagine; sul disco locale estrae l'immagine se serve.
+        """Checks Apptainer and the image; on the local disk it extracts the image if needed.
 
         Raises:
-            SandboxError: con l'indicazione di cosa fare.
+            SandboxError: If Apptainer is not in the PATH or the image is missing or incomplete,
+                with what to do.
         """
         if shutil.which(self.apptainer) is None:
             raise SandboxError(
@@ -166,11 +238,16 @@ class ApptainerSandbox(Sandbox):
 
     @property
     def image_dir(self) -> Path:
-        """Directory dell'immagine usata da ``exec`` (dopo ``check``)."""
+        """Directory of the image used by ``exec`` (after ``check``)."""
         return self._image or self.config.image_dir
 
     @property
     def image_hash(self) -> str:
+        """SHA-256 of the image, read from ``<image_sif>.sha256``.
+
+        Raises:
+            SandboxError: If the ``.sha256`` file is missing.
+        """
         if self._hash is None:
             sha_file = Path(f"{self.config.image_sif}.sha256")
             if not sha_file.is_file():
@@ -179,13 +256,18 @@ class ApptainerSandbox(Sandbox):
         return self._hash
 
     def local_image(self) -> Path:
-        """Immagine estratta dal ``.sif`` sul disco locale del nodo (una volta per nodo e utente).
+        """Returns the image extracted from the ``.sif`` to the local disk of the node.
 
-        Più job sullo stesso nodo si coordinano con un lock; l'estrazione avviene in una cartella
-        temporanea rinominata solo a lavoro finito, con un marcatore che contiene l'hash.
+        The extraction happens once per node and user. Several jobs on the same node coordinate
+        with a lock (not on Windows, used only for tests); the extraction happens in a temporary
+        folder renamed only when done, with a marker that contains the hash.
+
+        Returns:
+            The folder of the extracted image.
 
         Raises:
-            SandboxError: se l'hash del ``.sif`` non coincide o l'estrazione fallisce.
+            SandboxError: If the ``.sif`` is missing, if its hash does not match, or if the
+                extraction fails.
         """
         root = node_local_root()
         root.mkdir(parents=True, exist_ok=True)
@@ -194,7 +276,7 @@ class ApptainerSandbox(Sandbox):
         if marker.is_file():
             return target
         with open(root / f"{target.name}.lock", "w") as lock:
-            if sys.platform != "win32":  # su Windows (solo test) niente lock
+            if sys.platform != "win32":
                 import fcntl
 
                 fcntl.flock(lock, fcntl.LOCK_EX)
@@ -228,24 +310,36 @@ class ApptainerSandbox(Sandbox):
         return target
 
     def workdir_root(self, default: Path) -> Path:
+        """Returns ``default``, or a folder on the local disk of the node if ``node_local``."""
         if not self.config.node_local:
             return default
         return node_local_root() / f"wmb_work_{getpass.getuser()}"
 
     def runner_command(self, workdir: Path) -> list[str]:
+        """Returns the command that runs the runner of the image on ``/work/job.json``."""
         return ["python3", RUNNER_IN_IMAGE, f"{WORK_MOUNT}/job.json"]
 
     def work_path(self, workdir: Path, name: str) -> str:
+        """Returns the path of a file under ``/work``."""
         return f"{WORK_MOUNT}/{name}"
 
     def command(
         self, cmd: list[str], workdir: Path, timeout_s: float, mem_mb: int | None = None
     ) -> list[str]:
-        """Riga di comando completa di ``apptainer exec`` (SPEC §11.2).
+        """Builds the complete command line of ``apptainer exec`` (SPEC §11.2).
 
-        Con ``--containall`` Apptainer non monta i bind path di ``apptainer.conf`` né i file
-        system dell'host (verificato con ``--debug`` sul cluster): il container vede solo
-        l'immagine e ``/work``.
+        With ``--containall`` Apptainer mounts neither the bind paths of ``apptainer.conf`` nor
+        the file systems of the host (checked with ``--debug`` on the cluster): the container
+        sees only the image and ``/work``.
+
+        Args:
+            cmd: Command inside the container.
+            workdir: Work folder on the host.
+            timeout_s: Time limit, applied with ``timeout``.
+            mem_mb: Maximum virtual memory, applied with ``prlimit`` (``None`` means no limit).
+
+        Returns:
+            The command line.
         """
         full = [
             self.apptainer,
@@ -269,34 +363,55 @@ class ApptainerSandbox(Sandbox):
     def run(
         self, cmd: list[str], workdir: Path, timeout_s: float, mem_mb: int | None = None
     ) -> SandboxResult:
+        """Runs ``cmd`` in the container; see ``Sandbox.run``."""
         return _run(self.command(cmd, workdir, timeout_s, mem_mb), None, timeout_s, None)
 
 
 class LocalSandbox(Sandbox):
-    """Sottoprocesso senza isolamento: **solo per i test** (nessun container sul PC)."""
+    """Subprocess without isolation: **only for the tests** (no container on the PC).
+
+    Attributes:
+        runner: Path of the runner.
+    """
 
     def __init__(self, runner: Path | None = None) -> None:
+        """Initializes the sandbox.
+
+        Args:
+            runner: Path of the runner (default: ``containers/runner/wmb_runner.py``).
+        """
         self.runner = runner or repo_root() / "containers" / "runner" / "wmb_runner.py"
 
     @property
     def image_hash(self) -> str:
+        """Always ``"local"``."""
         return "local"
 
     def runner_command(self, workdir: Path) -> list[str]:
+        """Returns the command that runs the runner with the current Python."""
         return [sys.executable, str(self.runner), str(workdir / "job.json")]
 
     def work_path(self, workdir: Path, name: str) -> str:
+        """Returns the host path of a file of ``workdir``."""
         return str(workdir / name)
 
     def run(
         self, cmd: list[str], workdir: Path, timeout_s: float, mem_mb: int | None = None
     ) -> SandboxResult:
+        """Runs ``cmd`` in ``workdir`` without ``PYTHONPATH``/``PYTHONHOME``; no memory limit."""
         env = {k: v for k, v in os.environ.items() if k not in {"PYTHONPATH", "PYTHONHOME"}}
         return _run(cmd, workdir, timeout_s, env)
 
 
 def make_sandbox(config: ExecutionConfig) -> Sandbox:
-    """Sandbox indicata dalla configurazione (``apptainer`` sul cluster)."""
+    """Builds the sandbox named by the configuration (``apptainer`` on the cluster).
+
+    Args:
+        config: Execution configuration.
+
+    Returns:
+        A ``LocalSandbox``, or an ``ApptainerSandbox`` already checked.
+    """
     if config.sandbox == "local":
         return LocalSandbox()
     sandbox = ApptainerSandbox(config)

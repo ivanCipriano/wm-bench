@@ -1,18 +1,27 @@
-"""Errori più frequenti dei tool di un attacco su L1 test (diagnostica della Milestone 10).
+"""Most frequent tool errors of an attack on L1 test (diagnostics of Milestone 10).
 
-Uso (con bench-core, nodo di login, nessun job):
+Usage (with bench-core, on the login node, no job):
     python scripts/attack_tool_errors.py METHOD ATTACK LANGUAGE [--top 8] [--rerun N] [--prelude]
 
-Legge gli artefatti ``attacked/<ATTACK>/*/<METHOD>/*/*/L1_<LANGUAGE>_test.parquet`` e per ogni
-cella (configurazione dell'attacco, modello) conta i ``TOOL_ERROR`` raggruppati per la prima riga
-significativa dell'errore. Per ogni gruppo stampa anche quanti campioni marcati erano già
-``PASSED`` all'esecuzione senza attacco: se sono pochi, il tool fallisce su codice già rotto.
+Reads the artifacts ``attacked/<ATTACK>/*/<METHOD>/*/*/L1_<LANGUAGE>_test.parquet`` and, for each
+cell (attack configuration, model), counts the ``TOOL_ERROR`` rows grouped by the first meaningful
+line of the error. For each group it also prints how many watermarked samples were already
+``PASSED`` in the execution without attack: if they are few, the tool fails on code that was
+already broken.
 
-Con ``--rerun N`` riapplica il tool (T1.1 e T1.2) a N campioni in ``TOOL_ERROR`` che passavano i
-test e stampa il messaggio completo, diagnosi su stdout comprese (gli artefatti scritti prima di
-questa versione hanno solo la fine di stderr: per clang-tidy il solo riepilogo). Con ``--prelude``
-clang-tidy riceve il contesto dell'harness di HumanEvalPack (``-include``, T1.2 versione 2), come
-nella fase ``attack``: serve a verificare la correzione sugli stessi campioni. Non scrive nulla.
+With ``--rerun N`` it applies the tool again (T1.1 and T1.2) to N ``TOOL_ERROR`` samples that
+passed the tests, and prints the full message, diagnostics on stdout included (the artifacts
+written before this version only have the end of stderr: for clang-tidy, only the summary). With
+``--prelude`` clang-tidy gets the context of the HumanEvalPack harness (``-include``, T1.2
+version 2), as in the ``attack`` stage: it serves to check the fix on the same samples. It writes
+nothing.
+
+Attributes:
+    NOISE: Lines of the tool output that carry no error message.
+    MESSAGE: Real compiler messages: clang (``error: ...``) and javac through Maven
+        (``.java:[r,c] ...``).
+    TOOLS: Tool of T1.1 and T1.2 for each language (ADR-012 §2).
+    MAX_ERROR_CHARS: Characters printed for each error with ``--rerun``.
 """
 
 from __future__ import annotations
@@ -34,19 +43,26 @@ from bench.pipeline.stages.execute import execution_ref
 from bench.store.artifact_store import ArtifactStore
 
 NOISE = re.compile(r"^(exit \d+: )?(\d+ warnings?|Suppressed|Use -header-filter|Error while)")
-# Messaggi veri dei compilatori: clang (``error: ...``) e javac via Maven (``.java:[r,c] ...``).
 MESSAGE = re.compile(r"(?:\berror: |\.java:\[\d+,\d+\] )(.+)")
-# Tool di T1.1 e T1.2 per linguaggio (ADR-012 §2).
 TOOLS = {
     "T1.1": {"java": "google-java-format", "cpp": "clang-format", "javascript": "prettier"},
     "T1.2": {"python": "ruff", "java": "openrewrite", "cpp": "clang-tidy", "javascript": "eslint"},
 }
-MAX_ERROR_CHARS = 1500  # caratteri stampati per errore con --rerun
+MAX_ERROR_CHARS = 1500
 
 
 def _key(error: str) -> str:
-    """Primo messaggio d'errore del compilatore se c'è, altrimenti la prima riga utile; senza
-    percorsi temporanei e numeri di riga."""
+    """Returns the key that groups an error.
+
+    The key is the first compiler message if there is one, otherwise the first useful line,
+    without temporary paths and line numbers; at most 160 characters.
+
+    Args:
+        error: Error text of the tool.
+
+    Returns:
+        The key of the error.
+    """
     found = MESSAGE.search(error)
     if found:
         return found.group(1).strip()[:160]
@@ -58,6 +74,12 @@ def _key(error: str) -> str:
 
 
 def main() -> int:
+    """Prints the grouped tool errors of each attacked cell and, if asked, reruns the tool.
+
+    Returns:
+        0 on success, 1 if no attacked artifact is found, 2 if ``--rerun`` has no external tool
+        for the attack and language.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("method")
     parser.add_argument("attack")
@@ -79,7 +101,6 @@ def main() -> int:
         sys.stdout.write(f"--rerun: no external tool for {args.attack} {args.language}\n")
         return 2
     for path in files:
-        # attacked/<attacco>/<hash>/<metodo>/<modello>/<cfg>/<file>
         params_hash, model = path.parts[-5], path.parts[-3]
         df = pd.read_parquet(path)
         errors = df[df["attack_status"] == "TOOL_ERROR"]
@@ -103,7 +124,14 @@ def main() -> int:
 
 
 def _rerun(tmp: Path, tool: str, rows: pd.DataFrame, prelude: bool) -> None:
-    """Riapplica il tool, un campione alla volta, e stampa l'errore completo."""
+    """Applies the tool again, one sample at a time, and prints the full error.
+
+    Args:
+        tmp: Temporary directory.
+        tool: Name of the tool.
+        rows: Samples to rerun.
+        prelude: Whether clang-tidy gets the context of the HumanEvalPack harness.
+    """
     runner = ToolRunner(repo_root() / "tools", tmp / "attack_tool_errors")
     extra: tuple[str, ...] = ()
     if prelude and tool == "clang-tidy":
@@ -119,7 +147,21 @@ def _rerun(tmp: Path, tool: str, rows: pd.DataFrame, prelude: bool) -> None:
 
 
 def _passed(root: Path, path: Path) -> set[str]:
-    """``sample_id`` dei marcati che passano i test senza attacco (esecuzione della fase 0)."""
+    """Returns the watermarked samples that pass the tests without attack.
+
+    They come from the execution of stage 0 of the watermarked cell of the attacked artifact,
+    whose path is ``attacked/<attack>/<hash>/<method>/<model>/<cfg>/<file>``.
+
+    Args:
+        root: Root of the artifacts.
+        path: Path of the attacked artifact.
+
+    Returns:
+        The ``sample_id`` of the samples with status ``PASSED``.
+
+    Raises:
+        FileNotFoundError: If the execution of the watermarked samples is missing.
+    """
     method, model, cfg_hash = path.parts[-4], path.parts[-3], path.parts[-2]
     level, language, split = path.stem.split("_")
     cell = Cell(

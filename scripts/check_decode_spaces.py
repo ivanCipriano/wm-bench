@@ -1,16 +1,24 @@
-"""Spazi spariti prima di ``!``, ``?``, ``,``, ``.`` nel codice generato: metodi contro baseline.
+"""Spaces lost before ``!``, ``?``, ``,``, ``.`` in the generated code: methods against baseline.
 
-Uso (con bench-core, nodo di login, nessun job):
+Usage (with bench-core, on the login node, no job):
     python scripts/check_decode_spaces.py [--artifacts DIR]
 
-Richiesta dell'utente del 24 ottobre 2026. Con ``clean_up_tokenization_spaces`` attivo, ``decode``
-sostituisce `` !`` con ``!`` (e lo stesso per ``?``, ``,``, ``.`` e `` 's``) in tutto il testo:
-in un gruppo di campioni generati così quelle sequenze **non compaiono mai**, mentre nella baseline
-(`` !=``, ``a ? b : c``) sono frequenti. Per ogni gruppo (fonte, metodo, modello, linguaggio) stampa
-le occorrenze per campione nel testo (``raw_output``, o ``code`` se manca; i campioni vuoti, come
-quelli ``NOT_APPLICABLE``, sono contati a parte) e segna ``SUSPECT`` i gruppi con
-zero occorrenze di una sequenza che nella baseline dello stesso modello e linguaggio compare almeno
-una volta ogni 20 campioni. Legge solo gli artefatti: baseline, baseline gemella e marcati.
+Request of the user of 24 October 2026. With ``clean_up_tokenization_spaces`` on, ``decode``
+replaces `` !`` with ``!`` (and the same for ``?``, ``,``, ``.`` and `` 's``) in the whole text:
+in a group of samples generated this way those sequences **never appear**, while in the baseline
+(`` !=``, ``a ? b : c``) they are frequent. For each group (source, method, model, language) it
+prints the occurrences per sample in the text (``raw_output``, or ``code`` if missing; the empty
+samples, such as the ``NOT_APPLICABLE`` ones, are counted apart) and marks as ``SUSPECT`` the
+groups with zero occurrences of a sequence that, in the baseline of the same model and language,
+appears at least once every 20 samples. It only reads the artifacts: baseline, twin baseline and
+watermarked samples.
+
+Attributes:
+    DEFAULT_ARTIFACTS: Root of the artifacts on the cluster.
+    PATTERNS: Sequences that ``clean_up_tokenization_spaces`` removes.
+    MIN_BASELINE_RATE: Minimum rate in the baseline (at least one occurrence every 20 samples)
+        for a missing sequence to be suspect.
+    MIN_SAMPLES: Minimum number of samples with text for a group to be judged.
 """
 
 from __future__ import annotations
@@ -24,12 +32,21 @@ import pandas as pd
 
 DEFAULT_ARTIFACTS = "/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/artifacts"
 PATTERNS = (" !", " ?", " ,", " .", " 's")
-MIN_BASELINE_RATE = 0.05  # almeno una occorrenza ogni 20 campioni
+MIN_BASELINE_RATE = 0.05
 MIN_SAMPLES = 100
 
 
 def _groups(root: Path) -> dict[tuple[str, str, str, str], list[Path]]:
-    """File per (fonte, metodo, modello, linguaggio); il linguaggio viene dal nome del file."""
+    """Groups the artifacts by source, method, model and language.
+
+    The language comes from the name of the file.
+
+    Args:
+        root: Root of the artifacts.
+
+    Returns:
+        The files of each (source, method, model, language) group.
+    """
     groups: dict[tuple[str, str, str, str], list[Path]] = defaultdict(list)
     for path in sorted((root / "baseline").glob("*/*.parquet")):
         groups[("baseline", "-", path.parent.name, path.stem.split("_")[1])].append(path)
@@ -43,8 +60,18 @@ def _groups(root: Path) -> dict[tuple[str, str, str, str], list[Path]]:
 
 
 def _rates(paths: list[Path]) -> tuple[dict[str, int], dict[str, float]]:
-    """Occorrenze per campione sui testi non vuoti: ``raw_output`` se c'è, altrimenti ``code``
-    (ACW non genera: il suo campione marcato ha solo ``code``)."""
+    """Counts the occurrences per sample of each pattern in the non-empty texts.
+
+    The text is ``raw_output`` if present, otherwise ``code`` (ACW does not generate: its
+    watermarked sample only has ``code``).
+
+    Args:
+        paths: Files of a group.
+
+    Returns:
+        The counts of samples (``total``, ``raw``, ``code_only``, ``empty``) and the occurrences
+        per sample of each pattern.
+    """
     texts: list[str] = []
     counts = {"total": 0, "raw": 0, "code_only": 0, "empty": 0}
     for path in paths:
@@ -68,6 +95,11 @@ def _rates(paths: list[Path]) -> tuple[dict[str, int], dict[str, float]]:
 
 
 def main() -> int:
+    """Prints the occurrences of the patterns for every group and marks the suspect ones.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--artifacts", default=DEFAULT_ARTIFACTS)
     args = parser.parse_args()

@@ -1,4 +1,14 @@
-"""CodeNet per il Livello 2 (Milestone 9): criteri di selezione, testo dei problemi, I/O."""
+"""CodeNet for Level 2 (Milestone 9): selection criteria, text of the problems, I/O.
+
+Attributes:
+    SEED: Global seed of the selection.
+    FIELDS: Columns of the CodeNet metadata of a problem.
+    VERSIONS: Language name, original language version and file extension of an accepted
+        submission, by language.
+    ATCODER: AtCoder description with Japanese and English parts, math, a list, a table and a
+        sample input.
+    TEMPLATE_TAGS: Fence tag of each CodeNet prompt template and a code in that language.
+"""
 
 from __future__ import annotations
 
@@ -53,7 +63,6 @@ VERSIONS = {
 }
 
 
-# --------------------------------------------------------------------------- regole elementari
 @pytest.mark.parametrize(
     ("lang", "version", "ok"),
     [
@@ -73,10 +82,18 @@ VERSIONS = {
     ],
 )
 def test_compatible_versions(lang: Language, version: str, ok: bool) -> None:
+    """Checks which language versions of CodeNet are compatible with the benchmark.
+
+    Args:
+        lang: Language.
+        version: Original language version of a submission.
+        ok: Whether it is compatible.
+    """
     assert compatible(lang, version) is ok
 
 
 def test_groups_by_line_or_by_block() -> None:
+    """Checks that groups are read one per line or one per block, ignoring single members."""
     by_line = "p00001,p00002\np00003\np00004 p00005\n"
     assert parse_groups(by_line, re.compile(r"p\d{5}")) == [
         frozenset({"p00001", "p00002"}),
@@ -89,11 +106,11 @@ def test_groups_by_line_or_by_block() -> None:
 
 
 def test_one_per_cluster_keeps_the_first_in_order() -> None:
+    """Checks that only the first problem of each cluster is kept, in order."""
     clusters = {"p1": 0, "p2": 0, "p3": 1}
     assert one_per_cluster(["p2", "p4", "p1", "p3"], clusters) == ["p2", "p4", "p3"]
 
 
-# --------------------------------------------------------------------------- descrizioni
 ATCODER = """<span class="lang">
 <span class="lang-ja"><p>日本語の問題文 <var>N</var></p></span>
 <span class="lang-en">
@@ -109,23 +126,38 @@ ATCODER = """<span class="lang">
 
 
 def test_atcoder_keeps_only_english_and_renders_math_tables_and_pre() -> None:
+    """Checks that an AtCoder description keeps only English and renders math, lists, tables.
+
+    The spaces inside ``<pre>`` stay as they are.
+    """
     d = describe(ATCODER)
     assert not d.has_japanese
     assert d.has_math and d.has_table and d.n_images == 0
     assert "Given are $N$ integers $A_1, \\ldots, A_N$." in d.text
     assert "- $1 \\leq N \\leq 10^5$" in d.text
     assert "x | y\n1 | 2" in d.text
-    assert "```\n3\n1  2 3\n```" in d.text  # spazi dentro <pre> invariati
+    assert "```\n3\n1  2 3\n```" in d.text
 
 
 def test_japanese_only_and_images_are_detected() -> None:
+    """Checks that Japanese-only text and images are detected, and entities are decoded."""
     assert describe("<p>整数を出力せよ</p>").has_japanese
     d = describe('<h1>Title</h1><p>See <img src="a.png"> and &lt;tag&gt;</p>')
     assert d.n_images == 1 and "[image]" in d.text and "<tag>" in d.text
 
 
-# --------------------------------------------------------------------------- sottomissioni
 def _row(sid: str, user: str, lang: Language, **kw: str) -> dict[str, str]:
+    """Builds a metadata row of an accepted submission.
+
+    Args:
+        sid: Submission id.
+        user: User id.
+        lang: Language, which gives the name, version and extension.
+        **kw: Columns to add or replace.
+
+    Returns:
+        The row.
+    """
     name, version, ext = VERSIONS[lang]
     row = {
         "submission_id": sid,
@@ -140,13 +172,18 @@ def _row(sid: str, user: str, lang: Language, **kw: str) -> dict[str, str]:
 
 
 def test_pick_submissions_filters_and_is_deterministic() -> None:
+    """Checks that the submissions are filtered and picked deterministically.
+
+    Rejected, incompatible, other-language and unverified submissions are dropped; each user
+    appears once, and at most one of two near-duplicates is kept.
+    """
     rows = [_row(f"s{i:09d}", f"u{i}", Language.PYTHON) for i in range(12)]
-    rows.append(_row("s000000100", "u0", Language.PYTHON))  # utente ripetuto
+    rows.append(_row("s000000100", "u0", Language.PYTHON))
     rows.append(_row("s000000101", "u101", Language.PYTHON, status="Wrong Answer"))
     rows.append(_row("s000000102", "u102", Language.PYTHON, original_language="Python (2.7.6)"))
     rows.append(_row("s000000103", "u103", Language.JAVA))
-    rows.append(_row("s000000104", "u104", Language.PYTHON))  # non verificata
-    dup = {"s000000001": 7, "s000000002": 7}  # quasi duplicati: al più uno dei due
+    rows.append(_row("s000000104", "u104", Language.PYTHON))
+    dup = {"s000000001": 7, "s000000002": 7}
     args = (SEED, "p00001", Language.PYTHON, rows, {"s000000104"}, dup)
     picked = pick_submissions(*args, limit=20)
     ids = [s.submission_id for s in picked]
@@ -158,20 +195,32 @@ def test_pick_submissions_filters_and_is_deterministic() -> None:
 
 
 def test_dedup_codes_skips_missing_and_identical_code() -> None:
+    """Checks that missing code and code identical up to spaces are skipped."""
     subs = [
         Submission(f"s{i:09d}", f"u{i}", Language.JAVASCRIPT, "JavaScript", "js") for i in range(9)
     ]
     codes: dict[str, str | None] = {s.submission_id: f"print({i})" for i, s in enumerate(subs)}
     codes["s000000001"] = None
-    codes["s000000002"] = "print( 0 )".replace(" ", "")  # uguale a s000000000 a meno di spazi
+    codes["s000000002"] = "print( 0 )".replace(" ", "")
     chosen, dropped = dedup_codes(subs, codes)
     assert len(chosen) == N_PER_LANGUAGE
     assert dropped == ["missing", "duplicate"]
     assert [s.submission_id for s in chosen][:2] == ["s000000000", "s000000003"]
 
 
-# --------------------------------------------------------------------------- albero finto
 def _tree(tmp_path: Path) -> CodeNetFiles:
+    """Builds a fake CodeNet tree with nine AtCoder problems.
+
+    Each problem fails one criterion or passes: no I/O data, Japanese only, an image, too few
+    JavaScript submissions, no solutions, unverified. ``p00001`` and ``p00002`` are in the same
+    cluster.
+
+    Args:
+        tmp_path: Directory where the tree is created.
+
+    Returns:
+        The paths of the fake tree.
+    """
     root = tmp_path / "Project_CodeNet"
     meta, desc, io = root / "metadata", root / "problem_descriptions", root / "derived" / "io"
     dup = root / "derived" / "duplicates"
@@ -179,7 +228,7 @@ def _tree(tmp_path: Path) -> CodeNetFiles:
         d.mkdir(parents=True)
     problems = {
         "p00001": "ok",
-        "p00002": "ok",  # stesso cluster di p00001
+        "p00002": "ok",
         "p00003": "no_io",
         "p00004": "japanese",
         "p00005": "image",
@@ -226,6 +275,15 @@ def _tree(tmp_path: Path) -> CodeNetFiles:
 
 
 def test_funnel_counts_each_criterion_in_order(tmp_path: Path) -> None:
+    """Checks the funnel of the selection criteria and the final selection by cluster.
+
+    The funnel counts the problems left after each criterion. In the final selection, of two
+    problems in the same cluster the first by rank is kept; if it does not pass the
+    validation, the other member of the cluster is kept instead.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     files = _tree(tmp_path)
     excluded = {"codenet/p00007": "oracle_mcgmark"}
     candidates, funnel, stats = find_candidates(files, SEED, excluded)
@@ -245,18 +303,27 @@ def test_funnel_counts_each_criterion_in_order(tmp_path: Path) -> None:
 
     clusters = problem_clusters(files)
     selected, steps = final_selection(candidates, {"p00001", "p00002"}, clusters, n=250)
-    assert len(selected) == 1  # stesso cluster: resta il primo per rango
+    assert len(selected) == 1
     first = min(("p00001", "p00002"), key=lambda p: rank_problem(SEED, p))
     assert selected[0].pid == first
     assert [n for _, n in steps] == [2, 1, 1]
-    # Se il primo per rango non supera la validazione, resta l'altro membro del cluster.
     other = ({"p00001", "p00002"} - {first}).pop()
     selected, _ = final_selection(candidates, {other}, clusters, n=250)
     assert [c.pid for c in selected] == [other]
 
 
-# --------------------------------------------------------------------------- confronto I/O
 def _check(tmp_path: Path, program: str, expected: str, stdin: str = "1 2\n") -> tuple[int, str]:
+    """Runs ``io_check.py`` on a Python program with the given input and expected output.
+
+    Args:
+        tmp_path: Directory where the files are written.
+        program: Python program.
+        expected: Expected output.
+        stdin: Input of the program.
+
+    Returns:
+        The exit code and the standard error of the check.
+    """
     (tmp_path / "in.txt").write_text(stdin, encoding="utf-8")
     (tmp_path / "out.txt").write_text(expected, encoding="utf-8")
     (tmp_path / "main.py").write_text(program, encoding="utf-8")
@@ -278,30 +345,50 @@ def _check(tmp_path: Path, program: str, expected: str, stdin: str = "1 2\n") ->
 
 
 def test_io_check_ignores_trailing_spaces_only(tmp_path: Path) -> None:
+    """Checks that the output comparison ignores only trailing spaces and blank lines.
+
+    An extra line is not a trailing space.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     sum_prog = "a, b = map(int, input().split())\nprint(a + b, ' ')\nprint()\n"
     assert _check(tmp_path, sum_prog, "3\n")[0] == 0
     code, err = _check(tmp_path, "print(4)\n", "3\n")
     assert code == 1 and "Assertion: output mismatch" in err
     code, err = _check(tmp_path, "print( 3)\nprint(1)\n", "3\n")
-    assert code == 1  # una riga in più non è uno spazio finale
+    assert code == 1
 
 
 def test_io_check_reports_runtime_errors(tmp_path: Path) -> None:
+    """Checks that a runtime error is reported as such, not as an assertion.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     code, err = _check(tmp_path, "raise ValueError('boom')\n", "3\n")
     assert code != 0 and "ValueError" in err and "Assertion" not in err
 
 
 def test_normalize_output_is_shared() -> None:
+    """Checks that the selection and ``io_check.py`` share the same output normalization."""
     from bench.data import codenet
 
     assert codenet.normalize_output is io_check.normalize_output
     assert io_check.normalize_output("1 \r\n2\t\n\n") == "1\n2"
 
 
-# --------------------------------------------------------------------------- executor
 def test_codenet_executor_job_uses_the_runner_in_the_image(
     cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
+    """Checks that the CodeNet executor job runs the program through ``io_check.py``.
+
+    The input, the expected output and ``io_check.py`` itself are passed as extra files.
+
+    Args:
+        cfg: Real configuration.
+        tmp_path: Temporary directory with the I/O data of one problem.
+    """
     from bench.domain.enums import Level
     from bench.domain.models import Problem
     from bench.execution.executors import EXECUTORS, CodeNetExecutor, SampleToRun, executor_name
@@ -340,6 +427,14 @@ def test_codenet_executor_job_uses_the_runner_in_the_image(
 
 
 def test_prompt_builder_accepts_codenet_without_entry_point(cfg: ExperimentConfig) -> None:
+    """Checks the CodeNet prompts, which have no entry point.
+
+    The prompt ends with the problem text and mentions standard input and output; in Java it
+    asks for ``public class Main``.
+
+    Args:
+        cfg: Real configuration.
+    """
     from bench.config.builder import repo_root
     from bench.domain.enums import Level
     from bench.domain.models import Problem
@@ -380,17 +475,26 @@ def test_prompt_builder_accepts_codenet_without_entry_point(cfg: ExperimentConfi
 
 
 def test_codenet_templates_share_the_same_structure() -> None:
+    """Checks that the four CodeNet templates have the same structure.
+
+    They have the same number of lines, the same sentence about stdin and stdout, and end with
+    the prompt after a blank line.
+    """
     from bench.config.builder import repo_root
 
     drafts = repo_root() / "configs" / "prompt" / "user"
     texts = {lang: (drafts / f"codenet_{lang}.j2").read_text(encoding="utf-8") for lang in Language}
     lines = {lang: t.split("\n") for lang, t in texts.items()}
     assert len({len(v) for v in lines.values()}) == 1
-    assert len({v[1] for v in lines.values()}) == 1  # frase su stdin/stdout identica
+    assert len({v[1] for v in lines.values()}) == 1
     assert all(v[-2] == "{{ prompt }}" and v[-3] == "" for v in lines.values())
 
 
 def test_input_format_in_pre_keeps_spaces_and_newlines() -> None:
+    """Checks that the input format inside ``<pre>`` keeps spaces and newlines.
+
+    Adjacent variables are merged in math, and the byte order mark is removed.
+    """
     html = (
         '<span class="lang-en"><p>Read <var>N</var>.</p>'
         "<pre><var>N</var>\n<var>A_1</var> <var>A_2</var> <var>...</var> <var>A_N</var>\n</pre>"
@@ -401,7 +505,6 @@ def test_input_format_in_pre_keeps_spaces_and_newlines() -> None:
     assert "Read $N$." in text and "Print $xy$." in text and "\ufeff" not in text
 
 
-# --------------------------------------------------------------------------- template approvati
 TEMPLATE_TAGS = {
     Language.PYTHON: ("python", "print(1)\n"),
     Language.JAVA: ("java", "public class Main {\n  public static void main(String[] a) {}\n}\n"),
@@ -412,6 +515,13 @@ TEMPLATE_TAGS = {
 
 @pytest.mark.parametrize("lang", list(Language))
 def test_extractor_accepts_the_tag_of_each_codenet_template(lang: Language) -> None:
+    """Checks that the extractor takes the block with the tag asked by the template.
+
+    No prompt is prepended to the code.
+
+    Args:
+        lang: Language of the template.
+    """
     from bench.config.builder import repo_root
     from bench.domain.enums import Level
     from bench.domain.models import Problem
@@ -421,7 +531,7 @@ def test_extractor_accepts_the_tag_of_each_codenet_template(lang: Language) -> N
     template = (repo_root() / "configs" / "prompt" / "user" / f"codenet_{lang}.j2").read_text(
         encoding="utf-8"
     )
-    assert f"```{tag} code block" in template  # il tag chiesto dal template
+    assert f"```{tag} code block" in template
     problem = Problem(problem_key="codenet/p00001", dataset="codenet", level=Level.L2,
                       language=lang, split=None, prompt_text="Read N.", entry_point=None,
                       canonical_solution=None, test_ref="p00001", contamination_risk=False,
@@ -429,10 +539,15 @@ def test_extractor_accepts_the_tag_of_each_codenet_template(lang: Language) -> N
     other = "javascript" if lang is not Language.JAVASCRIPT else "python"
     raw = f"Here:\n```{other}\nnot this\n```\n```{tag}\n{code}```\n"
     extracted, ok = FencedCodeExtractor().extract(raw, problem)
-    assert ok and extracted == code  # blocco col tag atteso, nessun prompt anteposto
+    assert ok and extracted == code
 
 
 def test_codenet_templates_are_in_the_prompt_hashes(cfg: ExperimentConfig) -> None:
+    """Checks that the CodeNet templates and the system prompt are in the prompt hashes.
+
+    Args:
+        cfg: Real configuration.
+    """
     from bench.generation.prompt_builder import PromptBuilder
 
     hashes = PromptBuilder.from_config(cfg.prompt).prompt_hashes()
@@ -441,6 +556,7 @@ def test_codenet_templates_are_in_the_prompt_hashes(cfg: ExperimentConfig) -> No
 
 
 def test_score_line_is_removed() -> None:
+    """Checks that the score line of AtCoder is removed, but not other text with "Score"."""
     d = describe('<span class="lang-en"><p>Score : <var>300</var> points</p><p>Do it.</p></span>')
     assert d.text == "Do it.\n"
     assert describe("<p>The Score : 3 points rule.</p><p>x</p>").text.startswith("The Score")

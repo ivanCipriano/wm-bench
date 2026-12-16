@@ -1,13 +1,13 @@
-"""Equivalenza per riga del processor di SWEET (cluster_info §11; SPEC §21.4). Ambiente ``sweet``.
+"""Row-wise equivalence of the SWEET processor (cluster_info §11; SPEC §21.4). Env ``sweet``.
 
-    PYTHONPATH=build/patched/sweet <python di sweet> tests/oracle/sweet_rowwise.py \\
-        --tokenizer <percorso del modello> --vocab-width <larghezza dei logit>
+    PYTHONPATH=build/patched/sweet <sweet python> tests/oracle/sweet_rowwise.py \\
+        --tokenizer <model path> --vocab-width <width of the logits>
 
-Un blocco di 6 sequenze: 3 righe con distribuzione piatta (entropia alta: il bias si applica)
-e 3 righe con un logit dominante (entropia bassa: nessun bias). Il processor applicato al
-blocco deve dare, riga per riga, gli stessi logit del processor applicato alla riga da sola.
-Il generatore casuale del processor è su CPU: si prova anche con i tensori su GPU.
-Stampa un JSON su stdout.
+A block of 6 sequences: 3 rows with a flat distribution (high entropy: the bias applies) and 3
+rows with a dominant logit (low entropy: no bias). The processor applied to the block must give,
+row by row, the same logits as the processor applied to the row alone. The random generator of
+the processor is on CPU: the check is also done with the tensors on GPU.
+It prints a JSON on stdout.
 """
 
 from __future__ import annotations
@@ -19,6 +19,15 @@ from typing import Any
 
 
 def main() -> int:
+    """Runs the check on CPU and on the given device and prints the report.
+
+    The flat rows have logits scaled by 0.01 (high entropy); rows 1, 3 and 5 get a logit of 60
+    on their last token (entropy close to 0).
+
+    Returns:
+        0 if, on both devices, the rows are equal and the biased rows are the expected ones;
+        1 otherwise.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument("--tokenizer", required=True)
     parser.add_argument("--vocab-width", type=int, default=0)
@@ -37,12 +46,13 @@ def main() -> int:
     for device in ("cpu", ns.device):
         generator = torch.Generator().manual_seed(0)
         ids = torch.randint(0, len(vocab), (6, 16), generator=generator)
-        scores = torch.randn(6, width, generator=generator) * 0.01  # piatte: entropia alta
+        scores = torch.randn(6, width, generator=generator) * 0.01
         for row in (1, 3, 5):
-            scores[row, int(ids[row, -1])] = 60.0  # un logit dominante: entropia ~0
+            scores[row, int(ids[row, -1])] = 60.0
         ids, scores = ids.to(device), scores.to(device)
 
         def fresh() -> Any:
+            """Builds a new SWEET logits processor with fixed parameters."""
             return SweetLogitsProcessor(
                 vocab=vocab, gamma=0.5, delta=0.5, entropy_threshold=0.5, hash_key=12345
             )
