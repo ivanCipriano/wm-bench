@@ -1,25 +1,39 @@
-"""Stato di un campione tradotto (T2.3, sola andata di M6): diagnostica separata da D4.
+"""Translation state of a sample (attack T2.3 and one-way translation), kept apart from rule D4.
 
-Decision log «TR» (2026-12-01). Serve a ``check_attacks.py`` e ``show_attack_diffs.py`` al posto
-del confronto riga per riga (in una traduzione cambiano tutte le righe, quindi tutto sarebbe
-``body``) e al posto di ``interface.entry_status`` (che usa ``defines()``, la quale cerca a
-qualunque profondità: una funzione rimasta in ``class Main:`` risulterebbe ``kept``).
+The translation decision log of wm-crosslang (entry «TR», 2026-12-01) introduced this state.
+``check_attacks.py`` and ``show_attack_diffs.py`` use it instead of a line-by-line comparison (in a
+translation every line changes, so every change would be ``body``) and instead of
+``interface.entry_status``, which uses ``defines()``: that function searches at any depth, so a
+function left inside ``class Main:`` would count as ``kept``. Rule D4 is the extraction of the code
+from the answer of the model (SPEC §10.6); the state is a separate diagnostic and does not change
+the code that D4 extracts.
 
-Lo **stato** è uno solo per campione, il primo vero in quest'ordine:
+Each sample has one **state**, the first that holds in this order:
 
-1. ``extract_fail_forward`` / ``extract_fail_backward``: nessun codice estratto da un passo;
-2. ``truncated``: un passo ha raggiunto ``max_new_tokens``;
-3. ``syntax_error``: il codice finale non si analizza (tree-sitter, più ``ast.parse`` in Python);
-4. ``entry_wrapped``, ``entry_renamed``, ``entry_missing``, ``class_missing``: interfaccia persa;
-5. ``extra_class``, ``stray_toplevel``: classe o istruzioni di primo livello in più;
-6. ``signature_changed``, ``import_missing``: solo se il codice finale è nel linguaggio
-   dell'originale (T2.3): firma con tipi diversi (Java, C++) o riga di import persa;
-7. ``interface_ok``: nessun difetto statico (un test fallito è allora un errore di significato).
+1. ``extract_fail_forward`` / ``extract_fail_backward``: no code was extracted from a step;
+2. ``truncated``: a step reached ``max_new_tokens``;
+3. ``syntax_error``: the final code does not parse (tree-sitter, plus ``ast.parse`` in Python);
+4. ``entry_wrapped``, ``entry_renamed``, ``entry_missing``, ``class_missing``: the interface was
+   lost;
+5. ``extra_class``, ``stray_toplevel``: an extra class or extra top-level statements;
+6. ``signature_changed``, ``import_missing``: only when the final code is in the language of the
+   original (T2.3): a signature with different types (Java, C++) or a lost import line;
+7. ``interface_ok``: no static defect (a failed test is then an error of meaning).
 
-``pivot_syntax_error`` (intermedio non valido) è un'**indicazione a parte**, non uno stato: il
-ritorno può aver prodotto lo stesso codice valido.
+``pivot_syntax_error`` (invalid intermediate code) is a **separate flag**, not a state: the way
+back may still have produced the same valid code.
 
-Nessun campione si toglie (I1): lo stato si conta accanto all'esito dei test.
+No sample is dropped (invariant I1 of the benchmark): the state is counted next to the outcome of
+the tests.
+
+Attributes:
+    EXTRACT_FAIL_FORWARD: State of a sample whose forward step gave no code.
+    EXTRACT_FAIL_BACKWARD: State of a sample whose backward (or only) step gave no code.
+    INTERFACE_OK: State of a sample without static defects.
+    STATES: All the states, in the order of the list above.
+    FORM_DEFECTS: Form defects of threshold R1 of the prompt pilot (translation decision log,
+        entry «TR»): syntax error, entry function wrapped, renamed or missing, extra top-level
+        statements.
 """
 
 from __future__ import annotations
@@ -48,7 +62,6 @@ EXTRACT_FAIL_FORWARD = "extract_fail_forward"
 EXTRACT_FAIL_BACKWARD = "extract_fail_backward"
 INTERFACE_OK = "interface_ok"
 STATES = (EXTRACT_FAIL_FORWARD, EXTRACT_FAIL_BACKWARD, *DEFECTS, INTERFACE_OK)
-# Difetti di forma del criterio R1 (decision log «TR»).
 FORM_DEFECTS = frozenset(
     {_SYNTAX_ERROR, _ENTRY_WRAPPED, _ENTRY_RENAMED, _ENTRY_MISSING, _STRAY_TOPLEVEL}
 )
@@ -56,15 +69,17 @@ FORM_DEFECTS = frozenset(
 
 @dataclass(frozen=True)
 class TranslationStatus:
-    """Stato di un campione tradotto.
+    """Translation state of one sample.
 
     Attributes:
-        state: uno di :data:`STATES`.
-        defects: tutti i difetti statici del codice finale (``state`` è il primo).
-        renamed: nome atteso → nome trovato.
-        pivot_syntax_error: l'intermedio (solo T2.3) non si analizza; ``None`` se non c'è.
-        entry: stato della sola funzione d'ingresso del problema, se data: ``kept``, ``wrapped``,
-            ``renamed`` o ``missing`` (``None`` senza funzione d'ingresso o con codice illeggibile).
+        state: One of ``STATES``.
+        defects: All the static defects of the final code (``state`` is the first one).
+        renamed: Expected name → name found in its place, or ``None``.
+        pivot_syntax_error: ``True`` if the intermediate code (T2.3 only) does not parse; ``None``
+            when there is no intermediate code.
+        entry: State of the entry function of the problem alone, when one is given: ``"kept"``,
+            ``"wrapped"``, ``"renamed"`` or ``"missing"`` (``None`` without an entry function or
+            when the code does not parse).
     """
 
     state: str
@@ -75,6 +90,19 @@ class TranslationStatus:
 
 
 def _entry_state(code: str, lang: Language, entry_point: str, parsers: ParserService) -> str | None:
+    """Returns the state of the entry function alone in ``code``.
+
+    Args:
+        code: Final code.
+        lang: Its language.
+        entry_point: Name of the entry function of the problem.
+        parsers: Tree-sitter parsers.
+
+    Returns:
+        ``"wrapped"``, ``"renamed"`` or ``"missing"`` for the first matching defect of the check
+        against an interface with that function only, ``"kept"`` without such defects, ``None``
+        if the code does not parse.
+    """
     result = check(code, lang, Interface(functions=(entry_point,)), parsers=parsers)
     if result.found is None:
         return None
@@ -99,18 +127,26 @@ def translation_status(
     entry_point: str | None = None,
     parsers: ParserService | None = None,
 ) -> TranslationStatus:
-    """Stato di un campione.
+    """Returns the translation state of a sample.
+
+    The expected interface is described from the original code; when the final code is in the
+    same language, the imports and signatures of the original are also checked.
 
     Args:
-        original: codice prima della traduzione (da cui si calcola il descrittore atteso).
-        original_lang: suo linguaggio.
-        final: codice finale (``None`` se l'estrazione dell'ultimo passo è fallita).
-        final_lang: linguaggio del codice finale (= ``original_lang`` in T2.3).
-        truncated: un passo ha raggiunto ``max_new_tokens``.
-        intermediate: codice intermedio di T2.3 (``None`` nella sola andata).
-        pivot: linguaggio dell'intermedio.
-        forward_failed: in T2.3, l'estrazione dell'andata è fallita.
-        entry_point: funzione d'ingresso del problema (solo diagnostica: l'attacco non la vede).
+        original: Code before the translation (the expected interface is computed from it).
+        original_lang: Its language.
+        final: Final code, or ``None`` if the extraction of the last step failed.
+        final_lang: Language of the final code (equal to ``original_lang`` in T2.3).
+        truncated: Whether a step reached ``max_new_tokens``.
+        intermediate: Intermediate code of T2.3 (``None`` in a one-way translation).
+        pivot: Language of the intermediate code.
+        forward_failed: Whether, in T2.3, the extraction of the forward step failed.
+        entry_point: Entry function of the problem (diagnostic only: the attack does not see it).
+        parsers: Tree-sitter parsers (default: the shared ones).
+
+    Returns:
+        The state, the defects, the renamed names, the flag of the intermediate code and the state
+        of the entry function.
     """
     parsers = parsers or default_parsers()
     pivot_error = None
