@@ -148,7 +148,7 @@ def classify_translation(original: str, row: dict[str, Any], entry: str, languag
     return status.state
 
 
-def main() -> int:
+def main() -> int:  # noqa: PLR0915 - linear script: one report block per model of the cell
     """Prints the counts by category of each model of the cell and ``--n`` diffs.
 
     The attacked artifacts are found with the ``params_hash`` of the current catalog version.
