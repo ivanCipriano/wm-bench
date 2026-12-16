@@ -657,9 +657,10 @@ class CodeEmbedder(MethodAdapter):
 class Detector(MethodAdapter):
     """Metodi con rilevazione (tutti): un punteggio per codice, più alto = più marcato."""
 
-    # Punteggi secondari (varianti del paper, regola delle discrepanze in CLAUDE.md): nome →
-    # chiave di ``DetectionRecord.extra``. Ognuno ha la sua soglia (fase calibrate) e le sue
-    # metriche ``tpr_at_fpr_<nome>`` e ``auroc_<nome>`` (fase metrics).
+    # Punteggi secondari (varianti del paper, regola delle discrepanze in
+    # docs/decisions/method-integration-rules.md): nome → chiave di ``DetectionRecord.extra``.
+    # Ognuno ha la sua soglia (fase calibrate) e le sue metriche ``tpr_at_fpr_<nome>`` e
+    # ``auroc_<nome>`` (fase metrics).
     secondary_scores: ClassVar[dict[str, str]] = {}
     # Punteggio principale preso da ``DetectionRecord.extra`` invece che dal punteggio nativo del
     # codice (secondo caso della regola delle discrepanze, es. STONE, D16). Il punteggio nativo
