@@ -753,9 +753,6 @@ INSPECT_CASES: tuple[tuple[str, tuple[str, ...], str, dict[str, Any], tuple[str,
     ("3c", ("L1",), "T1.5", {"k": 5}, ("names", "names_b1")),
     ("3d", ("L1",), "T2.1", {"b": "all"}, ("compare_dir",)),
 )  # fmt: skip
-SPLIT_COUNTS = ("voted_aligned", "flips_aligned", "voted_shifted", "flips_shifted",
-                "voted_module", "flips_module", "voted_function", "flips_function",
-                "groups_aligned", "groups_shifted")  # fmt: skip
 SAMPLES_PER_CONFIG = 3
 SAMPLE_DIFF_LINES = 40
 
