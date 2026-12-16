@@ -1,1 +1,1 @@
-"""Parti comuni degli shim: runner, classe base, decoding, chat, introspezione."""
+"""Parts shared by the shims: runner, base class, decoding, chat, introspection."""
