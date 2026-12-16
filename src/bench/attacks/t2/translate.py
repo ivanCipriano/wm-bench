@@ -1,30 +1,49 @@
-"""Contratto di traduzione (decision log «TR», opzione B): prompt, lotti, turno di correzione.
+"""Translation contract: prompts, batches and repair turn (translation decision log, entry «TR»).
 
-Un solo modulo per **T2.3** (andata e ritorno) e per la **sola andata di M6**. Una chiamata di
-traduzione riceve il codice, i due linguaggi e il **descrittore atteso**
-(:class:`~bench.attacks.t2.contract.Interface`):
+The contract is the option chosen in the translation decision log of wm-crosslang (entry «TR»,
+2026-12-01): one translation call, ``translate(code, from, to, descriptor)``, shared by **T2.3**
+(there and back) and by the **one-way translation of M6** (the experiment of wm-crosslang that
+translates in one direction only). A translation call receives the code, the two languages and
+the **expected descriptor** (``bench.attacks.t2.contract.Interface``):
 
-- all'andata e nella sola andata è il descrittore del codice sorgente;
-- al ritorno di T2.3 è il descrittore dell'**originale**, così il ritorno sa che cosa ricostruire.
+- on the way out and in the one-way translation it is the descriptor of the source code;
+- on the way back of T2.3 it is the descriptor of the **original**, so that the way back knows
+  what to rebuild.
 
-Il testo è lo stesso nei tre casi: la richiesta di andata JS → Python di T2.3 è identica a quella
-della sola andata JS → Python, e M6 riusa l'intermedio salvato.
+The text is the same in the three cases: the forward request JS → Python of T2.3 is identical to
+the one-way request JS → Python, and M6 reuses the saved intermediate code.
 
-**Testi** (cartella ``configs/prompt/attacks/translate_b/``, bloccati da un solo SHA-256 sui file
-usati, :func:`bundle_sha256`):
+**Texts** (folder ``configs/prompt/attacks/translate_b/``, locked by one SHA-256 over the files
+used, ``bundle_sha256``):
 
 - ``system.txt``: system prompt;
-- ``user.txt``: richiesta, con i segnaposto ``{{ language }}``, ``{{ target_language }}``,
-  ``{{ tag }}``, ``{{ target_tag }}``, ``{{ interface }}``, ``{{ notes }}`` e ``{{ code }}``;
-- ``parts.txt``: frasi del descrittore, note per linguaggio [L] e frasi del turno di correzione;
-- ``oneshot.txt`` (solo B2): un esempio sintetico per direzione, scritto a mano.
+- ``user.txt``: request, with the placeholders ``{{ language }}``, ``{{ target_language }}``,
+  ``{{ tag }}``, ``{{ target_tag }}``, ``{{ interface }}``, ``{{ notes }}`` and ``{{ code }}``;
+- ``parts.txt``: sentences of the descriptor, notes per language and sentences of the repair
+  turn; the notes per language describe constraints that come from the languages themselves
+  (for example: Java has no free functions);
+- ``oneshot.txt`` (B2 only): one synthetic example per direction, written by hand.
 
-**Bracci del pilota**: B1 = ``oneshot=False``; B2 = ``oneshot=True``; B3 = il migliore dei due con
-``repair=True`` (un solo turno di correzione per passo, solo se un controllo statico fallisce).
+**Arms of the prompt pilot P1**: B1 = ``oneshot=False``; B2 = ``oneshot=True``; B3 = the better of
+the two with ``repair=True`` (one repair turn per step at most, only when a static check fails).
 
-I controlli statici (:func:`~bench.attacks.t2.contract.check`) guardano solo il codice: mai i test,
-mai il problema, mai il metodo di watermarking. Il modulo non importa né l'LLM né l'estrattore:
-li riceve da chi chiama (``generate`` e ``select``), così si prova senza GPU.
+The static checks (``bench.attacks.t2.contract.check``) look at the code only: never the tests,
+the problem or the watermarking method. The module imports neither the LLM nor the extractor: it
+receives them from the caller (``generate`` and ``select``), so it can be tested without a GPU.
+
+Attributes:
+    LANGUAGE_NAMES: Display name of each language, for the prompts.
+    BASE_FILES: Text files used by every arm.
+    ONESHOT_FILE: File of the synthetic examples (arm B2).
+    EXTRACT_FAIL: Extra defect used only by the repair turn: no code block was extracted.
+    NL: Newline character.
+    Generate: Type of the function that sends a batch of conversations to the LLM.
+    Select: Type of the function that chooses the code in an answer (step 1 of rule D4, the
+        extraction of the code block; SPEC §10.6), or returns ``None``.
+    FATAL: Fatal defects: the repair turn must never introduce new ones (safeguard of the
+        translation decision log, entry «TR»).
+    REPAIRABLE: Names of the defects that the repair turn can describe (all those of ``check``,
+        plus ``EXTRACT_FAIL``).
 """
 
 from __future__ import annotations
@@ -66,13 +85,14 @@ LANGUAGE_NAMES: dict[Language, str] = {
 }
 BASE_FILES = ("system.txt", "user.txt", "parts.txt")
 ONESHOT_FILE = "oneshot.txt"
-# Difetto in più, solo per il turno di correzione: nessun blocco di codice estratto.
 EXTRACT_FAIL = "extract_fail"
 NL = chr(10)
 _HEADER = re.compile(r"^\[([a-z_]+(?:->[a-z_]+)?(?: [a-z]+)?)\]$")
 
 
 class _Completion(Protocol):
+    """Answer of the LLM, as returned by ``generate``."""
+
     text: str
     new_tokens: int
     truncated: bool
@@ -82,11 +102,16 @@ Generate = Callable[[Sequence[list[dict[str, str]]]], Sequence[_Completion]]
 Select = Callable[[str, Language], "str | None"]
 
 
-# ------------------------------------------------------------------------------------- testi
-
-
 def bundle_sha256(folder: Path, names: Sequence[str]) -> str:
-    """SHA-256 dei file ``names`` di ``folder``: nome e byte di ciascuno, in ordine di nome."""
+    """Returns the SHA-256 of the files ``names`` of ``folder``.
+
+    Args:
+        folder: Folder of the texts.
+        names: Names of the files.
+
+    Returns:
+        The hex digest over name and bytes of each file, in order of name.
+    """
     h = hashlib.sha256()
     for name in sorted(names):
         h.update(name.encode("utf-8") + b"\0")
@@ -95,7 +120,14 @@ def bundle_sha256(folder: Path, names: Sequence[str]) -> str:
 
 
 def parse_sections(text: str) -> dict[str, str]:
-    """Sezioni ``[chiave]`` di un file di testi; il contenuto perde le righe vuote finali."""
+    """Splits a text file into its ``[key]`` sections.
+
+    Args:
+        text: Content of the file.
+
+    Returns:
+        Key → content of the section, without leading and trailing empty lines.
+    """
     out: dict[str, str] = {}
     key: str | None = None
     lines: list[str] = []
@@ -114,7 +146,13 @@ def parse_sections(text: str) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class Example:
-    """Esempio sintetico di B2 per una direzione."""
+    """Synthetic example of arm B2 for one direction.
+
+    Attributes:
+        interface: Descriptor of the example.
+        source: Code to translate.
+        answer: Translated code.
+    """
 
     interface: Interface
     source: str
@@ -123,7 +161,15 @@ class Example:
 
 @dataclass(frozen=True)
 class PromptBundle:
-    """Testi di un braccio (B1, o B2 con ``examples``) e loro SHA-256."""
+    """Texts of an arm (B1, or B2 with ``examples``) and their SHA-256.
+
+    Attributes:
+        system: System prompt.
+        user: Template of the request.
+        parts: Sections of ``parts.txt``.
+        examples: Synthetic example of each direction (B2), or ``None`` (B1).
+        sha256: SHA-256 of the files used.
+    """
 
     system: str
     user: str
@@ -133,6 +179,7 @@ class PromptBundle:
 
 
 def _parse_interface(text: str) -> Interface:
+    """Returns the descriptor of an example from its ``functions: a, b`` line."""
     functions: tuple[str, ...] = ()
     for line in text.splitlines():
         key, _, value = line.partition(":")
@@ -142,6 +189,7 @@ def _parse_interface(text: str) -> Interface:
 
 
 def _parse_examples(text: str) -> dict[tuple[Language, Language], Example]:
+    """Returns the examples of ``oneshot.txt``, by (source, target) language."""
     sections = parse_sections(text)
     out = {}
     for key in sections:
@@ -158,10 +206,19 @@ def _parse_examples(text: str) -> dict[tuple[Language, Language], Example]:
 
 
 def load_bundle(folder: Path, expected_sha256: str, oneshot: bool) -> PromptBundle:
-    """Testi del braccio, se lo SHA-256 dei file usati è quello atteso.
+    """Loads the texts of an arm, if the SHA-256 of the files used is the expected one.
+
+    Args:
+        folder: Folder of the texts.
+        expected_sha256: Approved SHA-256 (``bundle_sha256``).
+        oneshot: Whether the arm uses the synthetic examples (B2).
+
+    Returns:
+        The texts and their SHA-256.
 
     Raises:
-        ValueError: file mancante o SHA-256 diverso (chi chiama lo trasforma in ``ConfigError``).
+        ValueError: If a file is missing or the SHA-256 differs (the caller turns it into a
+            ``ConfigError``).
     """
     names = BASE_FILES + ((ONESHOT_FILE,) if oneshot else ())
     for name in names:
@@ -172,6 +229,7 @@ def load_bundle(folder: Path, expected_sha256: str, oneshot: bool) -> PromptBund
         raise ValueError(f"{folder}: sha256 {actual} != {expected_sha256} (approved texts)")
 
     def read(name: str) -> str:
+        """Returns the text of a file of the folder."""
         return (folder / name).read_text(encoding="utf-8")
 
     return PromptBundle(
@@ -183,23 +241,29 @@ def load_bundle(folder: Path, expected_sha256: str, oneshot: bool) -> PromptBund
     )
 
 
-# ------------------------------------------------------------------------------ richiesta
-
-
 def _names(names: Sequence[str]) -> str:
+    """Returns the names in backticks, separated by commas."""
     return ", ".join(f"`{n}`" for n in names)
 
 
 def _lines(items: Sequence[str]) -> str:
+    """Returns the items in backticks, one per indented line."""
     return NL.join(f"  `{x}`" for x in items)
 
 
 def render_interface(
     iface: Interface, target: Language, parts: dict[str, str], keep: Keep | None = None
 ) -> str:
-    """Requisiti d'interfaccia, una riga per requisito (frasi di ``parts.txt``).
+    """Returns the interface requirements, one line per requirement (sentences of ``parts.txt``).
 
-    ``keep`` (solo al ritorno di T2.3): firme e righe di import dell'originale da conservare.
+    Args:
+        iface: Expected descriptor.
+        target: Target language.
+        parts: Sections of ``parts.txt``.
+        keep: Signatures and import lines of the original to keep (way back of T2.3 only).
+
+    Returns:
+        The requirements joined by newlines.
     """
     target = Language(target)
     lines = []
@@ -229,7 +293,16 @@ def render_interface(
 
 
 def render_notes(source: Language, target: Language, parts: dict[str, str]) -> str:
-    """Note del linguaggio di partenza e di quello d'arrivo [L]."""
+    """Returns the notes of the source and target languages (constraints of the languages).
+
+    Args:
+        source: Source language.
+        target: Target language.
+        parts: Sections of ``parts.txt``.
+
+    Returns:
+        The non-empty notes joined by newlines.
+    """
     return "\n".join(
         parts[k]
         for k in (f"source_{Language(source).value}", f"target_{Language(target).value}")
@@ -245,8 +318,21 @@ def user_message(
     iface: Interface,
     keep: Keep | None = None,
 ) -> str:
-    """Richiesta di traduzione. Il codice si inserisce per ultimo: un ``{{ ... }}`` dentro il
-    codice non viene mai sostituito."""
+    """Returns the translation request.
+
+    The code is inserted last, so a ``{{ ... }}`` inside the code is never replaced.
+
+    Args:
+        bundle: Texts of the arm.
+        code: Code to translate.
+        source: Source language.
+        target: Target language.
+        iface: Expected descriptor.
+        keep: What to keep of the original (way back of T2.3 only).
+
+    Returns:
+        The text of the request.
+    """
     source, target = Language(source), Language(target)
     text = (
         bundle.user.replace("{{ language }}", LANGUAGE_NAMES[source])
@@ -260,6 +346,7 @@ def user_message(
 
 
 def fenced(code: str, lang: Language) -> str:
+    """Returns ``code`` in a fenced block tagged with the language."""
     return f"```{Language(lang).value}\n{code.rstrip(chr(10))}\n```"
 
 
@@ -271,7 +358,19 @@ def conversation(
     iface: Interface,
     keep: Keep | None = None,
 ) -> list[dict[str, str]]:
-    """Messaggi della prima chiamata: system, (esempio di B2), richiesta."""
+    """Returns the messages of the first call: system, example (B2 only), request.
+
+    Args:
+        bundle: Texts of the arm.
+        code: Code to translate.
+        source: Source language.
+        target: Target language.
+        iface: Expected descriptor.
+        keep: What to keep of the original (way back of T2.3 only).
+
+    Returns:
+        The conversation, as chat messages.
+    """
     msgs = [{"role": "system", "content": bundle.system}]
     if bundle.examples is not None:
         ex = bundle.examples.get((Language(source), Language(target)))
@@ -296,7 +395,18 @@ def repair_message(
     target: Language,
     kept: KeptCheck | None = None,
 ) -> str:
-    """Messaggio del turno di correzione (B3), costruito solo dai difetti statici trovati."""
+    """Returns the message of the repair turn (B3), built only from the static defects found.
+
+    Args:
+        bundle: Texts of the arm.
+        defects: Defects of the first answer.
+        result: Result of ``check`` on the first answer, or ``None``.
+        target: Target language.
+        kept: Result of ``check_kept`` on the first answer, or ``None``.
+
+    Returns:
+        The text of the message, one line per defect between an introduction and a closing.
+    """
     target = Language(target)
     p = bundle.parts
     lines = [p["repair_intro"]]
@@ -325,13 +435,17 @@ def repair_message(
     return text.replace("{target_tag}", target.value).replace("{target}", LANGUAGE_NAMES[target])
 
 
-# --------------------------------------------------------------------------------- lotti
-
-
 @dataclass(frozen=True)
 class Job:
-    """Una traduzione da fare: codice, linguaggi, descrittore atteso e (solo al ritorno di T2.3)
-    che cosa conservare dell'originale."""
+    """One translation to do.
+
+    Attributes:
+        code: Code to translate.
+        source: Source language.
+        target: Target language.
+        expected: Expected descriptor.
+        keep: What to keep of the original (way back of T2.3 only), or ``None``.
+    """
 
     code: str
     source: Language
@@ -342,16 +456,19 @@ class Job:
 
 @dataclass
 class Leg:
-    """Esito di un passo di traduzione (andata, ritorno o sola andata).
+    """Outcome of one translation step (forward, backward or one-way).
 
     Attributes:
-        code: codice scelto con il passo 1 di D4 (``select``), ``None`` se nessuno.
-        text: risposta grezza da cui viene ``code``.
-        new_tokens, truncated: della risposta tenuta.
-        defects: difetti statici della risposta tenuta (``extract_fail`` se ``code`` è ``None``).
-        first_defects: difetti della prima risposta (uguali a ``defects`` senza correzione).
-        repair_used: c'è stato il turno di correzione.
-        repair_accepted: la risposta tenuta è quella del turno di correzione.
+        code: Code chosen with step 1 of rule D4 (``select``), or ``None`` if there is none.
+        text: Raw answer that ``code`` comes from.
+        new_tokens: New tokens of the answer kept.
+        truncated: Whether the answer kept reached ``max_new_tokens``.
+        defects: Static defects of the answer kept (``extract_fail`` if ``code`` is ``None``).
+        first_defects: Defects of the first answer (equal to ``defects`` without repair).
+        repair_used: Whether there was a repair turn.
+        repair_accepted: Whether the answer kept is the one of the repair turn.
+        check: Result of ``check`` on the answer kept, if any.
+        kept: Result of ``check_kept`` on the answer kept, if any.
     """
 
     code: str | None
@@ -366,7 +483,14 @@ class Leg:
     kept: KeptCheck | None = field(default=None, repr=False)
 
     def detail(self, prefix: str) -> dict[str, Any]:
-        """Campi per il ``detail`` dell'attacco (nessun codice, solo diagnostica)."""
+        """Returns the fields for the ``detail`` of the attack (no code, diagnostics only).
+
+        Args:
+            prefix: Prefix of the keys (for example ``"forward_"``).
+
+        Returns:
+            New tokens, truncation, defects, first defects and the two repair flags.
+        """
         return {
             f"{prefix}new_tokens": self.new_tokens,
             f"{prefix}truncated": self.truncated,
@@ -380,26 +504,51 @@ class Leg:
 def _assess(
     text: str, truncated: bool, job: Job, select: Select, parsers: ParserService
 ) -> tuple[str | None, tuple[str, ...], Check | None, KeptCheck | None]:
+    """Returns the code of an answer and its static defects.
+
+    A syntax error stops the checks: the imports and signatures of the original are checked only
+    when the code parses and the job has something to keep.
+
+    Args:
+        text: Answer of the LLM.
+        truncated: Whether the answer reached ``max_new_tokens``.
+        job: Translation job.
+        select: Code chooser (step 1 of rule D4).
+        parsers: Tree-sitter parsers.
+
+    Returns:
+        The code (or ``None``), the defects, the result of ``check`` and the result of
+        ``check_kept`` (each ``None`` when not computed).
+    """
     code = select(text, job.target)
     if code is None:
         return None, ((TRUNCATED,) if truncated else ()) + (EXTRACT_FAIL,), None, None
     result = check(code, job.target, job.expected, truncated=truncated, parsers=parsers)
-    if result.found is None or not job.keep:  # sintassi non valida: niente altri controlli
+    if result.found is None or not job.keep:
         return code, result.defects, result, None
     kept = check_kept(code, job.target, job.keep, parsers)
     return code, merge_defects(result.defects, kept.defects), result, kept
 
 
-# Difetti fatali: il turno di correzione non deve mai introdurne di nuovi (guardia di Simone).
 FATAL = frozenset({EXTRACT_FAIL, TRUNCATED, SYNTAX_ERROR})
 
 
 def _better(new: tuple[str, ...], old: tuple[str, ...]) -> bool:
-    """Si tiene la risposta corretta solo se (regola approvata da Simone, decision log «TR»):
+    """Decides whether the repaired answer replaces the first one.
 
-    1. ha **strettamente meno** difetti della prima;
-    2. **non introduce e non peggiora difetti fatali**: i suoi difetti fatali (``extract_fail``,
-       ``truncated``, ``syntax_error``) sono tutti già presenti nella prima risposta.
+    The rule comes from the translation decision log (entry «TR»). The repaired answer is kept
+    only if:
+
+    1. it has **strictly fewer** defects than the first one;
+    2. it **adds no fatal defect**: its fatal defects (``extract_fail``, ``truncated``,
+       ``syntax_error``) are all already in the first answer.
+
+    Args:
+        new: Defects of the repaired answer.
+        old: Defects of the first answer.
+
+    Returns:
+        ``True`` if the repaired answer is kept.
     """
     return len(new) < len(old) and (set(new) & FATAL) <= (set(old) & FATAL)
 
@@ -413,8 +562,22 @@ def translate_many(
     repair: bool = False,
     parsers: ParserService | None = None,
 ) -> list[Leg]:
-    """Traduce ``jobs`` in un lotto; con ``repair`` fa un turno di correzione, in un secondo lotto,
-    per le sole risposte con almeno un difetto statico."""
+    """Translates ``jobs`` in one batch, with an optional repair turn in a second batch.
+
+    With ``repair``, only the answers with at least one static defect get a repair turn, and the
+    repaired answer is kept only under the rule of ``_better``.
+
+    Args:
+        generate: Function that sends a batch of conversations to the LLM.
+        select: Code chooser (step 1 of rule D4).
+        bundle: Texts of the arm.
+        jobs: Translations to do.
+        repair: Whether to run the repair turn (arm B3).
+        parsers: Tree-sitter parsers (default: the shared ones).
+
+    Returns:
+        One step outcome per job, in order.
+    """
     parsers = parsers or default_parsers()
     convs = [conversation(bundle, j.code, j.source, j.target, j.expected, j.keep) for j in jobs]
     first = list(generate(convs)) if jobs else []
@@ -465,7 +628,6 @@ def translate_many(
     return legs
 
 
-# Nomi dei difetti che il turno di correzione sa descrivere (tutti quelli di ``check``).
 REPAIRABLE = (
     EXTRACT_FAIL, TRUNCATED, SYNTAX_ERROR, ENTRY_WRAPPED, ENTRY_RENAMED, ENTRY_MISSING,
     CLASS_MISSING, EXTRA_CLASS, STRAY_TOPLEVEL, SIGNATURE_CHANGED, IMPORT_MISSING,

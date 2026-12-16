@@ -1,33 +1,53 @@
-"""Contratto di traduzione (T2.3 e M6 della tesi di S. Faraulo; decision log «TR», 2026-12-01).
+"""Translation contract: interface descriptor and static checks (attack T2.3 and one-way M6).
 
-Una sola primitiva per le traduzioni con LLM: ``translate(codice, da, verso, descrittore)``. Qui ci
-sono le due parti deterministiche, senza LLM:
+The translation decision log of wm-crosslang (entry «TR», 2026-12-01) chose one primitive for the
+translations with an LLM, ``translate(code, from, to, descriptor)``, shared by attack T2.3 and by
+the one-way translation of M6 (the experiment of wm-crosslang that translates in one direction
+only). This module holds its two deterministic parts, without LLM:
 
-- :func:`describe`: il **descrittore d'interfaccia** di un codice, calcolato con tree-sitter dal
-  solo codice (nessuna informazione su dataset, livello o metodo di watermark):
-  - le funzioni di primo livello;
-  - le classi di primo livello con i loro metodi;
-  - se è un **programma completo** (istruzioni eseguite al caricamento, ``main`` in Java e C++).
+- ``describe``: the **interface descriptor** of a code, computed with tree-sitter from the code
+  alone (no information on dataset, level or watermarking method):
 
-  All'andata (e nella sola andata) si calcola dal codice sorgente; al ritorno di T2.3
-  dall'originale, così il ritorno sa che la classe contenitore di Java non c'era e quali nomi
-  ripristinare.
-- :func:`check`: i **controlli statici di accettazione** di una traduzione rispetto al descrittore
-  atteso (sintassi, troncamento, nomi, classi in più, istruzioni in più). Non eseguono mai i test.
-- :func:`keep_of` e :func:`check_kept` (solo **al ritorno** di T2.3, opzione A del decision log
-  «TR»): le righe di import dell'originale e, in Java e C++, le firme con i tipi, da conservare.
-  Il passaggio nel linguaggio intermedio cancella i tipi [L], e i test di HumanEvalPack chiamano i
-  metodi con tipi precisi e usano gli import del codice generato [B].
+  - the top-level functions;
+  - the top-level classes with their methods;
+  - whether it is a **complete program** (statements run at load time, ``main`` in Java and C++).
 
-Regole per linguaggio [L]:
+  On the way out (and in the one-way translation) it is computed from the source code; on the way
+  back of T2.3 from the original, so that the way back knows that the Java container class was not
+  there and which names to restore.
+- ``check``: the **static acceptance checks** of a translation against the expected descriptor
+  (syntax, truncation, names, extra classes, extra statements). They never run the tests.
+- ``keep_of`` and ``check_kept`` (**way back** of T2.3 only, an addition of the same decision log
+  entry): the import lines of the original and, in Java and C++, the signatures with their types,
+  to keep. The step through the intermediate language erases the types (a constraint of the
+  languages), and the tests of HumanEvalPack call the methods with precise types and use the
+  imports of the generated code (a constraint of the benchmark).
 
-- Java non ha funzioni libere: una funzione attesa «di primo livello» è un metodo di una classe di
-  primo livello, ed è ammessa **una** classe contenitore in più se il descrittore ha funzioni;
-- negli altri linguaggi una funzione attesa di primo livello che si trova solo dentro una classe è
+Rules that come from the languages:
+
+- Java has no free functions: an expected top-level function is a method of a top-level class,
+  and **one** extra container class is allowed when the descriptor has functions;
+- in the other languages, an expected top-level function found only inside a class is
   ``wrapped``.
 
-Dipende solo da ``bench.lang`` e ``bench.domain.enums`` (niente D4: ``code_extractor.defines`` non
-si tocca, vale per tutte le generazioni).
+The module depends only on ``bench.lang`` and ``bench.domain.enums``. It does not use rule D4
+(extraction of the code from the answer, SPEC §10.6): ``code_extractor.defines`` is not changed,
+because it applies to every generation.
+
+Attributes:
+    SYNTAX_ERROR: Defect: the code does not parse.
+    TRUNCATED: Defect: the answer reached ``max_new_tokens``.
+    ENTRY_WRAPPED: Defect: an expected function is only inside a class or another function.
+    ENTRY_RENAMED: Defect: an expected name was replaced by the same name in another style.
+    ENTRY_MISSING: Defect: an expected function or method is not found.
+    CLASS_MISSING: Defect: an expected class is not found.
+    EXTRA_CLASS: Defect: a class that is not expected (beyond the allowed Java container).
+    STRAY_TOPLEVEL: Defect: statements run at load time that the original did not have.
+    SIGNATURE_CHANGED: Defect (way back of T2.3 only, same language as the original): a Java or
+        C++ signature of the original changed.
+    IMPORT_MISSING: Defect (way back of T2.3 only): an import line of the original is lost.
+    DEFECTS: All the defects of ``check`` and ``check_kept``, in order of severity; the first one
+        found is the summary state of a sample.
 """
 
 from __future__ import annotations
@@ -42,7 +62,6 @@ from tree_sitter import Node
 from bench.domain.enums import Language
 from bench.lang.parsers import ParserService, default_parsers
 
-# Difetti trovati da check(), in ordine di gravità (il primo è lo stato riassuntivo).
 SYNTAX_ERROR = "syntax_error"
 TRUNCATED = "truncated"
 ENTRY_WRAPPED = "entry_wrapped"
@@ -51,7 +70,6 @@ ENTRY_MISSING = "entry_missing"
 CLASS_MISSING = "class_missing"
 EXTRA_CLASS = "extra_class"
 STRAY_TOPLEVEL = "stray_toplevel"
-# Solo al ritorno di T2.3 (stesso linguaggio dell'originale; opzione A, decision log «TR»).
 SIGNATURE_CHANGED = "signature_changed"
 IMPORT_MISSING = "import_missing"
 DEFECTS = (
@@ -69,13 +87,13 @@ _COMMENTS = frozenset({"comment", "line_comment", "block_comment"})
 
 @dataclass(frozen=True)
 class Interface:
-    """Descrittore d'interfaccia di un codice.
+    """Interface descriptor of a code.
 
     Attributes:
-        functions: funzioni di primo livello, in ordine di comparsa (in Java sempre vuoto: le
-            funzioni stanno nelle classi).
-        classes: classi di primo livello → nomi dei loro metodi, in ordine di comparsa.
-        program: ``True`` se è un programma completo (istruzioni eseguite al caricamento, ``main``).
+        functions: Top-level functions, in order of appearance (always empty in Java, where the
+            functions are inside the classes).
+        classes: Top-level classes → names of their methods, in order of appearance.
+        program: ``True`` if it is a complete program (statements run at load time, ``main``).
     """
 
     functions: tuple[str, ...] = ()
@@ -84,27 +102,36 @@ class Interface:
 
     @property
     def class_names(self) -> tuple[str, ...]:
+        """Names of the top-level classes, in order."""
         return tuple(name for name, _ in self.classes)
 
     def methods(self) -> dict[str, tuple[str, ...]]:
+        """Returns the top-level classes as a mapping class → methods."""
         return dict(self.classes)
 
 
 @dataclass(frozen=True)
 class Found:
-    """Che cosa definisce un codice, per i controlli."""
+    """What a code defines, for the checks (not used by the checks of this module).
+
+    Attributes:
+        interface: Descriptor of the code.
+        nested: Functions that are not at the top level.
+    """
 
     interface: Interface
-    nested: frozenset[str] = field(default_factory=frozenset)  # funzioni non di primo livello
+    nested: frozenset[str] = field(default_factory=frozenset)
 
 
 def _text(node: Node | None) -> str | None:
+    """Returns the source text of a node, or ``None`` without a node or text."""
     if node is None or node.text is None:
         return None
     return node.text.decode("utf-8", errors="replace")
 
 
 def _cpp_name(node: Node) -> str | None:
+    """Returns the name of a C++ function definition, without the ``Class::`` qualifier."""
     declarator = node.child_by_field_name("declarator")
     while declarator is not None and declarator.type != "function_declarator":
         declarator = declarator.child_by_field_name("declarator")
@@ -114,12 +141,14 @@ def _cpp_name(node: Node) -> str | None:
 
 
 def _function_name(node: Node, lang: Language) -> str | None:
+    """Returns the name of a function, method or class node of ``lang``."""
     if lang is Language.CPP:
         return _cpp_name(node)
     return _text(node.child_by_field_name("name"))
 
 
 def _unique(names: Iterable[str]) -> tuple[str, ...]:
+    """Returns the names without repetitions, in order of first appearance."""
     out: list[str] = []
     for n in names:
         if n not in out:
@@ -127,10 +156,8 @@ def _unique(names: Iterable[str]) -> tuple[str, ...]:
     return tuple(out)
 
 
-# ---------------------------------------------------------------------------------- Python
-
-
 def _py_unwrap(node: Node) -> Node:
+    """Returns the definition inside a decorated definition, or the node itself."""
     if node.type == "decorated_definition":
         inner = node.child_by_field_name("definition")
         return inner if inner is not None else node
@@ -138,6 +165,7 @@ def _py_unwrap(node: Node) -> Node:
 
 
 def _py_class_methods(node: Node) -> tuple[str, ...]:
+    """Returns the names of the methods of a Python class, decorated ones included."""
     body = node.child_by_field_name("body")
     names = []
     for raw in body.named_children if body is not None else ():
@@ -150,14 +178,18 @@ def _py_class_methods(node: Node) -> tuple[str, ...]:
 
 
 def _py_is_definition_like(node: Node) -> bool:
-    """Istruzione di primo livello che non esegue niente di osservabile al caricamento."""
+    """Tells whether a Python top-level statement runs nothing observable at load time.
+
+    Definitions, imports, comments, ``pass``, the module docstring and assignments whose value
+    calls nothing at load time count as definitions.
+    """
     if node.type in _PY_DEFS or node.type in _PY_IMPORTS or node.type in _COMMENTS:
         return True
     if node.type == "pass_statement":
         return True
     if node.type == "expression_statement":
         children = node.named_children
-        if all(c.type == "string" for c in children):  # docstring del modulo
+        if all(c.type == "string" for c in children):
             return True
         if len(children) == 1 and children[0].type == "assignment":
             right = children[0].child_by_field_name("right")
@@ -166,7 +198,7 @@ def _py_is_definition_like(node: Node) -> bool:
 
 
 def _py_lambda_name(node: Node) -> str | None:
-    """``f = lambda ...`` di primo livello: nome ``f`` (come ``const f = () => ...`` in JS)."""
+    """Returns the name ``f`` of a top-level ``f = lambda ...`` (like ``const f = () => ...``)."""
     if node.type != "expression_statement" or len(node.named_children) != 1:
         return None
     assign = node.named_children[0]
@@ -189,6 +221,7 @@ def _py_lambda_assignment_name(assign: Node) -> str | None:
 
 
 def _describe_python(root: Node) -> Interface:
+    """Returns the descriptor of a Python syntax tree."""
     functions, classes, program = [], [], False
     for child in root.named_children:
         node = _py_unwrap(child)
@@ -207,10 +240,8 @@ def _describe_python(root: Node) -> Interface:
     return Interface(_unique(functions), tuple(classes), program)
 
 
-# ------------------------------------------------------------------------------ JavaScript
-
-
 def _js_declarators(node: Node) -> list[Node]:
+    """Returns the declarators of a JavaScript declaration."""
     return [c for c in node.named_children if c.type == "variable_declarator"]
 
 
@@ -227,6 +258,7 @@ def _js_function_declarator_name(declarator: Node) -> str | None:
 
 
 def _js_definition(node: Node) -> Node:
+    """Returns the declaration inside an ``export`` statement, or the node itself."""
     if node.type == "export_statement":
         inner = node.child_by_field_name("declaration")
         return inner if inner is not None else node
@@ -234,12 +266,18 @@ def _js_definition(node: Node) -> Node:
 
 
 def _js_require_only(node: Node) -> bool:
-    """Valore senza chiamate, o con la sola ``require(...)``."""
+    """Tells whether a value calls nothing at load time, or only ``require(...)``."""
     calls = _calls_at_load(node, "call_expression")
     return all(_text(c.child_by_field_name("function")) == "require" for c in calls)
 
 
 def _js_is_definition_like(node: Node) -> bool:
+    """Tells whether a JavaScript top-level statement runs nothing observable at load time.
+
+    Comments, imports, function and class declarations, declarations whose values call nothing
+    (or only ``require``), the ``'use strict'`` directive and assignments to ``module.exports``
+    or ``exports.`` count as definitions.
+    """
     node = _js_definition(node)
     if node.type in _COMMENTS or node.type in ("import_statement", "empty_statement"):
         return True
@@ -252,7 +290,7 @@ def _js_is_definition_like(node: Node) -> bool:
         )
     if node.type == "expression_statement":
         expr = node.named_children[0] if node.named_children else None
-        if expr is not None and expr.type == "string":  # 'use strict'
+        if expr is not None and expr.type == "string":
             return True
         if expr is not None and expr.type == "assignment_expression":
             left = _text(expr.child_by_field_name("left")) or ""
@@ -262,6 +300,7 @@ def _js_is_definition_like(node: Node) -> bool:
 
 
 def _describe_javascript(root: Node) -> Interface:
+    """Returns the descriptor of a JavaScript syntax tree."""
     functions, classes, program = [], [], False
     for child in root.named_children:
         node = _js_definition(child)
@@ -288,14 +327,13 @@ def _describe_javascript(root: Node) -> Interface:
     return Interface(_unique(functions), tuple(classes), program)
 
 
-# ------------------------------------------------------------------------------------ Java
-
 _JAVA_CLASSES = frozenset(
     {"class_declaration", "interface_declaration", "enum_declaration", "record_declaration"}
 )
 
 
 def _java_is_main(node: Node) -> bool:
+    """Tells whether a Java method is ``main`` with a ``String`` parameter."""
     if _text(node.child_by_field_name("name")) != "main":
         return False
     params = _text(node.child_by_field_name("parameters")) or ""
@@ -303,6 +341,7 @@ def _java_is_main(node: Node) -> bool:
 
 
 def _describe_java(root: Node) -> Interface:
+    """Returns the descriptor of a Java syntax tree (classes only: Java has no free functions)."""
     classes, program = [], False
     for child in root.named_children:
         if child.type not in _JAVA_CLASSES:
@@ -322,13 +361,11 @@ def _describe_java(root: Node) -> Interface:
     return Interface((), tuple(classes), program)
 
 
-# ------------------------------------------------------------------------------------- C++
-
 _CPP_CLASSES = frozenset({"class_specifier", "struct_specifier"})
 
 
 def _cpp_top_nodes(root: Node) -> list[Node]:
-    """Figli di primo livello, attraversando ``namespace`` e ``template``."""
+    """Returns the top-level children, going through ``namespace`` and ``template``."""
     out: list[Node] = []
     for child in root.named_children:
         if child.type == "namespace_definition":
@@ -342,6 +379,7 @@ def _cpp_top_nodes(root: Node) -> list[Node]:
 
 
 def _cpp_class(node: Node) -> Node | None:
+    """Returns the class or struct specifier of a C++ node, or ``None``."""
     if node.type in _CPP_CLASSES:
         return node
     if node.type == "declaration":
@@ -352,6 +390,7 @@ def _cpp_class(node: Node) -> Node | None:
 
 
 def _describe_cpp(root: Node) -> Interface:
+    """Returns the descriptor of a C++ syntax tree (``main`` marks a complete program)."""
     functions, classes, program = [], [], False
     for node in _cpp_top_nodes(root):
         if node.type == "function_definition":
@@ -376,10 +415,8 @@ def _describe_cpp(root: Node) -> Interface:
     return Interface(_unique(functions), tuple(classes), program)
 
 
-# ---------------------------------------------------------------------------------- comuni
-
-
 def _walk(node: Node) -> Iterable[Node]:
+    """Yields all the nodes of a subtree."""
     stack = [node]
     while stack:
         n = stack.pop()
@@ -388,18 +425,19 @@ def _walk(node: Node) -> Iterable[Node]:
 
 
 def _contains(node: Node, types: frozenset[str]) -> bool:
+    """Tells whether a subtree has a node of one of ``types``."""
     return any(n.type in types for n in _walk(node))
 
 
-# Corpi di funzione: il loro contenuto non si esegue al caricamento del file.
 _FUNCTION_BODIES = _JS_FUNCTION_VALUES | {"lambda"}
 
 
 def _calls_at_load(node: Node, call: str) -> list[Node]:
-    """Chiamate (nodi ``call``) eseguite al caricamento: non scende nei corpi di funzione.
+    """Returns the calls (nodes of type ``call``) run at load time.
 
-    ``const f = (x) => Math.abs(x)`` e ``f = lambda x: sorted(x)`` non chiamano niente quando il
-    file viene caricato; ``const n = parseInt(s)`` e ``n = int(s)`` sì.
+    It does not go into function bodies, whose content does not run when the file is loaded:
+    ``const f = (x) => Math.abs(x)`` and ``f = lambda x: sorted(x)`` call nothing at load time;
+    ``const n = parseInt(s)`` and ``n = int(s)`` do.
     """
     out, stack = [], [node]
     while stack:
@@ -419,7 +457,6 @@ _DESCRIBE = {
     Language.CPP: _describe_cpp,
 }
 
-# Tipi di nodo delle funzioni, per trovare un nome a qualunque profondità (come FUNCTION_TYPES).
 _ANY_FUNCTION = {
     Language.PYTHON: frozenset({"function_definition"}),
     Language.JAVA: frozenset({"method_declaration", "constructor_declaration"}),
@@ -437,7 +474,19 @@ def _root(code: str, lang: Language, parsers: ParserService | None) -> tuple[Lan
 
 
 def all_function_names(code: str, lang: Language, parsers: ParserService | None = None) -> set[str]:
-    """Nomi di tutte le funzioni e i metodi, a qualunque profondità (anche ``const f = () =>``)."""
+    """Returns the names of all the functions and methods, at any depth.
+
+    The node types of the functions are like ``FUNCTION_TYPES``; names bound to a lambda
+    (Python) or to a function value (JavaScript, ``const f = () => ...``) count too.
+
+    Args:
+        code: Code.
+        lang: Its language.
+        parsers: Tree-sitter parsers (default: the shared ones).
+
+    Returns:
+        The set of the names.
+    """
     lang, root = _root(code, lang, parsers)
     names: set[str] = set()
     for node in _walk(root):
@@ -455,13 +504,34 @@ def all_function_names(code: str, lang: Language, parsers: ParserService | None 
 
 
 def describe(code: str, lang: Language, parsers: ParserService | None = None) -> Interface:
-    """Descrittore d'interfaccia di ``code`` (vedi la docstring del modulo)."""
+    """Returns the interface descriptor of ``code`` (see the module docstring).
+
+    Args:
+        code: Code.
+        lang: Its language.
+        parsers: Tree-sitter parsers (default: the shared ones).
+
+    Returns:
+        The descriptor.
+    """
     lang, root = _root(code, lang, parsers)
     return _DESCRIBE[lang](root)
 
 
 def syntax_ok(code: str, lang: Language, parsers: ParserService | None = None) -> bool:
-    """Sintassi valida: tree-sitter senza errori e, in Python, anche ``ast.parse`` (vincolo 6)."""
+    """Tells whether the syntax is valid: tree-sitter without errors and, in Python, ``ast.parse``.
+
+    Validity is checked with the syntax only, never by compiling (rule of wm-crosslang: the
+    benchmark declares the compilation of isolated functions informative only).
+
+    Args:
+        code: Code.
+        lang: Its language.
+        parsers: Tree-sitter parsers (default: the shared ones).
+
+    Returns:
+        ``False`` for empty code or a syntax error, ``True`` otherwise.
+    """
     lang = Language(lang)
     if not code.strip() or (parsers or default_parsers()).has_error(code, lang):
         return False
@@ -476,24 +546,27 @@ def syntax_ok(code: str, lang: Language, parsers: ParserService | None = None) -
 
 
 def _style_key(name: str) -> str:
-    """Chiave che ignora lo stile dei nomi: ``has_close_elements`` ≡ ``hasCloseElements``."""
+    """Returns a key that ignores the style of a name.
+
+    For example ``has_close_elements`` and ``hasCloseElements`` have the same key.
+    """
     return name.replace("_", "").lower()
 
 
 @dataclass(frozen=True)
 class Check:
-    """Esito dei controlli statici di una traduzione.
+    """Result of the static checks of a translation.
+
+    The four lists feed the message of the repair turn (arm B3 of the prompt pilot).
 
     Attributes:
-        defects: difetti trovati, nell'ordine di :data:`DEFECTS` (vuoto = accettata).
-        renamed: nome atteso → nome trovato al suo posto (solo per ``entry_renamed``).
-        found: descrittore della traduzione.
-        wrapped: nomi attesi trovati solo dentro una classe o un'altra funzione.
-        missing: nomi attesi (funzioni, ``Classe.metodo``) non trovati.
-        missing_classes: classi attese non trovate.
-        extra_classes: classi in più (oltre al contenitore Java ammesso).
-
-    I quattro elenchi servono al messaggio del turno di correzione (B3).
+        defects: Defects found, in the order of ``DEFECTS`` (empty: accepted).
+        renamed: Expected name → name found in its place (``entry_renamed`` only).
+        found: Descriptor of the translation, or ``None`` with a syntax error.
+        wrapped: Expected names found only inside a class or another function.
+        missing: Expected names (functions, ``Class.method``) not found.
+        missing_classes: Expected classes not found.
+        extra_classes: Extra classes (beyond the allowed Java container).
     """
 
     defects: tuple[str, ...]
@@ -506,11 +579,12 @@ class Check:
 
     @property
     def ok(self) -> bool:
+        """``True`` when there are no defects."""
         return not self.defects
 
 
 def _top_functions(found: Interface, lang: Language) -> set[str]:
-    """Funzioni «di primo livello» per il linguaggio: in Java i metodi delle classi [L]."""
+    """Returns the "top-level" functions for the language: in Java, the methods of the classes."""
     if lang is Language.JAVA:
         return {m for _, methods in found.classes for m in methods}
     return set(found.functions)
@@ -519,7 +593,20 @@ def _top_functions(found: Interface, lang: Language) -> set[str]:
 def _check_functions(
     expected: Interface, top: set[str], anywhere: set[str]
 ) -> tuple[list[str], dict[str, str], list[str]]:
-    """Funzioni attese: ``(wrapped, renamed, missing)``."""
+    """Checks the expected functions.
+
+    A name found only below the top level is wrapped; otherwise a new top-level name with the
+    same style key is a rename; otherwise a nested name with the same style key is both wrapped
+    and renamed (for example inside ``class Main`` and in camelCase); otherwise it is missing.
+
+    Args:
+        expected: Expected descriptor.
+        top: Top-level functions found.
+        anywhere: Functions found at any depth.
+
+    Returns:
+        ``(wrapped, renamed, missing)``.
+    """
     wrapped: list[str] = []
     renamed: dict[str, str] = {}
     missing: list[str] = []
@@ -535,7 +622,7 @@ def _check_functions(
         nested_style = sorted(f for f in nested if _style_key(f) == _style_key(name))
         if same_style:
             renamed[name] = same_style[0]
-        elif nested_style:  # dentro una classe e anche rinominata (``class Main`` + camelCase)
+        elif nested_style:
             wrapped.append(name)
             renamed[name] = nested_style[0]
         else:
@@ -546,7 +633,15 @@ def _check_functions(
 def _check_classes(
     expected: Interface, found_classes: dict[str, tuple[str, ...]]
 ) -> tuple[list[str], dict[str, str], list[str]]:
-    """Classi vere dell'originale e loro metodi: ``(missing_classes, renamed, missing)``."""
+    """Checks the real classes of the original and their methods.
+
+    Args:
+        expected: Expected descriptor.
+        found_classes: Classes found → their methods.
+
+    Returns:
+        ``(missing_classes, renamed, missing)``; methods are named ``Class.method``.
+    """
     missing_classes: list[str] = []
     renamed: dict[str, str] = {}
     missing: list[str] = []
@@ -573,10 +668,21 @@ def check(
     truncated: bool = False,
     parsers: ParserService | None = None,
 ) -> Check:
-    """Controlli statici di ``code`` (linguaggio ``lang``) rispetto al descrittore ``expected``.
+    """Runs the static checks of ``code`` against the expected descriptor.
 
-    Non eseguono mai il codice né i test. Con sintassi non valida si riporta solo ``syntax_error``
-    (e ``truncated``): l'albero non è affidabile per gli altri controlli.
+    The checks never run the code or the tests. With invalid syntax only ``syntax_error`` (and
+    ``truncated``) is reported: the tree is not reliable for the other checks. In Java one extra
+    container class is allowed when the descriptor has functions.
+
+    Args:
+        code: Translated code.
+        lang: Its language.
+        expected: Expected descriptor.
+        truncated: Whether the answer reached ``max_new_tokens``.
+        parsers: Tree-sitter parsers (default: the shared ones).
+
+    Returns:
+        The defects, sorted as in ``DEFECTS``, and the details for the repair message.
     """
     lang = Language(lang)
     parsers = parsers or default_parsers()
@@ -593,7 +699,7 @@ def check(
     renamed.update(renamed_methods)
     missing += missing_methods
     extra = [c for c in found_classes if c not in expected.class_names]
-    allowed = 1 if (lang is Language.JAVA and expected.functions) else 0  # contenitore Java [L]
+    allowed = 1 if (lang is Language.JAVA and expected.functions) else 0
     flags = {
         ENTRY_WRAPPED: bool(wrapped),
         ENTRY_RENAMED: bool(renamed),
@@ -615,28 +721,25 @@ def check(
     )
 
 
-# ------------------------------------------------- ritorno di T2.3: import e firme dell'originale
-
 _IMPORT_TYPES = {
     Language.PYTHON: _PY_IMPORTS,
     Language.JAVA: frozenset({"import_declaration"}),
     Language.CPP: frozenset({"preproc_include", "using_declaration"}),
     Language.JAVASCRIPT: frozenset({"import_statement"}),
 }
-# Linguaggi con i tipi nelle firme [L]: solo qui le firme si conservano.
 _TYPED = frozenset({Language.JAVA, Language.CPP})
 
 
 @dataclass(frozen=True)
 class Keep:
-    """Che cosa il ritorno di T2.3 conserva dell'originale, oltre al descrittore (opzione A).
+    """What the way back of T2.3 keeps of the original, besides the descriptor.
 
     Attributes:
-        imports: righe di import (``#include``, ``using``) di primo livello, testo esatto.
-        signatures: Java e C++, intestazioni dei metodi e delle funzioni fino al corpo escluso,
-            testo esatto (vanno nella richiesta).
-        signature_keys: per il controllo, tipo + nome + parametri senza spazi né modificatori
-            (``public``, ``static``: non cambiano la chiamata dei test).
+        imports: Top-level import lines (also ``#include`` and ``using``), exact text.
+        signatures: Java and C++ only, headers of the methods and functions up to the body
+            excluded, exact text (they go into the request).
+        signature_keys: For the check, type + name + parameters without spaces or modifiers
+            (``public``, ``static`` do not change how the tests call them).
     """
 
     imports: tuple[str, ...] = ()
@@ -644,12 +747,19 @@ class Keep:
     signature_keys: tuple[str, ...] = ()
 
     def __bool__(self) -> bool:
+        """``True`` when there are imports or signatures to keep."""
         return bool(self.imports or self.signatures)
 
 
 @dataclass(frozen=True)
 class KeptCheck:
-    """Esito di :func:`check_kept`: difetti e che cosa manca (per il turno di correzione)."""
+    """Result of ``check_kept``: defects and what is missing (for the repair turn).
+
+    Attributes:
+        defects: ``signature_changed`` and/or ``import_missing``.
+        signatures: Signatures of the original not found.
+        imports: Import lines of the original not found.
+    """
 
     defects: tuple[str, ...] = ()
     signatures: tuple[str, ...] = ()
@@ -657,20 +767,24 @@ class KeptCheck:
 
 
 def _squash(text: str) -> str:
+    """Returns ``text`` without whitespace."""
     return "".join(text.split())
 
 
 def _imports(root: Node, lang: Language) -> list[str]:
+    """Returns the top-level import lines of a syntax tree."""
     types = _IMPORT_TYPES[lang]
     return [(_text(c) or "").strip() for c in root.named_children if c.type in types]
 
 
 def _header(node: Node, body: Node) -> str:
+    """Returns the text of a definition before its body, with whitespace collapsed."""
     data = node.text or b""
     return " ".join(data[: body.start_byte - node.start_byte].decode("utf-8", "replace").split())
 
 
 def _java_headers(root: Node) -> list[tuple[str, str]]:
+    """Returns (header, key) of the methods and constructors with a body of the Java classes."""
     out = []
     for cls in root.named_children:
         body = cls.child_by_field_name("body") if cls.type in _JAVA_CLASSES else None
@@ -686,6 +800,7 @@ def _java_headers(root: Node) -> list[tuple[str, str]]:
 
 
 def _cpp_headers(root: Node) -> list[tuple[str, str]]:
+    """Returns (header, key) of the C++ functions and class methods with a body."""
     nodes = []
     for node in _cpp_top_nodes(root):
         if node.type == "function_definition":
@@ -706,6 +821,7 @@ def _cpp_headers(root: Node) -> list[tuple[str, str]]:
 
 
 def _headers(root: Node, lang: Language) -> list[tuple[str, str]]:
+    """Returns (header, key) of the definitions in Java and C++, an empty list otherwise."""
     if lang is Language.JAVA:
         return _java_headers(root)
     if lang is Language.CPP:
@@ -714,7 +830,18 @@ def _headers(root: Node, lang: Language) -> list[tuple[str, str]]:
 
 
 def keep_of(code: str, lang: Language, parsers: ParserService | None = None) -> Keep:
-    """Import e (Java, C++) firme dell'originale, dal solo codice."""
+    """Returns the imports and (Java, C++) the signatures of the original, from the code alone.
+
+    Signatures are kept only in the languages that have types in them (Java, C++).
+
+    Args:
+        code: Original code.
+        lang: Its language.
+        parsers: Tree-sitter parsers (default: the shared ones).
+
+    Returns:
+        What the way back must keep.
+    """
     lang, root = _root(code, lang, parsers)
     headers: list[tuple[str, str]] = []
     for pair in _headers(root, lang) if lang in _TYPED else []:
@@ -730,9 +857,19 @@ def keep_of(code: str, lang: Language, parsers: ParserService | None = None) -> 
 def check_kept(
     code: str, lang: Language, keep: Keep | None, parsers: ParserService | None = None
 ) -> KeptCheck:
-    """Il codice del ritorno conserva import e firme dell'originale? (mai i test).
+    """Checks whether the code of the way back keeps the imports and signatures of the original.
 
-    Le firme si confrontano senza spazi né modificatori; gli import senza spazi.
+    The tests are never used. Signatures are compared without spaces or modifiers; imports
+    without spaces. With nothing to keep or empty code there is nothing to check.
+
+    Args:
+        code: Code of the way back.
+        lang: Its language.
+        keep: What to keep, or ``None``.
+        parsers: Tree-sitter parsers (default: the shared ones).
+
+    Returns:
+        The defects and the missing signatures and imports.
     """
     if not keep or not code.strip():
         return KeptCheck()
@@ -748,6 +885,9 @@ def check_kept(
 
 
 def merge_defects(*groups: Iterable[str]) -> tuple[str, ...]:
-    """Difetti di più controlli, senza ripetizioni, nell'ordine di :data:`DEFECTS`."""
+    """Returns the defects of several checks, without repetitions, in the order of ``DEFECTS``.
+
+    Names that are not in ``DEFECTS`` go last.
+    """
     order = {d: i for i, d in enumerate(DEFECTS)}
     return tuple(sorted({d for g in groups for d in g}, key=lambda d: order.get(d, len(order))))
