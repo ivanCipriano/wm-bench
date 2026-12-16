@@ -6,38 +6,37 @@ same protocol: the same generators, prompts, decoding settings, data splits, exe
 threshold calibration, attacks and metrics. This makes their detection rate, code correctness,
 robustness and imperceptibility directly comparable.
 
-The benchmark was developed for the master's thesis *Multi-Bit, Cross-Language Watermarking for
-Source Code Provenance* (see [Thesis](#thesis)). It runs on a SLURM cluster with NVIDIA GPUs.
+It runs on a SLURM cluster with NVIDIA GPUs.
 
 ## What is measured
 
-| | |
-|---|---|
-| Methods | SWEET, ACW, STONE, PromptMark, MCGMark (original code, pinned as submodules; changes only as numbered patches) |
-| Generators | Qwen2.5-Coder-7B-Instruct, deepseek-coder-6.7b-instruct |
-| Level L1 | HumanEval+, MBPP+, HumanEvalPack (function level) |
-| Level L2 | 250 problems of Project CodeNet (program level) |
-| Level L3 | ClassEval, CodeSearchNet, The Stack (class and file level) |
-| Languages | Python, Java, C++, JavaScript (where a method supports them) |
-| Phases | data, baseline generation and execution, watermarked generation and detection, threshold calibration and hyper-parameter search on the dev split, freeze, test split, attacks T1–T4, imperceptibility and capacity, reports |
+|            |                                                                                                                                                                                                                              |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Methods    | SWEET, ACW, STONE, PromptMark, MCGMark (original code, pinned as submodules; changes only as numbered patches)                                                                                                               |
+| Generators | Qwen2.5-Coder-7B-Instruct, deepseek-coder-6.7b-instruct                                                                                                                                                                      |
+| Level L1   | HumanEval+, MBPP+, HumanEvalPack (function level)                                                                                                                                                                            |
+| Level L2   | 250 problems of Project CodeNet (program level)                                                                                                                                                                              |
+| Level L3   | ClassEval, CodeSearchNet, The Stack (class and file level)                                                                                                                                                                   |
+| Languages  | Python, Java, C++, JavaScript (where a method supports them)                                                                                                                                                                 |
+| Phases     | data, baseline generation and execution, watermarked generation and detection, threshold calibration and hyper-parameter search on the dev split, freeze, test split, attacks T1–T4, imperceptibility and capacity, reports |
 
 ## Repository layout
 
-| Path | Content |
-|---|---|
-| [`src/bench/`](src/bench/) | The orchestrator (`bench` command, Python 3.11): configuration, data preparation, generation, execution, method adapters, attacks, metrics, pipeline stages, artifact store and reports |
-| [`packages/bench-contracts/`](packages/bench-contracts/) | Standard-library-only contracts shared by the orchestrator and the method workers, installed in every environment |
-| [`shims/`](shims/) | One worker per method, run inside the method's own environment |
-| [`configs/`](configs/) | Hydra configuration: paths, cluster and SLURM profiles, models, methods, datasets, prompts, decoding, attacks, hyper-parameter grids |
-| [`scripts/run/`](scripts/run/README.md) | One script per phase to reproduce the results (show first, submit with `--run`) |
-| [`scripts/`](scripts/) | Setup scripts (submodules, patches, sandbox, tools) and the historical submit, check and report scripts called by `scripts/run/` |
-| [`third_party/`](third_party/) | Original code of the methods and of three supporting repositories, as git submodules at fixed commits |
-| [`patches/`](patches/) | Numbered patches applied to copies of the submodules (`build/patched/`, not versioned), each folder with a README |
-| [`containers/`](containers/) | Apptainer definitions of the execution sandboxes and the runner used inside them |
-| [`envs/locks/`](envs/locks/) | Exported package lists of the five method environments |
-| [`tools/`](tools/) | Configuration of the Node.js, Java and C++ tools used by the attacks |
-| [`tests/`](tests/) | Unit, contract, property, integration and oracle tests |
-| [`docs/`](docs/) | Decisions (ADRs), deviations from the protocol, method audits, cluster notes and the logs of the original runs |
+| Path                                                      | Content                                                                                                                                                                                   |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`src/bench/`](src/bench/)                               | The orchestrator (`bench` command, Python 3.11): configuration, data preparation, generation, execution, method adapters, attacks, metrics, pipeline stages, artifact store and reports |
+| [`packages/bench-contracts/`](packages/bench-contracts/) | Standard-library-only contracts shared by the orchestrator and the method workers, installed in every environment                                                                         |
+| [`shims/`](shims/)                                       | One worker per method, run inside the method's own environment                                                                                                                            |
+| [`configs/`](configs/)                                   | Hydra configuration: paths, cluster and SLURM profiles, models, methods, datasets, prompts, decoding, attacks, hyper-parameter grids                                                      |
+| [`scripts/run/`](scripts/run/README.md)                  | One script per phase to reproduce the results (show first, submit with `--run`)                                                                                                         |
+| [`scripts/`](scripts/)                                   | Setup scripts (submodules, patches, sandbox, tools) and the historical submit, check and report scripts called by `scripts/run/`                                                        |
+| [`third_party/`](third_party/)                           | Original code of the methods and of three supporting repositories, as git submodules at fixed commits                                                                                     |
+| [`patches/`](patches/)                                   | Numbered patches applied to copies of the submodules (`build/patched/`, not versioned), each folder with a README                                                                       |
+| [`containers/`](containers/)                             | Apptainer definitions of the execution sandboxes and the runner used inside them                                                                                                          |
+| [`envs/locks/`](envs/locks/)                             | Exported package lists of the five method environments                                                                                                                                    |
+| [`tools/`](tools/)                                       | Configuration of the Node.js, Java and C++ tools used by the attacks                                                                                                                      |
+| [`tests/`](tests/)                                       | Unit, contract, property, integration and oracle tests                                                                                                                                    |
+| [`docs/`](docs/)                                         | Decisions (ADRs), deviations from the protocol, method audits, cluster notes and the logs of the original runs                                                                            |
 
 `environment-bench-core.yml`, `requirements-bench-core.lock` and `conda-bench-core.lock` define the
 orchestrator environment. [`SPEC.md`](SPEC.md) is the original protocol of the benchmark.
@@ -89,10 +88,7 @@ The markers `gpu`, `oracle`, `slurm`, `apptainer`, `data` and `contract` select 
 need a GPU, the method environments, SLURM, the sandbox image, the real datasets or the installed
 contracts (`pyproject.toml`). Code style is checked with `ruff check .`.
 
-## Thesis
 
-Ivan Cipriano, *Multi-Bit, Cross-Language Watermarking for Source Code Provenance*, master's
-thesis, University of Salerno. Supervisor: prof. Nicola Capuano.
 
 ## Third-party components and licences
 
@@ -101,16 +97,16 @@ repositories, pinned as submodules in `third_party/` (commits in ADR-002); wm-be
 the patches in `patches/` to copies of them. Each component keeps its own licence, which this
 repository does not change.
 
-| Submodule | Original repository | Use | Licence |
-|---|---|---|---|
-| `third_party/sweet-watermark` | https://github.com/hongcheki/sweet-watermark | SWEET | none found (see below) |
-| `third_party/ACW` | https://github.com/Noelle1831-k/ACW | ACW | none found (see below) |
-| `third_party/STONE-watermarking` | https://github.com/inistory/STONE-watermarking | STONE | none found (see below) |
-| `third_party/PromptMark` | https://github.com/ahmedfahad04/promptmark | PromptMark | none found (see below) |
-| `third_party/MCGMT` | https://github.com/KevinHeiwa/MCGMT | MCGMark | none found (see below) |
-| `third_party/bigcode-evaluation-harness` | https://github.com/bigcode-project/bigcode-evaluation-harness | execution of HumanEvalPack tests (L1) | Apache-2.0 |
-| `third_party/ClassEval` | https://github.com/FudanSELab/ClassEval | L3 data (ClassEval) | MIT (code); CC BY-NC 4.0 (data) |
-| `third_party/lm-watermarking` | https://github.com/jwkirchenbauer/lm-watermarking | traceability of MCGMark files | Apache-2.0 |
+| Submodule                                  | Original repository                                           | Use                                   | Licence                         |
+| ------------------------------------------ | ------------------------------------------------------------- | ------------------------------------- | ------------------------------- |
+| `third_party/sweet-watermark`            | https://github.com/hongcheki/sweet-watermark                  | SWEET                                 | none found (see below)          |
+| `third_party/ACW`                        | https://github.com/Noelle1831-k/ACW                           | ACW                                   | none found (see below)          |
+| `third_party/STONE-watermarking`         | https://github.com/inistory/STONE-watermarking                | STONE                                 | none found (see below)          |
+| `third_party/PromptMark`                 | https://github.com/ahmedfahad04/promptmark                    | PromptMark                            | none found (see below)          |
+| `third_party/MCGMT`                      | https://github.com/KevinHeiwa/MCGMT                           | MCGMark                               | none found (see below)          |
+| `third_party/bigcode-evaluation-harness` | https://github.com/bigcode-project/bigcode-evaluation-harness | execution of HumanEvalPack tests (L1) | Apache-2.0                      |
+| `third_party/ClassEval`                  | https://github.com/FudanSELab/ClassEval                       | L3 data (ClassEval)                   | MIT (code); CC BY-NC 4.0 (data) |
+| `third_party/lm-watermarking`            | https://github.com/jwkirchenbauer/lm-watermarking             | traceability of MCGMark files         | Apache-2.0                      |
 
 mxeval (https://github.com/amazon-science/mxeval, used by the ACW and PromptMark environments) is
 installed outside the repository, at the commit given in `REPRODUCING.md` section 3.2. Its
