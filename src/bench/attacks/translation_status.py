@@ -42,11 +42,6 @@ from dataclasses import dataclass
 
 from bench.attacks.t2.contract import (
     DEFECTS,
-    ENTRY_MISSING as _ENTRY_MISSING,
-    ENTRY_RENAMED as _ENTRY_RENAMED,
-    ENTRY_WRAPPED as _ENTRY_WRAPPED,
-    STRAY_TOPLEVEL as _STRAY_TOPLEVEL,
-    SYNTAX_ERROR as _SYNTAX_ERROR,
     Interface,
     check,
     check_kept,
@@ -54,6 +49,21 @@ from bench.attacks.t2.contract import (
     keep_of,
     merge_defects,
     syntax_ok,
+)
+from bench.attacks.t2.contract import (
+    ENTRY_MISSING as _ENTRY_MISSING,
+)
+from bench.attacks.t2.contract import (
+    ENTRY_RENAMED as _ENTRY_RENAMED,
+)
+from bench.attacks.t2.contract import (
+    ENTRY_WRAPPED as _ENTRY_WRAPPED,
+)
+from bench.attacks.t2.contract import (
+    STRAY_TOPLEVEL as _STRAY_TOPLEVEL,
+)
+from bench.attacks.t2.contract import (
+    SYNTAX_ERROR as _SYNTAX_ERROR,
 )
 from bench.domain.enums import Language
 from bench.lang.parsers import ParserService, default_parsers
