@@ -28,6 +28,11 @@ from dataclasses import dataclass
 
 from bench.attacks.t2.contract import (
     DEFECTS,
+    ENTRY_MISSING as _ENTRY_MISSING,
+    ENTRY_RENAMED as _ENTRY_RENAMED,
+    ENTRY_WRAPPED as _ENTRY_WRAPPED,
+    STRAY_TOPLEVEL as _STRAY_TOPLEVEL,
+    SYNTAX_ERROR as _SYNTAX_ERROR,
     Interface,
     check,
     check_kept,
@@ -45,7 +50,7 @@ INTERFACE_OK = "interface_ok"
 STATES = (EXTRACT_FAIL_FORWARD, EXTRACT_FAIL_BACKWARD, *DEFECTS, INTERFACE_OK)
 # Difetti di forma del criterio R1 (decision log «TR»).
 FORM_DEFECTS = frozenset(
-    {"syntax_error", "entry_wrapped", "entry_renamed", "entry_missing", "stray_toplevel"}
+    {_SYNTAX_ERROR, _ENTRY_WRAPPED, _ENTRY_RENAMED, _ENTRY_MISSING, _STRAY_TOPLEVEL}
 )
 
 
@@ -74,7 +79,7 @@ def _entry_state(code: str, lang: Language, entry_point: str, parsers: ParserSer
     if result.found is None:
         return None
     for defect, name in (
-        ("entry_wrapped", "wrapped"), ("entry_renamed", "renamed"), ("entry_missing", "missing")
+        (_ENTRY_WRAPPED, "wrapped"), (_ENTRY_RENAMED, "renamed"), (_ENTRY_MISSING, "missing")
     ):  # fmt: skip
         if defect in result.defects:
             return name
