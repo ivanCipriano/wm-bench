@@ -1,0 +1,521 @@
+{
+ "constants/form_defects": {
+  "returns": {
+   "frozenset": [
+    "entry_missing",
+    "entry_renamed",
+    "entry_wrapped",
+    "stray_toplevel",
+    "syntax_error"
+   ]
+  }
+ },
+ "constants/states": {
+  "returns": {
+   "tuple": [
+    "extract_fail_forward",
+    "extract_fail_backward",
+    "truncated",
+    "syntax_error",
+    "entry_wrapped",
+    "entry_renamed",
+    "entry_missing",
+    "class_missing",
+    "extra_class",
+    "stray_toplevel",
+    "signature_changed",
+    "import_missing",
+    "interface_ok"
+   ]
+  }
+ },
+ "ok_with_entry": {
+  "returns": {
+   "dataclass": "TranslationStatus",
+   "fields": [
+    [
+     "state",
+     "interface_ok"
+    ],
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     null
+    ],
+    [
+     "pivot_syntax_error",
+     false
+    ],
+    [
+     "entry",
+     "kept"
+    ]
+   ]
+  }
+ },
+ "wrapped_with_entry": {
+  "returns": {
+   "dataclass": "TranslationStatus",
+   "fields": [
+    [
+     "state",
+     "entry_wrapped"
+    ],
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_wrapped",
+       "extra_class"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     null
+    ],
+    [
+     "pivot_syntax_error",
+     null
+    ],
+    [
+     "entry",
+     "wrapped"
+    ]
+   ]
+  }
+ },
+ "renamed_with_entry": {
+  "returns": {
+   "dataclass": "TranslationStatus",
+   "fields": [
+    [
+     "state",
+     "entry_renamed"
+    ],
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_renamed",
+       "stray_toplevel"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": [
+       [
+        "has_close_elements",
+        "hasCloseElements"
+       ]
+      ]
+     }
+    ],
+    [
+     "pivot_syntax_error",
+     null
+    ],
+    [
+     "entry",
+     "renamed"
+    ]
+   ]
+  }
+ },
+ "wrapped_renamed_with_entry": {
+  "returns": {
+   "dataclass": "TranslationStatus",
+   "fields": [
+    [
+     "state",
+     "entry_wrapped"
+    ],
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_wrapped",
+       "entry_renamed",
+       "extra_class"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": [
+       [
+        "has_close_elements",
+        "hasCloseElements"
+       ]
+      ]
+     }
+    ],
+    [
+     "pivot_syntax_error",
+     null
+    ],
+    [
+     "entry",
+     "wrapped"
+    ]
+   ]
+  }
+ },
+ "missing_with_entry": {
+  "returns": {
+   "dataclass": "TranslationStatus",
+   "fields": [
+    [
+     "state",
+     "entry_missing"
+    ],
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_missing",
+       "extra_class",
+       "stray_toplevel"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     null
+    ],
+    [
+     "pivot_syntax_error",
+     null
+    ],
+    [
+     "entry",
+     "missing"
+    ]
+   ]
+  }
+ },
+ "syntax_with_entry": {
+  "returns": {
+   "dataclass": "TranslationStatus",
+   "fields": [
+    [
+     "state",
+     "truncated"
+    ],
+    [
+     "defects",
+     {
+      "tuple": [
+       "truncated",
+       "syntax_error"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     null
+    ],
+    [
+     "pivot_syntax_error",
+     null
+    ],
+    [
+     "entry",
+     null
+    ]
+   ]
+  }
+ },
+ "empty_entry_point": {
+  "returns": {
+   "dataclass": "TranslationStatus",
+   "fields": [
+    [
+     "state",
+     "interface_ok"
+    ],
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     null
+    ],
+    [
+     "pivot_syntax_error",
+     null
+    ],
+    [
+     "entry",
+     null
+    ]
+   ]
+  }
+ },
+ "forward_failed": {
+  "returns": {
+   "dataclass": "TranslationStatus",
+   "fields": [
+    [
+     "state",
+     "extract_fail_forward"
+    ],
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     null
+    ],
+    [
+     "pivot_syntax_error",
+     true
+    ],
+    [
+     "entry",
+     null
+    ]
+   ]
+  }
+ },
+ "backward_failed": {
+  "returns": {
+   "dataclass": "TranslationStatus",
+   "fields": [
+    [
+     "state",
+     "extract_fail_backward"
+    ],
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     null
+    ],
+    [
+     "pivot_syntax_error",
+     false
+    ],
+    [
+     "entry",
+     null
+    ]
+   ]
+  }
+ },
+ "pivot_without_language": {
+  "returns": {
+   "dataclass": "TranslationStatus",
+   "fields": [
+    [
+     "state",
+     "interface_ok"
+    ],
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     null
+    ],
+    [
+     "pivot_syntax_error",
+     null
+    ],
+    [
+     "entry",
+     null
+    ]
+   ]
+  }
+ },
+ "one_way_py_to_js": {
+  "returns": {
+   "dataclass": "TranslationStatus",
+   "fields": [
+    [
+     "state",
+     "entry_renamed"
+    ],
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_renamed"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": [
+       [
+        "has_close_elements",
+        "hasCloseElements"
+       ]
+      ]
+     }
+    ],
+    [
+     "pivot_syntax_error",
+     null
+    ],
+    [
+     "entry",
+     "kept"
+    ]
+   ]
+  }
+ },
+ "java_kept_defects": {
+  "returns": {
+   "dataclass": "TranslationStatus",
+   "fields": [
+    [
+     "state",
+     "signature_changed"
+    ],
+    [
+     "defects",
+     {
+      "tuple": [
+       "signature_changed",
+       "import_missing"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     null
+    ],
+    [
+     "pivot_syntax_error",
+     null
+    ],
+    [
+     "entry",
+     "kept"
+    ]
+   ]
+  }
+ },
+ "java_syntax_no_kept": {
+  "returns": {
+   "dataclass": "TranslationStatus",
+   "fields": [
+    [
+     "state",
+     "syntax_error"
+    ],
+    [
+     "defects",
+     {
+      "tuple": [
+       "syntax_error"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     null
+    ],
+    [
+     "pivot_syntax_error",
+     null
+    ],
+    [
+     "entry",
+     null
+    ]
+   ]
+  }
+ },
+ "cpp_program": {
+  "returns": {
+   "dataclass": "TranslationStatus",
+   "fields": [
+    [
+     "state",
+     "entry_missing"
+    ],
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_missing",
+       "extra_class",
+       "stray_toplevel",
+       "signature_changed",
+       "import_missing"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     null
+    ],
+    [
+     "pivot_syntax_error",
+     null
+    ],
+    [
+     "entry",
+     "missing"
+    ]
+   ]
+  }
+ },
+ "default_parsers": {
+  "returns": {
+   "dataclass": "TranslationStatus",
+   "fields": [
+    [
+     "state",
+     "entry_missing"
+    ],
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_missing",
+       "class_missing"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     null
+    ],
+    [
+     "pivot_syntax_error",
+     null
+    ],
+    [
+     "entry",
+     "missing"
+    ]
+   ]
+  }
+ }
+}

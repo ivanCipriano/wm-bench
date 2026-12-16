@@ -1,0 +1,5091 @@
+{
+ "describe/py_basic": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": [
+       "has_close_elements"
+      ]
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "program",
+     false
+    ]
+   ]
+  }
+ },
+ "all_function_names/py_basic": {
+  "returns": {
+   "set": [
+    "has_close_elements"
+   ]
+  }
+ },
+ "syntax_ok/py_basic": {
+  "returns": true
+ },
+ "keep_of/py_basic": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "describe/py_rich": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": [
+       "add",
+       "outer"
+      ]
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": [
+       {
+        "tuple": [
+         "Solution",
+         {
+          "tuple": [
+           "solve",
+           "helper"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     "program",
+     true
+    ]
+   ]
+  }
+ },
+ "all_function_names/py_rich": {
+  "returns": {
+   "set": [
+    "add",
+    "helper",
+    "inner",
+    "outer",
+    "solve"
+   ]
+  }
+ },
+ "syntax_ok/py_rich": {
+  "returns": true
+ },
+ "keep_of/py_rich": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": [
+       "import math",
+       "from typing import List"
+      ]
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "describe/py_wrapped": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": [
+       {
+        "tuple": [
+         "Main",
+         {
+          "tuple": [
+           "has_close_elements"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     "program",
+     false
+    ]
+   ]
+  }
+ },
+ "all_function_names/py_wrapped": {
+  "returns": {
+   "set": [
+    "has_close_elements"
+   ]
+  }
+ },
+ "syntax_ok/py_wrapped": {
+  "returns": true
+ },
+ "keep_of/py_wrapped": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "describe/py_wrapped_renamed": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": [
+       {
+        "tuple": [
+         "Main",
+         {
+          "tuple": [
+           "hasCloseElements"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     "program",
+     false
+    ]
+   ]
+  }
+ },
+ "all_function_names/py_wrapped_renamed": {
+  "returns": {
+   "set": [
+    "hasCloseElements"
+   ]
+  }
+ },
+ "syntax_ok/py_wrapped_renamed": {
+  "returns": true
+ },
+ "keep_of/py_wrapped_renamed": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "describe/py_renamed_program": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": [
+       "hasCloseElements"
+      ]
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "program",
+     true
+    ]
+   ]
+  }
+ },
+ "all_function_names/py_renamed_program": {
+  "returns": {
+   "set": [
+    "hasCloseElements"
+   ]
+  }
+ },
+ "syntax_ok/py_renamed_program": {
+  "returns": true
+ },
+ "keep_of/py_renamed_program": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "describe/py_solution_class": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": [
+       {
+        "tuple": [
+         "Solution",
+         {
+          "tuple": [
+           "hasCloseElements"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     "program",
+     false
+    ]
+   ]
+  }
+ },
+ "all_function_names/py_solution_class": {
+  "returns": {
+   "set": [
+    "hasCloseElements"
+   ]
+  }
+ },
+ "syntax_ok/py_solution_class": {
+  "returns": true
+ },
+ "keep_of/py_solution_class": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "describe/py_syntax": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": [
+       "f"
+      ]
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "program",
+     false
+    ]
+   ]
+  }
+ },
+ "all_function_names/py_syntax": {
+  "returns": {
+   "set": [
+    "f"
+   ]
+  }
+ },
+ "syntax_ok/py_syntax": {
+  "returns": false
+ },
+ "keep_of/py_syntax": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "describe/py_ast_only": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "program",
+     true
+    ]
+   ]
+  }
+ },
+ "all_function_names/py_ast_only": {
+  "returns": {
+   "set": []
+  }
+ },
+ "syntax_ok/py_ast_only": {
+  "returns": true
+ },
+ "keep_of/py_ast_only": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "describe/py_empty": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "program",
+     false
+    ]
+   ]
+  }
+ },
+ "all_function_names/py_empty": {
+  "returns": {
+   "set": []
+  }
+ },
+ "syntax_ok/py_empty": {
+  "returns": false
+ },
+ "keep_of/py_empty": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "describe/js_basic": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": [
+       "hasCloseElements"
+      ]
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "program",
+     false
+    ]
+   ]
+  }
+ },
+ "all_function_names/js_basic": {
+  "returns": {
+   "set": [
+    "hasCloseElements"
+   ]
+  }
+ },
+ "syntax_ok/js_basic": {
+  "returns": true
+ },
+ "keep_of/js_basic": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "describe/js_rich": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": [
+       "f",
+       "g",
+       "gen"
+      ]
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": [
+       {
+        "tuple": [
+         "Foo",
+         {
+          "tuple": [
+           "bar",
+           "baz"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     "program",
+     true
+    ]
+   ]
+  }
+ },
+ "all_function_names/js_rich": {
+  "returns": {
+   "set": [
+    "bar",
+    "baz",
+    "f",
+    "g",
+    "gen"
+   ]
+  }
+ },
+ "syntax_ok/js_rich": {
+  "returns": true
+ },
+ "keep_of/js_rich": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "describe/js_module": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": [
+       "h",
+       "k"
+      ]
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "program",
+     false
+    ]
+   ]
+  }
+ },
+ "all_function_names/js_module": {
+  "returns": {
+   "set": [
+    "h",
+    "k"
+   ]
+  }
+ },
+ "syntax_ok/js_module": {
+  "returns": true
+ },
+ "keep_of/js_module": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": [
+       "import { readFileSync } from 'fs';"
+      ]
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "describe/js_wrapped": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": [
+       {
+        "tuple": [
+         "Main",
+         {
+          "tuple": [
+           "has_close_elements"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     "program",
+     false
+    ]
+   ]
+  }
+ },
+ "all_function_names/js_wrapped": {
+  "returns": {
+   "set": [
+    "has_close_elements"
+   ]
+  }
+ },
+ "syntax_ok/js_wrapped": {
+  "returns": true
+ },
+ "keep_of/js_wrapped": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "describe/js_syntax": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "program",
+     true
+    ]
+   ]
+  }
+ },
+ "all_function_names/js_syntax": {
+  "returns": {
+   "set": []
+  }
+ },
+ "syntax_ok/js_syntax": {
+  "returns": false
+ },
+ "keep_of/js_syntax": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "describe/java_solution": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": [
+       {
+        "tuple": [
+         "Solution",
+         {
+          "tuple": [
+           "hasCloseElements"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     "program",
+     false
+    ]
+   ]
+  }
+ },
+ "all_function_names/java_solution": {
+  "returns": {
+   "set": [
+    "hasCloseElements"
+   ]
+  }
+ },
+ "syntax_ok/java_solution": {
+  "returns": true
+ },
+ "keep_of/java_solution": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": [
+       "import java.util.*;",
+       "import java.lang.*;"
+      ]
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": [
+       "public boolean hasCloseElements(List<Double> numbers, double threshold)"
+      ]
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": [
+       "booleanhasCloseElements(List<Double>numbers,doublethreshold)"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "describe/java_solution_changed": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": [
+       {
+        "tuple": [
+         "Solution",
+         {
+          "tuple": [
+           "hasCloseElements"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     "program",
+     false
+    ]
+   ]
+  }
+ },
+ "all_function_names/java_solution_changed": {
+  "returns": {
+   "set": [
+    "hasCloseElements"
+   ]
+  }
+ },
+ "syntax_ok/java_solution_changed": {
+  "returns": true
+ },
+ "keep_of/java_solution_changed": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": [
+       "public static boolean hasCloseElements( ArrayList<Double> numbers, double threshold)"
+      ]
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": [
+       "booleanhasCloseElements(ArrayList<Double>numbers,doublethreshold)"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "describe/java_main": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": [
+       {
+        "tuple": [
+         "Main",
+         {
+          "tuple": [
+           "add",
+           "main"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     "program",
+     true
+    ]
+   ]
+  }
+ },
+ "all_function_names/java_main": {
+  "returns": {
+   "set": [
+    "add",
+    "main"
+   ]
+  }
+ },
+ "syntax_ok/java_main": {
+  "returns": true
+ },
+ "keep_of/java_main": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": [
+       "static int add(int a, int b)",
+       "public static void main(String[] args)"
+      ]
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": [
+       "intadd(inta,intb)",
+       "voidmain(String[]args)"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "describe/java_rich": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": [
+       {
+        "tuple": [
+         "Shape",
+         {
+          "tuple": [
+           "area"
+          ]
+         }
+        ]
+       },
+       {
+        "tuple": [
+         "Color",
+         {
+          "tuple": []
+         }
+        ]
+       },
+       {
+        "tuple": [
+         "Pair",
+         {
+          "tuple": []
+         }
+        ]
+       },
+       {
+        "tuple": [
+         "Box",
+         {
+          "tuple": [
+           "Box",
+           "size"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     "program",
+     false
+    ]
+   ]
+  }
+ },
+ "all_function_names/java_rich": {
+  "returns": {
+   "set": [
+    "Box",
+    "area",
+    "size"
+   ]
+  }
+ },
+ "syntax_ok/java_rich": {
+  "returns": true
+ },
+ "keep_of/java_rich": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": [
+       "Box()",
+       "int size()",
+       "int size(int k)"
+      ]
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": [
+       "Box()",
+       "intsize()",
+       "intsize(intk)"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "describe/java_syntax": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": [
+       {
+        "tuple": [
+         "A",
+         {
+          "tuple": [
+           "f"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     "program",
+     false
+    ]
+   ]
+  }
+ },
+ "all_function_names/java_syntax": {
+  "returns": {
+   "set": [
+    "f"
+   ]
+  }
+ },
+ "syntax_ok/java_syntax": {
+  "returns": false
+ },
+ "keep_of/java_syntax": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": [
+       "void f()"
+      ]
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": [
+       "voidf()"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "describe/cpp_basic": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": [
+       "has_close_elements"
+      ]
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "program",
+     false
+    ]
+   ]
+  }
+ },
+ "all_function_names/cpp_basic": {
+  "returns": {
+   "set": [
+    "has_close_elements"
+   ]
+  }
+ },
+ "syntax_ok/cpp_basic": {
+  "returns": true
+ },
+ "keep_of/cpp_basic": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": [
+       "#include <vector>",
+       "#include<string>",
+       "using namespace std;"
+      ]
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": [
+       "bool has_close_elements(vector<float> numbers, float threshold)"
+      ]
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": [
+       "boolhas_close_elements(vector<float>numbers,floatthreshold)"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "describe/cpp_rich": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": [
+       "helper",
+       "twice",
+       "other"
+      ]
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": [
+       {
+        "tuple": [
+         "Point",
+         {
+          "tuple": [
+           "norm"
+          ]
+         }
+        ]
+       },
+       {
+        "tuple": [
+         "Acc",
+         {
+          "tuple": [
+           "add"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     "program",
+     true
+    ]
+   ]
+  }
+ },
+ "all_function_names/cpp_rich": {
+  "returns": {
+   "set": [
+    "add",
+    "helper",
+    "main",
+    "norm",
+    "other",
+    "twice"
+   ]
+  }
+ },
+ "syntax_ok/cpp_rich": {
+  "returns": true
+ },
+ "keep_of/cpp_rich": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": [
+       "#include <iostream>",
+       "using std::cout;"
+      ]
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": [
+       "int helper(int x)",
+       "T twice(T x)",
+       "int norm() const",
+       "int Point::other()",
+       "void add(int v)",
+       "int main()"
+      ]
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": [
+       "inthelper(intx)",
+       "Ttwice(Tx)",
+       "intnorm()const",
+       "intPoint::other()",
+       "voidadd(intv)",
+       "intmain()"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "describe/cpp_syntax": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "program",
+     false
+    ]
+   ]
+  }
+ },
+ "all_function_names/cpp_syntax": {
+  "returns": {
+   "set": []
+  }
+ },
+ "syntax_ok/cpp_syntax": {
+  "returns": false
+ },
+ "keep_of/cpp_syntax": {
+  "returns": {
+   "dataclass": "Keep",
+   "fields": [
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signature_keys",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/py_basic->py_basic": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": [
+          "has_close_elements"
+         ]
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/py_basic->py_basic": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/py_basic->py_wrapped": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_wrapped",
+       "extra_class"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Main",
+            {
+             "tuple": [
+              "has_close_elements"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": [
+       "has_close_elements"
+      ]
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": [
+       "Main"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/py_basic->py_wrapped": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/py_basic->py_wrapped_renamed": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_wrapped",
+       "entry_renamed",
+       "extra_class"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": [
+       [
+        "has_close_elements",
+        "hasCloseElements"
+       ]
+      ]
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Main",
+            {
+             "tuple": [
+              "hasCloseElements"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": [
+       "has_close_elements"
+      ]
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": [
+       "Main"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/py_basic->py_wrapped_renamed": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/py_basic->py_renamed_program": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_renamed",
+       "stray_toplevel"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": [
+       [
+        "has_close_elements",
+        "hasCloseElements"
+       ]
+      ]
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": [
+          "hasCloseElements"
+         ]
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "program",
+        true
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/py_basic->py_renamed_program": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/py_basic->py_syntax/truncated": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "truncated",
+       "syntax_error"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     null
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/py_basic->py_syntax/truncated": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/py_basic->py_ast_only": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_missing",
+       "stray_toplevel"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "program",
+        true
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": [
+       "has_close_elements"
+      ]
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/py_basic->py_ast_only": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/py_basic->py_empty": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "syntax_error"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     null
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/py_basic->py_empty": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/py_basic->py_basic/truncated": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "truncated"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": [
+          "has_close_elements"
+         ]
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/py_basic->py_basic/truncated": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/py_rich->py_rich": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": [
+          "add",
+          "outer"
+         ]
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Solution",
+            {
+             "tuple": [
+              "solve",
+              "helper"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        true
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/py_rich->py_rich": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/py_rich->py_basic": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_missing",
+       "class_missing"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": [
+          "has_close_elements"
+         ]
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": [
+       "add",
+       "outer"
+      ]
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": [
+       "Solution"
+      ]
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/py_rich->py_basic": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "import_missing"
+      ]
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": [
+       "import math",
+       "from typing import List"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "check/py_basic->js_basic": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_renamed"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": [
+       [
+        "has_close_elements",
+        "hasCloseElements"
+       ]
+      ]
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": [
+          "hasCloseElements"
+         ]
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/py_basic->js_wrapped": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_wrapped",
+       "extra_class"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Main",
+            {
+             "tuple": [
+              "has_close_elements"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": [
+       "has_close_elements"
+      ]
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": [
+       "Main"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "check/py_basic->java_solution": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_renamed"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": [
+       [
+        "has_close_elements",
+        "hasCloseElements"
+       ]
+      ]
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Solution",
+            {
+             "tuple": [
+              "hasCloseElements"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/py_basic->java_main": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_missing",
+       "stray_toplevel"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Main",
+            {
+             "tuple": [
+              "add",
+              "main"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        true
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": [
+       "has_close_elements"
+      ]
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/py_basic->cpp_basic": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": [
+          "has_close_elements"
+         ]
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/js_basic->py_basic": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_renamed"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": [
+       [
+        "hasCloseElements",
+        "has_close_elements"
+       ]
+      ]
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": [
+          "has_close_elements"
+         ]
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/js_basic->js_basic": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": [
+          "hasCloseElements"
+         ]
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/js_basic->js_basic": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/js_rich->js_rich": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": [
+          "f",
+          "g",
+          "gen"
+         ]
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Foo",
+            {
+             "tuple": [
+              "bar",
+              "baz"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        true
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/js_rich->js_rich": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/js_rich->js_basic": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_missing",
+       "class_missing"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": [
+          "hasCloseElements"
+         ]
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": [
+       "f",
+       "g",
+       "gen"
+      ]
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": [
+       "Foo"
+      ]
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/js_rich->js_basic": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/js_module->js_module": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": [
+          "h",
+          "k"
+         ]
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/js_module->js_module": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/java_solution->py_solution_class": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Solution",
+            {
+             "tuple": [
+              "hasCloseElements"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/java_solution->java_solution": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Solution",
+            {
+             "tuple": [
+              "hasCloseElements"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/java_solution->java_solution": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/java_solution->java_solution_changed": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Solution",
+            {
+             "tuple": [
+              "hasCloseElements"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/java_solution->java_solution_changed": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "signature_changed",
+       "import_missing"
+      ]
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": [
+       "public boolean hasCloseElements(List<Double> numbers, double threshold)"
+      ]
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": [
+       "import java.util.*;",
+       "import java.lang.*;"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "check/java_solution->java_main": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "class_missing",
+       "extra_class",
+       "stray_toplevel"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Main",
+            {
+             "tuple": [
+              "add",
+              "main"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        true
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": [
+       "Solution"
+      ]
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": [
+       "Main"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/java_solution->java_main": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "signature_changed",
+       "import_missing"
+      ]
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": [
+       "public boolean hasCloseElements(List<Double> numbers, double threshold)"
+      ]
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": [
+       "import java.util.*;",
+       "import java.lang.*;"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "check/java_main->java_main": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Main",
+            {
+             "tuple": [
+              "add",
+              "main"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        true
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/java_main->java_main": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/java_rich->java_rich": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Shape",
+            {
+             "tuple": [
+              "area"
+             ]
+            }
+           ]
+          },
+          {
+           "tuple": [
+            "Color",
+            {
+             "tuple": []
+            }
+           ]
+          },
+          {
+           "tuple": [
+            "Pair",
+            {
+             "tuple": []
+            }
+           ]
+          },
+          {
+           "tuple": [
+            "Box",
+            {
+             "tuple": [
+              "Box",
+              "size"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/java_rich->java_rich": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/java_rich->java_solution": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "class_missing",
+       "extra_class"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Solution",
+            {
+             "tuple": [
+              "hasCloseElements"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": [
+       "Shape",
+       "Color",
+       "Pair",
+       "Box"
+      ]
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": [
+       "Solution"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/java_rich->java_solution": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "signature_changed"
+      ]
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": [
+       "Box()",
+       "int size()",
+       "int size(int k)"
+      ]
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/java_solution->java_syntax": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "syntax_error"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     null
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/java_solution->java_syntax": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "signature_changed",
+       "import_missing"
+      ]
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": [
+       "public boolean hasCloseElements(List<Double> numbers, double threshold)"
+      ]
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": [
+       "import java.util.*;",
+       "import java.lang.*;"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "check/cpp_basic->cpp_basic": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": [
+          "has_close_elements"
+         ]
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/cpp_basic->cpp_basic": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/cpp_basic->cpp_rich": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_missing",
+       "extra_class",
+       "stray_toplevel"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": [
+          "helper",
+          "twice",
+          "other"
+         ]
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Point",
+            {
+             "tuple": [
+              "norm"
+             ]
+            }
+           ]
+          },
+          {
+           "tuple": [
+            "Acc",
+            {
+             "tuple": [
+              "add"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        true
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": [
+       "has_close_elements"
+      ]
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": [
+       "Point",
+       "Acc"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/cpp_basic->cpp_rich": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "signature_changed",
+       "import_missing"
+      ]
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": [
+       "bool has_close_elements(vector<float> numbers, float threshold)"
+      ]
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": [
+       "#include <vector>",
+       "#include<string>",
+       "using namespace std;"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "check/cpp_rich->cpp_rich": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": [
+          "helper",
+          "twice",
+          "other"
+         ]
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Point",
+            {
+             "tuple": [
+              "norm"
+             ]
+            }
+           ]
+          },
+          {
+           "tuple": [
+            "Acc",
+            {
+             "tuple": [
+              "add"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        true
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/cpp_rich->cpp_rich": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/cpp_basic->java_solution": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_renamed"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": [
+       [
+        "has_close_elements",
+        "hasCloseElements"
+       ]
+      ]
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Solution",
+            {
+             "tuple": [
+              "hasCloseElements"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check/cpp_basic->cpp_syntax": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "syntax_error"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     null
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "check_kept/cpp_basic->cpp_syntax": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "signature_changed",
+       "import_missing"
+      ]
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": [
+       "bool has_close_elements(vector<float> numbers, float threshold)"
+      ]
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": [
+       "#include <vector>",
+       "#include<string>",
+       "using namespace std;"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "default_parsers/describe": {
+  "returns": {
+   "dataclass": "Interface",
+   "fields": [
+    [
+     "functions",
+     {
+      "tuple": [
+       "add",
+       "outer"
+      ]
+     }
+    ],
+    [
+     "classes",
+     {
+      "tuple": [
+       {
+        "tuple": [
+         "Solution",
+         {
+          "tuple": [
+           "solve",
+           "helper"
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     "program",
+     true
+    ]
+   ]
+  }
+ },
+ "default_parsers/check": {
+  "returns": {
+   "dataclass": "Check",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": [
+       "entry_wrapped",
+       "extra_class"
+      ]
+     }
+    ],
+    [
+     "renamed",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "found",
+     {
+      "dataclass": "Interface",
+      "fields": [
+       [
+        "functions",
+        {
+         "tuple": []
+        }
+       ],
+       [
+        "classes",
+        {
+         "tuple": [
+          {
+           "tuple": [
+            "Main",
+            {
+             "tuple": [
+              "has_close_elements"
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       [
+        "program",
+        false
+       ]
+      ]
+     }
+    ],
+    [
+     "wrapped",
+     {
+      "tuple": [
+       "has_close_elements"
+      ]
+     }
+    ],
+    [
+     "missing",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "missing_classes",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "extra_classes",
+     {
+      "tuple": [
+       "Main"
+      ]
+     }
+    ]
+   ]
+  }
+ },
+ "invalid_language/describe": {
+  "raises": "ValueError",
+  "message": "'klingon' is not a valid Language"
+ },
+ "invalid_language/all_function_names": {
+  "raises": "ValueError",
+  "message": "'klingon' is not a valid Language"
+ },
+ "invalid_language/keep_of": {
+  "raises": "ValueError",
+  "message": "'klingon' is not a valid Language"
+ },
+ "invalid_language/syntax_ok": {
+  "raises": "ValueError",
+  "message": "'klingon' is not a valid Language"
+ },
+ "invalid_language/syntax_ok_blank": {
+  "raises": "ValueError",
+  "message": "'klingon' is not a valid Language"
+ },
+ "invalid_language/check": {
+  "raises": "ValueError",
+  "message": "'klingon' is not a valid Language"
+ },
+ "invalid_language/check_kept_empty_keep": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "invalid_language/check_kept_none_keep": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "invalid_language/check_kept_blank_code": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "invalid_language/check_kept_with_keep": {
+  "raises": "ValueError",
+  "message": "'klingon' is not a valid Language"
+ },
+ "check_kept/blank_code": {
+  "returns": {
+   "dataclass": "KeptCheck",
+   "fields": [
+    [
+     "defects",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "signatures",
+     {
+      "tuple": []
+     }
+    ],
+    [
+     "imports",
+     {
+      "tuple": []
+     }
+    ]
+   ]
+  }
+ },
+ "keep/bool_empty": {
+  "returns": false
+ },
+ "keep/bool_imports_only": {
+  "returns": true
+ },
+ "interface/accessors": {
+  "returns": {
+   "tuple": [
+    {
+     "tuple": [
+      "Shape",
+      "Color",
+      "Pair",
+      "Box"
+     ]
+    },
+    {
+     "dict": [
+      [
+       "Shape",
+       {
+        "tuple": [
+         "area"
+        ]
+       }
+      ],
+      [
+       "Color",
+       {
+        "tuple": []
+       }
+      ],
+      [
+       "Pair",
+       {
+        "tuple": []
+       }
+      ],
+      [
+       "Box",
+       {
+        "tuple": [
+         "Box",
+         "size"
+        ]
+       }
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ "merge_defects/mixed": {
+  "returns": {
+   "tuple": [
+    "truncated",
+    "syntax_error",
+    "extra_class",
+    "unknown_name"
+   ]
+  }
+ },
+ "merge_defects/none": {
+  "returns": {
+   "tuple": []
+  }
+ },
+ "constants/defects": {
+  "returns": {
+   "tuple": [
+    "truncated",
+    "syntax_error",
+    "entry_wrapped",
+    "entry_renamed",
+    "entry_missing",
+    "class_missing",
+    "extra_class",
+    "stray_toplevel",
+    "signature_changed",
+    "import_missing"
+   ]
+  }
+ }
+}
