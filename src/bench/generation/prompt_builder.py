@@ -1,9 +1,13 @@
-"""Costruzione dei messaggi chat (SPEC §2.1, §7.5; ADR-006).
+"""Building of the chat messages (SPEC §2.1, §7.5; ADR-006).
 
-- System prompt unico e fisso (``configs/prompt/system.txt``), **bloccato**: il suo SHA-256
-  deve coincidere con ``prompt.system_prompt_sha256`` (decisione dell'utente).
-- Messaggio utente da ``configs/prompt/user/<dataset>_<linguaggio>.j2`` (testi approvati
-  dall'utente): il prompt del dataset è inserito parola per parola.
+- A single fixed system prompt (``configs/prompt/system.txt``), **locked**: its SHA-256 must
+  match ``prompt.system_prompt_sha256`` (decision of the user).
+- User message from ``configs/prompt/user/<dataset>_<language>.j2`` (texts approved by the
+  user): the prompt of the dataset is inserted word for word.
+
+Attributes:
+    NO_ENTRY_POINT_DATASETS: Datasets of complete programs (stdin/stdout): no entry point in the
+        prompt (L2, CodeNet).
 """
 
 from __future__ import annotations
@@ -17,17 +21,22 @@ from bench.domain.errors import ConfigError
 from bench.domain.models import Problem
 from bench.store.hashing import sha256_bytes
 
-# Dataset di programmi completi (stdin/stdout): nessun entry point nel prompt (L2, CodeNet).
 NO_ENTRY_POINT_DATASETS: frozenset[str] = frozenset({"codenet"})
 
 
 def load_system_prompt(cfg: PromptConfig) -> str:
-    """Legge il system prompt verificandone l'hash.
+    """Reads the system prompt and checks its hash.
 
-    Il file termina con un a capo, che non fa parte del prompt.
+    The file ends with a newline, which is not part of the prompt.
+
+    Args:
+        cfg: Prompt configuration.
+
+    Returns:
+        The system prompt, without the final newlines.
 
     Raises:
-        ConfigError: se il file manca o il suo SHA-256 non è quello bloccato.
+        ConfigError: If the file is missing or its SHA-256 is not the locked one.
     """
     path = cfg.system_prompt_file
     if not path.is_file():
@@ -43,15 +52,22 @@ def load_system_prompt(cfg: PromptConfig) -> str:
 
 
 class PromptBuilder:
-    """Messaggi chat ``[system, user]`` per un problema.
+    """Builds the chat messages ``[system, user]`` of a problem.
 
-    Args:
-        template_dir: cartella dei template utente.
-        system_prompt: testo del system prompt.
-        system_prompt_sha256: hash del file del system prompt (per i manifest).
+    Attributes:
+        template_dir: Folder of the user templates.
+        system_prompt: Text of the system prompt.
+        system_prompt_sha256: Hash of the file of the system prompt (for the manifests).
     """
 
     def __init__(self, template_dir: Path, system_prompt: str, system_prompt_sha256: str) -> None:
+        """Initializes the builder with a strict Jinja environment on the templates.
+
+        Args:
+            template_dir: Folder of the user templates.
+            system_prompt: Text of the system prompt.
+            system_prompt_sha256: Hash of the file of the system prompt (for the manifests).
+        """
         self.template_dir = template_dir
         self.system_prompt = system_prompt
         self.system_prompt_sha256 = system_prompt_sha256
@@ -64,20 +80,43 @@ class PromptBuilder:
 
     @classmethod
     def from_config(cls, cfg: PromptConfig) -> PromptBuilder:
-        """Builder dalla configurazione (verifica l'hash del system prompt)."""
+        """Builds the builder from the configuration, checking the hash of the system prompt.
+
+        Args:
+            cfg: Prompt configuration.
+
+        Returns:
+            The builder.
+        """
         return cls(cfg.template_dir, load_system_prompt(cfg), cfg.system_prompt_sha256)
 
     @staticmethod
     def template_name(problem: Problem) -> str:
-        """Nome del template per un problema: ``<dataset>_<linguaggio>.j2``."""
+        """Returns the name of the template of a problem: ``<dataset>_<language>.j2``.
+
+        Args:
+            problem: Problem.
+
+        Returns:
+            The template name.
+        """
         return f"{problem.dataset}_{problem.language}.j2"
 
     def render_user(self, problem: Problem) -> str:
-        """Messaggio utente del problema.
+        """Renders the user message of a problem.
+
+        A newline is added to the prompt if missing, so that the code block closes on a line of
+        its own; the prompt is otherwise unchanged.
+
+        Args:
+            problem: Problem.
+
+        Returns:
+            The user message.
 
         Raises:
-            ConfigError: se il template manca o il problema non ha ``entry_point`` (richiesto
-                tranne che per i dataset di ``NO_ENTRY_POINT_DATASETS``).
+            ConfigError: If the template is missing, or if the problem has no ``entry_point``
+                (required except for the datasets of ``NO_ENTRY_POINT_DATASETS``).
         """
         if not problem.entry_point and problem.dataset not in NO_ENTRY_POINT_DATASETS:
             raise ConfigError(f"{problem.problem_key}: entry_point is required by the prompt")
@@ -86,13 +125,20 @@ class PromptBuilder:
         except TemplateNotFound as exc:
             raise ConfigError(f"no user template {exc.name} in {self.template_dir}") from exc
         prompt = problem.prompt_text
-        # Il blocco di codice si chiude su una riga propria; il prompt resta invariato.
         if not prompt.endswith("\n"):
             prompt += "\n"
         return template.render(prompt=prompt, entry_point=problem.entry_point or "")
 
     def build(self, problem: Problem, system_prompt: str | None = None) -> list[dict[str, str]]:
-        """Messaggi chat (SPEC §7.5); ``system_prompt`` sostituisce quello di default."""
+        """Builds the chat messages of a problem (SPEC §7.5).
+
+        Args:
+            problem: Problem.
+            system_prompt: System prompt to use instead of the default one, if any.
+
+        Returns:
+            The system message and the user message.
+        """
         return [
             {
                 "role": "system",
@@ -102,7 +148,11 @@ class PromptBuilder:
         ]
 
     def prompt_hashes(self) -> dict[str, str]:
-        """SHA-256 del system prompt e di tutti i template utente (per i manifest)."""
+        """Returns the SHA-256 of the system prompt and of all the user templates.
+
+        Returns:
+            The hashes by file name, for the manifests.
+        """
         hashes = {"system.txt": self.system_prompt_sha256}
         for path in sorted(self.template_dir.glob("*.j2")):
             hashes[path.name] = sha256_bytes(path.read_bytes())
