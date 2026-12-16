@@ -1,8 +1,8 @@
 """Pools of human comments and names for the attacks T1.3(b) and T1.4 (SPEC §12, ADR-012).
 
-Decisions of the user of 16 October 2026. Sources: functions of CodeSearchNet **train** (Python, Java, JavaScript) and C++ functions of the
-repositories of the bucket ``attack_pools`` of the partition of The Stack. They are auxiliary
-references, never evaluation data.
+Decisions of the user of 16 October 2026. Sources: functions of CodeSearchNet **train** (Python,
+Java, JavaScript) and C++ functions of the repositories of the bucket ``attack_pools`` of the
+partition of The Stack. They are auxiliary references, never evaluation data.
 
 The **same filters** apply to the four languages, with the count after each one:
 
