@@ -657,6 +657,13 @@ artifacts or into the repository.
   - the log [`docs/milestone_logs/M11_canonical_t4.txt`](docs/milestone_logs/M11_canonical_t4.txt)
     (git refused to read the repository);
   - the manifest of the SWEET freeze record (`freeze/sweet.json`, `repo_commit: null`).
+- **Artifacts shared with other branches.** `$WMB/artifacts` is also used by later work on other
+  branches, which may rewrite the metrics artifacts with more metrics. The report then prints
+  the extra rows too. Checked on 16 December 2026: the test tables printed again for STONE,
+  PromptMark and ACW are identical to their `M10_test_<method>.txt` logs. For MCGMark, every row
+  of `M10_test_mcgmark_outliers.txt` is printed with the same values, plus one row
+  `message_accuracy_detected` in each of the two configurations `6c30ca18a68e` and
+  `697c5eb78b23`. That metric is not computed by the code of this branch.
 - **Historical scripts.** The scripts `scripts/close_m3.sh`, `close_m4.sh` and `close_m5.sh`
   append to the historical logs in `docs/milestone_logs/`. Do not run them again; use the
   scripts in `scripts/run/`, which write new timestamped logs in `$WMB/logs/run/`.
