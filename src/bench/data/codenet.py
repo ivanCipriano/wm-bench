@@ -626,6 +626,7 @@ def find_candidates(
 
     ``unverified_accepted_solutions.txt`` lists problems (one ``pXXXXX`` line each): the
     problems are excluded and, if the file also listed submissions, none of them is ever used.
+    A missing metadata file makes ``read_csv`` raise ``DataError``.
 
     Args:
         files: Paths of CodeNet.
@@ -634,9 +635,6 @@ def find_candidates(
 
     Returns:
         The candidates in order of rank, the counts and diagnostic statistics.
-
-    Raises:
-        DataError: If a metadata file is missing.
     """
     funnel = Funnel()
     problems = read_csv(files.problem_list)
