@@ -1,13 +1,20 @@
-"""Esecuzione dei tool esterni degli attacchi T1 a lotti (SPEC §7.7, §12, §20.2; ADR-012).
+"""Batch execution of the external tools of the T1 attacks (SPEC §7.7, §12, §20.2; ADR-012).
 
-Un avvio della JVM o di Maven per campione costerebbe ore: il ``ToolRunner`` scrive i campioni
-di un lotto in una cartella temporanea, lancia il tool **una volta** sul lotto e rilegge i file.
-Se il tool fallisce sul lotto, il lotto si divide a metà finché il fallimento resta isolato su
-singoli file (``TOOL_ERROR`` per quei campioni, con il codice originale). Ogni invocazione ha un
-timeout.
+One start of the JVM or of Maven per sample would cost hours: the ``ToolRunner`` writes the
+samples of a batch to a temporary folder, launches the tool **once** on the batch and reads the
+files back. If the tool fails on the batch, the batch is split in half until the failure is
+isolated on single files (``TOOL_ERROR`` for those samples, with the original code). Each
+invocation has a timeout.
 
-I tool si cercano nell'ambiente di ``bench-core`` (la cartella dell'interprete va in testa al
-``PATH``) e in ``tools/`` del repository (``node_modules``, jar, ``m2``).
+The tools are looked up in the environment of ``bench-core`` (the folder of the interpreter goes
+first in the ``PATH``) and in ``tools/`` of the repository (``node_modules``, jar, ``m2``).
+
+Attributes:
+    logger: Logger of the module.
+    GJF_VERSION: Version of google-java-format.
+    GJF_JVM_FLAGS: Exports that google-java-format needs on JDK >= 16 (README of the project).
+    MAX_ERROR_LINES: Maximum clang/clang-tidy error diagnostics in an error message (they are on
+        stdout; stderr has only the summary).
 """
 
 from __future__ import annotations
@@ -27,7 +34,6 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 GJF_VERSION = "1.24.0"
-# google-java-format su JDK >= 16 richiede questi export (README del progetto).
 GJF_JVM_FLAGS = tuple(
     f"--add-exports=jdk.compiler/com.sun.tools.javac.{pkg}=ALL-UNNAMED"
     for pkg in ("api", "code", "file", "parser", "tree", "util")
@@ -38,14 +44,22 @@ _JAVA_PUBLIC_TYPE = re.compile(
     r"(?:class|interface|enum|record|@interface)\s+([A-Za-z_]\w*)"
 )
 _OUR_PACKAGE = re.compile(r"\Apackage p\d+;\n")
-# Diagnosi d'errore di clang/clang-tidy (su stdout; su stderr c'è solo il riepilogo).
 _DIAGNOSTIC_ERROR = re.compile(r"^\S+:\d+:\d+: (?:fatal )?error: .*$", re.MULTILINE)
 MAX_ERROR_LINES = 5
 
 
 def _error_text(proc: subprocess.CompletedProcess[str]) -> str:
-    """Messaggio di un'invocazione fallita: fine di stderr (o stdout) più le prime diagnosi
-    ``error:`` di stdout, che altrimenti andrebbero perse (clang-tidy)."""
+    """Builds the message of a failed invocation.
+
+    End of stderr (or stdout) plus the first ``error:`` diagnostics of stdout, which would
+    otherwise be lost (clang-tidy).
+
+    Args:
+        proc: Completed process.
+
+    Returns:
+        The message, with the exit code.
+    """
     tail = (proc.stderr or proc.stdout or "")[-1500:]
     errors = _DIAGNOSTIC_ERROR.findall(proc.stdout or "")[:MAX_ERROR_LINES] if proc.stderr else []
     head = "\n".join(errors)
@@ -54,7 +68,12 @@ def _error_text(proc: subprocess.CompletedProcess[str]) -> str:
 
 @dataclass(frozen=True)
 class ToolResult:
-    """Esito del tool su un file: codice nuovo oppure errore."""
+    """Outcome of the tool on a file: new code or an error.
+
+    Attributes:
+        code: New code, or ``None`` on error.
+        error: Error message, if any.
+    """
 
     code: str | None
     error: str | None = None
@@ -62,14 +81,29 @@ class ToolResult:
 
 @dataclass(frozen=True)
 class _Layout:
-    """Come scrivere e rileggere i file di un lotto."""
+    """How to write and read back the files of a batch.
+
+    Attributes:
+        write: Writes the code of index ``i`` under the root and returns its path.
+        read: Reads a file back, given the original code.
+    """
 
     write: Callable[[Path, int, str], Path]
     read: Callable[[Path, str], str]
 
 
 def _flat(suffix: str) -> _Layout:
+    """Returns the layout of one file per sample in the root, ``f00000<suffix>``, ....
+
+    Args:
+        suffix: File extension.
+
+    Returns:
+        The layout.
+    """
+
     def write(root: Path, i: int, code: str) -> Path:
+        """Writes the code of index ``i`` without newline translation."""
         path = root / f"f{i:05d}{suffix}"
         path.write_text(code, encoding="utf-8", newline="")
         return path
@@ -78,16 +112,30 @@ def _flat(suffix: str) -> _Layout:
 
 
 def _java_type_name(code: str) -> str:
+    """Returns the name of the public type of Java code, or ``Solution``.
+
+    Args:
+        code: Java code.
+
+    Returns:
+        The file name (without extension).
+    """
     match = _JAVA_PUBLIC_TYPE.search(code)
     return match.group(1) if match else "Solution"
 
 
 def _maven_layout() -> _Layout:
-    """Progetto Maven: un package per file (``p00001``), così classi con lo stesso nome
-    convivono; la dichiarazione ``package`` aggiunta si toglie in lettura e quella originale
-    (se c'era) si rimette."""
+    """Returns the layout of a Maven project: one package per file (``p00001``).
+
+    So classes with the same name coexist. The added ``package`` declaration is removed when
+    reading (also if the tool reformatted it) and the original one, if any, is put back.
+
+    Returns:
+        The layout.
+    """
 
     def write(root: Path, i: int, code: str) -> Path:
+        """Writes the code of index ``i`` in its package, replacing its ``package`` line."""
         pkg = f"p{i:05d}"
         folder = root / "src" / "main" / "java" / pkg
         folder.mkdir(parents=True, exist_ok=True)
@@ -97,9 +145,10 @@ def _maven_layout() -> _Layout:
         return path
 
     def read(path: Path, original: str) -> str:
+        """Reads a file back, with the original ``package`` declaration."""
         text = path.read_text(encoding="utf-8")
         text = _OUR_PACKAGE.sub("", text, count=1)
-        if text.startswith("package p"):  # il tool ha riformattato la riga
+        if text.startswith("package p"):
             text = _JAVA_PACKAGE.sub("", text, count=1)
         old = _JAVA_PACKAGE.search(original)
         if old is not None:
@@ -110,13 +159,14 @@ def _maven_layout() -> _Layout:
 
 
 class ToolRunner:
-    """Esecutore dei tool degli attacchi.
+    """Runner of the tools of the attacks.
 
-    Args:
-        tools_root: cartella ``tools/`` del repository.
-        tmp_root: cartella per i file temporanei dei lotti.
-        chunk_size: file per invocazione (Maven ne usa di più: l'avvio costa).
-        timeout_s: timeout di base di un'invocazione (più ``per_file_s`` per file).
+    Attributes:
+        tools_root: Folder ``tools/`` of the repository.
+        tmp_root: Folder for the temporary files of the batches.
+        chunk_size: Files per invocation.
+        timeout_s: Base timeout of an invocation.
+        per_file_s: Extra timeout per file.
     """
 
     def __init__(
@@ -127,6 +177,15 @@ class ToolRunner:
         timeout_s: float = 120.0,
         per_file_s: float = 2.0,
     ) -> None:
+        """Initializes the runner.
+
+        Args:
+            tools_root: Folder ``tools/`` of the repository.
+            tmp_root: Folder for the temporary files of the batches.
+            chunk_size: Files per invocation (Maven uses more: its start is costly).
+            timeout_s: Base timeout of an invocation (plus ``per_file_s`` per file).
+            per_file_s: Extra timeout per file.
+        """
         self.tools_root = Path(tools_root)
         self.tmp_root = Path(tmp_root)
         self.chunk_size = chunk_size
@@ -135,43 +194,62 @@ class ToolRunner:
         self._versions: dict[str, str] = {}
         self._includes: list[str] | None = None
 
-    # ------------------------------------------------------------------ ambiente
     def env(self) -> dict[str, str]:
-        """Ambiente dei sottoprocessi: la cartella di ``bench-core`` in testa al ``PATH``."""
+        """Returns the subprocess environment: the ``bench-core`` folder first in ``PATH``."""
         env = dict(os.environ)
         env["PATH"] = os.pathsep.join([str(Path(sys.executable).parent), env.get("PATH", "")])
         return env
 
     def which(self, name: str) -> str | None:
-        """Percorso di un eseguibile (``None`` se manca)."""
+        """Returns the path of an executable, or ``None`` if it is missing."""
         return shutil.which(name, path=self.env()["PATH"])
 
     def prelude(self, text: str, suffix: str = ".h") -> Path:
-        """File di contesto da includere prima del sorgente (es. ``clang -include``): stesso
-        contenuto, stesso file, scritto una volta in ``tmp_root``."""
+        """Returns a context file to include before the source (e.g. ``clang -include``).
+
+        Same content, same file, written once in ``tmp_root``; the write is atomic, because
+        parallel jobs write the same content.
+
+        Args:
+            text: Content.
+            suffix: File extension.
+
+        Returns:
+            The path of the file.
+        """
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
         path = self.tmp_root / f"prelude_{digest}{suffix}"
         if not path.is_file():
             self.tmp_root.mkdir(parents=True, exist_ok=True)
             tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
             tmp.write_text(text, encoding="utf-8")
-            tmp.replace(path)  # atomico: job paralleli scrivono lo stesso contenuto
+            tmp.replace(path)
         return path
 
     @property
     def js_bin(self) -> Path:
+        """Folder of the JavaScript tool executables (``node_modules/.bin``)."""
         return self.tools_root / "js" / "node_modules" / ".bin"
 
     @property
     def gjf_jar(self) -> Path:
+        """Jar of google-java-format."""
         return self.tools_root / "java" / f"google-java-format-{GJF_VERSION}-all-deps.jar"
 
     @property
     def m2(self) -> Path:
+        """Local Maven repository."""
         return self.tools_root / "java" / "m2"
 
     def available(self, tool: str) -> bool:
-        """Se il tool è installato (per i test, che altrimenti si saltano)."""
+        """Tells whether a tool is installed (for the tests, which are otherwise skipped).
+
+        Args:
+            tool: Name of the tool.
+
+        Returns:
+            ``True`` if it is installed.
+        """
         checks: dict[str, Callable[[], bool]] = {
             "ruff": lambda: True,
             "google-java-format": lambda: self.which("java") is not None and self.gjf_jar.is_file(),
@@ -188,6 +266,7 @@ class ToolRunner:
         return checks[tool]()
 
     def _t4_available(self) -> bool:
+        """Tells whether Node, terser and esbuild are installed."""
         modules = self.tools_root / "js" / "node_modules"
         return (
             self.which("node") is not None
@@ -196,7 +275,14 @@ class ToolRunner:
         )
 
     def version(self, tool: str) -> str:
-        """Versione effettiva del tool (in cache), per il manifest."""
+        """Returns the actual version of a tool (cached), for the manifest.
+
+        Args:
+            tool: Name of the tool.
+
+        Returns:
+            The first line of its version output, ``?``, or ``unavailable (...)``.
+        """
         if tool not in self._versions:
             cmd = {
                 "ruff": [sys.executable, "-m", "ruff", "--version"],
@@ -227,12 +313,23 @@ class ToolRunner:
                 )
         return self._versions[tool]
 
-    # ------------------------------------------------------------------ comandi dei tool
     def run(
         self, tool: str, codes: Sequence[str], extra_args: Sequence[str] = ()
     ) -> list[ToolResult]:
-        """Applica un tool a una lista di sorgenti, a lotti (``extra_args`` in coda al comando,
-        es. ``-Dwmb.recipe=...`` per una sola ricetta di OpenRewrite nella diagnosi)."""
+        """Applies a tool to a list of sources, in batches.
+
+        Args:
+            tool: Name of the tool.
+            codes: Sources.
+            extra_args: Arguments appended to the command (e.g. ``-Dwmb.recipe=...`` for a
+                single OpenRewrite recipe in the diagnosis).
+
+        Returns:
+            One result per source, in order.
+
+        Raises:
+            ValueError: If the tool is unknown.
+        """
         spec = self._spec(tool)
         if extra_args:
             base = spec.command
@@ -246,11 +343,19 @@ class ToolRunner:
     def ruff_fixable(
         self, codes: Sequence[str], select: Sequence[str], extra_args: Sequence[str] = ()
     ) -> list[dict[str, int] | None]:
-        """Violazioni con correzione disponibile per regola, per ogni sorgente (T2.1).
+        """Counts the violations with an available fix, by rule, for each source (T2.1).
 
-        ``ruff check --output-format json --exit-zero`` con le sole regole ``select`` (più
-        ``extra_args``, es. ``--unsafe-fixes --preview``); ``None`` per i file di un lotto su cui
-        ruff fallisce. Le correzioni ``display-only`` non contano: ``--fix`` non le applica.
+        ``ruff check --output-format json --exit-zero`` with only the rules ``select`` (plus
+        ``extra_args``, e.g. ``--unsafe-fixes --preview``). The ``display-only`` fixes do not
+        count: ``--fix`` does not apply them.
+
+        Args:
+            codes: Python sources.
+            select: Rules.
+            extra_args: Extra ruff arguments.
+
+        Returns:
+            Rule → count for each source; ``None`` for the files of a batch on which ruff fails.
         """
         out: list[dict[str, int] | None] = []
         for start in range(0, len(codes), self.chunk_size):
@@ -261,6 +366,7 @@ class ToolRunner:
     def _ruff_fixable_chunk(
         self, codes: list[str], select: Sequence[str], extra_args: Sequence[str]
     ) -> list[dict[str, int] | None]:
+        """Counts the fixable violations of one batch; see ``ruff_fixable``."""
         import json
 
         self.tmp_root.mkdir(parents=True, exist_ok=True)
@@ -295,6 +401,17 @@ class ToolRunner:
         return list(counts)
 
     def _spec(self, tool: str) -> _ToolSpec:
+        """Returns the specification of a tool (``esbuild-bundled`` is the T4.2 diagnosis).
+
+        Args:
+            tool: Name of the tool.
+
+        Returns:
+            The specification.
+
+        Raises:
+            ValueError: If the tool is unknown.
+        """
         builders: dict[str, Callable[[], _ToolSpec]] = {
             "ruff": self._ruff,
             "google-java-format": self._gjf,
@@ -306,13 +423,14 @@ class ToolRunner:
             "terser": lambda: self._t4("terser"),
             "terser-mangle": lambda: self._t4("terser-mangle"),
             "esbuild": lambda: self._t4("esbuild"),
-            "esbuild-bundled": lambda: self._t4("esbuild-bundled"),  # diagnostica di T4.2
+            "esbuild-bundled": lambda: self._t4("esbuild-bundled"),
         }
         if tool not in builders:
             raise ValueError(f"unknown tool {tool!r}")
         return builders[tool]()
 
     def _ruff(self) -> _ToolSpec:
+        """Returns ``ruff check --fix``; exit code 1 (unfixable violations left) is accepted."""
         return _ToolSpec(
             "ruff",
             _flat(".py"),
@@ -320,10 +438,11 @@ class ToolRunner:
                 sys.executable, "-m", "ruff", "check", "--fix", "--isolated", "--no-cache",
                 "--quiet", *(f.name for f in files),
             ],
-            ok_codes=(0, 1),  # 1 = restano violazioni non correggibili
+            ok_codes=(0, 1),
         )  # fmt: skip
 
     def _gjf(self) -> _ToolSpec:
+        """Returns google-java-format with ``--replace``."""
         return _ToolSpec(
             "google-java-format",
             _flat(".java"),
@@ -334,6 +453,7 @@ class ToolRunner:
         )  # fmt: skip
 
     def _openrewrite(self) -> _ToolSpec:
+        """Returns OpenRewrite ``rewrite:run`` offline in a Maven project (batches of 1000)."""
         pom = self.tools_root / "java" / "rewrite" / "pom.xml"
         return _ToolSpec(
             "openrewrite",
@@ -347,6 +467,7 @@ class ToolRunner:
         )  # fmt: skip
 
     def _clang_format(self) -> _ToolSpec:
+        """Returns clang-format in place with the style of ``tools/cpp/.clang-format``."""
         style = self.tools_root / "cpp" / ".clang-format"
         return _ToolSpec(
             "clang-format",
@@ -357,11 +478,14 @@ class ToolRunner:
         )  # fmt: skip
 
     def compiler_includes(self) -> list[str]:
-        """Header interni del compilatore (``stddef.h``…) per clang-tidy.
+        """Returns the include options of the internal headers of the compiler (``stddef.h``…).
 
-        clang-tidy di conda non ha la cartella delle risorse di clang: senza, ogni file che
-        include la libreria standard dà ``'stddef.h' file not found``. Si usa quella del
-        compilatore C++ di ``bench-core`` (``c++ -print-file-name=include``, il gcc di conda).
+        The clang-tidy of conda has no clang resource folder: without it, each file that
+        includes the standard library gives ``'stddef.h' file not found``. The folder of the C++
+        compiler of ``bench-core`` is used (``c++ -print-file-name=include``, the gcc of conda).
+
+        Returns:
+            ``["-isystem", <folder>]``, or an empty list if not found (cached).
         """
         if self._includes is None:
             self._includes = []
@@ -378,6 +502,7 @@ class ToolRunner:
         return self._includes
 
     def _clang_tidy(self) -> _ToolSpec:
+        """Returns ``clang-tidy --fix`` with C++17 and the compiler includes."""
         config = self.tools_root / "cpp" / ".clang-tidy"
         includes = self.compiler_includes()
         return _ToolSpec(
@@ -391,6 +516,7 @@ class ToolRunner:
         )  # fmt: skip
 
     def _prettier(self) -> _ToolSpec:
+        """Returns prettier with ``--write`` and the configuration of ``tools/js``."""
         config = self.tools_root / "js" / ".prettierrc.json"
         return _ToolSpec(
             "prettier",
@@ -402,6 +528,7 @@ class ToolRunner:
         )  # fmt: skip
 
     def _eslint(self) -> _ToolSpec:
+        """Returns ``eslint --fix``; exit code 1 (unfixable problems left) is accepted."""
         config = self.tools_root / "js" / "eslint.config.mjs"
         return _ToolSpec(
             "eslint",
@@ -410,12 +537,21 @@ class ToolRunner:
                 str(self.js_bin / "eslint"), "--fix", "--no-warn-ignored", "-c", str(config),
                 *(f.name for f in files),
             ],
-            ok_codes=(0, 1),  # 1 = restano problemi non correggibili
+            ok_codes=(0, 1),
         )  # fmt: skip
 
     def _t4(self, mode: str) -> _ToolSpec:
-        """T4 (minificazione e bundling): ``tools/js/t4_batch.mjs`` applica terser o esbuild con
-        le API della versione fissata a tutti i file del lotto, in un solo processo Node."""
+        """Returns the T4 tool (minification and bundling).
+
+        ``tools/js/t4_batch.mjs`` applies terser or esbuild with the API of the pinned version
+        to all the files of the batch, in a single Node process.
+
+        Args:
+            mode: ``terser``, ``terser-mangle``, ``esbuild`` or ``esbuild-bundled``.
+
+        Returns:
+            The specification.
+        """
         script = self.tools_root / "js" / "t4_batch.mjs"
         return _ToolSpec(
             mode,
@@ -423,9 +559,16 @@ class ToolRunner:
             lambda root, files: ["node", str(script), mode, *(f.name for f in files)],
         )
 
-    # ------------------------------------------------------------------ lotti
     def _run_chunk(self, spec: _ToolSpec, codes: list[str]) -> list[ToolResult]:
-        """Un'invocazione sul lotto; se fallisce, il lotto si divide a metà."""
+        """Runs one invocation on a batch; if it fails, the batch is split in half.
+
+        Args:
+            spec: Specification of the tool.
+            codes: Sources of the batch.
+
+        Returns:
+            One result per source; an error only for the single files on which the tool fails.
+        """
         if not codes:
             return []
         error = None
@@ -473,6 +616,19 @@ class ToolRunner:
 
 @dataclass(frozen=True)
 class _ToolSpec:
+    """Specification of a tool.
+
+    Attributes:
+        name: Name of the tool.
+        layout: How the files are written and read back.
+        command: Command, given the root and the files.
+        ok_codes: Exit codes that mean success.
+        prepare: Preparation of the root (e.g. copy of the ``pom.xml``).
+        chunk: Files per invocation, if different from the runner's.
+        timeout_s: Base timeout, if different from the runner's.
+        per_file_s: Timeout per file, if different from the runner's.
+    """
+
     name: str
     layout: _Layout
     command: Callable[[Path, list[Path]], list[str]]

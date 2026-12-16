@@ -1,5 +1,7 @@
-"""Attacchi T3: ri-marcatura con una chiave diversa (T3.1); l'import popola
-``bench.registry.ATTACKS`` (import espliciti, SPEC §7.1)."""
+"""T3 attacks: re-watermarking with a different key (T3.1).
+
+Importing this package fills ``bench.registry.ATTACKS`` (explicit imports, SPEC §7.1).
+"""
 
 from bench.attacks.t3 import remark
 

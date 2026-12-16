@@ -1,1 +1,1 @@
-"""Attacchi di robustezza (SPEC §7.7, §12)."""
+"""Robustness attacks (SPEC §7.7, §12)."""
