@@ -26,6 +26,11 @@ Attributes:
     UNIXCODER: Hyperparameters of the UniXcoder fine-tuning.
     Array: Type of the NumPy arrays of labels, groups, indices and scores.
     Splits: Type of a list of folds, each a pair ``(train indices, test indices)``.
+    _TOKEN: Pattern of the n-gram tokens: identifiers, numbers and single symbols.
+    _SNAKE: Pattern of a snake_case identifier (at least one underscore).
+    _CAMEL: Pattern of a camelCase identifier.
+    _PASCAL: Pattern of a PascalCase identifier.
+    _IDENTIFIER_TYPES: tree-sitter node types whose text is an identifier.
 """
 
 from __future__ import annotations

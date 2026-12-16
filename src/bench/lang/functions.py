@@ -10,6 +10,8 @@ It is used to:
 
 Attributes:
     FUNCTION_TYPES: tree-sitter node types that count as a function, per language.
+    _WRAPPERS: Wrappers ``(prefix, suffix)`` tried in order to parse an isolated function
+        without errors, per language.
 """
 
 from __future__ import annotations

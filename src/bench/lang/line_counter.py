@@ -8,6 +8,9 @@ rows contain no leaf and so do not count.
 The rule is calibrated on the values of the protocol: HumanEval+ 5.1 ± 4.4 (region of the
 canonical solution, parsed together with the prompt) and MBPP+ 4.0 ± 3.7 (whole canonical
 solution).
+
+Attributes:
+    _PY_SCOPES: Python node types whose first statement may be a docstring.
 """
 
 from __future__ import annotations
