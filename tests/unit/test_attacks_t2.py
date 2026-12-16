@@ -1,5 +1,11 @@
-"""Attacchi T2 con LLM (T2.2, T2.3) con un attaccante finto: prompt bloccati, estrazione D4,
-stati, griglie, T2.3 spento e risorse GPU (SPEC §12, §21.3)."""
+"""T2 attacks with an LLM (T2.2, T2.3) and a fake attacker (SPEC §12, §21.3).
+
+Locked prompts, extraction of the code with rule D4 (SPEC §10.6), statuses, grids, the frozen
+T2.3 point and GPU resources.
+
+Attributes:
+    ORIGINAL: Python sample attacked by the tests.
+"""
 
 from __future__ import annotations
 
@@ -20,19 +26,46 @@ ORIGINAL = "def add(a, b):\n    return a + b\n"
 
 
 class FakeLLM:
-    """Risponde con i testi dati, in ordine; registra le conversazioni ricevute."""
+    """Fake LLM that answers with the given texts, in order, and records the conversations.
+
+    Attributes:
+        replies: Answers not used yet.
+        seen: Conversations received, in order.
+    """
 
     def __init__(self, replies: Sequence[str]) -> None:
+        """Initializes the fake LLM.
+
+        Args:
+            replies: Answers to give, one per conversation.
+        """
         self.replies = list(replies)
         self.seen: list[list[dict[str, str]]] = []
 
     def generate(self, conversations: Sequence[list[dict[str, str]]]) -> list[Completion]:
+        """Records the conversations and answers each with the next reply.
+
+        Args:
+            conversations: Conversations of the batch.
+
+        Returns:
+            One completion per conversation, with 10 new tokens and not truncated.
+        """
         self.seen.extend(conversations)
         out = [Completion(self.replies.pop(0), 10, False) for _ in conversations]
         return out
 
 
 def _ctx(llm: FakeLLM, language: str = "python") -> AttackContext:
+    """Builds an attack context for HumanEval problem 0 (entry point ``add``) with a fake LLM.
+
+    Args:
+        llm: Fake LLM.
+        language: Language of the problem.
+
+    Returns:
+        The context.
+    """
     problem = Problem(
         problem_key="humaneval/0",
         dataset="humanevalplus" if language == "python" else "humanevalpack",
@@ -55,12 +88,14 @@ def _ctx(llm: FakeLLM, language: str = "python") -> AttackContext:
 
 
 def _t22(variant: str) -> object:
+    """Returns the only T2.2 attack of the grid with the given variant."""
     attacks = [a for a in grid_attacks("T2.2").values() if a.params["variant"] == variant]
     assert len(attacks) == 1
     return attacks[0]
 
 
 def test_t2_2_grid_and_approved_prompts() -> None:
+    """Checks the two T2.2 points, their approved prompts and the manifest of the attack."""
     grid = attack_grid("T2.2")
     assert sorted(p["variant"] for p in grid.points) == ["conservative", "full_rewrite"]
     assert len(grid_attacks("T2.2")) == 2
@@ -77,11 +112,13 @@ def test_t2_2_grid_and_approved_prompts() -> None:
 
 
 def test_prompt_with_another_sha_is_refused() -> None:
+    """Checks that a prompt with another SHA-256 is refused."""
     with pytest.raises(ConfigError, match="sha256"):
         load_prompt("system", "0" * 64)
 
 
 def test_render_changes_only_the_language() -> None:
+    """Checks that the rendered prompts differ only in the language and never name watermarks."""
     template = load_prompt("full_rewrite", prompt_path_sha256("full_rewrite"))
     names = {"python": "Python", "java": "Java", "cpp": "C++", "javascript": "JavaScript"}
     texts = {lang: render(template, lang, "x") for lang in Language}
@@ -103,6 +140,13 @@ def test_render_changes_only_the_language() -> None:
     ],
 )
 def test_t2_2_statuses(reply: str, status: AttackStatus, code: str | None) -> None:
+    """Checks the T2.2 statuses: applied, unchanged and failed extraction.
+
+    Args:
+        reply: Answer of the fake LLM.
+        status: Expected status.
+        code: Expected code, or ``None`` for a changed code.
+    """
     attack = _t22("full_rewrite")
     llm = FakeLLM([reply])
     out = attack.apply_many([ORIGINAL], Language.PYTHON, [_ctx(llm)])[0]  # type: ignore[attr-defined]
@@ -119,6 +163,7 @@ def test_t2_2_statuses(reply: str, status: AttackStatus, code: str | None) -> No
 
 
 def test_t2_2_empty_code_is_not_sent() -> None:
+    """Checks that an empty sample is ``UNCHANGED`` and is not sent to the LLM."""
     llm = FakeLLM(["```python\ndef add(a, b):\n    return a - b\n```"])
     attack = _t22("conservative")
     outs = attack.apply_many(["", ORIGINAL], Language.PYTHON, [_ctx(llm), _ctx(llm)])  # type: ignore[attr-defined]
@@ -127,7 +172,12 @@ def test_t2_2_empty_code_is_not_sent() -> None:
 
 
 def test_t2_3_is_enabled_with_the_frozen_texts() -> None:
-    """Acceso dopo P1-P3 con un solo punto: b3 = contratto b2 + repair, testi congelati."""
+    """Checks that T2.3 is enabled with one point and the frozen texts.
+
+    It was enabled after the checks P1–P3 of the translation decision log (entry «TR»): the
+    point is arm b3, that is contract b2 with the repair turn. Building the attack checks that
+    the SHA-256 of the texts on disk is the frozen one.
+    """
     from bench.attacks.t2.roundtrip import RoundTripAttack
 
     grid = attack_grid("T2.3")
@@ -138,10 +188,11 @@ def test_t2_3_is_enabled_with_the_frozen_texts() -> None:
         "05edf6798ba713bae7952b9bdc22e9a595a5d420057a101e1e031ace9a22280f"
     )
     assert grid.negative_control == ({},)
-    RoundTripAttack(point)  # lo sha256 dei testi su disco coincide con quello congelato
+    RoundTripAttack(point)
 
 
 def test_t2_3_round_trip_with_pivot() -> None:
+    """Checks the v1 path: Python through Java and back, and a failed forward extraction."""
     from bench.attacks.t2.roundtrip import RoundTripAttack
 
     params = {
@@ -169,6 +220,7 @@ def test_t2_3_round_trip_with_pivot() -> None:
 
 
 def test_t2_runs_on_gpu() -> None:
+    """Checks that T2.2 runs on a GPU and T1.4 on a CPU."""
     from bench.config.builder import load_experiment
     from bench.config.resources import ResourceClass, ResourcePolicy
 
