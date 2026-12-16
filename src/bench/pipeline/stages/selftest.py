@@ -1,8 +1,11 @@
-"""Fase ``selftest``: verifica end-to-end di store, manifest, salto e invarianti.
+"""Stage ``selftest``: end-to-end check of store, manifest, skipping and invariants.
 
-Scrive una piccola tabella deterministica in ``_selftest/selftest.parquet``. Non dipende
-da modelli, dataset o GPU: serve per il criterio di accettazione della M1 e per provare
-lo store sul filesystem del cluster.
+It writes a small deterministic table to ``_selftest/selftest.parquet``. It does not depend on
+models, datasets or GPU: it serves for the acceptance criterion of M1 and to try the store on
+the file system of the cluster.
+
+Attributes:
+    SELFTEST_ROWS: Rows of the table.
 """
 
 from __future__ import annotations
@@ -22,7 +25,11 @@ SELFTEST_ROWS = 100
 
 @STAGES.register("selftest")
 class SelfTestStage(Stage):
-    """Fase di autoverifica senza input."""
+    """Self-check stage without inputs.
+
+    Attributes:
+        OUTPUT: Output table.
+    """
 
     name: ClassVar[str] = "selftest"
     resources: ClassVar[ResourceClass] = ResourceClass.CPU
@@ -32,12 +39,15 @@ class SelfTestStage(Stage):
     OUTPUT = ArtifactRef.of("selftest", "_selftest/selftest.parquet")
 
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns no inputs."""
         return []
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the self-check table."""
         return [self.OUTPUT]
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Writes ``SELFTEST_ROWS`` rows with seeds derived from the global seed."""
         seeds = [derive_seed(ctx.config.global_seed, "selftest", i) for i in range(SELFTEST_ROWS)]
         df = pd.DataFrame({"index": range(SELFTEST_ROWS), "seed": seeds})
         manifest = ctx.make_manifest(

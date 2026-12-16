@@ -1,15 +1,22 @@
-"""Fase ``attack_pools``: raccolte di commenti e nomi per T1.3(b) e T1.4 (ADR-012).
+"""Stage ``attack_pools``: pools of comments and names for T1.3(b) and T1.4 (ADR-012).
 
-Una cella per linguaggio, output ``data/attack_pools/<linguaggio>.json`` (``AttackPool``):
+One cell per language, output ``data/attack_pools/<language>.json`` (``AttackPool``):
 
-- Python, Java, JavaScript: ``max_functions`` funzioni di CodeSearchNet **train**
-  (``whole_func_string``) in ordine casuale fissato dal seme;
-- C++: funzioni dei file di The Stack i cui repository sono nel bucket ``attack_pools`` della
-  partizione (``negatives.thestack_partition``); la cella C++ conta anche repository, file e
-  funzioni di **ogni** bucket (``thestack_partition`` nel manifest), per verificare che tutti gli
-  usi abbiano abbastanza dati (``scripts/thestack_partition_report.py``).
+- Python, Java, JavaScript: ``max_functions`` functions of CodeSearchNet **train**
+  (``whole_func_string``) in a random order fixed by the seed;
+- C++: functions of the files of The Stack whose repositories are in the ``attack_pools``
+  bucket of the partition (``negatives.thestack_partition``); the C++ cell also counts
+  repositories, files and functions of **every** bucket (``thestack_partition`` in the
+  manifest), to check that all the uses have enough data
+  (``scripts/thestack_partition_report.py``).
 
-Filtri e conteggi: ``bench.data.attack_pools``.
+Filters and counts: ``bench.data.attack_pools``.
+
+Attributes:
+    logger: Logger of the module.
+    MAX_FUNCTIONS: Maximum functions sampled per language.
+    MAX_ITEMS: Maximum comments and names kept in a pool.
+    BUCKET: Bucket of The Stack partition used for the pools.
 """
 
 from __future__ import annotations
@@ -43,18 +50,31 @@ BUCKET = "attack_pools"
 
 
 def attack_pool_ref(language: str) -> ArtifactRef:
-    """Raccolta di commenti e nomi di un linguaggio."""
+    """Returns the reference of the pool of comments and names of a language."""
     return ArtifactRef.of("attack_pools", f"data/attack_pools/{language}.json")
 
 
 def pool_seed(cfg: ExperimentConfig, dataset: str, language: str) -> int:
-    """Seme dei campionamenti della raccolta (SPEC §18)."""
+    """Returns the seed of the samplings of the pool (SPEC §18).
+
+    Args:
+        cfg: Validated configuration.
+        dataset: Dataset name.
+        language: Language.
+
+    Returns:
+        The seed.
+    """
     return derive_seed(cfg.global_seed, "sample", dataset, language, "attack_pools")
 
 
 @STAGES.register("attack_pools")
 class AttackPoolsStage(Stage):
-    """Commenti e nomi umani per linguaggio."""
+    """Human comments and names per language.
+
+    Attributes:
+        config: Validated configuration, if given.
+    """
 
     name: ClassVar[str] = "attack_pools"
     resources: ClassVar[ResourceClass] = ResourceClass.CPU
@@ -62,24 +82,38 @@ class AttackPoolsStage(Stage):
     cell_axes: ClassVar[tuple[str, ...]] = ("language",)
 
     def __init__(self, config: ExperimentConfig | None = None) -> None:
+        """Initializes the stage.
+
+        Args:
+            config: Validated configuration; required by ``run``.
+        """
         self.config = config
 
     @classmethod
     def create(cls, config: ExperimentConfig) -> Stage:
+        """Creates the stage with the configuration."""
         return cls(config)
 
     def _cfg(self) -> ExperimentConfig:
+        """Returns the configuration.
+
+        Raises:
+            ConfigError: If the stage has no configuration.
+        """
         if self.config is None:
             raise ConfigError("attack_pools needs the experiment configuration")
         return self.config
 
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns no inputs: the stage reads the dataset files directly."""
         return []
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the pool of the language of the cell."""
         return [attack_pool_ref(str(cell.language))]
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Builds the pool of the language of the cell and writes it with its manifest."""
         lang = Language(str(cell.language))
         builder = PoolBuilder(lang, default_parsers())
         if lang is Language.CPP:
@@ -118,8 +152,18 @@ class AttackPoolsStage(Stage):
             len(functions),
         )
 
-    # ------------------------------------------------------------------ fonti
     def _csn_functions(self, lang: Language) -> tuple[list[str], dict[str, Any]]:
+        """Samples ``MAX_FUNCTIONS`` functions of CodeSearchNet train with the seed of the pool.
+
+        Args:
+            lang: Language.
+
+        Returns:
+            The functions and the counts for the manifest.
+
+        Raises:
+            DataError: If the file is missing.
+        """
         spec = self._cfg().datasets["codesearchnet"]
         role = f"{lang}/train"
         path = spec.file(role)
@@ -140,6 +184,17 @@ class AttackPoolsStage(Stage):
         }
 
     def _stack_functions(self) -> tuple[list[str], dict[str, Any]]:
+        """Samples the C++ functions of the ``attack_pools`` bucket of The Stack.
+
+        It also counts repositories, files and functions of every bucket.
+
+        Returns:
+            The functions and the counts for the manifest.
+
+        Raises:
+            ConfigError: If the partition has no ``attack_pools`` bucket.
+            DataError: If a file is missing.
+        """
         cfg = self._cfg()
         spec = cfg.datasets["thestack_cpp"]
         partition = cfg.negatives.thestack_partition

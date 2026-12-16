@@ -1,26 +1,43 @@
-"""Fase ``prepare_data`` per i Livelli 1 e 2 (SPEC §10, §15.2; ADR-004, ADR-011).
+"""Stage ``prepare_data`` for the Levels 1, 2 and 3 (SPEC §10, §15.2; ADR-004, ADR-011).
 
-Una cella per livello. Livello 1, sotto ``data/``:
+One cell per level. Level 1, under ``data/``:
 
-- ``splits/split.parquet``: parte (dev/test) di ogni ``problem_key`` di L1 (I4, D7);
-- ``problems/L1_<lang>.parquet``: problemi con prompt;
-- ``negatives/L1_<lang>_native.parquet``: negativi umani nativi (soluzioni canoniche/originali);
-- ``negatives/L1_<lang>_integration_<dev|test>.parquet``: integrazione da CodeSearchNet o
-  The Stack, stratificata per decili di righe.
+- ``splits/split.parquet``: split (dev/test) of each L1 ``problem_key`` (I4, D7);
+- ``problems/L1_<lang>.parquet``: problems with prompt;
+- ``negatives/L1_<lang>_native.parquet``: native human negatives (canonical/original
+  solutions);
+- ``negatives/L1_<lang>_integration_<dev|test>.parquet``: integration from CodeSearchNet or
+  The Stack, stratified by deciles of lines.
 
-Livello 2 (CodeNet, selezione di ``codenet_selected.yaml``):
+Level 2 (CodeNet, selection of ``codenet_selected.yaml``):
 
 - ``splits/split_L2.parquet``, ``problems/L2_<lang>.parquet``,
-  ``negatives/L2_<lang>_native.parquet`` (5 sottomissioni accettate per problema);
-- ``negatives/L1L2_<lang>_integration_dev.parquet``: integrazione dei negativi di sviluppo
-  ricampionata sulla distribuzione **combinata** dei nativi di sviluppo L1+L2 (TODO 3, opzione 2
-  della regola dell'utente del 13 ottobre 2026: ``M9_negatives_compare.txt``). Le righe sono quelle
-  di SPEC §10.3 (``count_code_lines``), perché ``function_loc`` non si applica ai programmi
-  completi di CodeNet. Sostituisce l'integrazione di sviluppo di L1 quando la calibrazione usa
-  L1+L2; quella di L1 resta per le soglie provvisorie della M7 e della M8.
+  ``negatives/L2_<lang>_native.parquet`` (5 accepted submissions per problem);
+- ``negatives/L1L2_<lang>_integration_dev.parquet``: integration of the development negatives
+  resampled on the **combined** distribution of the L1+L2 development natives (item 3 of the
+  project TODO list, option 2 of the rule of the user of 13 October 2026:
+  ``M9_negatives_compare.txt``). The lines are those of SPEC §10.3 (``count_code_lines``),
+  because ``function_loc`` does not apply to the complete CodeNet programs. It replaces the L1
+  development integration when the calibration uses L1+L2; the L1 one stays for the
+  provisional thresholds of M7 and M8.
 
-Ogni manifest dichiara ``n_rows_expected`` dalla configurazione: l'``InvariantObserver``
-fa quindi rispettare i conteggi della SPEC §10.2.
+Level 3: ``splits/split_L3.parquet``, ``problems/L3_<lang>.parquet`` and
+``negatives/L3_<lang>_native.parquet`` (the natives all in the test split). The prompts are
+sampled from CodeSearchNet (The Stack for C++) stratified by deciles of the body lines, plus
+ClassEval for Python; the CodeSearchNet functions already used as L1 test integration
+negatives are removed from prompts and negatives (D39).
+
+Each manifest declares ``n_rows_expected`` from the configuration: the ``InvariantObserver``
+thus enforces the counts of SPEC §10.2.
+
+Attributes:
+    logger: Logger of the module.
+    HEP_LANGUAGES: Languages of HumanEvalPack used at L1.
+    N_CODENET_NEGATIVES: Human negatives per problem and language (``codenet_selected.yaml``).
+    POOLED_SEED_LABEL: Seed label of the combined L1+L2 integration.
+    Part: Name of a split part.
+    PARTS: Split of each part.
+    CSN_SPLIT: CodeSearchNet split used for each part (SPEC §10.4).
 """
 
 from __future__ import annotations
@@ -61,45 +78,54 @@ from bench.store.refs import ArtifactRef
 logger = logging.getLogger(__name__)
 
 HEP_LANGUAGES = (Language.JAVA, Language.CPP, Language.JAVASCRIPT)
-N_CODENET_NEGATIVES = 5  # negativi umani per problema e linguaggio (codenet_selected.yaml)
+N_CODENET_NEGATIVES = 5
 POOLED_SEED_LABEL = "l1l2_dev_negatives"
 Part = Literal["dev", "test"]
 PARTS: dict[Part, Split] = {"dev": Split.DEV, "test": Split.TEST}
-# Split di CodeSearchNet usato per ciascuna parte (SPEC §10.4).
 CSN_SPLIT: dict[Part, str] = {"dev": "validation", "test": "test"}
 
 
 def split_ref(level: str = "L1") -> ArtifactRef:
-    """Tabella della divisione dev/test di un livello."""
+    """Returns the reference of the dev/test split table of a level."""
     name = "split.parquet" if Level(level) is Level.L1 else f"split_{Level(level)}.parquet"
     return ArtifactRef.of("split", f"data/splits/{name}")
 
 
 def problems_ref(lang: Language, level: str = "L1") -> ArtifactRef:
-    """Problemi di un livello e di un linguaggio."""
+    """Returns the reference of the problems of a level and language."""
     return ArtifactRef.of("problems", f"data/problems/{Level(level)}_{Language(lang)}.parquet")
 
 
 def native_ref(lang: Language, level: str = "L1") -> ArtifactRef:
-    """Negativi umani nativi di un livello e di un linguaggio."""
+    """Returns the reference of the native human negatives of a level and language."""
     path = f"data/negatives/{Level(level)}_{Language(lang)}_native.parquet"
     return ArtifactRef.of("negatives", path)
 
 
 def pooled_integration_ref(lang: Language) -> ArtifactRef:
-    """Integrazione dei negativi di sviluppo sulla distribuzione combinata L1+L2 (TODO 3)."""
+    """Returns the reference of the development integration on the combined L1+L2 distribution.
+
+    Item 3 of the project TODO list.
+
+    Args:
+        lang: Language.
+
+    Returns:
+        The reference.
+    """
     path = f"data/negatives/L1L2_{Language(lang)}_integration_dev.parquet"
     return ArtifactRef.of("negatives", path)
 
 
 def integration_ref(lang: Language, part: str) -> ArtifactRef:
-    """Integrazione dei negativi di L1 per una parte (``dev`` o ``test``)."""
+    """Returns the reference of the L1 integration negatives of a part (``dev`` or ``test``)."""
     return ArtifactRef.of(
         "negatives", f"data/negatives/L1_{Language(lang)}_integration_{part}.parquet"
     )
 
 
 def _loc_stats(values: Sequence[int]) -> dict[str, float]:
+    """Returns count, mean and population standard deviation of line counts."""
     return {
         "n": len(values),
         "mean": round(statistics.fmean(values), 4) if values else 0.0,
@@ -109,7 +135,11 @@ def _loc_stats(values: Sequence[int]) -> dict[str, float]:
 
 @STAGES.register("prepare_data")
 class PrepareDataStage(Stage):
-    """Problemi, divisione e negativi umani del Livello 1."""
+    """Problems, split and human negatives of a level (L1, L2 or L3).
+
+    Attributes:
+        config: Validated configuration, if given.
+    """
 
     name: ClassVar[str] = "prepare_data"
     resources: ClassVar[ResourceClass] = ResourceClass.CPU
@@ -117,21 +147,36 @@ class PrepareDataStage(Stage):
     cell_axes: ClassVar[tuple[str, ...]] = ("level",)
 
     def __init__(self, config: ExperimentConfig | None = None) -> None:
+        """Initializes the stage.
+
+        Args:
+            config: Validated configuration; required by ``run``.
+        """
         self.config = config
         self._stack_pools: dict[str, list[Candidate]] | None = None
         self._stack_info: dict[str, Any] = {}
 
     @classmethod
     def create(cls, config: ExperimentConfig) -> Stage:
+        """Creates the stage with the configuration."""
         return cls(config)
 
-    # ------------------------------------------------------------------ configurazione
     def _cfg(self) -> ExperimentConfig:
+        """Returns the configuration.
+
+        Raises:
+            ConfigError: If the stage has no configuration.
+        """
         if self.config is None:
             raise ConfigError("prepare_data needs the experiment configuration")
         return self.config
 
     def _languages(self) -> list[Language]:
+        """Returns the languages of the configuration.
+
+        Raises:
+            ConfigError: If the configuration has levels other than L1, L2 and L3.
+        """
         cfg = self._cfg()
         supported = (Level.L1, Level.L2, Level.L3)
         unsupported = sorted(str(lv) for lv in cfg.levels if lv not in supported)
@@ -144,23 +189,30 @@ class PrepareDataStage(Stage):
 
     @staticmethod
     def _level(cell: Cell) -> Level:
+        """Returns the level of the cell (L1 if missing)."""
         return Level(cell.level or "L1")
 
     def _parts(self, lang: Language) -> list[Part]:
+        """Returns the parts with an integration source for a language."""
         return sorted(self._cfg().negatives.sources.get(lang, {}))
 
-    # ------------------------------------------------------------------ interfaccia Stage
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the inputs of the level.
+
+        None for L1; for L3 the L1 test integration from CodeSearchNet (D39); for L2 the L1
+        natives, because the combined reference of the new integration uses the L1 development
+        natives.
+        """
         if self._level(cell) is Level.L1:
             return []
-        if self._level(cell) is Level.L3:  # D39: integrazione del test L1 da CodeSearchNet
+        if self._level(cell) is Level.L3:
             sources = self._cfg().negatives.sources
             return [integration_ref(lang, "test") for lang in self._languages()
                     if sources.get(lang, {}).get("test") == "codesearchnet"]  # fmt: skip
-        # Il riferimento combinato della nuova integrazione usa i nativi di sviluppo di L1.
         return [native_ref(lang) for lang in self._languages()]
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns split, problems and negatives of the level for each language."""
         langs = self._languages()
         if self._level(cell) is Level.L3:
             refs = [split_ref("L3")]
@@ -180,6 +232,19 @@ class PrepareDataStage(Stage):
         return refs
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Prepares the data of the level of the cell.
+
+        For L1 the Python problems are always loaded, because they define the families of the
+        split.
+
+        Args:
+            cell: Cell.
+            ctx: Stage context.
+
+        Raises:
+            DataError: If the HumanEvalPack IDs differ from the HumanEval+ IDs, or MBPP+ problems
+                have no original MBPP solution.
+        """
         if self._level(cell) is Level.L2:
             self._run_l2(ctx)
             return
@@ -195,7 +260,6 @@ class PrepareDataStage(Stage):
         mbpp_orig = MbppOriginalLoader(ds["mbpp_original"], parsers)
         hep = HumanEvalPackLoader(ds["humanevalpack"], parsers)
 
-        # Problemi: quelli Python servono sempre, perché definiscono le famiglie dello split.
         problems: dict[Language, list[Problem]] = {
             Language.PYTHON: he.load_problems(Language.PYTHON)
             + mbpp_plus.load_problems(Language.PYTHON)
@@ -240,8 +304,12 @@ class PrepareDataStage(Stage):
             for part in self._parts(lang):
                 self._write_integration(ctx, lang, part, assigned, native_locs)
 
-    # ------------------------------------------------------------------ scritture
     def _expected_split_rows(self) -> int:
+        """Returns the expected rows of the L1 split table (HumanEval plus original MBPP).
+
+        Raises:
+            ConfigError: If ``expected_rows.all`` of ``mbpp_original`` is missing.
+        """
         cfg = self._cfg()
         orig = cfg.datasets["mbpp_original"].expected_rows.get("all")
         if orig is None:
@@ -255,6 +323,14 @@ class PrepareDataStage(Stage):
         prompt_split: dict[str, Split],
         full_split: dict[str, Split],
     ) -> None:
+        """Writes the L1 split table, with prompt and negative-only problems.
+
+        Args:
+            ctx: Stage context.
+            splitter: Problem splitter.
+            prompt_split: Split of the prompt problems.
+            full_split: Split of all the problems, negative-only included.
+        """
         rows = [
             {
                 "problem_key": key,
@@ -282,10 +358,14 @@ class PrepareDataStage(Stage):
         )
 
     def _expected_problems(self, lang: Language, level: Level = Level.L1) -> int:
+        """Returns the expected problems of a language and level.
+
+        L3: CodeSearchNet or The Stack, plus ClassEval for Python only.
+        """
         fams = self._cfg().split.families
         if level is Level.L2:
             return fams["codenet"].total
-        if level is Level.L3:  # ClassEval (solo Python) + CodeSearchNet o The Stack
+        if level is Level.L3:
             family = "thestack" if lang is Language.CPP else "csn"
             return fams[family].total + (fams["classeval"].total if lang is Language.PYTHON else 0)
         if lang is Language.PYTHON:
@@ -300,6 +380,15 @@ class PrepareDataStage(Stage):
         level: Level = Level.L1,
         extra_info: dict[str, Any] | None = None,
     ) -> None:
+        """Writes the problems of a language and level with their manifest.
+
+        Args:
+            ctx: Stage context.
+            lang: Language.
+            problems: Problems.
+            level: Level.
+            extra_info: Extra manifest fields, if any.
+        """
         df = pd.DataFrame([p.model_dump(mode="json") for p in problems])
         stats = {
             name: _loc_stats([int(x) for x in group["loc_to_generate"]])
@@ -324,6 +413,11 @@ class PrepareDataStage(Stage):
         )
 
     def _expected_natives(self, lang: Language, level: Level = Level.L1) -> int:
+        """Returns the expected native negatives of a language and level (L1 or L2).
+
+        Raises:
+            ConfigError: If the expected rows of the source datasets are missing.
+        """
         ds = self._cfg().datasets
         if level is Level.L2:
             return self._cfg().split.families["codenet"].total * N_CODENET_NEGATIVES
@@ -347,11 +441,25 @@ class PrepareDataStage(Stage):
         level: Level = Level.L1,
         expected: int | None = None,
     ) -> dict[str, int]:
+        """Writes the native negatives of a language and level with their manifest.
+
+        Outside L1 the lines of SPEC §10.3 are added too (complete programs).
+
+        Args:
+            ctx: Stage context.
+            lang: Language.
+            samples: Native negatives.
+            level: Level.
+            expected: Expected rows; ``None`` computes them from the configuration.
+
+        Returns:
+            The function lines by sample id.
+        """
         parsers = default_parsers()
         locs = {s.sample_id: function_loc(s.code, lang, parsers) for s in samples}
         df = pd.DataFrame([s.model_dump(mode="json") for s in samples])
         df["loc"] = [locs[s.sample_id] for s in samples]
-        if level is not Level.L1:  # righe di SPEC §10.3 (programmi completi)
+        if level is not Level.L1:
             df["code_lines"] = [count_code_lines(s.code, lang, parsers=parsers) for s in samples]
         counts = Counter(f"{s.dataset}/{s.split}" for s in samples)
         extra = {"split_counts": dict(sorted(counts.items()))}
@@ -372,6 +480,7 @@ class PrepareDataStage(Stage):
         return locs
 
     def _target(self, lang: Language, part: Part, natives: list[CodeSample]) -> int:
+        """Returns the integration negatives needed to reach the total of a part."""
         neg = self._cfg().negatives
         own = sum(1 for s in natives if s.split is PARTS[part])
         total = neg.min_dev_negatives if part == "dev" else neg.l1_test_total
@@ -380,6 +489,23 @@ class PrepareDataStage(Stage):
     def _candidates(
         self, lang: Language, part: Part
     ) -> tuple[list[Candidate], dict[str, Any], str]:
+        """Returns the integration candidates of a language and part.
+
+        CodeSearchNet: the candidates of the split of the part, without repositories of the
+        other part. The Stack (C++ only): the bucket of the part, read in a single pass over the
+        files for dev and test.
+
+        Args:
+            lang: Language.
+            part: Part.
+
+        Returns:
+            The candidates, the statistics for the manifest and the source name.
+
+        Raises:
+            ConfigError: If The Stack is used for a language other than C++, or the source is
+                unknown.
+        """
         cfg = self._cfg()
         source = cfg.negatives.sources[lang][part]
         if source == "codesearchnet":
@@ -398,7 +524,7 @@ class PrepareDataStage(Stage):
             if lang is not Language.CPP:
                 raise ConfigError(f"thestack_cpp provides only C++ negatives, not {lang}")
             bucket = "l1_test" if part == "test" else "dev"
-            if self._stack_pools is None:  # una sola passata sui file per dev e test
+            if self._stack_pools is None:
                 stack = TheStackCppSource(
                     cfg.datasets["thestack_cpp"], cfg.negatives.thestack_partition, cfg.global_seed
                 )
@@ -416,6 +542,15 @@ class PrepareDataStage(Stage):
         natives: list[CodeSample],
         native_locs: dict[str, int],
     ) -> None:
+        """Writes the L1 integration negatives of a part, stratified on the native lines.
+
+        Args:
+            ctx: Stage context.
+            lang: Language.
+            part: Part.
+            natives: Native negatives with their split.
+            native_locs: Function lines by sample id.
+        """
         cfg = self._cfg()
         n = self._target(lang, part, natives)
         reference = [native_locs[s.sample_id] for s in natives if s.split is PARTS[part]]
@@ -465,9 +600,16 @@ class PrepareDataStage(Stage):
             ),
         )
 
-    # ------------------------------------------------------------------ Livello 3
     def _l1_test_integration_keys(self, ctx: StageContext, lang: Language) -> set[str]:
-        """Funzioni di CodeSearchNet test già negativi di integrazione del test L1 (D39)."""
+        """Returns the CodeSearchNet test functions already used as L1 test integration (D39).
+
+        Args:
+            ctx: Stage context.
+            lang: Language.
+
+        Returns:
+            Their keys; empty if the L1 test source is not CodeSearchNet.
+        """
         if self._cfg().negatives.sources.get(lang, {}).get("test") != "codesearchnet":
             return set()
         table = ctx.store.read_table(integration_ref(lang, "test"))
@@ -476,7 +618,16 @@ class PrepareDataStage(Stage):
     def _sample_prompts(
         self, pool: list[Problem], dataset: str, lang: Language
     ) -> tuple[list[Problem], dict[str, Any]]:
-        """``l3_prompts`` prompt stratificati per decili delle righe del corpo del pool."""
+        """Samples ``l3_prompts`` prompts stratified by deciles of the body lines of the pool.
+
+        Args:
+            pool: Prompt pool.
+            dataset: Dataset name, for the seed.
+            lang: Language.
+
+        Returns:
+            The chosen problems and the statistics for the manifest.
+        """
         cfg = self._cfg()
         n = cfg.negatives.l3_prompts
         by_key = {p.problem_key: p for p in pool}
@@ -496,6 +647,15 @@ class PrepareDataStage(Stage):
         return [by_key[c.key] for c in result.selected], info
 
     def _run_l3(self, ctx: StageContext) -> None:
+        """Prepares the data of Level 3.
+
+        The ``d39_*`` statistics count the functions already used as L1 test integration
+        negatives, removed from prompts and negatives. The split families count the problems of
+        one language (500 per language).
+
+        Args:
+            ctx: Stage context.
+        """
         cfg = self._cfg()
         langs = self._languages()
         parsers = default_parsers()
@@ -532,14 +692,13 @@ class PrepareDataStage(Stage):
             info[lang]["codesearchnet"] = {
                 "prompt_funnel": funnel,
                 "negative_source": neg_stats,
-                # D39: funzioni già negativi di integrazione del test L1, tolte da prompt e negativi
                 "d39_l1_integration_test": len(excluded),
                 "d39_excluded_from_prompt_pool": len(pool) - len(kept_pool),
                 "d39_excluded_from_negatives": len(negatives) - len(kept_neg),
                 "prompt_sampling": sample_info,
             }
         split: dict[str, Split] = {}
-        for lang in langs:  # le famiglie contano i problemi di un linguaggio (500 per linguaggio)
+        for lang in langs:
             split |= splitter.assign(problems[lang])
         self._write_split_l3(ctx, splitter, split)
         for lang in langs:
@@ -552,8 +711,22 @@ class PrepareDataStage(Stage):
     def _stack_negatives(
         self, chosen: list[Problem], negatives: list[Candidate], lang: Language
     ) -> list[CodeSample]:
-        """Negativi C++ di L3: le funzioni dei prompt + le altre fino a ``l3_thestack_negatives``,
-        stratificate per decili delle righe di tutte le funzioni del bucket."""
+        """Returns the C++ negatives of L3.
+
+        They are the functions of the prompts plus the others up to ``l3_thestack_negatives``,
+        stratified by deciles of the lines of all the functions of the bucket.
+
+        Args:
+            chosen: Chosen prompts.
+            negatives: Functions of the bucket.
+            lang: Language.
+
+        Returns:
+            The negatives, sorted by key.
+
+        Raises:
+            DataError: If a prompt has no negative.
+        """
         cfg = self._cfg()
         chosen_keys = {p.problem_key for p in chosen}
         own = [c for c in negatives if c.key in chosen_keys]
@@ -570,6 +743,13 @@ class PrepareDataStage(Stage):
     def _write_split_l3(
         self, ctx: StageContext, splitter: ProblemSplitter, split: dict[str, Split]
     ) -> None:
+        """Writes the L3 split table.
+
+        Args:
+            ctx: Stage context.
+            splitter: Problem splitter.
+            split: Split of the problems.
+        """
         rows = [
             {
                 "problem_key": key,
@@ -597,8 +777,12 @@ class PrepareDataStage(Stage):
             ),
         )
 
-    # ------------------------------------------------------------------ Livello 2
     def _run_l2(self, ctx: StageContext) -> None:
+        """Prepares the data of Level 2 and the combined L1+L2 integration.
+
+        Args:
+            ctx: Stage context.
+        """
         cfg = self._cfg()
         langs = self._languages()
         loader = CodeNetLoader(cfg.datasets["codenet"], default_parsers())
@@ -623,6 +807,16 @@ class PrepareDataStage(Stage):
         split: dict[str, Split],
         funnel: list[dict[str, Any]],
     ) -> None:
+        """Writes the L2 split table, with the filter-by-filter count of the selection.
+
+        The count was asked by the user on 13 October 2026.
+
+        Args:
+            ctx: Stage context.
+            splitter: Problem splitter.
+            split: Split of the problems.
+            funnel: Count of each selection filter.
+        """
         rows = [
             {
                 "problem_key": key,
@@ -635,7 +829,6 @@ class PrepareDataStage(Stage):
         ]
         df = pd.DataFrame(rows)
         counts = Counter(f"{r['family']}/{r['split']}" for r in rows)
-        # Conteggio filtro per filtro della selezione (decisione dell'utente del 13 ottobre 2026).
         extra = {"counts": dict(sorted(counts.items())), "selection": funnel}
         ref = split_ref("L2")
         ctx.store.write_table(
@@ -653,17 +846,23 @@ class PrepareDataStage(Stage):
     def _write_pooled_integration(
         self, ctx: StageContext, lang: Language, l2_natives: list[CodeSample]
     ) -> None:
-        """Integrazione di sviluppo sulla distribuzione combinata dei nativi L1+L2 (TODO 3).
+        """Writes the development integration on the combined L1+L2 native distribution.
 
-        Stessa procedura di ADR-004 (stessi candidati, filtri, deduplicazione, stratificazione per
-        decili) con tre differenze: il riferimento sono i nativi di sviluppo di L1 **e** di L2;
-        le righe sono quelle di SPEC §10.3 (``count_code_lines``); il totale di
-        ``min_dev_negatives`` comprende anche i nativi di L2.
+        Item 3 of the project TODO list. Same procedure as ADR-004 (same candidates, filters,
+        deduplication, stratification by deciles) with three differences: the reference is the
+        development natives of L1 **and** of L2; the lines are those of SPEC §10.3
+        (``count_code_lines``); the total of ``min_dev_negatives`` also includes the L2 natives.
+
+        Args:
+            ctx: Stage context.
+            lang: Language.
+            l2_natives: L2 native negatives with their split.
         """
         cfg = self._cfg()
         parsers = default_parsers()
 
         def lines(code: str) -> int:
+            """Returns the code lines of SPEC §10.3."""
             return count_code_lines(code, lang, parsers=parsers)
 
         l1_table = ctx.store.read_table(native_ref(lang))
