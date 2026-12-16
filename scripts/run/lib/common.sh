@@ -14,7 +14,7 @@
 #     configs/slurm/partitions.yaml and configs/cluster/*.yaml.
 
 # ---------------------------------------------------------------- settings
-WMB="${WMB:-/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench}"
+export WMB="${WMB:-/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench}"
 USER="${USER:-$(id -un)}"
 export USER
 # $USER as used in log names (characters other than letters, digits, '.', '_', '-' become '_').
