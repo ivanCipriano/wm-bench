@@ -10,10 +10,11 @@
   - round trip su 500 frammenti × 100 chiavi (`P1_selftest.txt`);
   - Tabella 3 sui file CodeNet della fascia 32–39 bit;
   - in P2–P4, gli andamenti delle Tabelle 5 e 15.
-- **Regola di integrazione (CLAUDE.md).** Non c'è una «discrepanza fra paper e codice», perché il
-  codice non c'è. Si implementa dal paper e, dove il paper non specifica, si sceglie una lettura
-  dichiarata (§«Deviazioni dal paper»). Un componente che il paper non specifica del tutto non si
-  ricostruisce: i suffissi «context-inferred» (MD4, MD19) sono trattati come limite dichiarato.
+- **Regola di integrazione** (`docs/decisions/method-integration-rules.md`). Non c'è una
+  «discrepanza fra paper e codice», perché il codice non c'è. Si implementa dal paper e, dove il
+  paper non specifica, si sceglie una lettura dichiarata (§«Deviazioni dal paper»). Un componente
+  che il paper non specifica del tutto non si ricostruisce: i suffissi «context-inferred» (MD4,
+  MD19) sono trattati come limite dichiarato.
 
 ## 1. Commit e data
 
