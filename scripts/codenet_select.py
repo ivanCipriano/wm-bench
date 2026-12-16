@@ -1,4 +1,6 @@
-"""Selection of the 250 CodeNet problems of Level 2 (Milestone 9; cluster_info §8.6, TODO 1, 11).
+"""Selection of the 250 CodeNet problems of Level 2 (Milestone 9; cluster_info §8.6).
+
+Items 1 and 11 of the project TODO list.
 
 Usage (with bench-core), in three steps:
     python scripts/codenet_select.py candidates   # login node: criteria on metadata and text

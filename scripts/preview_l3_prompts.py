@@ -1,4 +1,6 @@
-"""Preview of the Level 3 prompts before the generation (TODO 35, ADR-016 §2).
+"""Preview of the Level 3 prompts before the generation (ADR-016 §2).
+
+Item 35 of the project TODO list.
 
 Usage (bench-core, login node, no job; after ``bash scripts/submit_l3.sh data``):
     python scripts/preview_l3_prompts.py | tee docs/milestone_logs/M13_l3_prompts.txt

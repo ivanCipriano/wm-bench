@@ -1,4 +1,6 @@
-"""Comparison of the lengths of the human dev negatives, L1 and L2 (Milestone 9, TODO 3).
+"""Comparison of the lengths of the human dev negatives, L1 and L2 (Milestone 9).
+
+Item 3 of the project TODO list.
 
 Usage (with bench-core, after ``codenet_select.py finalize``; CPU job on defq, The Stack is slow):
     python scripts/compare_dev_negatives.py [--languages python,java,cpp,javascript]
@@ -14,9 +16,9 @@ on the whole code) of:
 
 Kolmogorov–Smirnov distance (two-sample statistic) of each pool from the combined distribution of
 the L1+L2 natives. Rule of the user (13 October 2026): KS of option 1 < 0.1 in all languages →
-option 1 (recorded deviation), otherwise option 2 (TODO 3) with a new detection. For comparison it
-also prints the deciles of ``function_loc`` (the measure of the L1 stratification, ADR-004), which
-on CodeNet programs only counts the lines inside functions.
+option 1 (recorded deviation), otherwise option 2 (item 3 of the project TODO list) with a new
+detection. For comparison it also prints the deciles of ``function_loc`` (the measure of the L1
+stratification, ADR-004), which on CodeNet programs only counts the lines inside functions.
 
 Attributes:
     KS_THRESHOLD: Maximum KS distance of option 1 in every language.

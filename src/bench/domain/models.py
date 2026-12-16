@@ -222,8 +222,8 @@ class SelectedConfig(FrozenModel):
         max_pass1_drop_pp: Maximum allowed drop of Pass@1, in percentage points.
         n_candidates: Number of candidate configurations.
         n_admissible: Number of admissible configurations.
-        provisional: Provisional HPO (TODO 23): thresholds calibrated without all the levels;
-            it is redone in M9.
+        provisional: Provisional HPO (item 23 of the project TODO list): thresholds calibrated
+            without all the levels; it is redone in M9.
         levels: Levels used for the selection.
         not_applicable: Whether the language is not applicable for the method.
         created_at: Creation time.
