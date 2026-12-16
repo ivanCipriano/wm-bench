@@ -1,8 +1,14 @@
-"""Registri dei componenti estendibili (Registry + Factory, SPEC §6, §7.1).
+"""Registries of the extensible components (Registry + Factory, SPEC §6, §7.1).
 
-I registri si popolano solo all'import dei moduli che definiscono i componenti
-(import espliciti, niente scoperta dinamica dal filesystem). Esistono ``STAGES``
-(M1) e ``LOADERS`` (M2); gli altri arrivano con le rispettive classi base (ADR-003).
+The registries are filled only when the modules that define the components are imported
+(explicit imports, no dynamic discovery from the filesystem; ADR-003).
+
+Attributes:
+    T: Type of the registered components.
+    STAGES: Registry of the pipeline stages.
+    LOADERS: Registry of the dataset loaders.
+    METHODS: Registry of the method adapters.
+    ATTACKS: Registry of the attacks.
 """
 
 from __future__ import annotations
@@ -22,24 +28,37 @@ T = TypeVar("T")
 
 
 class Registry(Generic[T]):
-    """Registro nome → classe per un tipo di componente.
+    """Registry name → class for one kind of component.
 
-    Args:
-        kind: nome del tipo di componente, usato nei messaggi d'errore.
+    Attributes:
+        kind: Name of the kind of component, used in the error messages.
     """
 
     def __init__(self, kind: str) -> None:
+        """Initializes an empty registry.
+
+        Args:
+            kind: Name of the kind of component, used in the error messages.
+        """
         self.kind = kind
         self._items: dict[str, type[T]] = {}
 
     def register(self, name: str) -> Callable[[type[T]], type[T]]:
-        """Decoratore che registra una classe con il nome dato.
+        """Returns a class decorator that registers the class under the given name.
 
-        Raises:
-            ConfigError: se il nome è già registrato.
+        Args:
+            name: Name of the component.
+
+        Returns:
+            The decorator; it returns the class unchanged.
         """
 
         def decorator(cls: type[T]) -> type[T]:
+            """Registers the class.
+
+            Raises:
+                ConfigError: If the name is already registered.
+            """
             if name in self._items:
                 raise ConfigError(f"{self.kind} '{name}' already registered")
             self._items[name] = cls
@@ -48,10 +67,16 @@ class Registry(Generic[T]):
         return decorator
 
     def get(self, name: str) -> type[T]:
-        """Restituisce la classe registrata con quel nome.
+        """Returns the class registered under a name.
+
+        Args:
+            name: Name of the component.
+
+        Returns:
+            The registered class.
 
         Raises:
-            ConfigError: se il nome è ignoto (il messaggio elenca i nomi disponibili).
+            ConfigError: If the name is unknown; the message lists the available names.
         """
         try:
             return self._items[name]
@@ -60,10 +85,11 @@ class Registry(Generic[T]):
             raise ConfigError(f"unknown {self.kind} '{name}'; available: {available}") from None
 
     def names(self) -> list[str]:
-        """Nomi registrati, in ordine alfabetico."""
+        """Returns the registered names, in alphabetical order."""
         return sorted(self._items)
 
     def __contains__(self, name: object) -> bool:
+        """Tells whether a name is registered."""
         return name in self._items
 
 

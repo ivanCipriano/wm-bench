@@ -1,27 +1,33 @@
-"""Griglie dell'HPO (SPEC §14.1) e risoluzione degli iperparametri di una cella.
+"""HPO grids (SPEC §14.1) and resolution of the hyperparameters of a cell.
 
-Una griglia sta in ``configs/hpo/<metodo>.yaml``::
+A grid is in ``configs/hpo/<method>.yaml``::
 
     method: stone
-    space:                 # prodotto cartesiano (nomi del protocollo)
+    space:                 # Cartesian product (protocol names)
       gamma: [0.25, 0.5]
       delta: [0.5, 1.0]
-    include:               # punti in più, es. il default del codice
+    include:               # extra points, e.g. the default of the code
       - {gamma: 0.5, delta: 1.0}
-    replay:                # facoltativo (PromptMark, ADR-009)
+    replay:                # optional (PromptMark, ADR-009)
       fixed: {iter_cap: 5, z_threshold: 1000000.0}
-    local:                 # facoltativo: punti solo per alcune celle (modello, linguaggio)
+    local:                 # optional: points only for some cells (model, language)
       - hparams: {gamma: 0.25, delta: 5.0}
         cells: [{model_id: deepseek_coder_6p7b, language: python}]
 
-Con ``replay`` i punti di ``space`` non si generano: si ricavano da una **traiettoria** (il punto
-con i valori di ``fixed``), una per combinazione degli altri iperparametri. I punti di ``include``
-si generano sempre. I punti di ``local`` (estensione locale della griglia, D31) entrano nello
-sweep e nella selezione **solo** delle celle elencate: le altre celle hanno la griglia di prima.
+With ``replay`` the points of ``space`` are not generated: they are derived from a
+**trajectory** (the point with the values of ``fixed``), one per combination of the other
+hyperparameters. The points of ``include`` are always generated. The points of ``local`` (local
+extension of the grid, D31) enter the sweep and the selection **only** of the listed cells: the
+other cells keep the previous grid.
 
-Ogni punto ha un ``config_hash`` (``MethodAdapter.config_hash``): le celle di uno sweep portano
-l'hash nel campo ``Cell.config_hash`` e le fasi ne ricavano gli iperparametri con
-:func:`resolve`. Una cella senza hash usa la configurazione di default del metodo (fino all'HPO).
+Each point has a ``config_hash`` (``MethodAdapter.config_hash``): the cells of a sweep carry the
+hash in the field ``Cell.config_hash`` and the stages get the hyperparameters from it with
+:func:`resolve`. A cell without a hash uses the default configuration of the method (until the
+HPO).
+
+Attributes:
+    Role: Role of a grid point: ``candidate`` or ``trajectory``.
+    PARTS: Parts of a sweep (``hpo.part``).
 """
 
 from __future__ import annotations
@@ -43,15 +49,15 @@ PARTS = ("all", "trajectories", "candidates")
 
 @dataclass(frozen=True)
 class GridPoint:
-    """Una configurazione della griglia.
+    """A configuration of the grid.
 
     Attributes:
-        hparams: iperparametri (nomi del protocollo).
-        role: ``candidate`` (entra nella selezione) o ``trajectory`` (solo generazione, da cui
-            si ricostruiscono i candidati, ADR-009).
-        trajectory: per i candidati ricostruiti, gli iperparametri della traiettoria.
-        cells: per i punti di ``local``, le celle (modello, linguaggio) in cui valgono;
-            ``None`` = tutte.
+        hparams: Hyperparameters (protocol names).
+        role: ``candidate`` (it enters the selection) or ``trajectory`` (generation only, from
+            which the candidates are replayed, ADR-009).
+        trajectory: For replayed candidates, the hyperparameters of the trajectory.
+        cells: For the points of ``local``, the cells (model, language) where they apply;
+            ``None`` means all.
     """
 
     hparams: dict[str, Any]
@@ -60,7 +66,17 @@ class GridPoint:
     cells: tuple[tuple[str, str], ...] | None = None
 
     def applies_to(self, model_id: str | None, language: str | None) -> bool:
-        """Se il punto vale per la cella. Un asse assente (``None``) non esclude nulla."""
+        """Tells whether the point applies to a cell.
+
+        A missing axis (``None``) excludes nothing.
+
+        Args:
+            model_id: Model of the cell, or ``None``.
+            language: Language of the cell, or ``None``.
+
+        Returns:
+            ``True`` if the point has no cells, or one of its cells matches.
+        """
         if self.cells is None:
             return True
         return any(
@@ -71,7 +87,12 @@ class GridPoint:
 
 @dataclass(frozen=True)
 class Grid:
-    """Griglia di un metodo: candidati (default compreso) e traiettorie."""
+    """Grid of a method: candidates (default included) and trajectories.
+
+    Attributes:
+        method: Name of the method.
+        points: Points of the grid.
+    """
 
     method: str
     points: list[GridPoint] = field(default_factory=list)
@@ -79,16 +100,35 @@ class Grid:
     def candidates(
         self, model_id: str | None = None, language: str | None = None
     ) -> list[GridPoint]:
-        """Candidati; con modello e linguaggio, solo quelli che valgono per quella cella."""
+        """Returns the candidates; with model and language, only those of that cell.
+
+        Args:
+            model_id: Model of the cell, or ``None``.
+            language: Language of the cell, or ``None``.
+
+        Returns:
+            The candidate points.
+        """
         return [
             p for p in self.points if p.role == "candidate" and p.applies_to(model_id, language)
         ]
 
     def trajectories(self) -> list[GridPoint]:
+        """Returns the trajectory points."""
         return [p for p in self.points if p.role == "trajectory"]
 
     def part(self, part: str) -> list[GridPoint]:
-        """Punti di una parte dello sweep: ``all``, ``trajectories`` o ``candidates``."""
+        """Returns the points of a part of the sweep.
+
+        Args:
+            part: ``all`` (trajectories, then candidates), ``trajectories`` or ``candidates``.
+
+        Returns:
+            The points.
+
+        Raises:
+            ConfigError: If ``part`` is not in ``PARTS``.
+        """
         if part not in PARTS:
             raise ConfigError(f"unknown hpo.part {part!r}; expected one of {PARTS}")
         if part == "trajectories":
@@ -99,6 +139,14 @@ class Grid:
 
 
 def _product(space: dict[str, list[Any]]) -> list[dict[str, Any]]:
+    """Returns the Cartesian product of the axes as a list of configurations.
+
+    Args:
+        space: Values of each hyperparameter.
+
+    Returns:
+        One configuration per combination; empty if ``space`` is empty.
+    """
     if not space:
         return []
     keys = list(space)
@@ -106,14 +154,31 @@ def _product(space: dict[str, list[Any]]) -> list[dict[str, Any]]:
 
 
 def grid_path(method: str, root: Path | None = None) -> Path:
+    """Returns the path of the grid of a method.
+
+    Args:
+        method: Name of the method.
+        root: Folder of the grids; ``None`` uses ``configs/hpo``.
+
+    Returns:
+        The path of ``<method>.yaml``.
+    """
     return (root or config_dir() / "hpo") / f"{method}.yaml"
 
 
 def load_grid(method: str, root: Path | None = None) -> Grid:
-    """Griglia di ``configs/hpo/<metodo>.yaml``.
+    """Loads the grid of ``configs/hpo/<method>.yaml``.
+
+    Args:
+        method: Name of the method.
+        root: Folder of the grids; ``None`` uses ``configs/hpo``.
+
+    Returns:
+        The grid.
 
     Raises:
-        ConfigError: file mancante o malformato, punti duplicati.
+        ConfigError: If the file is missing or malformed, if ``replay.fixed`` does not name
+            hyperparameters of ``space``, or if there are duplicated points.
     """
     path = grid_path(method, root)
     if not path.is_file():
@@ -147,7 +212,19 @@ def load_grid(method: str, root: Path | None = None) -> Grid:
 
 
 def _local_points(path: Path, entries: list[Any]) -> list[GridPoint]:
-    """Punti di ``local``: ``{hparams: {...}, cells: [{model_id, language}, ...]}``."""
+    """Builds the points of ``local``: ``{hparams: {...}, cells: [{model_id, language}, ...]}``.
+
+    Args:
+        path: File of the grid, for the error messages.
+        entries: Entries of ``local``.
+
+    Returns:
+        The points, each with its sorted cells.
+
+    Raises:
+        ConfigError: If an entry does not have exactly ``hparams`` and ``cells``, or if its
+            cells are not a non-empty list of ``model_id``/``language``.
+    """
     points: list[GridPoint] = []
     for entry in entries:
         if not isinstance(entry, dict) or set(entry) != {"hparams", "cells"}:
@@ -163,7 +240,15 @@ def _local_points(path: Path, entries: list[Any]) -> list[GridPoint]:
 
 
 def _grid_or_default(cfg: ExperimentConfig, adapter: Any) -> Grid:
-    """La griglia del metodo se esiste, altrimenti il solo default (nessun HPO)."""
+    """Returns the grid of the method if it exists, otherwise only the default (no HPO).
+
+    Args:
+        cfg: Configuration of the experiment.
+        adapter: Adapter of the method.
+
+    Returns:
+        The grid.
+    """
     method = str(adapter.name)
     if grid_path(method).is_file():
         return load_grid(method)
@@ -171,7 +256,17 @@ def _grid_or_default(cfg: ExperimentConfig, adapter: Any) -> Grid:
 
 
 def hashed_points(cfg: ExperimentConfig, adapter: Any) -> dict[str, GridPoint]:
-    """``config_hash`` → punto, per tutti i punti della griglia (calcolati una volta)."""
+    """Maps ``config_hash`` → point for all the points of the grid.
+
+    The map is computed once and cached on the adapter (``_grid_points``).
+
+    Args:
+        cfg: Configuration of the experiment.
+        adapter: Adapter of the method.
+
+    Returns:
+        The map.
+    """
     cached: dict[str, GridPoint] | None = getattr(adapter, "_grid_points", None)
     if cached is None:
         cached = {adapter.config_hash(p.hparams): p for p in _grid_or_default(cfg, adapter).points}
@@ -182,12 +277,20 @@ def hashed_points(cfg: ExperimentConfig, adapter: Any) -> dict[str, GridPoint]:
 def resolve(
     cfg: ExperimentConfig, adapter: Any, config_hash: str | None
 ) -> tuple[dict[str, Any], str, GridPoint]:
-    """Iperparametri, hash e punto della griglia di una cella.
+    """Resolves the hyperparameters, the hash and the grid point of a cell.
 
-    Senza hash: la configurazione di default del metodo.
+    Without a hash: the default configuration of the method.
+
+    Args:
+        cfg: Configuration of the experiment.
+        adapter: Adapter of the method.
+        config_hash: Configuration hash of the cell, or ``None``.
+
+    Returns:
+        The hyperparameters, the configuration hash and the grid point.
 
     Raises:
-        ConfigError: hash che non corrisponde né al default né a un punto della griglia.
+        ConfigError: If the hash matches neither the default nor a point of the grid.
     """
     default = adapter.default_hparams()
     default_hash = adapter.config_hash(default)
@@ -202,8 +305,18 @@ def resolve(
 def sweep_points(
     cfg: ExperimentConfig, method: str, roles: tuple[Role, ...]
 ) -> list[tuple[str, GridPoint]]:
-    """(hash, punto) delle configurazioni dello sweep di un metodo (``hpo.grid``, ``hpo.part``),
-    senza hash ripetuti; i punti di ``local`` portano le loro celle."""
+    """Lists the (hash, point) pairs of the sweep of a method (``hpo.part``), without repeats.
+
+    The points of ``local`` carry their cells.
+
+    Args:
+        cfg: Configuration of the experiment.
+        method: Name of the method.
+        roles: Roles of the points to keep.
+
+    Returns:
+        The pairs, in the order of the grid.
+    """
     from bench.pipeline.stages.watermark import make_adapter
 
     adapter = make_adapter(cfg, method)
@@ -218,5 +331,14 @@ def sweep_points(
 
 
 def sweep_hashes(cfg: ExperimentConfig, method: str, roles: tuple[Role, ...]) -> list[str]:
-    """Hash delle configurazioni dello sweep di un metodo (tutte le celle)."""
+    """Lists the hashes of the configurations of the sweep of a method (all the cells).
+
+    Args:
+        cfg: Configuration of the experiment.
+        method: Name of the method.
+        roles: Roles of the points to keep.
+
+    Returns:
+        The hashes.
+    """
     return [h for h, _ in sweep_points(cfg, method, roles)]

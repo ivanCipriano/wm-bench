@@ -1,11 +1,14 @@
-"""Entry point ``bench`` (SPEC §16.4).
+"""Entry point of the ``bench`` command (SPEC §16.4).
 
-- ``bench doctor [--gpu] [--json PATH] [override Hydra ...]``: diagnostica.
-- ``bench stage=<fase> [override Hydra ...]``: esegue una fase tramite ``@hydra.main``.
-- ``bench submit [--dry-run] stage=<fase> [override ...]``: un job SLURM per cella (ADR-006).
+- ``bench doctor [--gpu] [--json PATH] [Hydra override ...]``: diagnostics.
+- ``bench stage=<stage> [Hydra override ...]``: runs a stage through ``@hydra.main``.
+- ``bench submit [--dry-run] stage=<stage> [override ...]``: one SLURM job per cell (ADR-006).
 
-Il report del doctor e il riepilogo delle fasi si scrivono su stdout; tutto il resto
-passa da ``logging``.
+The doctor report and the summary of the stages are written to stdout; everything else goes
+through ``logging``.
+
+Attributes:
+    logger: Logger of the command line.
 """
 
 from __future__ import annotations
@@ -27,6 +30,14 @@ logger = logging.getLogger("bench.cli")
 
 
 def _doctor(args: Sequence[str]) -> int:
+    """Runs ``bench doctor``: prints the report and optionally writes it as JSON.
+
+    Args:
+        args: Arguments after ``doctor``.
+
+    Returns:
+        The exit code of the report, or 2 if the configuration cannot be loaded.
+    """
     parser = argparse.ArgumentParser(prog="bench doctor", description="Check the installation.")
     parser.add_argument("--gpu", action="store_true", help="also run GPU checks (GPU node only)")
     parser.add_argument("--json", type=Path, help="also write the report as JSON to this file")
@@ -49,6 +60,17 @@ def _doctor(args: Sequence[str]) -> int:
 
 
 def _submit(args: Sequence[str]) -> int:
+    """Runs ``bench submit``: submits (or plans) the SLURM jobs of a stage and lists their cells.
+
+    The cluster profiles are read from the configuration of the running code, not from
+    ``paths.repo``, which points to the clone on the cluster.
+
+    Args:
+        args: Arguments after ``submit``.
+
+    Returns:
+        0 on success, 2 if the configuration or the submission fails with a ``BenchError``.
+    """
     parser = argparse.ArgumentParser(
         prog="bench submit", description="Submit one SLURM job per cell of a stage."
     )
@@ -89,7 +111,6 @@ def _submit(args: Sequence[str]) -> int:
     try:
         share, sub = parse_shares(ns.share)
         cfg = load_experiment(ns.overrides)
-        # Profili del codice in esecuzione (non di paths.repo, che indica il clone sul cluster).
         profiles = load_cluster_profiles(config_dir() / "cluster")
         jobs = submit(
             cfg,
@@ -118,6 +139,14 @@ def _submit(args: Sequence[str]) -> int:
 
 
 def _run_stage(cfg: DictConfig) -> None:
+    """Builds the experiment from the Hydra configuration, runs its stage and prints the summary.
+
+    Args:
+        cfg: Configuration composed by Hydra.
+
+    Raises:
+        SystemExit: With code 1 if the stage fails with a ``BenchError``.
+    """
     from bench.pipeline.facade import BenchmarkFacade
 
     try:
@@ -132,6 +161,11 @@ def _run_stage(cfg: DictConfig) -> None:
 
 
 def _hydra(args: Sequence[str]) -> None:
+    """Runs ``_run_stage`` through ``hydra.main`` with the given Hydra overrides.
+
+    Args:
+        args: Hydra overrides; they replace ``sys.argv`` after the program name.
+    """
     sys.argv = [sys.argv[0] if sys.argv else "bench", *args]
     entry = hydra.main(config_path=str(config_dir()), config_name="config", version_base="1.3")(
         _run_stage
@@ -140,7 +174,14 @@ def _hydra(args: Sequence[str]) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Punto d'ingresso del comando ``bench``."""
+    """Runs the ``bench`` command.
+
+    Args:
+        argv: Arguments of the command; ``None`` uses ``sys.argv``.
+
+    Returns:
+        The exit code of ``doctor`` or ``submit``, or 0 after a stage.
+    """
     args = list(sys.argv[1:] if argv is None else argv)
     if args and args[0] == "doctor":
         return _doctor(args[1:])
