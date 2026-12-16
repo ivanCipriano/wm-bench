@@ -195,15 +195,30 @@ def test_p8_record_and_manifest(
 def test_p8_refusal_text(
     cfg: ExperimentConfig, p8lib: None, clock: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The P8 branch refuses with exactly this text and writes nothing."""
+    """The P8 branch refuses with exactly this text and writes nothing.
+
+    The library commit is part of the configuration hash, so with another commit the four
+    campaign hashes change and their final thresholds are reported as missing too.
+    """
     method = "multimark_m4"
     facade = BenchmarkFacade(_cfg(cfg, method))
     write_dev(facade, method, _campaign(method), aggregated=False)
     monkeypatch.setattr(MethodAdapter, "source_commit", lambda self: OTHER_COMMIT)
     with pytest.raises(ConfigError) as exc:
         facade.run_stage("freeze")
+    folder = f"thresholds/{method}/{MODEL}/{LANG}/L1L2"
+    missing = [
+        ("B_names", "d558ec6981c8"),
+        ("B_nonames", "006ed3546170"),
+        ("D_names", "917821e42703"),
+        ("D_nonames", "9c8257ceeda4"),
+    ]
     assert str(exc.value) == (
         f"{method} cannot be frozen (P8):\n"
         f"  - patched library at {OTHER_COMMIT}, the submodule is at {LIB}"
+        + "".join(
+            f"\n  - {MODEL} {LANG} {label} {h}: no final threshold {folder}/{h}.json"
+            for label, h in missing
+        )
     )
     assert load_freeze(facade.store, method) is None
