@@ -15,7 +15,9 @@
 #   sandbox     build $WMB/containers/sandbox.sif (and with SANDBOX=l3 the L3 image) with
 #               scripts/build_sandbox.sh, only if the image does not exist; an existing image is
 #               checked against its .sha256 file and never rebuilt
-#   doctor      bench doctor (read-only checks of paths, environments, submodules, patches, images)
+#   doctor      bench doctor: checks of paths, environments, submodules, patches and images. Not
+#               read-only: it creates the artifacts and tmp folders of the paths configuration
+#               if they are missing, and writes and deletes a temporary file in each
 #   selftest    one CPU job running the `selftest` stage (no model, data or GPU); use it with
 #               --test-root to check that jobs run the code of this checkout
 #   all         submodules, patches, contracts, tools, sandbox, doctor (not selftest)
