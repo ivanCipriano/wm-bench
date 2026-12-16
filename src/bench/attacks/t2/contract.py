@@ -172,6 +172,11 @@ def _py_lambda_name(node: Node) -> str | None:
     assign = node.named_children[0]
     if assign.type != "assignment":
         return None
+    return _py_lambda_assignment_name(assign)
+
+
+def _py_lambda_assignment_name(assign: Node) -> str | None:
+    """Returns the name ``f`` of an assignment ``f = lambda ...``, or ``None``."""
     left, right = assign.child_by_field_name("left"), assign.child_by_field_name("right")
     if (
         left is not None
@@ -207,6 +212,18 @@ def _describe_python(root: Node) -> Interface:
 
 def _js_declarators(node: Node) -> list[Node]:
     return [c for c in node.named_children if c.type == "variable_declarator"]
+
+
+def _js_function_declarator_name(declarator: Node) -> str | None:
+    """Returns the name of a declarator whose value is a function (``const f = () => ...``).
+
+    Returns ``None`` for any other declarator or for an empty name.
+    """
+    value = declarator.child_by_field_name("value")
+    name = _text(declarator.child_by_field_name("name"))
+    if value is not None and value.type in _JS_FUNCTION_VALUES and name:
+        return name
+    return None
 
 
 def _js_definition(node: Node) -> Node:
@@ -264,9 +281,7 @@ def _describe_javascript(root: Node) -> Interface:
                 classes.append((name, _unique(m for m in methods if m)))
         elif node.type in ("lexical_declaration", "variable_declaration"):
             for d in _js_declarators(node):
-                value = d.child_by_field_name("value")
-                name = _text(d.child_by_field_name("name"))
-                if value is not None and value.type in _JS_FUNCTION_VALUES and name:
+                if name := _js_function_declarator_name(d):
                     functions.append(name)
         if not _js_is_definition_like(child):
             program = True
@@ -431,19 +446,10 @@ def all_function_names(code: str, lang: Language, parsers: ParserService | None 
             if name:
                 names.add(name)
         elif lang is Language.PYTHON and node.type == "assignment":
-            left, right = node.child_by_field_name("left"), node.child_by_field_name("right")
-            if (
-                left is not None
-                and left.type == "identifier"
-                and right is not None
-                and right.type == "lambda"
-                and (lambda_name := _text(left))
-            ):
+            if lambda_name := _py_lambda_assignment_name(node):
                 names.add(lambda_name)
         elif lang is Language.JAVASCRIPT and node.type == "variable_declarator":
-            value = node.child_by_field_name("value")
-            name = _text(node.child_by_field_name("name"))
-            if value is not None and value.type in _JS_FUNCTION_VALUES and name:
+            if name := _js_function_declarator_name(node):
                 names.add(name)
     return names
 
