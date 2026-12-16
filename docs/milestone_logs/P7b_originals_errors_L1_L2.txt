@@ -1,0 +1,18 @@
+srun: job 832154 queued and waiting for resources
+srun: job 832154 has been allocated resources
+## L1: 86/446 failing, status {'FAILED': 81, 'TIMEOUT': 5}
+   by error kind: {'base tests: fail (test 0)': 31, 'base tests: fail (before tests)': 12, 'plus tests: fail (test 0)': 11, 'plus tests: fail (test 1)': 7, 'plus tests: fail (test 2)': 5, 'plus tests: fail (time limit of test 0)': 3, 'base tests: fail (test 1)': 3, 'plus tests: fail (test 3)': 2, 'base tests: fail (test 3)': 2, 'plus tests: fail (test 12)': 2, 'plus tests: fail (test 5)': 1, 'base tests: fail (time limit of test 1)': 1, 'plus tests: fail (test 36)': 1, 'plus tests: fail (time limit of test 2)': 1, 'plus tests: fail (test 17)': 1, 'plus tests: fail (test 25)': 1, 'plus tests: fail (test 8)': 1, 'plus tests: fail (test 7)': 1}
+   environment-like errors: 0
+## L2: 1/1000 failing, status {'FAILED': 1}
+   by error kind: {'Yes': 1}
+   environment-like errors: 0
+## L3: 8/91 failing, status {'RUNTIME_ERROR': 7, 'FAILED': 1}
+   by error kind: {'ModuleNotFoundError': 7, 'Assertion: 3/3 test classes not passed: KappaCalculatorTestKappa: run 5, failure': 1}
+   environment-like errors: 7
+     61401e30269a RUNTIME_ERROR: ModuleNotFoundError
+     30fa1ce08ed0 RUNTIME_ERROR: ModuleNotFoundError
+     471524fe4769 RUNTIME_ERROR: ModuleNotFoundError
+     de14b1c6f93e RUNTIME_ERROR: ModuleNotFoundError
+     14b80be94bed RUNTIME_ERROR: ModuleNotFoundError
+     3fc348764fff RUNTIME_ERROR: ModuleNotFoundError
+     b866b050f1af RUNTIME_ERROR: ModuleNotFoundError

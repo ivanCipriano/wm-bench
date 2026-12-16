@@ -1,20 +1,27 @@
-"""Verifica della patch 0004 di MCGMark (outlier del paper, D32) su 20 prompt Python di L1 dev.
+"""Check of patch 0004 of MCGMark (outliers of the paper, D32) on 20 Python prompts of L1 dev.
 
-Uso (bench-core; vedi scripts/check_mcgmark_outliers.sh, che lancia i job):
+Usage (bench-core; see scripts/check_mcgmark_outliers.sh, which launches the jobs):
     python scripts/check_mcgmark_outliers.py generate [--model qwen25_coder_7b]   # gpuq
     python scripts/check_mcgmark_outliers.py execute  [--model ...]               # defq, sandbox
-    python scripts/check_mcgmark_outliers.py report   [--model ...]               # nodo di login
+    python scripts/check_mcgmark_outliers.py report   [--model ...]               # login node
 
-Decisione dell'utente del 21 ottobre 2026: la prova serve a verificare che la patch funzioni
-(inserimento riuscito, messaggi recuperati, decodifica corretta); Pass@1 con e senza solo a titolo
-informativo. Due varianti, stessi problemi, semi, messaggi e chiave del framework:
-- ``off``: nessun iperparametro (codice ufficiale, con la 0004 applicata ma spenta). Il testo deve
-  essere **identico carattere per carattere** a quello dei campioni marcati di L1 dev congelati
-  (generati con 0000-0003, stesso seme);
-- ``on``: ``outlier_scale`` = 1,5 (valore del codice e di Tukey).
-I 20 problemi sono i primi di L1 dev Python nell'ordine
-``derive_seed(global_seed, "mcgmark-outliers-check", problem_key)``, 6 campioni ciascuno (n di L1).
-Scrive solo in ``$WMB/tmp/mcgmark_outliers/<modello>/``: niente artefatti, nessuna metrica.
+Decision of the user of 21 October 2026: the test serves to check that the patch works
+(successful embedding, recovered messages, correct decoding); Pass@1 with and without is only for
+information. Two variants, with the same problems, seeds, messages and key of the framework:
+- ``off``: no hyperparameter (official code, with 0004 applied but off). The text must be
+  **identical character by character** to that of the frozen watermarked samples of L1 dev
+  (generated with 0000-0003, same seed);
+- ``on``: ``outlier_scale`` = 1.5 (value of the code and of Tukey).
+The 20 problems are the first of L1 dev Python in the order
+``derive_seed(global_seed, "mcgmark-outliers-check", problem_key)``, 6 samples each (n of L1).
+It only writes to ``$WMB/tmp/mcgmark_outliers/<model>/``: no artifacts, no metrics.
+
+Attributes:
+    METHOD: Name of the method.
+    N_PROBLEMS: Number of problems of the check.
+    VARIANTS: Hyperparameters of each variant.
+    ROUND: Bits of one round of the message: information bits, then correction bits.
+    INFO: Information bits at the start of each round.
 """
 
 from __future__ import annotations
@@ -50,6 +57,15 @@ ROUND, INFO = 24, 12
 
 
 def _problems(store: ArtifactStore, global_seed: int) -> list[Problem]:
+    """Returns the problems of the check, sorted by key.
+
+    Args:
+        store: Artifact store.
+        global_seed: Global seed of the experiment.
+
+    Returns:
+        The first ``N_PROBLEMS`` L1 dev Python problems in the order of their derived seed.
+    """
     table = store.read_table(problems_ref("L1", "python"))
     problems = [
         Problem.model_validate(r) for r in table[table["split"] == "dev"].to_dict(orient="records")
@@ -59,6 +75,14 @@ def _problems(store: ArtifactStore, global_seed: int) -> list[Problem]:
 
 
 def generate(cfg: Any, store: ArtifactStore, out: Path, model_id: str) -> None:
+    """Generates and detects the samples of each variant and writes ``<variant>.json``.
+
+    Args:
+        cfg: Configuration of the experiment.
+        store: Artifact store.
+        out: Output folder of the check.
+        model_id: Model identifier.
+    """
     adapter = make_adapter(cfg, METHOD)
     assert isinstance(adapter, PromptEmbedder) and isinstance(adapter, Detector)
     model = cfg.models_catalog[model_id]
@@ -116,8 +140,18 @@ def generate(cfg: Any, store: ArtifactStore, out: Path, model_id: str) -> None:
 
 
 def execute(cfg: Any, store: ArtifactStore, out: Path, model_id: str) -> None:
+    """Executes the samples of each variant and writes ``<variant>_execution.json``.
+
+    The sandbox is made as in the ``execute`` stage, with the check of the image.
+
+    Args:
+        cfg: Configuration of the experiment.
+        store: Artifact store.
+        out: Output folder of the check.
+        model_id: Model identifier.
+    """
     problems = {p.problem_key: p for p in _problems(store, cfg.global_seed)}
-    sandbox = make_sandbox(cfg.execution)  # come la fase execute (controllo dell'immagine)
+    sandbox = make_sandbox(cfg.execution)
     root = sandbox.workdir_root(cfg.paths.tmp / "check_mcgmark_outliers")
     root.mkdir(parents=True, exist_ok=True)
     groundtruth = load_groundtruth(store.read_table(groundtruth_ref()))
@@ -147,8 +181,15 @@ def execute(cfg: Any, store: ArtifactStore, out: Path, model_id: str) -> None:
 
 
 def _positions(row: dict[str, Any]) -> tuple[int, int]:
-    """Bit d'informazione letti dal codice diversi da quelli inseriti, e quanti di questi sono su
-    posizioni in cui il token scelto era un outlier spostato (li corregge il bit di correzione)."""
+    """Counts the information bits read from the code that differ from the embedded ones.
+
+    Args:
+        row: Sample of a variant.
+
+    Returns:
+        The number of different information bits, and how many of them are at positions where
+        the chosen token was a moved outlier (the correction bit fixes them).
+    """
     embedded, read = row["embedded_bits"], row["detect_bits"]
     wrong = [
         i
@@ -160,10 +201,29 @@ def _positions(row: dict[str, Any]) -> tuple[int, int]:
 
 
 def _passed(status: dict[str, str], ids: list[str]) -> str:
+    """Returns ``passed/total`` for the given samples.
+
+    Args:
+        status: Execution status of each sample.
+        ids: Samples to count.
+
+    Returns:
+        The fraction as text.
+    """
     return f"{sum(status.get(i) == 'PASSED' for i in ids)}/{len(ids)}"
 
 
 def report(cfg: Any, store: ArtifactStore, out: Path, model_id: str) -> None:
+    """Prints embedding, detection, recovered messages and Pass@1 of each variant.
+
+    For ``off`` it also compares the text with the frozen watermarked samples.
+
+    Args:
+        cfg: Configuration of the experiment.
+        store: Artifact store.
+        out: Output folder of the check.
+        model_id: Model identifier.
+    """
     adapter = make_adapter(cfg, METHOD)
     frozen_hash = adapter.config_hash({})
     frozen = store.read_table(watermarked_ref(METHOD, model_id, frozen_hash, "L1", "python", "dev"))
@@ -217,7 +277,16 @@ def report(cfg: Any, store: ArtifactStore, out: Path, model_id: str) -> None:
 
 
 def detail(cfg: Any, store: ArtifactStore, out: Path, model_id: str) -> None:
-    """Campioni OK: posizioni inserite e rilevate, messaggio, bit diversi per metà del ciclo."""
+    """Prints, for the samples embedded ``OK``, the positions, the message and the different bits.
+
+    The different bits are split into the information and the correction half of the round.
+
+    Args:
+        cfg: Configuration of the experiment.
+        store: Artifact store.
+        out: Output folder of the check.
+        model_id: Model identifier.
+    """
     w = sys.stdout.write
     for variant in VARIANTS:
         rows = json.loads((out / f"{variant}.json").read_text(encoding="utf-8"))["rows"]
@@ -247,7 +316,14 @@ def detail(cfg: Any, store: ArtifactStore, out: Path, model_id: str) -> None:
 
 
 def _results(path: Path) -> dict[str, dict[str, Any]]:
-    """Risultati del worker (``results.jsonl``) per ``item_id``."""
+    """Reads the results of a worker by ``item_id``.
+
+    Args:
+        path: ``results.jsonl`` of the worker.
+
+    Returns:
+        The records by ``item_id``.
+    """
     found: dict[str, dict[str, Any]] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.strip():
@@ -257,8 +333,17 @@ def _results(path: Path) -> dict[str, dict[str, Any]]:
 
 
 def tokens(cfg: Any, store: ArtifactStore, out: Path, model_id: str) -> None:
-    """Campioni OK con il messaggio non recuperato: token marcati in generazione contro quelli che
-    la rilevazione ricostruisce dal codice estratto, prima divergenza e fine del codice."""
+    """Prints the tokens of the samples embedded ``OK`` whose message is not recovered.
+
+    It compares the tokens watermarked during generation with those that the detection rebuilds
+    from the extracted code, and shows the first divergence and the end of the code.
+
+    Args:
+        cfg: Configuration of the experiment.
+        store: Artifact store.
+        out: Output folder of the check.
+        model_id: Model identifier.
+    """
     w = sys.stdout.write
     for variant in VARIANTS:
         rows = json.loads((out / f"{variant}.json").read_text(encoding="utf-8"))["rows"]
@@ -285,6 +370,11 @@ def tokens(cfg: Any, store: ArtifactStore, out: Path, model_id: str) -> None:
 
 
 def main() -> int:
+    """Runs the chosen mode with the configuration of its stage.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("mode", choices=["generate", "execute", "report", "detail", "tokens"])
     parser.add_argument("--model", default="qwen25_coder_7b")

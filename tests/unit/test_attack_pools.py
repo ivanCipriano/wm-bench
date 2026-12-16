@@ -1,6 +1,8 @@
-"""Raccolte di commenti e nomi per T1.3(b) e T1.4 (M10, ADR-012): filtri uguali per i quattro
-linguaggi, conteggi dopo ogni filtro, fase ``attack_pools`` sulla fixture ``tiny`` con la
-ripartizione di The Stack per bucket."""
+"""Pools of comments and names for T1.3(b) and T1.4 (M10, ADR-012).
+
+Tests the filters, the same for the four languages, the counts after each filter, and the
+``attack_pools`` stage on the ``tiny`` fixture with the partition of The Stack by bucket.
+"""
 
 from __future__ import annotations
 
@@ -42,10 +44,17 @@ from tests.datafix import STACK_FILES, build_tiny_datasets, tiny_config
     ],
 )
 def test_comment_filters(raw: str, reason: str | None) -> None:
+    """Checks the reason why a comment is dropped, or ``None`` if it is kept.
+
+    Args:
+        raw: Comment with its markers.
+        reason: Expected reason.
+    """
     assert comment_drop_reason(raw) == reason
 
 
 def test_clean_comment() -> None:
+    """Checks that ``clean_comment`` removes the markers and collapses the spaces."""
     assert clean_comment("///  Spaced   out  ") == "Spaced out"
     assert clean_comment("/** doc */") == "doc"
     assert clean_comment("## heading") == "heading"
@@ -65,10 +74,19 @@ def test_clean_comment() -> None:
     ],
 )  # fmt: skip
 def test_pool_builder_same_rules_for_all_languages(language: str, code: str) -> None:
+    """Checks that the pool builder applies the same rules in every language.
+
+    A minified function is dropped, duplicate comments are counted once, and names that occur
+    only once in the corpus are dropped.
+
+    Args:
+        language: Language.
+        code: Function with a comment and three local names.
+    """
     builder = PoolBuilder(Language(language), default_parsers())
     for _ in range(2):
         builder.add_function(code)
-    builder.add_function("x" * 250)  # minificato
+    builder.add_function("x" * 250)
     pool = builder.build("test", seed=1, max_items=10)
     assert pool.comments == ["add the inputs"]
     assert pool.names == ["alpha", "beta", "gamma"]
@@ -76,7 +94,6 @@ def test_pool_builder_same_rules_for_all_languages(language: str, code: str) -> 
     assert stats["functions"]["dropped_generated_or_minified"] == 1
     assert stats["comments"]["dropped"]["duplicate"] == 1
     assert stats["names"]["left_after"]["duplicate"] == 3
-    # Nomi presenti una volta sola nel corpus: scartati.
     once = PoolBuilder(Language(language), default_parsers())
     once.add_function(code)
     assert once.build("test", seed=1, max_items=10).names == []
@@ -84,19 +101,37 @@ def test_pool_builder_same_rules_for_all_languages(language: str, code: str) -> 
 
 @pytest.fixture
 def tiny(cfg: ExperimentConfig, local_root: Path) -> ExperimentConfig:
+    """Builds the ``tiny`` datasets and the configuration of ``attack_pools`` on them.
+
+    Args:
+        cfg: Real configuration.
+        local_root: Temporary root of ``paths=local``.
+
+    Returns:
+        The configuration, with the four languages.
+    """
     build_tiny_datasets(local_root / "datasets")
     return rebuild(tiny_config(cfg), stage="attack_pools", languages=["python", "java", "cpp",
                                                                      "javascript"])  # fmt: skip
 
 
 def test_attack_pools_stage(tiny: ExperimentConfig) -> None:
+    """Checks the ``attack_pools`` stage on the ``tiny`` fixture.
+
+    Each pool must contain the local names of the synthetic functions but not ``x``, which is
+    too short. The C++ manifest must report the partition of The Stack into its four buckets,
+    covering all the files, and the functions sampled from the ``attack_pools`` bucket.
+
+    Args:
+        tiny: Configuration of ``attack_pools`` on the fixture.
+    """
     facade = BenchmarkFacade(tiny)
     assert facade.run_stage("attack_pools").ran == 4
     for language in ("python", "java", "cpp", "javascript"):
         ref = attack_pool_ref(language)
         pool = facade.store.read_model(ref, AttackPool)
-        assert "y0" in pool.names  # nomi locali delle funzioni sintetiche
-        assert "x" not in pool.names  # troppo corto
+        assert "y0" in pool.names
+        assert "x" not in pool.names
         extra = facade.store.read_manifest(ref).extra  # type: ignore[union-attr]
         assert extra["stats"]["functions"]["kept"] > 0
     cpp = facade.store.read_manifest(attack_pool_ref("cpp")).extra  # type: ignore[union-attr]

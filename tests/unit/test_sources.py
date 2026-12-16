@@ -1,4 +1,4 @@
-"""Test delle sorgenti di integrazione: CodeSearchNet e The Stack (sintetici)."""
+"""Tests of the integration sources: CodeSearchNet and The Stack (synthetic)."""
 
 from __future__ import annotations
 
@@ -15,11 +15,24 @@ from tests.datafix import STACK_FILES, build_tiny_datasets, tiny_config
 
 @pytest.fixture
 def tcfg(cfg: ExperimentConfig) -> ExperimentConfig:
+    """Builds the ``tiny`` datasets and returns the configuration for them.
+
+    Args:
+        cfg: Real configuration.
+
+    Returns:
+        The configuration of the fixture.
+    """
     build_tiny_datasets(cfg.paths.datasets)
     return tiny_config(cfg)
 
 
 def test_codesearchnet_candidates(tcfg: ExperimentConfig) -> None:
+    """Checks the CodeSearchNet candidates: unparsable code dropped, unique and stable keys.
+
+    Args:
+        tcfg: Configuration of the fixture.
+    """
     spec = tcfg.datasets["codesearchnet"]
     path = spec.file("java/validation")
     frame = pd.read_parquet(path)
@@ -41,13 +54,18 @@ def test_codesearchnet_candidates(tcfg: ExperimentConfig) -> None:
 
 
 def test_thestack_partition_is_by_repository(tcfg: ExperimentConfig) -> None:
+    """Checks that The Stack is split into four buckets of about 0.25 each, by repository.
+
+    Args:
+        tcfg: Configuration of the fixture.
+    """
     stack = TheStackCppSource(
         tcfg.datasets["thestack_cpp"], tcfg.negatives.thestack_partition, tcfg.global_seed
     )
     assert stack.bucket("org/x") == stack.bucket("org/x")
     buckets = Counter(stack.bucket(f"r{i}") for i in range(4000))
     assert set(buckets) == {"l3_test", "l1_test", "dev", "attack_pools"}
-    assert all(800 < n < 1200 for n in buckets.values())  # frazioni 0,25
+    assert all(800 < n < 1200 for n in buckets.values())
 
     pools, stats = stack.candidates(["l1_test", "dev"])
     assert stats.rows == 2 * STACK_FILES

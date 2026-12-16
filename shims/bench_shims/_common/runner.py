@@ -1,15 +1,21 @@
-"""Ciclo di vita del worker (SPEC §8.2). Compatibile con Python 3.9.
+"""Life cycle of the worker (SPEC §8.2). Compatible with Python 3.9.
 
-1. legge e valida la richiesta (``schema_version`` diversa: exit code 3);
-2. ``setup`` una volta (errore fatale: exit code 2);
-3. **ripresa**: tiene in ``output_path`` solo gli item completi e salta quelli;
-4. per ogni item l'operazione è dentro ``try/except``: un'eccezione produce risultati
-   ``FAILED`` con ``error`` e non interrompe il ciclo, tranne ``FatalShimError``: il lotto in
-   corso non si scrive e il worker esce con exit code 2;
-5. ogni risultato è una riga JSONL scritta con ``flush`` + ``fsync``;
-6. exit code 0 se il ciclo si completa (anche con item falliti).
+1. it reads and validates the request (different ``schema_version``: exit code 3);
+2. ``setup`` once (fatal error: exit code 2);
+3. **resume**: it keeps in ``output_path`` only the complete items and skips them;
+4. for each item the operation is inside ``try/except``: an exception produces ``FAILED``
+   results with ``error`` and does not stop the loop, except ``FatalShimError``: the current
+   batch is not written and the worker exits with exit code 2;
+5. every result is a JSONL line written with ``flush`` and ``fsync``;
+6. exit code 0 if the loop completes (even with failed items).
 
-``--introspect`` stampa su stdout le versioni dell'ambiente (SPEC §8.3).
+``--introspect`` prints the versions of the environment on stdout (SPEC §8.3).
+
+Attributes:
+    EXIT_OK: Exit code of a completed run.
+    EXIT_SETUP: Exit code of a failed setup or of a ``FatalShimError``.
+    EXIT_VERSION: Exit code of an invalid request (wrong version, unreadable or malformed).
+    logger: Logger of the shims (``bench_shims``).
 """
 
 from __future__ import annotations
@@ -46,7 +52,15 @@ logger = logging.getLogger("bench_shims")
 
 
 def expected_results(request: WorkerRequest, item: WorkerItem) -> int:
-    """Risultati attesi per un item: ``n`` per l'inserimento da prompt, altrimenti uno."""
+    """Returns the number of results expected for an item.
+
+    Args:
+        request: Request of the worker.
+        item: Item.
+
+    Returns:
+        ``item.n`` for embed from a prompt, otherwise 1.
+    """
     if request.op == "embed" and item.prompt_messages is not None:
         return int(item.n)
     return 1
@@ -55,7 +69,19 @@ def expected_results(request: WorkerRequest, item: WorkerItem) -> int:
 def _complete_items(
     request: WorkerRequest, items: Sequence[WorkerItem]
 ) -> Dict[str, List[Dict[str, Any]]]:
-    """Righe già scritte degli item completi; riscrive il file senza gli item incompleti."""
+    """Returns the rows already written for the complete items, to resume.
+
+    An item written only in part (worker killed between two lines) is done again from the
+    start: when there are such items, or rows of items that are not in the request, the output
+    file is rewritten (through a ``.tmp`` file) with only the complete items.
+
+    Args:
+        request: Request of the worker.
+        items: Items of the request.
+
+    Returns:
+        The rows of each complete item, by ``item_id``; empty if the output file does not exist.
+    """
     path = request.output_path
     if not os.path.exists(path):
         return {}
@@ -65,7 +91,6 @@ def _complete_items(
     wanted = {it.item_id: expected_results(request, it) for it in items}
     complete = {k: v for k, v in rows.items() if k in wanted and len(v) >= wanted[k]}
     if len(complete) != len(rows):
-        # Un item scritto a metà (worker ucciso tra due righe) si rifà da capo.
         dropped = sorted(set(rows) - set(complete))
         logger.warning("resume: dropping %d incomplete item(s): %s", len(dropped), dropped[:5])
         tmp = path + ".tmp"
@@ -75,7 +100,23 @@ def _complete_items(
 
 
 def run(shim: ShimBase, request: WorkerRequest) -> int:
-    """Elabora tutti gli item della richiesta con lo shim già configurato."""
+    """Processes all the items of the request with a shim already set up.
+
+    The items are processed one by one, or in batches of ``shim.batch_size``; every result is
+    appended to the output file. A result without ``elapsed_s`` gets the elapsed time of its
+    batch divided by the number of results.
+
+    Args:
+        shim: Shim, already set up.
+        request: Request of the worker.
+
+    Returns:
+        ``EXIT_OK``.
+
+    Raises:
+        ContractError: If the operation is neither ``embed`` nor ``detect``.
+        FatalShimError: If the shim raises it; the current batch is not written.
+    """
     items = [WorkerItem.from_dict(row) for row in iter_jsonl(request.items_path)]
     done = _complete_items(request, items)
     todo = [it for it in items if it.item_id not in done]
@@ -103,7 +144,21 @@ def run(shim: ShimBase, request: WorkerRequest) -> int:
 
 
 def _run_one(shim: ShimBase, request: WorkerRequest, item: WorkerItem) -> List[WorkerResult]:
-    """Un item; un'eccezione dà risultati ``FAILED`` senza fermare il worker (SPEC §8.2)."""
+    """Processes one item; an exception gives ``FAILED`` results and the worker goes on.
+
+    A wrong number of results counts as an exception (SPEC §8.2).
+
+    Args:
+        shim: Shim.
+        request: Request of the worker.
+        item: Item.
+
+    Returns:
+        The results of the item.
+
+    Raises:
+        FatalShimError: If the shim raises it.
+    """
     expected = expected_results(request, item)
     try:
         results = list(shim.embed(item)) if request.op == "embed" else [shim.detect(item)]
@@ -121,7 +176,21 @@ def _run_one(shim: ShimBase, request: WorkerRequest, item: WorkerItem) -> List[W
 def _run_batch(
     shim: ShimBase, request: WorkerRequest, batch: List[WorkerItem]
 ) -> List[List[WorkerResult]]:
-    """Un lotto; un'eccezione dà risultati ``FAILED`` per tutti gli item del lotto."""
+    """Processes a batch; an exception gives ``FAILED`` results for every item of the batch.
+
+    A wrong number of results counts as an exception.
+
+    Args:
+        shim: Shim.
+        request: Request of the worker.
+        batch: Items of the batch.
+
+    Returns:
+        One list of results per item, in the same order.
+
+    Raises:
+        FatalShimError: If the shim raises it.
+    """
     try:
         if request.op == "embed":
             outputs = [list(r) for r in shim.embed_batch(batch)]
@@ -145,7 +214,20 @@ def _run_batch(
 
 
 def main(shim_cls: Type[ShimBase], argv: Optional[Sequence[str]] = None) -> int:
-    """Punto d'ingresso di ``python -m bench_shims.<metodo>``."""
+    """Entry point of ``python -m bench_shims.<method>``.
+
+    With ``--introspect`` it prints the versions of the environment and returns. Otherwise it
+    reads the request, sets up the shim and runs it. After a ``FatalShimError`` the items
+    already written stay: a new submission resumes from there.
+
+    Args:
+        shim_cls: Class of the shim.
+        argv: Command-line arguments (default: ``sys.argv[1:]``).
+
+    Returns:
+        ``EXIT_OK``, ``EXIT_SETUP`` (setup failed or fatal error) or ``EXIT_VERSION`` (invalid
+        request).
+    """
     parser = argparse.ArgumentParser(prog=f"bench_shims.{shim_cls.method}")
     parser.add_argument("--request", help="path of request.json")
     parser.add_argument("--introspect", action="store_true", help="print environment versions")
@@ -176,7 +258,6 @@ def main(shim_cls: Type[ShimBase], argv: Optional[Sequence[str]] = None) -> int:
     try:
         return run(shim, request)
     except FatalShimError:
-        # Gli item già scritti restano: un nuovo invio riprende da lì.
         logger.error("fatal error, worker stopped:\n%s", traceback.format_exc())
         return EXIT_SETUP
 

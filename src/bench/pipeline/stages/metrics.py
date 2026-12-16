@@ -61,6 +61,7 @@ import pandas as pd
 from bench.config.resources import ResourceClass
 from bench.config.schema import ExperimentConfig
 from bench.data.loaders.classeval import load_pass1_excluded
+from bench.domain.enums import P8_METHODS
 from bench.domain.errors import ConfigError
 from bench.domain.models import MetricValue, ThresholdSet
 from bench.hpo.freeze import data_sha256, load_freeze
@@ -189,8 +190,12 @@ class MetricsStage(Stage):
     @classmethod
     def sweep_cell(cls, cell: Cell) -> bool:
         """Nello sweep si espandono solo le celle di sviluppo, con o senza attacco (ADR-017 §5,
-        §6): il test usa solo la configurazione congelata (ADR-013)."""
-        return cell.split != "test"
+        §6): il test usa solo la configurazione congelata (ADR-013).
+
+        Eccezione: i metodi di P8 (ADR-020 §7) hanno più configurazioni congelate e sul test si
+        pianificano con ``hpo.grid``, come in watermark, execute e detect; ``_check_test`` rifiuta
+        gli hash non congelati e le soglie diverse da quelle congelate."""
+        return cell.split != "test" or cell.method in P8_METHODS
 
     def __init__(self, config: ExperimentConfig | None = None) -> None:
         self.config = config

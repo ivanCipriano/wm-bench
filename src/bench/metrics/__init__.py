@@ -1,1 +1,1 @@
-"""Metriche e incertezza (SPEC §13)."""
+"""Metrics and their uncertainty (SPEC §13)."""

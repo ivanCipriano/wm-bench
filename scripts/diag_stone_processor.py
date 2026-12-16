@@ -1,26 +1,26 @@
-"""Diagnosi del logits processor di STONE in generazione (Milestone 8). Ambiente ``stone``, gpuq.
+"""Diagnosis of the STONE logits processor during generation (Milestone 8). ``stone`` env, gpuq.
 
-Uso (ambiente ``stone``, ``PYTHONPATH=build/patched/stone/stone_implementation``):
+Usage (``stone`` environment, ``PYTHONPATH=build/patched/stone/stone_implementation``):
     python scripts/diag_stone_processor.py [--inputs tests/fixtures/oracle/stone/inputs.json]
                                            [--deltas 0 1 3 10]
 
-La prova dose-risposta (``M8_stone_dose.txt``) dà una frazione di token verdi uguale alla baseline
-con δ = 1 e 3 e molto più alta con δ = 10. Questo script guarda dentro la generazione, sui 5 prompt
-dell'oracle di STONE (stesso modello, chiave, decoding neutro e costruzione di ``STONE`` dello shim
-e dell'oracle), e per ogni passo registra:
+The dose-response test (``M8_stone_dose.txt``) gives a fraction of green tokens equal to the
+baseline with δ = 1 and 3, and much higher with δ = 10. This script looks inside the generation,
+on the 5 prompts of the STONE oracle (same model, key, neutral decoding and construction of
+``STONE`` as the shim and the oracle), and at each step records:
 
-- **ordine dei processor:** il massimo dei logit che entrano nel processor di STONE contro quello
-  dei logit grezzi del modello (``output_logits``). Rapporto 1 = il processor lavora sui logit
-  grezzi (prima di temperatura e top-p, come previsto); rapporto 1/T = 5 = la temperatura è già
-  stata applicata; logit ``-inf`` in ingresso = top-p già applicato;
-- **bias applicato:** se il processor ha cambiato i logit, cioè se il token più probabile non è
-  sintattico (regola di STONE, ``stone.py:276-392``);
-- **scarto** fra il token più probabile e il miglior token verde, nei logit in ingresso: il bias δ
-  può cambiare la scelta solo se lo scarto è minore di δ;
-- se il token scelto è verde, nei passi con il bias applicato.
+- **order of the processors:** the maximum of the logits entering the STONE processor against
+  that of the raw logits of the model (``output_logits``). Ratio 1 = the processor works on the
+  raw logits (before temperature and top-p, as expected); ratio 1/T = 5 = the temperature has
+  already been applied; ``-inf`` logits in input = top-p already applied;
+- **bias applied:** whether the processor changed the logits, that is, whether the most likely
+  token is not syntactic (STONE rule, ``stone.py:276-392``);
+- **gap** between the most likely token and the best green token, in the incoming logits: the
+  bias δ can change the choice only if the gap is smaller than δ;
+- whether the chosen token is green, in the steps with the bias applied.
 
-Non usa il framework: costruisce ``STONE`` come ``tests/oracle/stone_original.py``.
-Compatibile con Python 3.9 (ambiente ``stone``).
+It does not use the framework: it builds ``STONE`` as ``tests/oracle/stone_original.py`` does.
+Compatible with Python 3.9 (``stone`` environment).
 """
 
 from __future__ import annotations
@@ -33,6 +33,14 @@ from typing import Any
 
 
 def _ids(value: Any) -> list[int]:
+    """Turns a token id, a list of ids or ``None`` into a list of ids.
+
+    Args:
+        value: Token id, ids or ``None``.
+
+    Returns:
+        The ids.
+    """
     if value is None:
         return []
     if isinstance(value, int):
@@ -43,6 +51,15 @@ def _ids(value: Any) -> list[int]:
 def report(
     delta: float, inv_t: float, c: dict[str, int], ratios: list[float], gaps: list[float]
 ) -> None:
+    """Prints the counts and the medians of one δ.
+
+    Args:
+        delta: Bias δ.
+        inv_t: Inverse of the temperature.
+        c: Counts of the steps.
+        ratios: Ratios of the incoming to the raw top logit.
+        gaps: Gaps between the top token and the best green token, in the applied steps.
+    """
     applied = max(1, c["applied"])
     ratio = statistics.median(ratios) if ratios else float("nan")
     gap = statistics.median(gaps) if gaps else float("nan")
@@ -60,7 +77,15 @@ def report(
 
 
 def load(inputs: str, device: str) -> tuple[Any, Any, Any, dict[str, Any]]:
-    """Modello, tokenizer, configurazione di generazione e input dell'oracle."""
+    """Loads the model, the tokenizer, the generation configuration and the oracle inputs.
+
+    Args:
+        inputs: Path of the JSON inputs of the oracle.
+        device: Torch device.
+
+    Returns:
+        The model, the tokenizer, the generation configuration and the inputs.
+    """
     import torch
     import transformers
     from transformers import AutoModelForCausalLM, AutoTokenizer, GenerationConfig
@@ -86,6 +111,11 @@ def load(inputs: str, device: str) -> tuple[Any, Any, Any, dict[str, Any]]:
 
 
 def main() -> int:
+    """Generates the oracle prompts with each δ through a probe and prints the report.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--inputs", default="tests/fixtures/oracle/stone/inputs.json")
     parser.add_argument("--deltas", type=float, nargs="+", default=[0.0, 1.0, 3.0, 10.0])
@@ -101,13 +131,28 @@ def main() -> int:
     hp = data["native_hparams"]
 
     class Probe(LogitsProcessor):  # type: ignore[misc]
-        """Avvolge il processor di STONE e registra i logit in ingresso a ogni passo."""
+        """Wraps the STONE processor and records the incoming logits at each step.
+
+        Attributes:
+            inner: Wrapped STONE processor.
+            rows: Record of each step.
+        """
 
         def __init__(self, inner: Any) -> None:
+            """Initializes the probe around the STONE processor."""
             self.inner = inner
             self.rows: list[dict[str, Any]] = []
 
         def __call__(self, input_ids: Any, scores: Any) -> Any:
+            """Runs the STONE processor and records the step.
+
+            Args:
+                input_ids: Tokens so far.
+                scores: Incoming logits.
+
+            Returns:
+                The logits returned by the STONE processor.
+            """
             incoming = scores.clone()
             out = self.inner(input_ids, scores)
             row = incoming[0].float()

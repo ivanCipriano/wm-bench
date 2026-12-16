@@ -1,8 +1,12 @@
-"""Catena della M7 su dati finti: execute (marcati e gemella) → detect → calibrate → metrics.
+"""Chain of M7 on fake data: execute (watermarked and twin) → detect → calibrate → metrics.
 
-MCGMark con lo shim ``echo`` (punteggio = lunghezza del codice) e la sandbox finta di
-``test_execute``: si verificano celle, I1, soggetti, soglie provvisorie, metriche con IC (I7) e il
-rifiuto delle metriche sul test con soglie provvisorie.
+MCGMark with the ``echo`` shim (score = length of the code) and the fake sandbox of
+``test_execute``: the tests check the cells, I1, the subjects, the provisional thresholds, the
+metrics with confidence intervals (I7) and the refusal of metrics on test with provisional
+thresholds.
+
+Attributes:
+    METHOD: Watermarking method of the tests.
 """
 
 from __future__ import annotations
@@ -36,6 +40,19 @@ METHOD = "mcgmark"
 
 @pytest.fixture
 def facade(cfg: ExperimentConfig, monkeypatch: pytest.MonkeyPatch) -> BenchmarkFacade:
+    """Runs the chain up to ``execute`` on the ``tiny`` fixture with fake backends.
+
+    The data are prepared, then MCGMark on Python dev goes through the baseline, the
+    watermarking, the twin baseline, the EvalPlus ground truth and the execution, with a fake
+    generation backend, the ``echo`` worker and a fake sandbox.
+
+    Args:
+        cfg: Real configuration.
+        monkeypatch: Pytest fixture used to replace the backends.
+
+    Returns:
+        The facade of the configuration of the chain.
+    """
     build_tiny_datasets(cfg.paths.datasets)
     tcfg = tiny_config(cfg)
     BenchmarkFacade(tcfg).run_stage("prepare_data")
@@ -62,6 +79,14 @@ def facade(cfg: ExperimentConfig, monkeypatch: pytest.MonkeyPatch) -> BenchmarkF
 
 
 def test_execute_cells_include_the_method_sources(facade: BenchmarkFacade) -> None:
+    """Checks that the execution has cells for the watermarked samples and the twin baseline.
+
+    Watermarked and twin samples have one execution each (I1); a method without a twin has no
+    ``baseline_twin`` cell.
+
+    Args:
+        facade: Facade after ``execute``.
+    """
     cells = CellPlanner(facade.cfg).cells_for(ExecuteStage)
     by_source = {c.source: c for c in cells}
     assert set(by_source) == {"canonical", "llm_baseline", "llm_watermarked", "baseline_twin"}
@@ -75,10 +100,9 @@ def test_execute_cells_include_the_method_sources(facade: BenchmarkFacade) -> No
     samples = facade.store.read_table(
         wm.watermarked_ref(METHOD, MODEL, cfg_hash, "L1", "python", "dev")
     )
-    assert len(marked) == len(samples)  # I1
+    assert len(marked) == len(samples)
     twin = facade.store.read_table(execution_ref(by_source["baseline_twin"], cfg_hash))
     assert len(twin) == len(samples)
-    # Un metodo senza gemella non ha la cella baseline_twin.
     no_twin = rebuild(facade.cfg, methods=["sweet"])
     assert {c.source for c in CellPlanner(no_twin).cells_for(ExecuteStage)} == {
         "canonical",
@@ -88,13 +112,23 @@ def test_execute_cells_include_the_method_sources(facade: BenchmarkFacade) -> No
 
 
 def test_detect_calibrate_metrics(facade: BenchmarkFacade) -> None:
+    """Checks the outputs of ``detect``, ``calibrate`` and ``metrics``.
+
+    ``detect`` writes one artifact per subject and one row per code (I1); the key of the
+    positives is the fixed key id, since the expected message is derived from the identifiers
+    (SPEC §9.5). ``calibrate`` gives a provisional threshold (L1 only), underpowered on the
+    fake data. ``metrics`` gives all the expected metrics, each with its interval (I7).
+
+    Args:
+        facade: Facade after ``execute``.
+    """
     for stage in ("detect", "calibrate", "metrics"):
         report = facade.run_stage(stage)
         assert report.ran == 1, stage
     cfg_hash = DetectStage(facade.cfg).config_hash(METHOD)
 
-    # detect: un artefatto per soggetto, una riga per codice (I1).
     def det(subject: str) -> pd.DataFrame:
+        """Reads the detections of a subject on Python L1 dev."""
         ref = detection_ref(METHOD, MODEL, cfg_hash, subject, "L1", "python", "dev")
         return facade.store.read_table(ref)
 
@@ -112,10 +146,8 @@ def test_detect_calibrate_metrics(facade: BenchmarkFacade) -> None:
     assert len(det("neg_llm")) == len(baseline)
     assert len(det("neg_llm_twin")) == len(baseline)
     assert set(positives["status"]) == {"OK"}
-    # Il messaggio atteso dei negativi è derivato dagli identificativi (SPEC §9.5).
     assert positives["key_id"].eq(wm.KEY_ID).all()
 
-    # calibrate: soglia provvisoria (solo L1), sottodimensionata sui dati finti.
     thresholds = facade.store.read_model(
         threshold_ref(METHOD, MODEL, "python", cfg_hash), ThresholdSet
     )
@@ -123,7 +155,6 @@ def test_detect_calibrate_metrics(facade: BenchmarkFacade) -> None:
     assert thresholds.underpowered and thresholds.n_negatives == n_human
     assert thresholds.achieved_fpr_dev <= facade.cfg.detection.target_fpr
 
-    # metrics: tutte le metriche previste, ciascuna con il suo intervallo (I7).
     table = facade.store.read_table(metrics_ref(METHOD, MODEL, cfg_hash, "L1", "python", "dev"))
     names = set(table["name"])
     assert names == {
@@ -154,13 +185,20 @@ def test_detect_calibrate_metrics(facade: BenchmarkFacade) -> None:
 def test_metrics_refuse_the_test_split_with_provisional_thresholds(
     facade: BenchmarkFacade,
 ) -> None:
+    """Checks that ``metrics`` refuses the test split while the thresholds are provisional.
+
+    With the option of the smoke test this check is passed; the run then fails only because the
+    inputs of the test split are missing.
+
+    Args:
+        facade: Facade after ``execute``.
+    """
     facade.run_stage("detect")
     facade.run_stage("calibrate")
     cell = Cell(method=METHOD, model_id=MODEL, level="L1", language="python", split="test")
     ctx = StageContext(facade.cfg, facade.store, facade.provenance, "metrics", cell)
     with pytest.raises(ConfigError, match="provisional"):
         MetricsStage(facade.cfg).run(cell, ctx)
-    # Con l'opzione dello smoke test il controllo è superato (poi mancano gli input del test).
     smoke = rebuild(
         facade.cfg,
         detection={**facade.cfg.detection.model_dump(), "allow_provisional_test": True},
@@ -173,6 +211,11 @@ def test_metrics_refuse_the_test_split_with_provisional_thresholds(
 
 
 def test_calibrate_cells(facade: BenchmarkFacade) -> None:
+    """Checks that ``calibrate`` has one cell per method, model and language.
+
+    Args:
+        facade: Facade after ``execute``.
+    """
     cells = CellPlanner(facade.cfg).cells_for(CalibrateStage)
     assert [c.key() for c in cells] == [
         Cell(method=METHOD, model_id=MODEL, language="python").key()
@@ -180,7 +223,11 @@ def test_calibrate_cells(facade: BenchmarkFacade) -> None:
 
 
 def test_conditional_preservation_of_acw() -> None:
-    """P(corretto dopo | corretto prima) sui soli campioni della baseline corretti (Wilson)."""
+    """Checks the conditional preservation of correctness used for ACW.
+
+    It is P(correct after | correct before), computed only on the correct baseline samples,
+    with a Wilson interval.
+    """
     rows: list[tuple[str, float, tuple[float, float], str, int]] = []
     watermarked = pd.DataFrame({"sample_id": ["m1", "m2", "m3"], "parent_id": ["b1", "b2", "b3"]})
     marked_exec = pd.DataFrame(
@@ -198,7 +245,14 @@ def test_conditional_preservation_of_acw() -> None:
 
 
 def test_unsupported_language_gives_not_applicable_metrics(facade: BenchmarkFacade) -> None:
-    """MCGMark su JavaScript: positivi NOT_APPLICABLE, nessuna metrica, manifest marcato."""
+    """Checks MCGMark on JavaScript, which it does not support.
+
+    The positives are ``NOT_APPLICABLE``, there are no metrics, and the manifests of the
+    threshold and of the metrics are marked as not applicable.
+
+    Args:
+        facade: Facade after ``execute``.
+    """
     js = rebuild(facade.cfg, languages=["javascript"])
     for stage in ("generate_baseline", "watermark", "generate_baseline_twin", "detect"):
         BenchmarkFacade(js).run_stage(stage)
@@ -219,7 +273,13 @@ def test_unsupported_language_gives_not_applicable_metrics(facade: BenchmarkFaca
 
 
 def test_neg_human_uses_integration_only_where_the_part_has_one(cfg: ExperimentConfig) -> None:
-    """SPEC §10.2: i negativi umani di L1 test Python sono i soli nativi (niente integrazione)."""
+    """Checks that the human negatives use the integration set only where the split has one.
+
+    By SPEC §10.2 the human negatives of L1 test Python are only the native ones.
+
+    Args:
+        cfg: Real configuration.
+    """
     stage = DetectStage(cfg)
     model = cfg.models[0]
     for lang, split, expected in (
@@ -232,8 +292,17 @@ def test_neg_human_uses_integration_only_where_the_part_has_one(cfg: ExperimentC
 
 
 def test_outlier_configurations_share_the_default_twin(cfg: ExperimentConfig) -> None:
-    """D32: la gemella non usa il processor, quindi ogni ``outlier_scale`` usa la gemella del
-    default (rilevazione dei negativi LLM gemelli, riferimento di ΔPass@1 in tune e metrics)."""
+    """Checks that every ``outlier_scale`` configuration uses the twin of the default one (D32).
+
+    The twin does not use the processor, so all the configurations share the twin of the
+    default: for the detection of the twin LLM negatives, and as the reference of ΔPass@1 in
+    ``tune`` and ``metrics``. The watermarked samples stay per configuration. The twin is
+    generated and executed under the frozen configuration ``h`` but with the hash of the
+    default; without outliers (official code) the twin hash is that of the configuration.
+
+    Args:
+        cfg: Real configuration.
+    """
     import dataclasses
 
     from bench.hpo.grid import load_grid
@@ -262,7 +331,7 @@ def test_outlier_configurations_share_the_default_twin(cfg: ExperimentConfig) ->
         assert refs["neg_llm_twin"] == [
             baseline_twin_ref(METHOD, model, default_hash, "L1", "python", "dev")
         ]
-        assert refs["positives"][0].path.as_posix().count(h) == 1  # i marcati restano per config
+        assert refs["positives"][0].path.as_posix().count(h) == 1
         twin_exec = execution_ref(
             Cell(
                 source="baseline_twin",
@@ -277,11 +346,9 @@ def test_outlier_configurations_share_the_default_twin(cfg: ExperimentConfig) ->
         tune_cell = Cell(method=METHOD, model_id=model, language="python")
         assert twin_exec in TuneStage(cfg)._refs(tune_cell, h)["reference"]
         assert MetricsStage(cfg)._refs(cell)["exec_twin"] == twin_exec
-        # Generazione ed esecuzione della gemella con la configurazione (congelata) h.
         twin_cell = dataclasses.replace(cell, source="baseline_twin")
         assert BaselineTwinStage(cfg).outputs(cell) == refs["neg_llm_twin"]
         assert "outlier_scale" not in BaselineTwinStage(cfg).cell_config(cell)[0]
         assert ExecuteStage(cfg).config_hash(twin_cell) == default_hash
         assert ExecuteStage(cfg).samples_ref(twin_cell) == refs["neg_llm_twin"][0]
-    # Senza outlier (codice ufficiale) l'hash della gemella è quello della configurazione.
     assert twin_config_hash(cfg, adapter, default_hash) == default_hash

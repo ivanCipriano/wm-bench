@@ -1,0 +1,91 @@
+# P8 phase 3, block of multimark_m4 (ADR-020: clean test L1+L2 and L3 ClassEval), 2026-12-11T10:46:13+01:00, lnode01; HEAD 9dfbc12 = origin/posthoc-multimark
+## 1. guards passed: branch posthoc-multimark, tracked files clean, no jobs queued, gitlink and checkout at b2b6c18
+   P6 copy unchanged (f204ef4b29b88f30a3a46967d9317469bd2eaecca7bdb37816546eb90d63de9b)
+   [OK] build/patched/multimark_p8 identical to patches/multimark_p8/tree_3ffc8ff.txt (86 files)
+   freeze records of P6 and P8 unchanged (40 files of /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase2b/freeze_after.sha256)
+   L3 image /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/containers/sandbox_l3.sif (sha256 432fd0442437b029) and sandbox_l3_dir present
+## 2. first block: no previous block to check
+## 3. outputs of multimark_m4 must not exist yet
+   multimark_m4 L12 watermark: 0/16 cells complete: NOT DONE
+   multimark_m4 L12 execute: 0/16 cells complete: NOT DONE
+   multimark_m4 L12 detect: 0/16 cells complete: NOT DONE
+   multimark_m4 L12 metrics: 0/16 cells complete: NOT DONE
+   multimark_m4 L3 watermark: 0/8 cells complete: NOT DONE
+   multimark_m4 L3 execute: 0/8 cells complete: NOT DONE
+   multimark_m4 L3 detect: 0/8 cells complete: NOT DONE
+   multimark_m4 L3 metrics: 0/8 cells complete: NOT DONE
+## 4. dry runs (nothing submitted): 1 job per stage and level group
+   watermark L12: 1 SLURM job(s) for 16 cell(s) planned (dry run)
+   execute L12: 1 SLURM job(s) for 16 cell(s) planned (dry run)
+   detect L12: 1 SLURM job(s) for 16 cell(s) planned (dry run)
+   metrics L12: 1 SLURM job(s) for 16 cell(s) planned (dry run)
+   watermark L3: 1 SLURM job(s) for 8 cell(s) planned (dry run)
+   execute L3: 1 SLURM job(s) for 8 cell(s) planned (dry run)
+   detect L3: 1 SLURM job(s) for 8 cell(s) planned (dry run)
+   metrics L3: 1 SLURM job(s) for 8 cell(s) planned (dry run)
+## 5. planned cells of the existing methods (scripts/p8_plan_snapshot.py) against phase 0
+srun: job 836505 queued and waiting for resources
+srun: job 836505 has been allocated resources
+   default                      cells     887  stages with errors  0
+   posthoc_dev                  cells     107  stages with errors  0
+   posthoc_test                 cells     191  stages with errors  0
+   method=acw                   cells     495  stages with errors  0
+   method=mcgmark               cells     399  stages with errors  0
+   method=mcss                  cells     135  stages with errors  9
+   method=multimark             cells     135  stages with errors  9
+   method=promptmark            cells     399  stages with errors  0
+   method=stone                 cells     399  stages with errors  0
+   method=sweet                 cells     399  stages with errors  0
+   [OK] /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase3/plan_check.json (bench /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/src/bench/__init__.py, repo /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench)
+   snapshot 2026-12-11T10:47:19+01:00 tnode01
+   bench    /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/src/bench/__init__.py
+   default                      cells     887  sha256 a08a716e32625a3b  IDENTICAL
+   method=acw                   cells     495  sha256 1a3ab5d7419d97ce  IDENTICAL
+   method=mcgmark               cells     399  sha256 d3e3be815dbfe958  IDENTICAL
+   method=mcss                  cells     135  sha256 39b8d0726bc33a1a  IDENTICAL
+   method=multimark             cells     135  sha256 1d3e986be723a88f  IDENTICAL
+   method=promptmark            cells     399  sha256 0525468c5644fb96  IDENTICAL
+   method=stone                 cells     399  sha256 e899f20b6ced3115  IDENTICAL
+   method=sweet                 cells     399  sha256 fbe4c253919be02b  IDENTICAL
+   posthoc_dev                  cells     107  sha256 0bee4ee3caf72e92  IDENTICAL
+   posthoc_test                 cells     191  sha256 d0bb098ca1cb2945  IDENTICAL
+   ## result: planned cells of the existing methods IDENTICAL
+   jobs to submit: 8 (max 10, queue empty)
+## 5. submission
+   SLURM job 836506 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 16 cell(s) submitted
+   SLURM job 836507 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 16 cell(s) submitted
+   SLURM job 836508 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 16 cell(s) submitted
+   SLURM job 836509 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 16 cell(s) submitted
+   SLURM job 836510 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 8 cell(s) submitted
+   SLURM job 836511 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 8 cell(s) submitted
+   SLURM job 836512 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 8 cell(s) submitted
+   SLURM job 836513 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 8 cell(s) submitted
+   job ids saved in /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase3/jobs_m4.txt:
+     watermark multimark_m4 L12 836506
+     execute multimark_m4 L12 836507
+     detect multimark_m4 L12 836508
+     metrics multimark_m4 L12 836509
+     watermark multimark_m4 L3 836510
+     execute multimark_m4 L3 836511
+     detect multimark_m4 L3 836512
+     metrics multimark_m4 L3 836513
+   queue now:
+          JOBID                                               NAME    STATE               REASON
+         836513                   wmb-metrics.multimark_m4_L3_test  PENDING           Dependency
+         836512                    wmb-detect.multimark_m4_L3_test  PENDING           Dependency
+         836511                   wmb-execute.multimark_m4_L3_test  PENDING           Dependency
+         836509 wmb-metrics.multimark_m4_L2_test+multimark_m4_test  PENDING           Dependency
+         836508  wmb-detect.multimark_m4_L2_test+multimark_m4_test  PENDING           Dependency
+         836507 wmb-execute.multimark_m4_L2_test+multimark_m4_test  PENDING           Dependency
+         836510                 wmb-watermark.multimark_m4_L3_test  RUNNING                 None
+         836506 wmb-watermark.multimark_m4_L2_test+multimark_m4_te  RUNNING                 None
+## result: PHASE 3 BLOCK multimark_m4 SUBMITTED (8 jobs; per group watermark -> execute and detect -> metrics, afterany)
+   next: wait until squeue is empty, then run the next block; no git pull or commit meanwhile

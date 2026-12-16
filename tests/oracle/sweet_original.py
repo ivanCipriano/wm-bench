@@ -1,17 +1,17 @@
-"""Percorso **originale** di SWEET per l'oracle (SPEC §21.4). Ambiente ``sweet`` (Python 3.10).
+"""**Original** path of SWEET for the oracle (SPEC §21.4). Environment ``sweet`` (Python 3.10).
 
-    PYTHONPATH=build/patched/sweet <python di sweet> tests/oracle/sweet_original.py \\
+    PYTHONPATH=build/patched/sweet <sweet python> tests/oracle/sweet_original.py \\
         --inputs tests/fixtures/oracle/sweet/inputs.json \\
         --out tests/fixtures/oracle/sweet/original.json
 
-Riproduce i passi del repository:
-- generazione come ``lm_eval/generation.py:74-78`` + ``lm_eval/utils.py:140-144``
-  (``SweetLogitsProcessor`` in ``logits_processor`` di ``model.generate``);
-- rilevazione come ``lm_eval/evaluator.py:130-170``: ``lm_eval.utils.calculate_entropy``,
-  spostamento ``[0] + entropy[:-1]``, ``SweetDetector.detect(tokenized_text, tokenized_prefix,
-  entropy)`` con ``SweetDetector`` costruito come in ``evaluator.py:247-251``.
-Differenze decise nell'audit: prompt chat del framework, decoding neutro con il seme del
-problema, chiave del framework (``hash_key``), n = 1.
+It reproduces the steps of the repository:
+- generation as in ``lm_eval/generation.py:74-78`` + ``lm_eval/utils.py:140-144``
+  (``SweetLogitsProcessor`` in ``logits_processor`` of ``model.generate``);
+- detection as in ``lm_eval/evaluator.py:130-170``: ``lm_eval.utils.calculate_entropy``, shift
+  ``[0] + entropy[:-1]``, ``SweetDetector.detect(tokenized_text, tokenized_prefix, entropy)`` with
+  ``SweetDetector`` built as in ``evaluator.py:247-251``.
+Differences decided in the audit: chat prompt of the framework, neutral decoding with the seed of
+the problem, key of the framework (``hash_key``), n = 1.
 """
 
 from __future__ import annotations
@@ -23,6 +23,14 @@ from typing import Any
 
 
 def main() -> int:
+    """Generates and detects with the original SWEET code and writes the JSON output.
+
+    The detected codes are the fixed ones plus the new text of each generation, with the chat
+    prompt as context when the code has messages.
+
+    Returns:
+        0.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument("--inputs", required=True)
     parser.add_argument("--out", required=True)
@@ -139,6 +147,14 @@ def main() -> int:
 
 
 def _ids(value: Any) -> list[int]:
+    """Turns a token id, a list of ids or ``None`` into a list of ids.
+
+    Args:
+        value: Token id, ids or ``None``.
+
+    Returns:
+        The ids (empty for ``None``).
+    """
     if value is None:
         return []
     if isinstance(value, int):

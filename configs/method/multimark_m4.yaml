@@ -1,0 +1,37 @@
+# Configurazione statica del metodo (SPEC §16.2; cluster_info §1). P8 (ADR-020): MultiMark con
+# messaggi di 4 bit, parity_bits = 2, matrice maxdist, B = 6 posizioni.
+# Stessa libreria di multimark in una copia separata (build/patched/multimark_p8: submodule b2b6c18
+# più patches/multimark_p8, identica a 3ffc8ff; scripts/apply_patches.sh multimark_p8). Adapter
+# src/bench/methods/adapters/multimark_p8.py: chiave, messaggio (ultime 4 cifre di quello di
+# multimark) ed esche con i semi di multimark. In methods_catalog, mai nella lista `methods` di
+# default.
+name: multimark_m4
+env: posthoc
+family: post_hoc
+submodule: third_party/multimark
+patched_dir: build/patched/multimark_p8
+worker_timeout_s: 18000        # 5 h: sotto il limite di 7 h delle partizioni GPU (cluster_info §1)
+# Il pacchetto `multimark` è alla radice della copia: PYTHONPATH = build/patched/multimark_p8.
+patched_subdir: ""
+supported_languages: [python]
+# Profilo di multimark con la matrice della lunghezza: è MultimarkM4Adapter.PROFILE
+# (tests/unit/test_p8_adapters.py lo verifica). message_bits = 4, parity_bits = 2 e
+# registry_seed li aggiunge l'adapter.
+default_hparams:
+  t: 2                              # P8: fissato (decisione del 10 dicembre 2026)
+  linking: function_channel
+  mask: "on"
+  canonical: kind
+  names.variant: V2
+  names.proposer: static            # P8: fissato (niente proponente neurale)
+  names.include_params: false       # decisione C
+  channels: extended
+  names.module_level: true          # decisione O, chiusa con true (v1.3.1)
+  code.matrix: maxdist              # P8: fissata per la lunghezza
+  names.single_letter: exclude      # decisione R in P5
+  names.bits_per_name: 1            # MD27 (libreria a4e6972): 2 solo nell'ablazione
+  canonical.same_kind: "off"        # MD28 (libreria a4e6972): binding_order solo nell'ablazione
+  canonical.natural_forms: "off"    # MD29 (libreria 0664817): off, const_left, const_left_zero
+  names.suffix_by_type: "off"       # MD30 (libreria 0664817): off, on
+  voting: simple
+  channel_weights: null

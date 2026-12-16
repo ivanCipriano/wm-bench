@@ -1,0 +1,1601 @@
+srun: job 832196 queued and waiting for resources
+srun: job 832196 has been allocated resources
+# P7.b inspect breaks 2026-12-03T11:31:14+01:00 tnode01 HEAD 2c01e7064cf1 dirty=0
+## pytest tests/unit/test_p7b_inspect_breaks.py
+..                                                                       [100%]
+2 passed in 1.76s
+## pytest exit 0
+## scripts/p7b_inspect_breaks.py
+# P7.b inspection of two breaks  HEAD 2c01e7064cf1 dirty=0  (read only)
+# 1. L2 codenet/p03157: original 43852adb6c51 and its marked versions (P7.b v1)
+     --- original 43852adb6c514dcda8400ef20658b903:
+       1 | import sys
+       2 | import collections
+       3 | 
+       4 | input_methods=['clipboard','file','key']
+       5 | using_method=0
+       6 | input_method=input_methods[using_method]
+       7 | 
+       8 | tin=lambda : map(int, input().split())
+       9 | lin=lambda : list(tin())
+      10 | mod=1000000007
+      11 | 
+      12 | #+++++
+      13 | 
+      14 | def check_path(mp, is_archive, wi, hi):
+      15 | 	w = len(mp[0])
+      16 | 	h = len(mp)
+      17 | 	nb = 0
+      18 | 	nw = 0
+      19 | 	qq=collections.deque()
+      20 | 	st_color = mp[hi][wi]
+      21 | 	nb+=1
+      22 | 	qq.append((wi, hi, st_color))
+      23 | 	is_archive[hi][wi] = 1
+      24 | 	while qq:
+      25 | 		pw, ph, pc = qq.popleft()
+      26 | 		for dw, dh in ((1,0), (-1,0), (0,1),(0,-1)):
+      27 | 			if pw+dw<0 or pw+dw>=w or ph+dh < 0 or ph+dh >= h:
+      28 | 				continue
+      29 | 			if is_archive[ph+dh][pw+dw]>0:
+      30 | 				continue
+      31 | 			if mp[ph+dh][pw+dw]==pc:
+      32 | 				continue
+      33 | 			nc = mp[ph+dh][pw+dw]
+      34 | 			if nc == st_color:
+      35 | 				nb += 1
+      36 | 			else:
+      37 | 				nw += 1
+      38 | 			
+      39 | 			qq.append((pw+dw, ph+dh, nc))
+      40 | 			is_archive[ph+dh][pw+dw]=1
+      41 | 	
+      42 | 	return nb*nw
+      43 | 
+      44 | def main():
+      45 | 	#a = int(input())
+      46 | 	h, w = tin()
+      47 | 	#s = input()
+      48 | 	mp = [input() for _ in range(h)]
+      49 | 	is_archive = [[-1]*w for _ in range(h)]
+      50 | 	ret = 0
+      51 | 	for wi in range(w):
+      52 | 		for hi in range(h):
+      53 | 			if is_archive[hi][wi] != -1:
+      54 | 				continue
+      55 | 			nn = check_path(mp, is_archive, wi, hi)
+      56 | 			ret += nn
+      57 | 	print(ret)
+      58 | 			
+      59 | 	
+      60 | 	
+      61 | #+++++
+      62 | isTest=False
+      63 | 
+      64 | def pa(v):
+      65 | 	if isTest:
+      66 | 		print(v)
+      67 | 		
+      68 | def input_clipboard():
+      69 | 	import clipboard
+      70 | 	input_text=clipboard.get()
+      71 | 	input_l=input_text.splitlines()
+      72 | 	for l in input_l:
+      73 | 		yield l
+      74 | 
+      75 | if __name__ == "__main__":
+      76 | 	if sys.platform =='ios':
+      77 | 		if input_method==input_methods[0]:
+      78 | 			ic=input_clipboard()
+      79 | 			input = lambda : ic.__next__()
+      80 | 		elif input_method==input_methods[1]:
+      81 | 			sys.stdin=open('inputFile.txt')
+      82 | 		else:
+      83 | 			pass
+      84 | 		isTest=True
+      85 | 	else:
+      86 | 		pass
+      87 | 		#input = sys.stdin.readline
+      88 | 			
+      89 | 	ret = main()
+      90 | 	if ret is not None:
+      91 | 		print(ret)
+
+  mcss/main (1d3087c73439) model qwen25_coder_7b: marked b4f9d5bf80212c8b15d7c8cfb39874cb  embed OK reason None  n_sites 92  exec RUNTIME_ERROR
+     detection sites: [['', 0, 'names', 0, 1, 0], ['', 0, 'names_b1', 0, 1, 1], ['', 0, 'names', 1, 0, 0], ['', 0, 'names_b1', 1, 0, 0], ['', 0, 'names', 2, 1, 0], ['', 0, 'names_b1', 2, 1, 1], ['', 0, 'names', 3, 3, 1], ['', 0, 'names_b1', 3, 3, 1], ['', 0, 'names', 4, 0, 0], ['', 0, 'names_b1', 4, 0, 0], ['', 0, 'names', 5, 3, 1], ['', 0, 'names_b1', 5, 3, 1], ['check_path', 4, 'names', 0, 3, 1], ['check_path', 4, 'names_b1', 0, 3, 1], ['check_path', 4, 'names', 1, 2, 1], ['check_path', 4, 'names_b1', 1, 2, 0], ['check_path', 4, 'names', 2, 1, 0], ['check_path', 4, 'names_b1', 2, 1, 1], ['check_path', 4, 'names', 3, 0, 0], ['check_path', 4, 'names_b1', 3, 0, 0], ['check_path', 4, 'names', 4, 0, 0], ['check_path', 4, 'names_b1', 4, 0, 0], ['check_path', 4, 'names', 5, 3, 1], ['check_path', 4, 'names_b1', 5, 3, 1], ['check_path', 4, 'names', 6, 0, 0], ['check_path', 4, 'names_b1', 6, 0, 0], ['check_path', 4, 'names', 7, 1, 0], ['check_path', 4, 'names_b1', 7, 1, 1], ['check_path', 4, 'names', 8, 1, 0], ['check_path', 4, 'names_b1', 8, 1, 1], ['check_path', 4, 'names', 9, 1, 0], ['check_path', 4, 'names_b1', 9, 1, 1], ['check_path', 4, 'names', 10, 1, 0], ['check_path', 4, 'names_b1', 10, 1, 1], ['check_path', 4, 'names', 11, 2, 1], ['check_path', 4, 'names_b1', 11, 2, 0], ['check_path', 4, 'names', 12, 1, 0], ['check_path', 4, 'names_b1', 12, 1, 1], ['check_path', 4, 'names', 13, 2, 1], ['check_path', 4, 'names_b1', 13, 2, 0], ['check_path', 4, 'names', 14, 1, 0], ['check_path', 4, 'names_b1', 14, 1, 1], ['check_path', 4, 'names', 15, 3, 1], ['check_path', 4, 'names_b1', 15, 3, 1], ['main', 0, 'names', 0, 1, 0], ['main', 0, 'names_b1', 0, 1, 1], ['main', 0, 'names', 1, 1, 0], ['main', 0, 'names_b1', 1, 1, 1], ['main', 0, 'names', 2, 0, 0], ['main', 0, 'names_b1', 2, 0, 0], ['main', 0, 'names', 3, 0, 0], ['main', 0, 'names_b1', 3, 0, 0], ['main', 0, 'names', 4, 0, 0], ['main', 0, 'names_b1', 4, 0, 0], ['main', 0, 'names', 5, 1, 0], ['main', 0, 'names_b1', 5, 1, 1], ['main', 0, 'names', 6, 3, 1], ['main', 0, 'names_b1', 6, 3, 1], ['main', 0, 'names', 7, 1, 0], ['main', 0, 'names_b1', 7, 1, 1], ['', 0, 'names', 6, 1, 0], ['', 0, 'names_b1', 6, 1, 1], ['pa', 1, 'names', 0, 2, 1], ['pa', 1, 'names_b1', 0, 2, 0], ['input_clipboard', 0, 'names', 0, 0, 0], ['input_clipboard', 0, 'names_b1', 0, 0, 0], ['input_clipboard', 0, 'names', 1, 2, 1], ['input_clipboard', 0, 'names_b1', 1, 2, 0], ['', 0, 'names', 7, 1, 0], ['', 0, 'names_b1', 7, 1, 1], ['', 0, 'names', 8, 0, 0], ['', 0, 'names_b1', 8, 0, 0], ['', 0, 'names', 9, 1, 0], ['', 0, 'names_b1', 9, 1, 1], ['check_path', 4, 'aug_assign', 0, 1, 1], ['check_path', 4, 'compare_dir', 0, 0, 0], ['check_path', 4, 'compare_dir', 1, 1, 1], ['check_path', 4, 'compare_dir', 2, 0, 0], ['check_path', 4, 'compare_dir', 3, 1, 1], ['check_path', 4, 'compare_dir', 4, 1, 1], ['check_path', 4, 'equality_dir', 0, 0, 0], ['check_path', 4, 'equality_dir', 1, 0, 0], ['check_path', 4, 'aug_assign', 1, 1, 1], ['check_path', 4, 'aug_assign', 2, 0, 0], ['main', 0, 'list_comp', 0, 1, 1], ['main', 0, 'list_comp', 1, 0, 0], ['main', 0, 'equality_dir', 0, 1, 1], ['', 0, 'equality_dir', 0, 0, 0], ['', 0, 'equality_dir', 1, 1, 1], ['', 0, 'equality_dir', 2, 1, 1], ['', 0, 'equality_dir', 3, 0, 0], ['', 0, 'none_check', 0, 1, 1]]
+     check_renaming: ok True  violations []  pairs 95  unpaired original 1 marked 1  error None
+     | --- original
+     | +++ marked
+     | @@ -3,9 +3,9 @@
+     |  
+     | -input_methods=['clipboard','file','key']
+     | +inputMethods=['clipboard','file','key']
+     |  using_method=0
+     | -input_method=input_methods[using_method]
+     | +inputMethod=inputMethods[using_method]
+     |  
+     | -tin=lambda : map(int, input().split())
+     | -lin=lambda : list(tin())
+     | -mod=1000000007
+     | +TIN_VAL=lambda : map(int, input_val().split())
+     | +lin_val=lambda : list(TIN_VAL())
+     | +MOD_COUNT=1000000007
+     |  
+     | @@ -13,31 +13,31 @@
+     |  
+     | -def check_path(mp, is_archive, wi, hi):
+     | -	w = len(mp[0])
+     | -	h = len(mp)
+     | -	nb = 0
+     | -	nw = 0
+     | -	qq=collections.deque()
+     | -	st_color = mp[hi][wi]
+     | -	nb+=1
+     | -	qq.append((wi, hi, st_color))
+     | -	is_archive[hi][wi] = 1
+     | -	while qq:
+     | -		pw, ph, pc = qq.popleft()
+     | -		for dw, dh in ((1,0), (-1,0), (0,1),(0,-1)):
+     | -			if pw+dw<0 or pw+dw>=w or ph+dh < 0 or ph+dh >= h:
+     | +def check_path(MP_VAL, IsArchive, wiVal, hi_val):
+     | +	w_val = len(MP_VAL[0])
+     | +	H_VAL = len(MP_VAL)
+     | +	nb_count = 0
+     | +	nwCount = 0
+     | +	qqVal=collections.deque()
+     | +	stColor = MP_VAL[hi_val][wiVal]
+     | +	nb_count+=1
+     | +	qqVal.append((wiVal, hi_val, stColor))
+     | +	IsArchive[hi_val][wiVal] = 1
+     | +	while qqVal:
+     | +		pwVal, PhVal, pcVal = qqVal.popleft()
+     | +		for DwVal, dhVal in ((1,0), (-1,0), (0,1),(0,-1)):
+     | +			if 0>pwVal+DwVal or pwVal+DwVal>=w_val or 0 > PhVal+dhVal or PhVal+dhVal >= H_VAL:
+     |  				continue
+     | -			if is_archive[ph+dh][pw+dw]>0:
+     | +			if IsArchive[PhVal+dhVal][pwVal+DwVal]>0:
+     |  				continue
+     | -			if mp[ph+dh][pw+dw]==pc:
+     | +			if pcVal==MP_VAL[PhVal+dhVal][pwVal+DwVal]:
+     |  				continue
+     | -			nc = mp[ph+dh][pw+dw]
+     | -			if nc == st_color:
+     | -				nb += 1
+     | +			NC_VAL = MP_VAL[PhVal+dhVal][pwVal+DwVal]
+     | +			if NC_VAL == stColor:
+     | +				nb_count += 1
+     |  			else:
+     | -				nw += 1
+     | +				nwCount = nwCount + 1
+     |  			
+     | -			qq.append((pw+dw, ph+dh, nc))
+     | -			is_archive[ph+dh][pw+dw]=1
+     | +			qqVal.append((pwVal+DwVal, PhVal+dhVal, NC_VAL))
+     | +			IsArchive[PhVal+dhVal][pwVal+DwVal]=1
+     |  	
+     | -	return nb*nw
+     | +	return nb_count*nwCount
+     |  
+     | @@ -45,14 +45,16 @@
+     |  	#a = int(input())
+     | -	h, w = tin()
+     | +	hVal, wVal = TIN_VAL()
+     |  	#s = input()
+     | -	mp = [input() for _ in range(h)]
+     | -	is_archive = [[-1]*w for _ in range(h)]
+     | -	ret = 0
+     | -	for wi in range(w):
+     | -		for hi in range(h):
+     | -			if is_archive[hi][wi] != -1:
+     | +	mp_list = [input_val() for _ in range(hVal)]
+     | +	is_archive = []
+     | +	for _ in range(hVal):
+     | +		is_archive.append([-1]*wVal)
+     | +	ret_count = 0
+     | +	for wiVal in range(wVal):
+     | +		for HI_VAL in range(hVal):
+     | +			if -1 != is_archive[HI_VAL][wiVal]:
+     |  				continue
+     | -			nn = check_path(mp, is_archive, wi, hi)
+     | -			ret += nn
+     | -	print(ret)
+     | +			nnVal = check_path(mp_list, is_archive, wiVal, HI_VAL)
+     | +			ret_count += nnVal
+     | +	print(ret_count)
+     |  			
+     | @@ -63,5 +65,5 @@
+     |  
+     | -def pa(v):
+     | +def pa(VVal):
+     |  	if isTest:
+     | -		print(v)
+     | +		print(VVal)
+     |  		
+     | @@ -70,12 +72,12 @@
+     |  	input_text=clipboard.get()
+     | -	input_l=input_text.splitlines()
+     | -	for l in input_l:
+     | +	InputL=input_text.splitlines()
+     | +	for l in InputL:
+     |  		yield l
+     |  
+     | -if __name__ == "__main__":
+     | +if "__main__" == __name__:
+     |  	if sys.platform =='ios':
+     | -		if input_method==input_methods[0]:
+     | -			ic=input_clipboard()
+     | -			input = lambda : ic.__next__()
+     | -		elif input_method==input_methods[1]:
+     | +		if inputMethods[0]==inputMethod:
+     | +			icVal=input_clipboard()
+     | +			input_val = lambda : icVal.__next__()
+     | +		elif inputMethod==inputMethods[1]:
+     |  			sys.stdin=open('inputFile.txt')
+     | @@ -88,4 +90,4 @@
+     |  			
+     | -	ret = main()
+     | -	if ret is not None:
+     | -		print(ret)
+     | +	retVal = main()
+     | +	if retVal != None:
+     | +		print(retVal)
+
+  mcss/main (1d3087c73439) model deepseek_coder_6p7b: marked b4f9d5bf80212c8b15d7c8cfb39874cb  embed OK reason None  n_sites 92  exec RUNTIME_ERROR
+     detection sites: [['', 0, 'names', 0, 2, 1], ['', 0, 'names_b1', 0, 2, 0], ['', 0, 'names', 1, 3, 1], ['', 0, 'names_b1', 1, 3, 1], ['', 0, 'names', 2, 1, 0], ['', 0, 'names_b1', 2, 1, 1], ['', 0, 'names', 3, 2, 1], ['', 0, 'names_b1', 3, 2, 0], ['', 0, 'names', 4, 3, 1], ['', 0, 'names_b1', 4, 3, 1], ['', 0, 'names', 5, 1, 0], ['', 0, 'names_b1', 5, 1, 1], ['check_path', 4, 'names', 0, 0, 0], ['check_path', 4, 'names_b1', 0, 0, 0], ['check_path', 4, 'names', 1, 3, 1], ['check_path', 4, 'names_b1', 1, 3, 1], ['check_path', 4, 'names', 2, 2, 1], ['check_path', 4, 'names_b1', 2, 2, 0], ['check_path', 4, 'names', 3, 2, 1], ['check_path', 4, 'names_b1', 3, 2, 0], ['check_path', 4, 'names', 4, 0, 0], ['check_path', 4, 'names_b1', 4, 0, 0], ['check_path', 4, 'names', 5, 2, 1], ['check_path', 4, 'names_b1', 5, 2, 0], ['check_path', 4, 'names', 6, 1, 0], ['check_path', 4, 'names_b1', 6, 1, 1], ['check_path', 4, 'names', 7, 0, 0], ['check_path', 4, 'names_b1', 7, 0, 0], ['check_path', 4, 'names', 8, 1, 0], ['check_path', 4, 'names_b1', 8, 1, 1], ['check_path', 4, 'names', 9, 3, 1], ['check_path', 4, 'names_b1', 9, 3, 1], ['check_path', 4, 'names', 10, 1, 0], ['check_path', 4, 'names_b1', 10, 1, 1], ['check_path', 4, 'names', 11, 0, 0], ['check_path', 4, 'names_b1', 11, 0, 0], ['check_path', 4, 'names', 12, 3, 1], ['check_path', 4, 'names_b1', 12, 3, 1], ['check_path', 4, 'names', 13, 1, 0], ['check_path', 4, 'names_b1', 13, 1, 1], ['check_path', 4, 'names', 14, 2, 1], ['check_path', 4, 'names_b1', 14, 2, 0], ['check_path', 4, 'names', 15, 1, 0], ['check_path', 4, 'names_b1', 15, 1, 1], ['main', 0, 'names', 0, 0, 0], ['main', 0, 'names_b1', 0, 0, 0], ['main', 0, 'names', 1, 1, 0], ['main', 0, 'names_b1', 1, 1, 1], ['main', 0, 'names', 2, 1, 0], ['main', 0, 'names_b1', 2, 1, 1], ['main', 0, 'names', 3, 3, 1], ['main', 0, 'names_b1', 3, 3, 1], ['main', 0, 'names', 4, 2, 1], ['main', 0, 'names_b1', 4, 2, 0], ['main', 0, 'names', 5, 3, 1], ['main', 0, 'names_b1', 5, 3, 1], ['main', 0, 'names', 6, 3, 1], ['main', 0, 'names_b1', 6, 3, 1], ['main', 0, 'names', 7, 2, 1], ['main', 0, 'names_b1', 7, 2, 0], ['', 0, 'names', 6, 2, 1], ['', 0, 'names_b1', 6, 2, 0], ['pa', 1, 'names', 0, 0, 0], ['pa', 1, 'names_b1', 0, 0, 0], ['input_clipboard', 0, 'names', 0, 3, 1], ['input_clipboard', 0, 'names_b1', 0, 3, 1], ['input_clipboard', 0, 'names', 1, 0, 0], ['input_clipboard', 0, 'names_b1', 1, 0, 0], ['', 0, 'names', 7, 1, 0], ['', 0, 'names_b1', 7, 1, 1], ['', 0, 'names', 8, 1, 0], ['', 0, 'names_b1', 8, 1, 1], ['', 0, 'names', 9, 1, 0], ['', 0, 'names_b1', 9, 1, 1], ['check_path', 4, 'aug_assign', 0, 0, 0], ['check_path', 4, 'compare_dir', 0, 0, 0], ['check_path', 4, 'compare_dir', 1, 0, 0], ['check_path', 4, 'compare_dir', 2, 1, 1], ['check_path', 4, 'compare_dir', 3, 1, 1], ['check_path', 4, 'compare_dir', 4, 1, 1], ['check_path', 4, 'equality_dir', 0, 0, 0], ['check_path', 4, 'equality_dir', 1, 1, 1], ['check_path', 4, 'aug_assign', 1, 0, 0], ['check_path', 4, 'aug_assign', 2, 1, 1], ['main', 0, 'list_comp', 0, 1, 1], ['main', 0, 'list_comp', 1, 1, 1], ['main', 0, 'equality_dir', 0, 0, 0], ['', 0, 'equality_dir', 0, 1, 1], ['', 0, 'equality_dir', 1, 0, 0], ['', 0, 'equality_dir', 2, 0, 0], ['', 0, 'equality_dir', 3, 1, 1], ['', 0, 'none_check', 0, 0, 0]]
+     check_renaming: ok True  violations []  pairs 119  unpaired original 0 marked 0  error None
+     | --- original
+     | +++ marked
+     | @@ -3,9 +3,9 @@
+     |  
+     | -input_methods=['clipboard','file','key']
+     | -using_method=0
+     | -input_method=input_methods[using_method]
+     | +InputMethods=['clipboard','file','key']
+     | +USING_METHOD=0
+     | +inputMethod=InputMethods[USING_METHOD]
+     |  
+     | -tin=lambda : map(int, input().split())
+     | -lin=lambda : list(tin())
+     | -mod=1000000007
+     | +TinVal=lambda : map(int, inputVal().split())
+     | +LIN_VAL=lambda : list(TinVal())
+     | +modCount=1000000007
+     |  
+     | @@ -13,31 +13,31 @@
+     |  
+     | -def check_path(mp, is_archive, wi, hi):
+     | -	w = len(mp[0])
+     | -	h = len(mp)
+     | -	nb = 0
+     | -	nw = 0
+     | -	qq=collections.deque()
+     | -	st_color = mp[hi][wi]
+     | -	nb+=1
+     | -	qq.append((wi, hi, st_color))
+     | -	is_archive[hi][wi] = 1
+     | -	while qq:
+     | -		pw, ph, pc = qq.popleft()
+     | -		for dw, dh in ((1,0), (-1,0), (0,1),(0,-1)):
+     | -			if pw+dw<0 or pw+dw>=w or ph+dh < 0 or ph+dh >= h:
+     | +def check_path(mp_val, IS_ARCHIVE, WiVal, HiVal):
+     | +	w_val = len(mp_val[0])
+     | +	HVal = len(mp_val)
+     | +	nbCount = 0
+     | +	nw_count = 0
+     | +	qqVal=collections.deque()
+     | +	ST_COLOR = mp_val[HiVal][WiVal]
+     | +	nbCount=nbCount + 1
+     | +	qqVal.append((WiVal, HiVal, ST_COLOR))
+     | +	IS_ARCHIVE[HiVal][WiVal] = 1
+     | +	while qqVal:
+     | +		pwVal, ph_val, PC_VAL = qqVal.popleft()
+     | +		for dwVal, DhVal in ((1,0), (-1,0), (0,1),(0,-1)):
+     | +			if 0>pwVal+dwVal or w_val<=pwVal+dwVal or ph_val+DhVal < 0 or ph_val+DhVal >= HVal:
+     |  				continue
+     | -			if is_archive[ph+dh][pw+dw]>0:
+     | +			if IS_ARCHIVE[ph_val+DhVal][pwVal+dwVal]>0:
+     |  				continue
+     | -			if mp[ph+dh][pw+dw]==pc:
+     | +			if PC_VAL==mp_val[ph_val+DhVal][pwVal+dwVal]:
+     |  				continue
+     | -			nc = mp[ph+dh][pw+dw]
+     | -			if nc == st_color:
+     | -				nb += 1
+     | +			ncVal = mp_val[ph_val+DhVal][pwVal+dwVal]
+     | +			if ncVal == ST_COLOR:
+     | +				nbCount = nbCount + 1
+     |  			else:
+     | -				nw += 1
+     | +				nw_count += 1
+     |  			
+     | -			qq.append((pw+dw, ph+dh, nc))
+     | -			is_archive[ph+dh][pw+dw]=1
+     | +			qqVal.append((pwVal+dwVal, ph_val+DhVal, ncVal))
+     | +			IS_ARCHIVE[ph_val+DhVal][pwVal+dwVal]=1
+     |  	
+     | -	return nb*nw
+     | +	return nbCount*nw_count
+     |  
+     | @@ -45,14 +45,14 @@
+     |  	#a = int(input())
+     | -	h, w = tin()
+     | +	h_val, wVal = TinVal()
+     |  	#s = input()
+     | -	mp = [input() for _ in range(h)]
+     | -	is_archive = [[-1]*w for _ in range(h)]
+     | -	ret = 0
+     | -	for wi in range(w):
+     | -		for hi in range(h):
+     | -			if is_archive[hi][wi] != -1:
+     | +	mpList = [inputVal() for _ in range(h_val)]
+     | +	IS_ARCHIVE = [[-1]*wVal for _ in range(h_val)]
+     | +	RetCount = 0
+     | +	for WI_VAL in range(wVal):
+     | +		for HI_VAL in range(h_val):
+     | +			if IS_ARCHIVE[HI_VAL][WI_VAL] != -1:
+     |  				continue
+     | -			nn = check_path(mp, is_archive, wi, hi)
+     | -			ret += nn
+     | -	print(ret)
+     | +			NnVal = check_path(mpList, IS_ARCHIVE, WI_VAL, HI_VAL)
+     | +			RetCount += NnVal
+     | +	print(RetCount)
+     |  			
+     | @@ -61,7 +61,7 @@
+     |  #+++++
+     | -isTest=False
+     | +IsTest=False
+     |  
+     | -def pa(v):
+     | -	if isTest:
+     | -		print(v)
+     | +def pa(v_val):
+     | +	if IsTest:
+     | +		print(v_val)
+     |  		
+     | @@ -69,4 +69,4 @@
+     |  	import clipboard
+     | -	input_text=clipboard.get()
+     | -	input_l=input_text.splitlines()
+     | +	INPUT_TEXT=clipboard.get()
+     | +	input_l=INPUT_TEXT.splitlines()
+     |  	for l in input_l:
+     | @@ -75,7 +75,7 @@
+     |  if __name__ == "__main__":
+     | -	if sys.platform =='ios':
+     | -		if input_method==input_methods[0]:
+     | -			ic=input_clipboard()
+     | -			input = lambda : ic.__next__()
+     | -		elif input_method==input_methods[1]:
+     | +	if 'ios' ==sys.platform:
+     | +		if inputMethod==InputMethods[0]:
+     | +			icVal=input_clipboard()
+     | +			inputVal = lambda : icVal.__next__()
+     | +		elif InputMethods[1]==inputMethod:
+     |  			sys.stdin=open('inputFile.txt')
+     | @@ -83,3 +83,3 @@
+     |  			pass
+     | -		isTest=True
+     | +		IsTest=True
+     |  	else:
+     | @@ -88,4 +88,4 @@
+     |  			
+     | -	ret = main()
+     | -	if ret is not None:
+     | -		print(ret)
+     | +	retVal = main()
+     | +	if retVal is not None:
+     | +		print(retVal)
+
+  multimark/prudent (e52b040770df) model qwen25_coder_7b: marked c6287aab02ea4a5dc3d08dc5ddf223da  embed OK reason None  n_sites 79  exec RUNTIME_ERROR
+     detection sites: [['check_path', 4, 'aug_assign', 0, 0, 1], ['check_path', 4, 'aug_assign', 1, 0, 1], ['check_path', 4, 'aug_assign', 2, 0, 1], ['check_path', 4, 'compare_dir', 0, 1, 1], ['check_path', 4, 'compare_dir', 1, 0, 1], ['check_path', 4, 'compare_dir', 2, 0, 1], ['check_path', 4, 'compare_dir', 3, 1, 1], ['check_path', 4, 'compare_dir', 4, 1, 0], ['check_path', 4, 'equality_dir', 0, 1, 0], ['check_path', 4, 'else_return', 0, 1, 1], ['main', 0, 'equality_dir', 0, 0, 1], ['main', 0, 'list_comp', 0, 0, 0], ['main', 0, 'list_comp', 1, 0, 1], ['main', 0, 'range_zero', 0, 1, 0], ['main', 0, 'range_zero', 1, 1, 0], ['main', 0, 'range_zero', 2, 0, 0], ['main', 0, 'range_zero', 3, 1, 1], ['main', 0, 'else_return', 0, 1, 1], ['', 0, 'equality_dir', 0, 1, 0], ['', 0, 'equality_dir', 1, 0, 1], ['', 0, 'equality_dir', 2, 0, 1], ['', 0, 'equality_dir', 3, 1, 0], ['', 0, 'none_check', 0, 0, 1], ['check_path', 4, 'names', 0, 3, 1], ['check_path', 4, 'names_b1', 0, 3, 1], ['check_path', 4, 'names', 1, 3, 1], ['check_path', 4, 'names_b1', 1, 3, 1], ['check_path', 4, 'names', 2, 3, 1], ['check_path', 4, 'names_b1', 2, 3, 1], ['check_path', 4, 'names', 3, 1, 0], ['check_path', 4, 'names_b1', 3, 1, 1], ['check_path', 4, 'names', 4, 2, 1], ['check_path', 4, 'names_b1', 4, 2, 0], ['check_path', 4, 'names', 5, 0, 0], ['check_path', 4, 'names_b1', 5, 0, 0], ['check_path', 4, 'names', 6, 2, 1], ['check_path', 4, 'names_b1', 6, 2, 0], ['check_path', 4, 'names', 7, 1, 0], ['check_path', 4, 'names_b1', 7, 1, 1], ['check_path', 4, 'names', 8, 0, 0], ['check_path', 4, 'names_b1', 8, 0, 0], ['check_path', 4, 'names', 9, 1, 0], ['check_path', 4, 'names_b1', 9, 1, 1], ['main', 0, 'names', 0, 3, 1], ['main', 0, 'names_b1', 0, 3, 1], ['main', 0, 'names', 1, 0, 0], ['main', 0, 'names_b1', 1, 0, 0], ['main', 0, 'names', 2, 1, 0], ['main', 0, 'names_b1', 2, 1, 1], ['main', 0, 'names', 3, 0, 0], ['main', 0, 'names_b1', 3, 0, 0], ['main', 0, 'names', 4, 2, 1], ['main', 0, 'names_b1', 4, 2, 0], ['main', 0, 'names', 5, 0, 0], ['main', 0, 'names_b1', 5, 0, 0], ['input_clipboard', 0, 'names', 0, 0, 0], ['input_clipboard', 0, 'names_b1', 0, 0, 0], ['input_clipboard', 0, 'names', 1, 1, 0], ['input_clipboard', 0, 'names_b1', 1, 1, 1], ['', 0, 'names', 0, 2, 1], ['', 0, 'names_b1', 0, 2, 0], ['', 0, 'names', 1, 3, 1], ['', 0, 'names_b1', 1, 3, 1], ['', 0, 'names', 2, 3, 1], ['', 0, 'names_b1', 2, 3, 1], ['', 0, 'names', 3, 3, 1], ['', 0, 'names_b1', 3, 3, 1], ['', 0, 'names', 4, 2, 1], ['', 0, 'names_b1', 4, 2, 0], ['', 0, 'names', 5, 3, 1], ['', 0, 'names_b1', 5, 3, 1], ['', 0, 'names', 6, 3, 1], ['', 0, 'names_b1', 6, 3, 1], ['', 0, 'names', 7, 3, 1], ['', 0, 'names_b1', 7, 3, 1], ['', 0, 'names', 8, 1, 0], ['', 0, 'names_b1', 8, 1, 1], ['', 0, 'names', 9, 2, 1], ['', 0, 'names_b1', 9, 2, 0]]
+     check_renaming: ok True  violations []  pairs 85  unpaired original 2 marked 1  error None
+     | --- original
+     | +++ marked
+     | @@ -3,9 +3,9 @@
+     |  
+     | -input_methods=['clipboard','file','key']
+     | -using_method=0
+     | -input_method=input_methods[using_method]
+     | +input_methods_value=['clipboard','file','key']
+     | +new_using_method=0
+     | +input_method_item=input_methods_value[new_using_method]
+     |  
+     | -tin=lambda : map(int, input().split())
+     | -lin=lambda : list(tin())
+     | -mod=1000000007
+     | +tin_val=lambda : map(int, input_item().split())
+     | +lin_item=lambda : list(tin_val())
+     | +remainder=1000000007
+     |  
+     | @@ -16,28 +16,28 @@
+     |  	h = len(mp)
+     | -	nb = 0
+     | -	nw = 0
+     | -	qq=collections.deque()
+     | +	nb_list = 0
+     | +	nw_val = 0
+     | +	qq_value=collections.deque()
+     |  	st_color = mp[hi][wi]
+     | -	nb+=1
+     | -	qq.append((wi, hi, st_color))
+     | +	nb_list=nb_list + 1
+     | +	qq_value.append((wi, hi, st_color))
+     |  	is_archive[hi][wi] = 1
+     | -	while qq:
+     | -		pw, ph, pc = qq.popleft()
+     | -		for dw, dh in ((1,0), (-1,0), (0,1),(0,-1)):
+     | -			if pw+dw<0 or pw+dw>=w or ph+dh < 0 or ph+dh >= h:
+     | +	while qq_value:
+     | +		pw_item, ph, pc_value = qq_value.popleft()
+     | +		for dw_count, dh_count in ((1,0), (-1,0), (0,1),(0,-1)):
+     | +			if pw_item+dw_count<0 or w<=pw_item+dw_count or 0 > ph+dh_count or ph+dh_count >= h:
+     |  				continue
+     | -			if is_archive[ph+dh][pw+dw]>0:
+     | +			if is_archive[ph+dh_count][pw_item+dw_count]>0:
+     |  				continue
+     | -			if mp[ph+dh][pw+dw]==pc:
+     | +			if mp[ph+dh_count][pw_item+dw_count]==pc_value:
+     |  				continue
+     | -			nc = mp[ph+dh][pw+dw]
+     | +			nc = mp[ph+dh_count][pw_item+dw_count]
+     |  			if nc == st_color:
+     | -				nb += 1
+     | +				nb_list = nb_list + 1
+     |  			else:
+     | -				nw += 1
+     | +				nw_val = nw_val + 1
+     |  			
+     | -			qq.append((pw+dw, ph+dh, nc))
+     | -			is_archive[ph+dh][pw+dw]=1
+     | +			qq_value.append((pw_item+dw_count, ph+dh_count, nc))
+     | +			is_archive[ph+dh_count][pw_item+dw_count]=1
+     |  	
+     | -	return nb*nw
+     | +	return nb_list*nw_val
+     |  
+     | @@ -45,13 +45,17 @@
+     |  	#a = int(input())
+     | -	h, w = tin()
+     | +	h, w = tin_val()
+     |  	#s = input()
+     | -	mp = [input() for _ in range(h)]
+     | -	is_archive = [[-1]*w for _ in range(h)]
+     | +	mp_list = []
+     | +	for _ in range(h):
+     | +		mp_list.append(input_item())
+     | +	is_archive_list = []
+     | +	for _ in range(h):
+     | +		is_archive_list.append([-1]*w)
+     |  	ret = 0
+     | -	for wi in range(w):
+     | -		for hi in range(h):
+     | -			if is_archive[hi][wi] != -1:
+     | +	for wi in range(0, w):
+     | +		for hi_value in range(h):
+     | +			if is_archive_list[hi_value][wi] != -1:
+     |  				continue
+     | -			nn = check_path(mp, is_archive, wi, hi)
+     | -			ret += nn
+     | +			nn_item = check_path(mp_list, is_archive_list, wi, hi_value)
+     | +			ret += nn_item
+     |  	print(ret)
+     | @@ -61,6 +65,6 @@
+     |  #+++++
+     | -isTest=False
+     | +is_test_value=False
+     |  
+     |  def pa(v):
+     | -	if isTest:
+     | +	if is_test_value:
+     |  		print(v)
+     | @@ -69,4 +73,4 @@
+     |  	import clipboard
+     | -	input_text=clipboard.get()
+     | -	input_l=input_text.splitlines()
+     | +	input_text_val=clipboard.get()
+     | +	input_l=input_text_val.splitlines()
+     |  	for l in input_l:
+     | @@ -75,7 +79,7 @@
+     |  if __name__ == "__main__":
+     | -	if sys.platform =='ios':
+     | -		if input_method==input_methods[0]:
+     | -			ic=input_clipboard()
+     | -			input = lambda : ic.__next__()
+     | -		elif input_method==input_methods[1]:
+     | +	if 'ios' ==sys.platform:
+     | +		if input_method_item==input_methods_value[0]:
+     | +			cur_ic=input_clipboard()
+     | +			input_item = lambda : cur_ic.__next__()
+     | +		elif input_methods_value[1]==input_method_item:
+     |  			sys.stdin=open('inputFile.txt')
+     | @@ -83,3 +87,3 @@
+     |  			pass
+     | -		isTest=True
+     | +		is_test_value=True
+     |  	else:
+     | @@ -88,4 +92,4 @@
+     |  			
+     | -	ret = main()
+     | -	if ret is not None:
+     | -		print(ret)
+     | +	ret_item = main()
+     | +	if ret_item is not None:
+     | +		print(ret_item)
+
+  multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: marked c6a1ff0bd2022fe0c5f92774ae79eb81  embed OK reason None  n_sites 98  exec RUNTIME_ERROR
+     detection sites: [['check_path', 4, 'aug_assign', 0, 0, 1], ['check_path', 4, 'aug_assign', 1, 0, 1], ['check_path', 4, 'aug_assign', 2, 0, 1], ['check_path', 4, 'compare_dir', 0, 1, 1], ['check_path', 4, 'compare_dir', 1, 0, 1], ['check_path', 4, 'compare_dir', 2, 0, 1], ['check_path', 4, 'compare_dir', 3, 1, 1], ['check_path', 4, 'compare_dir', 4, 1, 0], ['check_path', 4, 'equality_dir', 0, 1, 0], ['check_path', 4, 'equality_dir', 1, 0, 1], ['check_path', 4, 'else_return', 0, 1, 1], ['main', 0, 'equality_dir', 0, 0, 1], ['main', 0, 'list_comp', 0, 0, 0], ['main', 0, 'list_comp', 1, 0, 1], ['main', 0, 'range_zero', 0, 1, 0], ['main', 0, 'range_zero', 1, 1, 0], ['main', 0, 'range_zero', 2, 0, 0], ['main', 0, 'range_zero', 3, 1, 1], ['main', 0, 'else_return', 0, 1, 1], ['', 0, 'equality_dir', 0, 1, 0], ['', 0, 'equality_dir', 1, 0, 1], ['', 0, 'equality_dir', 2, 0, 1], ['', 0, 'equality_dir', 3, 1, 0], ['', 0, 'none_check', 0, 0, 1], ['check_path', 4, 'names', 0, 3, 1], ['check_path', 4, 'names_b1', 0, 3, 1], ['check_path', 4, 'names', 1, 3, 1], ['check_path', 4, 'names_b1', 1, 3, 1], ['check_path', 4, 'names', 2, 3, 1], ['check_path', 4, 'names_b1', 2, 3, 1], ['check_path', 4, 'names', 3, 1, 0], ['check_path', 4, 'names_b1', 3, 1, 1], ['check_path', 4, 'names', 4, 2, 1], ['check_path', 4, 'names_b1', 4, 2, 0], ['check_path', 4, 'names', 5, 0, 0], ['check_path', 4, 'names_b1', 5, 0, 0], ['check_path', 4, 'names', 6, 2, 1], ['check_path', 4, 'names_b1', 6, 2, 0], ['check_path', 4, 'names', 7, 1, 0], ['check_path', 4, 'names_b1', 7, 1, 1], ['check_path', 4, 'names', 8, 0, 0], ['check_path', 4, 'names_b1', 8, 0, 0], ['check_path', 4, 'names', 9, 1, 0], ['check_path', 4, 'names_b1', 9, 1, 1], ['check_path', 4, 'names', 10, 1, 0], ['check_path', 4, 'names_b1', 10, 1, 1], ['check_path', 4, 'names', 11, 2, 1], ['check_path', 4, 'names_b1', 11, 2, 0], ['check_path', 4, 'names', 12, 3, 1], ['check_path', 4, 'names_b1', 12, 3, 1], ['check_path', 4, 'names', 13, 3, 1], ['check_path', 4, 'names_b1', 13, 3, 1], ['check_path', 4, 'names', 14, 3, 1], ['check_path', 4, 'names_b1', 14, 3, 1], ['check_path', 4, 'names', 15, 2, 1], ['check_path', 4, 'names_b1', 15, 2, 0], ['main', 0, 'names', 0, 3, 1], ['main', 0, 'names_b1', 0, 3, 1], ['main', 0, 'names', 1, 0, 0], ['main', 0, 'names_b1', 1, 0, 0], ['main', 0, 'names', 2, 1, 0], ['main', 0, 'names_b1', 2, 1, 1], ['main', 0, 'names', 3, 0, 0], ['main', 0, 'names_b1', 3, 0, 0], ['main', 0, 'names', 4, 2, 1], ['main', 0, 'names_b1', 4, 2, 0], ['main', 0, 'names', 5, 0, 0], ['main', 0, 'names_b1', 5, 0, 0], ['main', 0, 'names', 6, 2, 1], ['main', 0, 'names_b1', 6, 2, 0], ['main', 0, 'names', 7, 3, 1], ['main', 0, 'names_b1', 7, 3, 1], ['pa', 1, 'names', 0, 2, 1], ['pa', 1, 'names_b1', 0, 2, 0], ['input_clipboard', 0, 'names', 0, 0, 0], ['input_clipboard', 0, 'names_b1', 0, 0, 0], ['input_clipboard', 0, 'names', 1, 1, 0], ['input_clipboard', 0, 'names_b1', 1, 1, 1], ['', 0, 'names', 0, 2, 1], ['', 0, 'names_b1', 0, 2, 0], ['', 0, 'names', 1, 3, 1], ['', 0, 'names_b1', 1, 3, 1], ['', 0, 'names', 2, 3, 1], ['', 0, 'names_b1', 2, 3, 1], ['', 0, 'names', 3, 3, 1], ['', 0, 'names_b1', 3, 3, 1], ['', 0, 'names', 4, 2, 1], ['', 0, 'names_b1', 4, 2, 0], ['', 0, 'names', 5, 3, 1], ['', 0, 'names_b1', 5, 3, 1], ['', 0, 'names', 6, 3, 1], ['', 0, 'names_b1', 6, 3, 1], ['', 0, 'names', 7, 3, 1], ['', 0, 'names_b1', 7, 3, 1], ['', 0, 'names', 8, 1, 0], ['', 0, 'names_b1', 8, 1, 1], ['', 0, 'names', 9, 2, 1], ['', 0, 'names_b1', 9, 2, 0]]
+     check_renaming: ok True  violations []  pairs 85  unpaired original 2 marked 1  error None
+     | --- original
+     | +++ marked
+     | @@ -3,9 +3,9 @@
+     |  
+     | -input_methods=['clipboard','file','key']
+     | -using_method=0
+     | -input_method=input_methods[using_method]
+     | +input_methods_value=['clipboard','file','key']
+     | +new_using_method=0
+     | +input_method_item=input_methods_value[new_using_method]
+     |  
+     | -tin=lambda : map(int, input().split())
+     | -lin=lambda : list(tin())
+     | -mod=1000000007
+     | +tin_val=lambda : map(int, input_item().split())
+     | +lin_item=lambda : list(tin_val())
+     | +remainder=1000000007
+     |  
+     | @@ -13,31 +13,31 @@
+     |  
+     | -def check_path(mp, is_archive, wi, hi):
+     | -	w = len(mp[0])
+     | -	h = len(mp)
+     | +def check_path(mp_list, is_archive_value, wi_value, hi):
+     | +	w = len(mp_list[0])
+     | +	heap = len(mp_list)
+     |  	nb = 0
+     | -	nw = 0
+     | -	qq=collections.deque()
+     | -	st_color = mp[hi][wi]
+     | -	nb+=1
+     | -	qq.append((wi, hi, st_color))
+     | -	is_archive[hi][wi] = 1
+     | -	while qq:
+     | -		pw, ph, pc = qq.popleft()
+     | -		for dw, dh in ((1,0), (-1,0), (0,1),(0,-1)):
+     | -			if pw+dw<0 or pw+dw>=w or ph+dh < 0 or ph+dh >= h:
+     | +	nw_value = 0
+     | +	qq_list=collections.deque()
+     | +	st_color = mp_list[hi][wi_value]
+     | +	nb=nb + 1
+     | +	qq_list.append((wi_value, hi, st_color))
+     | +	is_archive_value[hi][wi_value] = 1
+     | +	while qq_list:
+     | +		new_pw, cur_ph, pc_tmp = qq_list.popleft()
+     | +		for dw_value, dh_item in ((1,0), (-1,0), (0,1),(0,-1)):
+     | +			if new_pw+dw_value<0 or w<=new_pw+dw_value or 0 > cur_ph+dh_item or cur_ph+dh_item >= heap:
+     |  				continue
+     | -			if is_archive[ph+dh][pw+dw]>0:
+     | +			if is_archive_value[cur_ph+dh_item][new_pw+dw_value]>0:
+     |  				continue
+     | -			if mp[ph+dh][pw+dw]==pc:
+     | +			if mp_list[cur_ph+dh_item][new_pw+dw_value]==pc_tmp:
+     |  				continue
+     | -			nc = mp[ph+dh][pw+dw]
+     | -			if nc == st_color:
+     | -				nb += 1
+     | +			nc_val = mp_list[cur_ph+dh_item][new_pw+dw_value]
+     | +			if st_color == nc_val:
+     | +				nb = nb + 1
+     |  			else:
+     | -				nw += 1
+     | +				nw_value = nw_value + 1
+     |  			
+     | -			qq.append((pw+dw, ph+dh, nc))
+     | -			is_archive[ph+dh][pw+dw]=1
+     | +			qq_list.append((new_pw+dw_value, cur_ph+dh_item, nc_val))
+     | +			is_archive_value[cur_ph+dh_item][new_pw+dw_value]=1
+     |  	
+     | -	return nb*nw
+     | +	return nb*nw_value
+     |  
+     | @@ -45,14 +45,18 @@
+     |  	#a = int(input())
+     | -	h, w = tin()
+     | +	height, weight = tin_val()
+     |  	#s = input()
+     | -	mp = [input() for _ in range(h)]
+     | -	is_archive = [[-1]*w for _ in range(h)]
+     | -	ret = 0
+     | -	for wi in range(w):
+     | -		for hi in range(h):
+     | -			if is_archive[hi][wi] != -1:
+     | +	mp_item = []
+     | +	for _ in range(height):
+     | +		mp_item.append(input_item())
+     | +	is_archive_list = []
+     | +	for _ in range(height):
+     | +		is_archive_list.append([-1]*weight)
+     | +	ret_item = 0
+     | +	for wi in range(0, weight):
+     | +		for hi_value in range(height):
+     | +			if is_archive_list[hi_value][wi] != -1:
+     |  				continue
+     | -			nn = check_path(mp, is_archive, wi, hi)
+     | -			ret += nn
+     | -	print(ret)
+     | +			nn_value = check_path(mp_item, is_archive_list, wi, hi_value)
+     | +			ret_item += nn_value
+     | +	print(ret_item)
+     |  			
+     | @@ -61,7 +65,7 @@
+     |  #+++++
+     | -isTest=False
+     | +is_test_value=False
+     |  
+     | -def pa(v):
+     | -	if isTest:
+     | -		print(v)
+     | +def pa(target_node):
+     | +	if is_test_value:
+     | +		print(target_node)
+     |  		
+     | @@ -69,4 +73,4 @@
+     |  	import clipboard
+     | -	input_text=clipboard.get()
+     | -	input_l=input_text.splitlines()
+     | +	input_text_val=clipboard.get()
+     | +	input_l=input_text_val.splitlines()
+     |  	for l in input_l:
+     | @@ -75,7 +79,7 @@
+     |  if __name__ == "__main__":
+     | -	if sys.platform =='ios':
+     | -		if input_method==input_methods[0]:
+     | -			ic=input_clipboard()
+     | -			input = lambda : ic.__next__()
+     | -		elif input_method==input_methods[1]:
+     | +	if 'ios' ==sys.platform:
+     | +		if input_method_item==input_methods_value[0]:
+     | +			cur_ic=input_clipboard()
+     | +			input_item = lambda : cur_ic.__next__()
+     | +		elif input_methods_value[1]==input_method_item:
+     |  			sys.stdin=open('inputFile.txt')
+     | @@ -83,3 +87,3 @@
+     |  			pass
+     | -		isTest=True
+     | +		is_test_value=True
+     |  	else:
+     | @@ -88,4 +92,4 @@
+     |  			
+     | -	ret = main()
+     | -	if ret is not None:
+     | -		print(ret)
+     | +	ret_item = main()
+     | +	if ret_item is not None:
+     | +		print(ret_item)
+
+  multimark/prudent (e52b040770df) model deepseek_coder_6p7b: marked c6287aab02ea4a5dc3d08dc5ddf223da  embed OK reason None  n_sites 79  exec RUNTIME_ERROR
+     detection sites: [['check_path', 4, 'aug_assign', 0, 1, 0], ['check_path', 4, 'aug_assign', 1, 0, 1], ['check_path', 4, 'aug_assign', 2, 1, 0], ['check_path', 4, 'compare_dir', 0, 1, 1], ['check_path', 4, 'compare_dir', 1, 0, 1], ['check_path', 4, 'compare_dir', 2, 1, 0], ['check_path', 4, 'compare_dir', 3, 0, 0], ['check_path', 4, 'compare_dir', 4, 0, 1], ['check_path', 4, 'equality_dir', 0, 0, 1], ['check_path', 4, 'else_return', 0, 1, 1], ['main', 0, 'equality_dir', 0, 1, 0], ['main', 0, 'list_comp', 0, 1, 1], ['main', 0, 'list_comp', 1, 0, 1], ['main', 0, 'range_zero', 0, 0, 1], ['main', 0, 'range_zero', 1, 0, 1], ['main', 0, 'range_zero', 2, 1, 1], ['main', 0, 'range_zero', 3, 1, 1], ['main', 0, 'else_return', 0, 0, 0], ['', 0, 'equality_dir', 0, 0, 1], ['', 0, 'equality_dir', 1, 1, 0], ['', 0, 'equality_dir', 2, 1, 0], ['', 0, 'equality_dir', 3, 0, 1], ['', 0, 'none_check', 0, 0, 1], ['check_path', 4, 'names', 0, 2, 1], ['check_path', 4, 'names_b1', 0, 2, 0], ['check_path', 4, 'names', 1, 3, 1], ['check_path', 4, 'names_b1', 1, 3, 1], ['check_path', 4, 'names', 2, 0, 0], ['check_path', 4, 'names_b1', 2, 0, 0], ['check_path', 4, 'names', 3, 2, 1], ['check_path', 4, 'names_b1', 3, 2, 0], ['check_path', 4, 'names', 4, 1, 0], ['check_path', 4, 'names_b1', 4, 1, 1], ['check_path', 4, 'names', 5, 3, 1], ['check_path', 4, 'names_b1', 5, 3, 1], ['check_path', 4, 'names', 6, 2, 1], ['check_path', 4, 'names_b1', 6, 2, 0], ['check_path', 4, 'names', 7, 0, 0], ['check_path', 4, 'names_b1', 7, 0, 0], ['check_path', 4, 'names', 8, 3, 1], ['check_path', 4, 'names_b1', 8, 3, 1], ['check_path', 4, 'names', 9, 2, 1], ['check_path', 4, 'names_b1', 9, 2, 0], ['main', 0, 'names', 0, 0, 0], ['main', 0, 'names_b1', 0, 0, 0], ['main', 0, 'names', 1, 3, 1], ['main', 0, 'names_b1', 1, 3, 1], ['main', 0, 'names', 2, 3, 1], ['main', 0, 'names_b1', 2, 3, 1], ['main', 0, 'names', 3, 0, 0], ['main', 0, 'names_b1', 3, 0, 0], ['main', 0, 'names', 4, 1, 0], ['main', 0, 'names_b1', 4, 1, 1], ['main', 0, 'names', 5, 3, 1], ['main', 0, 'names_b1', 5, 3, 1], ['input_clipboard', 0, 'names', 0, 3, 1], ['input_clipboard', 0, 'names_b1', 0, 3, 1], ['input_clipboard', 0, 'names', 1, 3, 1], ['input_clipboard', 0, 'names_b1', 1, 3, 1], ['', 0, 'names', 0, 3, 1], ['', 0, 'names_b1', 0, 3, 1], ['', 0, 'names', 1, 1, 0], ['', 0, 'names_b1', 1, 1, 1], ['', 0, 'names', 2, 1, 0], ['', 0, 'names_b1', 2, 1, 1], ['', 0, 'names', 3, 2, 1], ['', 0, 'names_b1', 3, 2, 0], ['', 0, 'names', 4, 1, 0], ['', 0, 'names_b1', 4, 1, 1], ['', 0, 'names', 5, 2, 1], ['', 0, 'names_b1', 5, 2, 0], ['', 0, 'names', 6, 3, 1], ['', 0, 'names_b1', 6, 3, 1], ['', 0, 'names', 7, 0, 0], ['', 0, 'names_b1', 7, 0, 0], ['', 0, 'names', 8, 2, 1], ['', 0, 'names_b1', 8, 2, 0], ['', 0, 'names', 9, 1, 0], ['', 0, 'names_b1', 9, 1, 1]]
+     check_renaming: ok True  violations []  pairs 87  unpaired original 6 marked 6  error None
+     | --- original
+     | +++ marked
+     | @@ -5,6 +5,6 @@
+     |  using_method=0
+     | -input_method=input_methods[using_method]
+     | +input_method_val=input_methods[using_method]
+     |  
+     | -tin=lambda : map(int, input().split())
+     | -lin=lambda : list(tin())
+     | +tin=lambda : map(int, input_list().split())
+     | +lin_val=lambda : list(tin())
+     |  mod=1000000007
+     | @@ -17,27 +17,27 @@
+     |  	nb = 0
+     | -	nw = 0
+     | -	qq=collections.deque()
+     | -	st_color = mp[hi][wi]
+     | +	nw_val = 0
+     | +	qq_list=collections.deque()
+     | +	st_color_item = mp[hi][wi]
+     |  	nb+=1
+     | -	qq.append((wi, hi, st_color))
+     | +	qq_list.append((wi, hi, st_color_item))
+     |  	is_archive[hi][wi] = 1
+     | -	while qq:
+     | -		pw, ph, pc = qq.popleft()
+     | -		for dw, dh in ((1,0), (-1,0), (0,1),(0,-1)):
+     | -			if pw+dw<0 or pw+dw>=w or ph+dh < 0 or ph+dh >= h:
+     | +	while qq_list:
+     | +		new_pw, ph_item, pc_value = qq_list.popleft()
+     | +		for dw, dh_item in ((1,0), (-1,0), (0,1),(0,-1)):
+     | +			if new_pw+dw<0 or w<=new_pw+dw or ph_item+dh_item < 0 or h <= ph_item+dh_item:
+     |  				continue
+     | -			if is_archive[ph+dh][pw+dw]>0:
+     | +			if 0<is_archive[ph_item+dh_item][new_pw+dw]:
+     |  				continue
+     | -			if mp[ph+dh][pw+dw]==pc:
+     | +			if pc_value==mp[ph_item+dh_item][new_pw+dw]:
+     |  				continue
+     | -			nc = mp[ph+dh][pw+dw]
+     | -			if nc == st_color:
+     | -				nb += 1
+     | +			nc_val = mp[ph_item+dh_item][new_pw+dw]
+     | +			if nc_val == st_color_item:
+     | +				nb = nb + 1
+     |  			else:
+     | -				nw += 1
+     | +				nw_val += 1
+     |  			
+     | -			qq.append((pw+dw, ph+dh, nc))
+     | -			is_archive[ph+dh][pw+dw]=1
+     | +			qq_list.append((new_pw+dw, ph_item+dh_item, nc_val))
+     | +			is_archive[ph_item+dh_item][new_pw+dw]=1
+     |  	
+     | -	return nb*nw
+     | +	return nb*nw_val
+     |  
+     | @@ -47,12 +47,15 @@
+     |  	#s = input()
+     | -	mp = [input() for _ in range(h)]
+     | -	is_archive = [[-1]*w for _ in range(h)]
+     | -	ret = 0
+     | +	mp = [input_list() for _ in range(0, h)]
+     | +	is_archive_value = []
+     | +	for _ in range(0, h):
+     | +		is_archive_value.append([-1]*w)
+     | +	retval = 0
+     |  	for wi in range(w):
+     |  		for hi in range(h):
+     | -			if is_archive[hi][wi] != -1:
+     | +			if -1 != is_archive_value[hi][wi]:
+     |  				continue
+     | -			nn = check_path(mp, is_archive, wi, hi)
+     | -			ret += nn
+     | -	print(ret)
+     | +			else:
+     | +				nn_value = check_path(mp, is_archive_value, wi, hi)
+     | +				retval += nn_value
+     | +	print(retval)
+     |  			
+     | @@ -61,6 +64,6 @@
+     |  #+++++
+     | -isTest=False
+     | +is_test_value=False
+     |  
+     |  def pa(v):
+     | -	if isTest:
+     | +	if is_test_value:
+     |  		print(v)
+     | @@ -69,13 +72,13 @@
+     |  	import clipboard
+     | -	input_text=clipboard.get()
+     | -	input_l=input_text.splitlines()
+     | -	for l in input_l:
+     | +	input_text_count=clipboard.get()
+     | +	input_l_value=input_text_count.splitlines()
+     | +	for l in input_l_value:
+     |  		yield l
+     |  
+     | -if __name__ == "__main__":
+     | +if "__main__" == __name__:
+     |  	if sys.platform =='ios':
+     | -		if input_method==input_methods[0]:
+     | +		if input_methods[0]==input_method_val:
+     |  			ic=input_clipboard()
+     | -			input = lambda : ic.__next__()
+     | -		elif input_method==input_methods[1]:
+     | +			input_list = lambda : ic.__next__()
+     | +		elif input_method_val==input_methods[1]:
+     |  			sys.stdin=open('inputFile.txt')
+     | @@ -83,3 +86,3 @@
+     |  			pass
+     | -		isTest=True
+     | +		is_test_value=True
+     |  	else:
+
+  multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: marked c6a1ff0bd2022fe0c5f92774ae79eb81  embed OK reason None  n_sites 98  exec RUNTIME_ERROR
+     detection sites: [['check_path', 4, 'aug_assign', 0, 1, 0], ['check_path', 4, 'aug_assign', 1, 0, 1], ['check_path', 4, 'aug_assign', 2, 1, 0], ['check_path', 4, 'compare_dir', 0, 1, 1], ['check_path', 4, 'compare_dir', 1, 0, 1], ['check_path', 4, 'compare_dir', 2, 1, 0], ['check_path', 4, 'compare_dir', 3, 0, 0], ['check_path', 4, 'compare_dir', 4, 0, 1], ['check_path', 4, 'equality_dir', 0, 0, 1], ['check_path', 4, 'equality_dir', 1, 0, 1], ['check_path', 4, 'else_return', 0, 1, 1], ['main', 0, 'equality_dir', 0, 1, 0], ['main', 0, 'list_comp', 0, 1, 1], ['main', 0, 'list_comp', 1, 0, 1], ['main', 0, 'range_zero', 0, 0, 1], ['main', 0, 'range_zero', 1, 0, 1], ['main', 0, 'range_zero', 2, 1, 1], ['main', 0, 'range_zero', 3, 1, 1], ['main', 0, 'else_return', 0, 0, 0], ['', 0, 'equality_dir', 0, 0, 1], ['', 0, 'equality_dir', 1, 1, 0], ['', 0, 'equality_dir', 2, 1, 0], ['', 0, 'equality_dir', 3, 0, 1], ['', 0, 'none_check', 0, 0, 1], ['check_path', 4, 'names', 0, 2, 1], ['check_path', 4, 'names_b1', 0, 2, 0], ['check_path', 4, 'names', 1, 3, 1], ['check_path', 4, 'names_b1', 1, 3, 1], ['check_path', 4, 'names', 2, 0, 0], ['check_path', 4, 'names_b1', 2, 0, 0], ['check_path', 4, 'names', 3, 2, 1], ['check_path', 4, 'names_b1', 3, 2, 0], ['check_path', 4, 'names', 4, 1, 0], ['check_path', 4, 'names_b1', 4, 1, 1], ['check_path', 4, 'names', 5, 3, 1], ['check_path', 4, 'names_b1', 5, 3, 1], ['check_path', 4, 'names', 6, 2, 1], ['check_path', 4, 'names_b1', 6, 2, 0], ['check_path', 4, 'names', 7, 0, 0], ['check_path', 4, 'names_b1', 7, 0, 0], ['check_path', 4, 'names', 8, 3, 1], ['check_path', 4, 'names_b1', 8, 3, 1], ['check_path', 4, 'names', 9, 2, 1], ['check_path', 4, 'names_b1', 9, 2, 0], ['check_path', 4, 'names', 10, 1, 0], ['check_path', 4, 'names_b1', 10, 1, 1], ['check_path', 4, 'names', 11, 3, 1], ['check_path', 4, 'names_b1', 11, 3, 1], ['check_path', 4, 'names', 12, 1, 0], ['check_path', 4, 'names_b1', 12, 1, 1], ['check_path', 4, 'names', 13, 1, 0], ['check_path', 4, 'names_b1', 13, 1, 1], ['check_path', 4, 'names', 14, 2, 1], ['check_path', 4, 'names_b1', 14, 2, 0], ['check_path', 4, 'names', 15, 1, 0], ['check_path', 4, 'names_b1', 15, 1, 1], ['main', 0, 'names', 0, 0, 0], ['main', 0, 'names_b1', 0, 0, 0], ['main', 0, 'names', 1, 3, 1], ['main', 0, 'names_b1', 1, 3, 1], ['main', 0, 'names', 2, 3, 1], ['main', 0, 'names_b1', 2, 3, 1], ['main', 0, 'names', 3, 0, 0], ['main', 0, 'names_b1', 3, 0, 0], ['main', 0, 'names', 4, 1, 0], ['main', 0, 'names_b1', 4, 1, 1], ['main', 0, 'names', 5, 3, 1], ['main', 0, 'names_b1', 5, 3, 1], ['main', 0, 'names', 6, 0, 0], ['main', 0, 'names_b1', 6, 0, 0], ['main', 0, 'names', 7, 3, 1], ['main', 0, 'names_b1', 7, 3, 1], ['pa', 1, 'names', 0, 0, 0], ['pa', 1, 'names_b1', 0, 0, 0], ['input_clipboard', 0, 'names', 0, 3, 1], ['input_clipboard', 0, 'names_b1', 0, 3, 1], ['input_clipboard', 0, 'names', 1, 3, 1], ['input_clipboard', 0, 'names_b1', 1, 3, 1], ['', 0, 'names', 0, 3, 1], ['', 0, 'names_b1', 0, 3, 1], ['', 0, 'names', 1, 1, 0], ['', 0, 'names_b1', 1, 1, 1], ['', 0, 'names', 2, 1, 0], ['', 0, 'names_b1', 2, 1, 1], ['', 0, 'names', 3, 2, 1], ['', 0, 'names_b1', 3, 2, 0], ['', 0, 'names', 4, 1, 0], ['', 0, 'names_b1', 4, 1, 1], ['', 0, 'names', 5, 2, 1], ['', 0, 'names_b1', 5, 2, 0], ['', 0, 'names', 6, 3, 1], ['', 0, 'names_b1', 6, 3, 1], ['', 0, 'names', 7, 0, 0], ['', 0, 'names_b1', 7, 0, 0], ['', 0, 'names', 8, 2, 1], ['', 0, 'names_b1', 8, 2, 0], ['', 0, 'names', 9, 1, 0], ['', 0, 'names_b1', 9, 1, 1]]
+     check_renaming: ok True  violations []  pairs 87  unpaired original 6 marked 6  error None
+     | --- original
+     | +++ marked
+     | @@ -5,6 +5,6 @@
+     |  using_method=0
+     | -input_method=input_methods[using_method]
+     | +input_method_val=input_methods[using_method]
+     |  
+     | -tin=lambda : map(int, input().split())
+     | -lin=lambda : list(tin())
+     | +tin=lambda : map(int, input_list().split())
+     | +lin_val=lambda : list(tin())
+     |  mod=1000000007
+     | @@ -13,24 +13,24 @@
+     |  
+     | -def check_path(mp, is_archive, wi, hi):
+     | -	w = len(mp[0])
+     | -	h = len(mp)
+     | +def check_path(mp_count, is_archive_value, wi, hi_value):
+     | +	width = len(mp_count[0])
+     | +	height = len(mp_count)
+     |  	nb = 0
+     |  	nw = 0
+     | -	qq=collections.deque()
+     | -	st_color = mp[hi][wi]
+     | +	qq_value=collections.deque()
+     | +	st_color_item = mp_count[hi_value][wi]
+     |  	nb+=1
+     | -	qq.append((wi, hi, st_color))
+     | -	is_archive[hi][wi] = 1
+     | -	while qq:
+     | -		pw, ph, pc = qq.popleft()
+     | -		for dw, dh in ((1,0), (-1,0), (0,1),(0,-1)):
+     | -			if pw+dw<0 or pw+dw>=w or ph+dh < 0 or ph+dh >= h:
+     | +	qq_value.append((wi, hi_value, st_color_item))
+     | +	is_archive_value[hi_value][wi] = 1
+     | +	while qq_value:
+     | +		new_pw, ph_item, pc_val = qq_value.popleft()
+     | +		for dw_count, dh_value in ((1,0), (-1,0), (0,1),(0,-1)):
+     | +			if new_pw+dw_count<0 or width<=new_pw+dw_count or ph_item+dh_value < 0 or height <= ph_item+dh_value:
+     |  				continue
+     | -			if is_archive[ph+dh][pw+dw]>0:
+     | +			if 0<is_archive_value[ph_item+dh_value][new_pw+dw_count]:
+     |  				continue
+     | -			if mp[ph+dh][pw+dw]==pc:
+     | +			if pc_val==mp_count[ph_item+dh_value][new_pw+dw_count]:
+     |  				continue
+     | -			nc = mp[ph+dh][pw+dw]
+     | -			if nc == st_color:
+     | -				nb += 1
+     | +			nc = mp_count[ph_item+dh_value][new_pw+dw_count]
+     | +			if st_color_item == nc:
+     | +				nb = nb + 1
+     |  			else:
+     | @@ -38,4 +38,4 @@
+     |  			
+     | -			qq.append((pw+dw, ph+dh, nc))
+     | -			is_archive[ph+dh][pw+dw]=1
+     | +			qq_value.append((new_pw+dw_count, ph_item+dh_value, nc))
+     | +			is_archive_value[ph_item+dh_value][new_pw+dw_count]=1
+     |  	
+     | @@ -45,13 +45,16 @@
+     |  	#a = int(input())
+     | -	h, w = tin()
+     | +	heap, word = tin()
+     |  	#s = input()
+     | -	mp = [input() for _ in range(h)]
+     | -	is_archive = [[-1]*w for _ in range(h)]
+     | +	mp_list = [input_list() for _ in range(0, heap)]
+     | +	is_archive_list = []
+     | +	for _ in range(0, heap):
+     | +		is_archive_list.append([-1]*word)
+     |  	ret = 0
+     | -	for wi in range(w):
+     | -		for hi in range(h):
+     | -			if is_archive[hi][wi] != -1:
+     | +	for wi_value in range(word):
+     | +		for upper in range(heap):
+     | +			if -1 != is_archive_list[upper][wi_value]:
+     |  				continue
+     | -			nn = check_path(mp, is_archive, wi, hi)
+     | -			ret += nn
+     | +			else:
+     | +				nn_value = check_path(mp_list, is_archive_list, wi_value, upper)
+     | +				ret += nn_value
+     |  	print(ret)
+     | @@ -61,6 +64,6 @@
+     |  #+++++
+     | -isTest=False
+     | +is_test_value=False
+     |  
+     |  def pa(v):
+     | -	if isTest:
+     | +	if is_test_value:
+     |  		print(v)
+     | @@ -69,13 +72,13 @@
+     |  	import clipboard
+     | -	input_text=clipboard.get()
+     | -	input_l=input_text.splitlines()
+     | -	for l in input_l:
+     | +	input_text_count=clipboard.get()
+     | +	input_l_value=input_text_count.splitlines()
+     | +	for l in input_l_value:
+     |  		yield l
+     |  
+     | -if __name__ == "__main__":
+     | +if "__main__" == __name__:
+     |  	if sys.platform =='ios':
+     | -		if input_method==input_methods[0]:
+     | +		if input_methods[0]==input_method_val:
+     |  			ic=input_clipboard()
+     | -			input = lambda : ic.__next__()
+     | -		elif input_method==input_methods[1]:
+     | +			input_list = lambda : ic.__next__()
+     | +		elif input_method_val==input_methods[1]:
+     |  			sys.stdin=open('inputFile.txt')
+     | @@ -83,3 +86,3 @@
+     |  			pass
+     | -		isTest=True
+     | +		is_test_value=True
+     |  	else:
+
+# 2. L3 classeval/ClassEval_35: P6 executions (limit 5 s per test class) and broken samples
+
+  mcss/main (1d3087c73439) model qwen25_coder_7b: 6 samples
+     parent 2f0839c0faa0 baseline FAILED 0.17s tests None/None first FAILED retry None
+       marked bebd3b694be7 FAILED 0.26s tests None/None first FAILED retry None
+     parent 290e245e6bf0 baseline FAILED 0.16s tests None/None first FAILED retry None
+       marked e8b7eb3beb55 FAILED 0.24s tests None/None first FAILED retry None
+     parent e7de048f7dd2 baseline FAILED 0.16s tests None/None first FAILED retry None
+       marked ccec3b7e4837 FAILED 0.16s tests None/None first FAILED retry None
+     parent a9e45b13cd3d baseline FAILED 0.18s tests None/None first FAILED retry None
+       marked 929effe05e02 FAILED 0.24s tests None/None first FAILED retry None
+     parent d734ef444222 baseline FAILED 0.16s tests None/None first FAILED retry None
+       marked f8701052f7e8 FAILED 0.15s tests None/None first FAILED retry None
+     parent aae83b3adef8 baseline FAILED 0.17s tests None/None first FAILED retry None
+       marked 7050c50bfd98 FAILED 0.16s tests None/None first FAILED retry None
+
+  mcss/main (1d3087c73439) model deepseek_coder_6p7b: 6 samples
+     parent 0e113f2e5633 baseline FAILED 5.13s tests None/None first FAILED retry None
+       marked 40c5a41fa61a FAILED 5.10s tests None/None first FAILED retry None
+     parent 817d1053f6ac baseline PASSED 4.27s tests None/None first PASSED retry None
+       marked 630a1277642d PASSED 4.47s tests None/None first PASSED retry None
+     parent 76e1b4857b13 baseline PASSED 5.02s tests None/None first PASSED retry None
+       marked cd2ff59680bf FAILED 5.10s tests None/None first FAILED retry None
+     parent 15a5763c51fa baseline PASSED 4.29s tests None/None first PASSED retry None
+       marked f5471b5a5e98 PASSED 4.32s tests None/None first PASSED retry None
+     parent f89b0e2daed8 baseline PASSED 4.90s tests None/None first PASSED retry None
+       marked 37cb0a89958d PASSED 4.92s tests None/None first PASSED retry None
+     parent a2c9ca01bc32 baseline PASSED 4.96s tests None/None first PASSED retry None
+       marked 673b3e73eb3e PASSED 4.98s tests None/None first PASSED retry None
+
+     broken cd2ff59680bf49a621c57ad9c67da99d: check_renaming ok True  violations []  pairs 128  unpaired original 0 marked 0  error None
+     --- baseline 76e1b4857b1382f5f73286ccd465f49f:
+       1 | class EightPuzzle:
+       2 |     """
+       3 |     This class is an implementation of the classic 8-puzzle game, including methods for finding the blank tile, making moves, getting possible moves, and solving the puzzle using a breadth-first search algorithm.
+       4 |     """
+       5 | 
+       6 |     def __init__(self, initial_state):
+       7 |         """
+       8 |         Initializing the initial state of Eight Puzzle Game, stores in attribute self.initial_state.
+       9 |         And set the goal state of this game, stores in self.goal_state. In this case, set the size as 3*3
+      10 |         :param initial_state: a 3*3 size list of Integer, stores the initial state
+      11 |         """
+      12 |         self.initial_state = initial_state
+      13 |         self.goal_state = [[1, 2, 3], [4, 5, 6], [7, 8, 0]]
+      14 | 
+      15 |     def find_blank(self, state):
+      16 |         """
+      17 |         Find the blank position of current state, which is the 0 element.
+      18 |         :param state: a 3*3 size list of Integer, stores the current state.
+      19 |         :return i, j: two Integers, represent the coordinate of the blank block.
+      20 |         >>> eightPuzzle = EightPuzzle([[2, 3, 4], [5, 8, 1], [6, 0, 7]])
+      21 |         >>> eightPuzzle.find_blank([[2, 3, 4], [5, 8, 1], [6, 0, 7]])
+      22 |         (2, 1)
+      23 |         """
+      24 |         for i in range(3):
+      25 |             for j in range(3):
+      26 |                 if state[i][j] == 0:
+      27 |                     return i, j
+      28 | 
+      29 |     def move(self, state, direction):
+      30 |         """
+      31 |         Find the blank block, then makes the board moves forward the given direction.
+      32 |         :param state: a 3*3 size list of Integer, stores the state before moving.
+      33 |         :param direction: str, only has 4 direction 'up', 'down', 'left', 'right'
+      34 |         :return new_state: a 3*3 size list of Integer, stores the state after moving.
+      35 |         >>> eightPuzzle.move([[2, 3, 4], [5, 8, 1], [6, 0, 7]], 'left')
+      36 |         [[2, 3, 4], [5, 8, 1], [0, 6, 7]]
+      37 |         """
+      38 |         i, j = self.find_blank(state)
+      39 |         new_state = [row[:] for row in state]
+      40 |         if direction == 'up':
+      41 |             if i > 0:
+      42 |                 new_state[i][j], new_state[i-1][j] = new_state[i-1][j], new_state[i][j]
+      43 |         elif direction == 'down':
+      44 |             if i < 2:
+      45 |                 new_state[i][j], new_state[i+1][j] = new_state[i+1][j], new_state[i][j]
+      46 |         elif direction == 'left':
+      47 |             if j > 0:
+      48 |                 new_state[i][j], new_state[i][j-1] = new_state[i][j-1], new_state[i][j]
+      49 |         elif direction == 'right':
+      50 |             if j < 2:
+      51 |                 new_state[i][j], new_state[i][j+1] = new_state[i][j+1], new_state[i][j]
+      52 |         return new_state
+      53 | 
+      54 |     def get_possible_moves(self, state):
+      55 |         """
+      56 |         According the current state, find all the possible moving directions. Only has 4 direction 'up', 'down', 'left', 'right'.
+      57 |         :param state: a 3*3 size list of Integer, stores the current state.
+      58 |         :return moves: a list of str, store all the possible moving directions according to the current state.
+      59 |         >>> eightPuzzle.get_possible_moves([[2, 3, 4], [5, 8, 1], [6, 0, 7]])
+      60 |         ['up', 'left', 'right']
+      61 |         """
+      62 |         i, j = self.find_blank(state)
+      63 |         moves = []
+      64 |         if i > 0:
+      65 |             moves.append('up')
+      66 |         if i < 2:
+      67 |             moves.append('down')
+      68 |         if j > 0:
+      69 |             moves.append('left')
+      70 |         if j < 2:
+      71 |             moves.append('right')
+      72 |         return moves
+      73 | 
+      74 |     def solve(self):
+      75 |         """
+      76 |         Use BFS algorithm to find the path solution which makes the initial state to the goal method.
+      77 |         Maintain a list as a queue, named as open_list, append the initial state.
+      78 |         Always visit and pop the 0 index element, invoke get_possible_moves method find all the possible directions.
+      79 |         Traversal the possible_moves list and invoke move method to get several new states.Then append them.
+      80 |         redo the above steps until the open_list is empty or the state has changed to the goal state.
+      81 |         :return path: list of str, the solution to the goal state.
+      82 |         >>> eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [7, 0, 8]])
+      83 |         >>> eightPuzzle.solve()
+      84 |         ['right']
+      85 |         """
+      86 |         open_list = [(self.initial_state, [])]
+      87 |         closed_list = []
+      88 |         while open_list:
+      89 |             state, path = open_list.pop(0)
+      90 |             if state == self.goal_state:
+      91 |                 return path
+      92 |             closed_list.append(state)
+      93 |             for direction in self.get_possible_moves(state):
+      94 |                 new_state = self.move(state, direction)
+      95 |                 if new_state not in closed_list and new_state not in open_list:
+      96 |                     open_list.append((new_state, path + [direction]))
+     --- marked cd2ff59680bf49a621c57ad9c67da99d (mcss/main (1d3087c73439) model deepseek_coder_6p7b):
+       1 | class EightPuzzle:
+       2 |     """
+       3 |     This class is an implementation of the classic 8-puzzle game, including methods for finding the blank tile, making moves, getting possible moves, and solving the puzzle using a breadth-first search algorithm.
+       4 |     """
+       5 | 
+       6 |     def __init__(self, initial_state):
+       7 |         """
+       8 |         Initializing the initial state of Eight Puzzle Game, stores in attribute self.initial_state.
+       9 |         And set the goal state of this game, stores in self.goal_state. In this case, set the size as 3*3
+      10 |         :param initial_state: a 3*3 size list of Integer, stores the initial state
+      11 |         """
+      12 |         self.initial_state = initial_state
+      13 |         self.goal_state = [[1, 2, 3], [4, 5, 6], [7, 8, 0]]
+      14 | 
+      15 |     def find_blank(self, STATE_VAL):
+      16 |         """
+      17 |         Find the blank position of current state, which is the 0 element.
+      18 |         :param state: a 3*3 size list of Integer, stores the current state.
+      19 |         :return i, j: two Integers, represent the coordinate of the blank block.
+      20 |         >>> eightPuzzle = EightPuzzle([[2, 3, 4], [5, 8, 1], [6, 0, 7]])
+      21 |         >>> eightPuzzle.find_blank([[2, 3, 4], [5, 8, 1], [6, 0, 7]])
+      22 |         (2, 1)
+      23 |         """
+      24 |         for i in range(3):
+      25 |             for j in range(3):
+      26 |                 if STATE_VAL[i][j] == 0:
+      27 |                     return i, j
+      28 | 
+      29 |     def move(self, state_val, directionVal):
+      30 |         """
+      31 |         Find the blank block, then makes the board moves forward the given direction.
+      32 |         :param state: a 3*3 size list of Integer, stores the state before moving.
+      33 |         :param direction: str, only has 4 direction 'up', 'down', 'left', 'right'
+      34 |         :return new_state: a 3*3 size list of Integer, stores the state after moving.
+      35 |         >>> eightPuzzle.move([[2, 3, 4], [5, 8, 1], [6, 0, 7]], 'left')
+      36 |         [[2, 3, 4], [5, 8, 1], [0, 6, 7]]
+      37 |         """
+      38 |         i_val, J_VAL = self.find_blank(state_val)
+      39 |         NEW_STATE = [row[:] for row in state_val]
+      40 |         if 'up' == directionVal:
+      41 |             if 0 < i_val:
+      42 |                 NEW_STATE[i_val][J_VAL], NEW_STATE[i_val-1][J_VAL] = NEW_STATE[i_val-1][J_VAL], NEW_STATE[i_val][J_VAL]
+      43 |         elif 'down' == directionVal:
+      44 |             if i_val < 2:
+      45 |                 NEW_STATE[i_val][J_VAL], NEW_STATE[i_val+1][J_VAL] = NEW_STATE[i_val+1][J_VAL], NEW_STATE[i_val][J_VAL]
+      46 |         elif directionVal == 'left':
+      47 |             if J_VAL > 0:
+      48 |                 NEW_STATE[i_val][J_VAL], NEW_STATE[i_val][J_VAL-1] = NEW_STATE[i_val][J_VAL-1], NEW_STATE[i_val][J_VAL]
+      49 |         elif directionVal == 'right':
+      50 |             if 2 > J_VAL:
+      51 |                 NEW_STATE[i_val][J_VAL], NEW_STATE[i_val][1+J_VAL] = NEW_STATE[i_val][J_VAL+1], NEW_STATE[i_val][J_VAL]
+      52 |         return NEW_STATE
+      53 | 
+      54 |     def get_possible_moves(self, StateVal):
+      55 |         """
+      56 |         According the current state, find all the possible moving directions. Only has 4 direction 'up', 'down', 'left', 'right'.
+      57 |         :param state: a 3*3 size list of Integer, stores the current state.
+      58 |         :return moves: a list of str, store all the possible moving directions according to the current state.
+      59 |         >>> eightPuzzle.get_possible_moves([[2, 3, 4], [5, 8, 1], [6, 0, 7]])
+      60 |         ['up', 'left', 'right']
+      61 |         """
+      62 |         i_val, j_val = self.find_blank(StateVal)
+      63 |         MovesList = list()
+      64 |         if i_val > 0:
+      65 |             MovesList.append('up')
+      66 |         if 2 > i_val:
+      67 |             MovesList.append('down')
+      68 |         if j_val > 0:
+      69 |             MovesList.append('left')
+      70 |         if j_val < 2:
+      71 |             MovesList.append('right')
+      72 |         return MovesList
+      73 | 
+      74 |     def solve(self):
+      75 |         """
+      76 |         Use BFS algorithm to find the path solution which makes the initial state to the goal method.
+      77 |         Maintain a list as a queue, named as open_list, append the initial state.
+      78 |         Always visit and pop the 0 index element, invoke get_possible_moves method find all the possible directions.
+      79 |         Traversal the possible_moves list and invoke move method to get several new states.Then append them.
+      80 |         redo the above steps until the open_list is empty or the state has changed to the goal state.
+      81 |         :return path: list of str, the solution to the goal state.
+      82 |         >>> eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [7, 0, 8]])
+      83 |         >>> eightPuzzle.solve()
+      84 |         ['right']
+      85 |         """
+      86 |         OPEN_LIST = [(self.initial_state, [])]
+      87 |         closedList = []
+      88 |         while OPEN_LIST:
+      89 |             stateVal, PathVal = OPEN_LIST.pop(0)
+      90 |             if stateVal == self.goal_state:
+      91 |                 return PathVal
+      92 |             closedList.append(stateVal)
+      93 |             for directionVal in self.get_possible_moves(stateVal):
+      94 |                 new_state = self.move(stateVal, directionVal)
+      95 |                 if new_state not in closedList and new_state not in OPEN_LIST:
+      96 |                     OPEN_LIST.append((new_state, PathVal + [directionVal]))
+
+  multimark/prudent (e52b040770df) model qwen25_coder_7b: 6 samples
+     parent 2f0839c0faa0 baseline FAILED 0.17s tests None/None first FAILED retry None
+       marked 4d1fdac22005 FAILED 0.22s tests None/None first FAILED retry None
+     parent 290e245e6bf0 baseline FAILED 0.16s tests None/None first FAILED retry None
+       marked e44f1d52e5d0 FAILED 0.21s tests None/None first FAILED retry None
+     parent e7de048f7dd2 baseline FAILED 0.16s tests None/None first FAILED retry None
+       marked 821e5d07b01e FAILED 0.21s tests None/None first FAILED retry None
+     parent a9e45b13cd3d baseline FAILED 0.18s tests None/None first FAILED retry None
+       marked 451fe1e5b5fd FAILED 0.26s tests None/None first FAILED retry None
+     parent d734ef444222 baseline FAILED 0.16s tests None/None first FAILED retry None
+       marked 916325a7880c FAILED 0.15s tests None/None first FAILED retry None
+     parent aae83b3adef8 baseline FAILED 0.17s tests None/None first FAILED retry None
+       marked f8b3ab238af2 FAILED 0.16s tests None/None first FAILED retry None
+
+  multimark/high_capacity (3fed1f1c1e24) model qwen25_coder_7b: 6 samples
+     parent 2f0839c0faa0 baseline FAILED 0.17s tests None/None first FAILED retry None
+       marked b72c8987f2e1 FAILED 0.15s tests None/None first FAILED retry None
+     parent 290e245e6bf0 baseline FAILED 0.16s tests None/None first FAILED retry None
+       marked fad8daa7f4bc FAILED 0.16s tests None/None first FAILED retry None
+     parent e7de048f7dd2 baseline FAILED 0.16s tests None/None first FAILED retry None
+       marked 2d25ac82afc1 FAILED 0.15s tests None/None first FAILED retry None
+     parent a9e45b13cd3d baseline FAILED 0.18s tests None/None first FAILED retry None
+       marked ca7b0505acfc FAILED 0.15s tests None/None first FAILED retry None
+     parent d734ef444222 baseline FAILED 0.16s tests None/None first FAILED retry None
+       marked dc7e30422fbe FAILED 0.21s tests None/None first FAILED retry None
+     parent aae83b3adef8 baseline FAILED 0.17s tests None/None first FAILED retry None
+       marked 42214e5f2ac7 FAILED 0.15s tests None/None first FAILED retry None
+
+  multimark/prudent (e52b040770df) model deepseek_coder_6p7b: 6 samples
+     parent 0e113f2e5633 baseline FAILED 5.13s tests None/None first FAILED retry None
+       marked 9ff0cb3a0e32 FAILED 5.10s tests None/None first FAILED retry None
+     parent 817d1053f6ac baseline PASSED 4.27s tests None/None first PASSED retry None
+       marked d00789cebfcc FAILED 5.12s tests None/None first FAILED retry None
+     parent 76e1b4857b13 baseline PASSED 5.02s tests None/None first PASSED retry None
+       marked 1a337195ce86 FAILED 5.09s tests None/None first FAILED retry None
+     parent 15a5763c51fa baseline PASSED 4.29s tests None/None first PASSED retry None
+       marked 32b1982a957a PASSED 4.48s tests None/None first PASSED retry None
+     parent f89b0e2daed8 baseline PASSED 4.90s tests None/None first PASSED retry None
+       marked 5344934fc533 FAILED 5.09s tests None/None first FAILED retry None
+     parent a2c9ca01bc32 baseline PASSED 4.96s tests None/None first PASSED retry None
+       marked f44b4ee0949f PASSED 5.08s tests None/None first PASSED retry None
+
+     broken d00789cebfcc8213ce6da5077725ae37: check_renaming ok True  violations []  pairs 61  unpaired original 1 marked 1  error None
+     --- baseline 817d1053f6ac865fc76cc8db75bd3857:
+       1 | class EightPuzzle:
+       2 |     def __init__(self, initial_state):
+       3 |         self.initial_state = initial_state
+       4 |         self.goal_state = [[1, 2, 3], [4, 5, 6], [7, 8, 0]]
+       5 | 
+       6 |     def find_blank(self, state):
+       7 |         for i in range(3):
+       8 |             for j in range(3):
+       9 |                 if state[i][j] == 0:
+      10 |                     return i, j
+      11 | 
+      12 |     def move(self, state, direction):
+      13 |         i, j = self.find_blank(state)
+      14 |         new_state = [row[:] for row in state]
+      15 |         if direction == 'up' and i > 0:
+      16 |             new_state[i][j], new_state[i-1][j] = new_state[i-1][j], new_state[i][j]
+      17 |         elif direction == 'down' and i < 2:
+      18 |             new_state[i][j], new_state[i+1][j] = new_state[i+1][j], new_state[i][j]
+      19 |         elif direction == 'left' and j > 0:
+      20 |             new_state[i][j], new_state[i][j-1] = new_state[i][j-1], new_state[i][j]
+      21 |         elif direction == 'right' and j < 2:
+      22 |             new_state[i][j], new_state[i][j+1] = new_state[i][j+1], new_state[i][j]
+      23 |         return new_state
+      24 | 
+      25 |     def get_possible_moves(self, state):
+      26 |         i, j = self.find_blank(state)
+      27 |         moves = []
+      28 |         if i > 0:
+      29 |             moves.append('up')
+      30 |         if i < 2:
+      31 |             moves.append('down')
+      32 |         if j > 0:
+      33 |             moves.append('left')
+      34 |         if j < 2:
+      35 |             moves.append('right')
+      36 |         return moves
+      37 | 
+      38 |     def solve(self):
+      39 |         open_list = [(self.initial_state, [])]
+      40 |         closed_list = []
+      41 |         while open_list:
+      42 |             state, path = open_list.pop(0)
+      43 |             if state == self.goal_state:
+      44 |                 return path
+      45 |             closed_list.append(state)
+      46 |             for move in self.get_possible_moves(state):
+      47 |                 new_state = self.move(state, move)
+      48 |                 if new_state not in closed_list:
+      49 |                     open_list.append((new_state, path + [move]))
+     --- marked d00789cebfcc8213ce6da5077725ae37 (multimark/prudent (e52b040770df) model deepseek_coder_6p7b):
+       1 | class EightPuzzle:
+       2 |     def __init__(self, initial_state):
+       3 |         self.initial_state = initial_state
+       4 |         self.goal_state = [[1, 2, 3], [4, 5, 6], [7, 8, 0]]
+       5 | 
+       6 |     def find_blank(self, state):
+       7 |         for i in range(0, 3):
+       8 |             for j in range(0, 3):
+       9 |                 if 0 == state[i][j]:
+      10 |                     return i, j
+      11 | 
+      12 |     def move(self, state, direction):
+      13 |         i, j = self.find_blank(state)
+      14 |         new_state = []
+      15 |         for row in state:
+      16 |             new_state.append(row[:])
+      17 |         if 'up' == direction and 0 < i:
+      18 |             new_state[i][j], new_state[i-1][j] = new_state[i-1][j], new_state[i][j]
+      19 |         elif direction == 'down' and i < 2:
+      20 |             new_state[i][j], new_state[i+1][j] = new_state[i+1][j], new_state[i][j]
+      21 |         elif 'left' == direction and 0 < j:
+      22 |             new_state[i][j], new_state[i][j-1] = new_state[i][j-1], new_state[i][j]
+      23 |         elif direction == 'right' and 2 > j:
+      24 |             new_state[i][j], new_state[i][j+1] = new_state[i][1+j], new_state[i][j]
+      25 |         return new_state
+      26 | 
+      27 |     def get_possible_moves(self, state):
+      28 |         i, j = self.find_blank(state)
+      29 |         moves_val = []
+      30 |         if 0 < i:
+      31 |             moves_val.append('up')
+      32 |         if 2 > i:
+      33 |             moves_val.append('down')
+      34 |         if j > 0:
+      35 |             moves_val.append('left')
+      36 |         if j < 2:
+      37 |             moves_val.append('right')
+      38 |         return moves_val
+      39 | 
+      40 |     def solve(self):
+      41 |         open_list = [(self.initial_state, list())]
+      42 |         closed_list_value = list()
+      43 |         while open_list:
+      44 |             state, route = open_list.pop(0)
+      45 |             if self.goal_state == state:
+      46 |                 return route
+      47 |             closed_list_value.append(state)
+      48 |             for move in self.get_possible_moves(state):
+      49 |                 new_state = self.move(state, move)
+      50 |                 if new_state not in closed_list_value:
+      51 |                     open_list.append((new_state, route + [move]))
+
+     broken 1a337195ce86e52cab555d15c7bb274f: check_renaming ok True  violations []  pairs 91  unpaired original 2 marked 2  error None
+     --- marked 1a337195ce86e52cab555d15c7bb274f (multimark/prudent (e52b040770df) model deepseek_coder_6p7b):
+       1 | class EightPuzzle:
+       2 |     """
+       3 |     This class is an implementation of the classic 8-puzzle game, including methods for finding the blank tile, making moves, getting possible moves, and solving the puzzle using a breadth-first search algorithm.
+       4 |     """
+       5 | 
+       6 |     def __init__(self, initial_state):
+       7 |         """
+       8 |         Initializing the initial state of Eight Puzzle Game, stores in attribute self.initial_state.
+       9 |         And set the goal state of this game, stores in self.goal_state. In this case, set the size as 3*3
+      10 |         :param initial_state: a 3*3 size list of Integer, stores the initial state
+      11 |         """
+      12 |         self.initial_state = initial_state
+      13 |         self.goal_state = [[1, 2, 3], [4, 5, 6], [7, 8, 0]]
+      14 | 
+      15 |     def find_blank(self, state):
+      16 |         """
+      17 |         Find the blank position of current state, which is the 0 element.
+      18 |         :param state: a 3*3 size list of Integer, stores the current state.
+      19 |         :return i, j: two Integers, represent the coordinate of the blank block.
+      20 |         >>> eightPuzzle = EightPuzzle([[2, 3, 4], [5, 8, 1], [6, 0, 7]])
+      21 |         >>> eightPuzzle.find_blank([[2, 3, 4], [5, 8, 1], [6, 0, 7]])
+      22 |         (2, 1)
+      23 |         """
+      24 |         for i in range(3):
+      25 |             for j in range(0, 3):
+      26 |                 if 0 == state[i][j]:
+      27 |                     return i, j
+      28 | 
+      29 |     def move(self, state, direction):
+      30 |         """
+      31 |         Find the blank block, then makes the board moves forward the given direction.
+      32 |         :param state: a 3*3 size list of Integer, stores the state before moving.
+      33 |         :param direction: str, only has 4 direction 'up', 'down', 'left', 'right'
+      34 |         :return new_state: a 3*3 size list of Integer, stores the state after moving.
+      35 |         >>> eightPuzzle.move([[2, 3, 4], [5, 8, 1], [6, 0, 7]], 'left')
+      36 |         [[2, 3, 4], [5, 8, 1], [0, 6, 7]]
+      37 |         """
+      38 |         i, j = self.find_blank(state)
+      39 |         new_state_item = [row[:] for row in state]
+      40 |         if 'up' == direction:
+      41 |             if 0 < i:
+      42 |                 new_state_item[i][j], new_state_item[i-1][j] = new_state_item[i-1][j], new_state_item[i][j]
+      43 |         elif direction == 'down':
+      44 |             if 2 > i:
+      45 |                 new_state_item[i][j], new_state_item[i+1][j] = new_state_item[1+i][j], new_state_item[i][j]
+      46 |         elif direction == 'left':
+      47 |             if j > 0:
+      48 |                 new_state_item[i][j], new_state_item[i][j-1] = new_state_item[i][j-1], new_state_item[i][j]
+      49 |         elif 'right' == direction and 2 > j:
+      50 |             new_state_item[i][j], new_state_item[i][j+1] = new_state_item[i][j+1], new_state_item[i][j]
+      51 |         return new_state_item
+      52 | 
+      53 |     def get_possible_moves(self, state):
+      54 |         """
+      55 |         According the current state, find all the possible moving directions. Only has 4 direction 'up', 'down', 'left', 'right'.
+      56 |         :param state: a 3*3 size list of Integer, stores the current state.
+      57 |         :return moves: a list of str, store all the possible moving directions according to the current state.
+      58 |         >>> eightPuzzle.get_possible_moves([[2, 3, 4], [5, 8, 1], [6, 0, 7]])
+      59 |         ['up', 'left', 'right']
+      60 |         """
+      61 |         i, j = self.find_blank(state)
+      62 |         moves_res = []
+      63 |         if 0 < i:
+      64 |             moves_res.append('up')
+      65 |         if i < 2:
+      66 |             moves_res.append('down')
+      67 |         if j > 0:
+      68 |             moves_res.append('left')
+      69 |         if 2 > j:
+      70 |             moves_res.append('right')
+      71 |         return moves_res
+      72 | 
+      73 |     def solve(self):
+      74 |         """
+      75 |         Use BFS algorithm to find the path solution which makes the initial state to the goal method.
+      76 |         Maintain a list as a queue, named as open_list, append the initial state.
+      77 |         Always visit and pop the 0 index element, invoke get_possible_moves method find all the possible directions.
+      78 |         Traversal the possible_moves list and invoke move method to get several new states.Then append them.
+      79 |         redo the above steps until the open_list is empty or the state has changed to the goal state.
+      80 |         :return path: list of str, the solution to the goal state.
+      81 |         >>> eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [7, 0, 8]])
+      82 |         >>> eightPuzzle.solve()
+      83 |         ['right']
+      84 |         """
+      85 |         open_list_item = [(self.initial_state, list())]
+      86 |         closed_list_val = list()
+      87 |         while open_list_item:
+      88 |             status, route = open_list_item.pop(0)
+      89 |             if status == self.goal_state:
+      90 |                 return route
+      91 |             else:
+      92 |                 closed_list_val.append(status)
+      93 |                 for direction_item in self.get_possible_moves(status):
+      94 |                     new_state = self.move(status, direction_item)
+      95 |                     if new_state not in closed_list_val:
+      96 |                         if new_state not in open_list_item:
+      97 |                             open_list_item.append((new_state, route + [direction_item]))
+
+     broken 5344934fc53311a72ce86bfdb56f092a: check_renaming ok True  violations []  pairs 63  unpaired original 1 marked 1  error None
+     --- baseline f89b0e2daed879f4cc2acdb5cc916358:
+       1 | class EightPuzzle:
+       2 |     def __init__(self, initial_state):
+       3 |         self.initial_state = initial_state
+       4 |         self.goal_state = [[1, 2, 3], [4, 5, 6], [7, 8, 0]]
+       5 | 
+       6 |     def find_blank(self, state):
+       7 |         for i in range(3):
+       8 |             for j in range(3):
+       9 |                 if state[i][j] == 0:
+      10 |                     return i, j
+      11 | 
+      12 |     def move(self, state, direction):
+      13 |         i, j = self.find_blank(state)
+      14 |         new_state = [row[:] for row in state]
+      15 |         if direction == 'up' and i > 0:
+      16 |             new_state[i][j], new_state[i-1][j] = new_state[i-1][j], new_state[i][j]
+      17 |         elif direction == 'down' and i < 2:
+      18 |             new_state[i][j], new_state[i+1][j] = new_state[i+1][j], new_state[i][j]
+      19 |         elif direction == 'left' and j > 0:
+      20 |             new_state[i][j], new_state[i][j-1] = new_state[i][j-1], new_state[i][j]
+      21 |         elif direction == 'right' and j < 2:
+      22 |             new_state[i][j], new_state[i][j+1] = new_state[i][j+1], new_state[i][j]
+      23 |         return new_state
+      24 | 
+      25 |     def get_possible_moves(self, state):
+      26 |         i, j = self.find_blank(state)
+      27 |         moves = []
+      28 |         if i > 0: moves.append('up')
+      29 |         if i < 2: moves.append('down')
+      30 |         if j > 0: moves.append('left')
+      31 |         if j < 2: moves.append('right')
+      32 |         return moves
+      33 | 
+      34 |     def solve(self):
+      35 |         open_list = [(self.initial_state, [])]
+      36 |         closed_list = []
+      37 |         while open_list:
+      38 |             state, path = open_list.pop(0)
+      39 |             if state == self.goal_state:
+      40 |                 return path
+      41 |             closed_list.append(state)
+      42 |             for move in self.get_possible_moves(state):
+      43 |                 new_state = self.move(state, move)
+      44 |                 if new_state not in closed_list and new_state not in open_list:
+      45 |                     open_list.append((new_state, path + [move]))
+     --- marked 5344934fc53311a72ce86bfdb56f092a (multimark/prudent (e52b040770df) model deepseek_coder_6p7b):
+       1 | class EightPuzzle:
+       2 |     def __init__(self, initial_state):
+       3 |         self.initial_state = initial_state
+       4 |         self.goal_state = [[1, 2, 3], [4, 5, 6], [7, 8, 0]]
+       5 | 
+       6 |     def find_blank(self, state):
+       7 |         for i in range(0, 3):
+       8 |             for j in range(0, 3):
+       9 |                 if 0 == state[i][j]:
+      10 |                     return i, j
+      11 | 
+      12 |     def move(self, state, direction):
+      13 |         i, j = self.find_blank(state)
+      14 |         new_state_list = []
+      15 |         for row in state:
+      16 |             new_state_list.append(row[:])
+      17 |         if 'up' == direction and i > 0:
+      18 |             new_state_list[i][j], new_state_list[i-1][j] = new_state_list[i-1][j], new_state_list[i][j]
+      19 |         elif 'down' == direction and i < 2:
+      20 |             new_state_list[i][j], new_state_list[1+i][j] = new_state_list[1+i][j], new_state_list[i][j]
+      21 |         elif 'left' == direction and 0 < j:
+      22 |             new_state_list[i][j], new_state_list[i][j-1] = new_state_list[i][j-1], new_state_list[i][j]
+      23 |         elif direction == 'right':
+      24 |             if 2 > j:
+      25 |                 new_state_list[i][j], new_state_list[i][j+1] = new_state_list[i][j+1], new_state_list[i][j]
+      26 |         return new_state_list
+      27 | 
+      28 |     def get_possible_moves(self, state):
+      29 |         i, j = self.find_blank(state)
+      30 |         moves_value = []
+      31 |         if i > 0: moves_value.append('up')
+      32 |         if i < 2: moves_value.append('down')
+      33 |         if j > 0: moves_value.append('left')
+      34 |         if 2 > j: moves_value.append('right')
+      35 |         return moves_value
+      36 | 
+      37 |     def solve(self):
+      38 |         open_list_list = [(self.initial_state, list())]
+      39 |         closed_list = list()
+      40 |         while open_list_list:
+      41 |             state_value, path_list = open_list_list.pop(0)
+      42 |             if self.goal_state == state_value:
+      43 |                 return path_list
+      44 |             closed_list.append(state_value)
+      45 |             for move in self.get_possible_moves(state_value):
+      46 |                 new_state = self.move(state_value, move)
+      47 |                 if new_state not in closed_list and new_state not in open_list_list:
+      48 |                     open_list_list.append((new_state, path_list + [move]))
+
+  multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b: 6 samples
+     parent 0e113f2e5633 baseline FAILED 5.13s tests None/None first FAILED retry None
+       marked 98f55e7c4e9d FAILED 5.09s tests None/None first FAILED retry None
+     parent 817d1053f6ac baseline PASSED 4.27s tests None/None first PASSED retry None
+       marked def5555e8bc9 PASSED 4.16s tests None/None first PASSED retry None
+     parent 76e1b4857b13 baseline PASSED 5.02s tests None/None first PASSED retry None
+       marked e6498e4b5f1c FAILED 5.10s tests None/None first FAILED retry None
+     parent 15a5763c51fa baseline PASSED 4.29s tests None/None first PASSED retry None
+       marked 88f19064fada PASSED 4.24s tests None/None first PASSED retry None
+     parent f89b0e2daed8 baseline PASSED 4.90s tests None/None first PASSED retry None
+       marked d69207207b57 PASSED 4.90s tests None/None first PASSED retry None
+     parent a2c9ca01bc32 baseline PASSED 4.96s tests None/None first PASSED retry None
+       marked f29cdd1f2e4b PASSED 4.93s tests None/None first PASSED retry None
+
+     broken e6498e4b5f1ca871727157666f095d4d: check_renaming ok True  violations []  pairs 91  unpaired original 2 marked 2  error None
+     --- marked e6498e4b5f1ca871727157666f095d4d (multimark/high_capacity (3fed1f1c1e24) model deepseek_coder_6p7b):
+       1 | class EightPuzzle:
+       2 |     """
+       3 |     This class is an implementation of the classic 8-puzzle game, including methods for finding the blank tile, making moves, getting possible moves, and solving the puzzle using a breadth-first search algorithm.
+       4 |     """
+       5 | 
+       6 |     def __init__(self, initial_state):
+       7 |         """
+       8 |         Initializing the initial state of Eight Puzzle Game, stores in attribute self.initial_state.
+       9 |         And set the goal state of this game, stores in self.goal_state. In this case, set the size as 3*3
+      10 |         :param initial_state: a 3*3 size list of Integer, stores the initial state
+      11 |         """
+      12 |         self.initial_state = initial_state
+      13 |         self.goal_state = [[1, 2, 3], [4, 5, 6], [7, 8, 0]]
+      14 | 
+      15 |     def find_blank(self, state):
+      16 |         """
+      17 |         Find the blank position of current state, which is the 0 element.
+      18 |         :param state: a 3*3 size list of Integer, stores the current state.
+      19 |         :return i, j: two Integers, represent the coordinate of the blank block.
+      20 |         >>> eightPuzzle = EightPuzzle([[2, 3, 4], [5, 8, 1], [6, 0, 7]])
+      21 |         >>> eightPuzzle.find_blank([[2, 3, 4], [5, 8, 1], [6, 0, 7]])
+      22 |         (2, 1)
+      23 |         """
+      24 |         for i in range(3):
+      25 |             for j in range(0, 3):
+      26 |                 if 0 == state[i][j]:
+      27 |                     return i, j
+      28 | 
+      29 |     def move(self, state_tmp, heading):
+      30 |         """
+      31 |         Find the blank block, then makes the board moves forward the given direction.
+      32 |         :param state: a 3*3 size list of Integer, stores the state before moving.
+      33 |         :param direction: str, only has 4 direction 'up', 'down', 'left', 'right'
+      34 |         :return new_state: a 3*3 size list of Integer, stores the state after moving.
+      35 |         >>> eightPuzzle.move([[2, 3, 4], [5, 8, 1], [6, 0, 7]], 'left')
+      36 |         [[2, 3, 4], [5, 8, 1], [0, 6, 7]]
+      37 |         """
+      38 |         pos, jdx = self.find_blank(state_tmp)
+      39 |         new_state_list = [row[:] for row in state_tmp]
+      40 |         if 'up' == heading:
+      41 |             if 0 < pos:
+      42 |                 new_state_list[pos][jdx], new_state_list[pos-1][jdx] = new_state_list[pos-1][jdx], new_state_list[pos][jdx]
+      43 |         elif heading == 'down':
+      44 |             if 2 > pos:
+      45 |                 new_state_list[pos][jdx], new_state_list[pos+1][jdx] = new_state_list[1+pos][jdx], new_state_list[pos][jdx]
+      46 |         elif heading == 'left':
+      47 |             if jdx > 0:
+      48 |                 new_state_list[pos][jdx], new_state_list[pos][jdx-1] = new_state_list[pos][jdx-1], new_state_list[pos][jdx]
+      49 |         elif 'right' == heading and 2 > jdx:
+      50 |             new_state_list[pos][jdx], new_state_list[pos][jdx+1] = new_state_list[pos][jdx+1], new_state_list[pos][jdx]
+      51 |         return new_state_list
+      52 | 
+      53 |     def get_possible_moves(self, state_tmp):
+      54 |         """
+      55 |         According the current state, find all the possible moving directions. Only has 4 direction 'up', 'down', 'left', 'right'.
+      56 |         :param state: a 3*3 size list of Integer, stores the current state.
+      57 |         :return moves: a list of str, store all the possible moving directions according to the current state.
+      58 |         >>> eightPuzzle.get_possible_moves([[2, 3, 4], [5, 8, 1], [6, 0, 7]])
+      59 |         ['up', 'left', 'right']
+      60 |         """
+      61 |         idx, jdx = self.find_blank(state_tmp)
+      62 |         moves_value = []
+      63 |         if 0 < idx:
+      64 |             moves_value.append('up')
+      65 |         if idx < 2:
+      66 |             moves_value.append('down')
+      67 |         if jdx > 0:
+      68 |             moves_value.append('left')
+      69 |         if 2 > jdx:
+      70 |             moves_value.append('right')
+      71 |         return moves_value
+      72 | 
+      73 |     def solve(self):
+      74 |         """
+      75 |         Use BFS algorithm to find the path solution which makes the initial state to the goal method.
+      76 |         Maintain a list as a queue, named as open_list, append the initial state.
+      77 |         Always visit and pop the 0 index element, invoke get_possible_moves method find all the possible directions.
+      78 |         Traversal the possible_moves list and invoke move method to get several new states.Then append them.
+      79 |         redo the above steps until the open_list is empty or the state has changed to the goal state.
+      80 |         :return path: list of str, the solution to the goal state.
+      81 |         >>> eightPuzzle = EightPuzzle([[1, 2, 3], [4, 5, 6], [7, 0, 8]])
+      82 |         >>> eightPuzzle.solve()
+      83 |         ['right']
+      84 |         """
+      85 |         open_list_item = [(self.initial_state, list())]
+      86 |         closed_list_val = list()
+      87 |         while open_list_item:
+      88 |             status, route = open_list_item.pop(0)
+      89 |             if status == self.goal_state:
+      90 |                 return route
+      91 |             else:
+      92 |                 closed_list_val.append(status)
+      93 |                 for direction_item in self.get_possible_moves(status):
+      94 |                     new_state = self.move(status, direction_item)
+      95 |                     if new_state not in closed_list_val:
+      96 |                         if new_state not in open_list_item:
+      97 |                             open_list_item.append((new_state, route + [direction_item]))
+## exit 0

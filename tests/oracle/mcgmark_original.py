@@ -1,33 +1,39 @@
-"""Percorso diretto di MCGMark per l'oracle (SPEC §21.4). Ambiente ``mcgmark`` (Python 3.10).
+"""Direct path of MCGMark for the oracle (SPEC §21.4). Environment ``mcgmark`` (Python 3.10).
 
-Si lancia due volte, con due copie del codice:
+It is run twice, with two copies of the code:
 
-    # codice originale (solo la patch 0000: import e simboli mancanti), γ dinamico
-    PYTHONPATH=build/oracle_src/mcgmark/Watermark <python di mcgmark> \\
+    # original code (patch 0000 only: imports and missing symbols), dynamic γ
+    PYTHONPATH=build/oracle_src/mcgmark/Watermark <mcgmark python> \\
         tests/oracle/mcgmark_original.py --variant original \\
         --inputs tests/fixtures/oracle/mcgmark/inputs.json \\
         --out tests/fixtures/oracle/mcgmark/original.json
-    # codice usato dal framework (patch 0000-0002), γ = 0,5 fisso (D18)
-    PYTHONPATH=build/patched/mcgmark/Watermark <python di mcgmark> \\
+    # code used by the framework (patches 0000-0002), fixed γ = 0.5 (D18)
+    PYTHONPATH=build/patched/mcgmark/Watermark <mcgmark python> \\
         tests/oracle/mcgmark_original.py --variant patched --replay-from .../original.json \\
         --inputs .../inputs.json --out tests/fixtures/oracle/mcgmark/patched.json
 
-Varianti: ``original`` (sola 0000), ``nospeed`` (0000-0002) e ``patched`` (0000-0003); per il
-codice lungo (``inputs_long.json``) si confrontano ``nospeed`` e ``patched`` con ``--no-forced``
-(testo identico e tempi di generazione: speed-up della patch 0003).
+Variants: ``original`` (0000 only), ``nospeed`` (0000-0002) and ``patched`` (0000-0003); for the
+long code (``inputs_long.json``) ``nospeed`` and ``patched`` are compared with ``--no-forced``
+(identical text and generation times: speed-up of patch 0003).
 
-Per ogni prompt (un campione, con seme e messaggio di 12 bit propri):
-1. **generazione** come ``Watermark/watermark.py:225-234`` (``WatermarkLogitsProcessor`` nuovo,
-   vocabolario ordinato per id) con prompt chat, decoding neutro, seme e chiave del framework;
-   traccia per passo: γ scelto, posizione marcata prima e dopo, impronta dei logit restituiti;
-2. **estrazione interna**: i bit che il processor stesso estrae dalle posizioni registrate durante
-   la generazione (``First_watermark_token`` + ``detect(..., result_detection=True)``, come il
-   blocco a ``TOKEN_LENGTH`` di ``__call__``) e i messaggi per ciclo (``detection_result``);
-3. **forzatura del testo** (teacher forcing): il processor applicato passo per passo agli id di
-   riferimento (i propri per ``original``, quelli di ``original.json`` per ``patched``) con i
-   logit di un forward unico, così le due varianti si confrontano sugli stessi logit (test D18).
-Poi l'**estrazione dal solo codice** (macchina a stati del detector + bit dalle green list)
-sui testi generati e sui codici fissi, con il messaggio atteso di ciascuno.
+For each prompt (one sample, with its own seed and 12-bit message):
+1. **generation** as in ``Watermark/watermark.py:225-234`` (new ``WatermarkLogitsProcessor``,
+   vocabulary sorted by id) with chat prompt, neutral decoding, seed and key of the framework;
+   per-step trace: chosen γ, watermarked position before and after, fingerprint of the returned
+   logits;
+2. **internal extraction**: the bits that the processor itself extracts from the positions
+   recorded during generation (``First_watermark_token`` + ``detect(..., result_detection=True)``,
+   like the ``TOKEN_LENGTH`` block of ``__call__``) and the messages per round
+   (``detection_result``);
+3. **text forcing** (teacher forcing): the processor applied step by step to the reference ids
+   (its own for ``original``, those of ``original.json`` for ``patched``) with the logits of a
+   single forward pass, so that the two variants are compared on the same logits (test D18).
+Then the **extraction from the code alone** (state machine of the detector + bits from the green
+lists) on the generated texts and on the fixed codes, with the expected message of each.
+
+Attributes:
+    ROUND: Positions per round (12 of information and 12 of correction).
+    INFO: Information positions per round, which is also the length of the message.
 """
 
 from __future__ import annotations
@@ -48,10 +54,27 @@ ROUND, INFO = 24, 12
 
 
 def xor_decode(info_bits: str, coll_bits: str) -> str:
+    """Decodes one round as the bitwise XOR of information and correction bits.
+
+    Args:
+        info_bits: Bits of the information positions.
+        coll_bits: Bits of the correction positions.
+
+    Returns:
+        The decoded message.
+    """
     return "".join("1" if a != b else "0" for a, b in zip(info_bits, coll_bits))
 
 
 def decode_rounds(bits: str) -> List[str]:
+    """Decodes the messages of the complete 24-bit rounds.
+
+    Args:
+        bits: Bits of the watermarked positions, in order.
+
+    Returns:
+        One message per complete round.
+    """
     return [
         xor_decode(bits[r * ROUND : r * ROUND + INFO], bits[r * ROUND + INFO : (r + 1) * ROUND])
         for r in range(len(bits) // ROUND)
@@ -59,10 +82,17 @@ def decode_rounds(bits: str) -> List[str]:
 
 
 def fenced_code(text: str, prefill: str) -> str:
-    """Codice del blocco aperto dal prefill, fino alla fence di chiusura (o alla fine).
+    """Returns the code of the block opened by the prefill, up to the closing fence (or the end).
 
-    Per testi della forma prefill + codice + fence coincide con la regola D4; il test lo verifica
-    con ``FencedCodeExtractor``.
+    For texts of the form prefill + code + fence it agrees with rule D4; the test checks this
+    with ``FencedCodeExtractor``.
+
+    Args:
+        text: Generated text, starting with the prefill.
+        prefill: Prefill of the assistant turn (may be empty).
+
+    Returns:
+        The code.
     """
     body = text[len(prefill) :] if prefill and text.startswith(prefill) else text
     end = body.find("```")
@@ -70,6 +100,16 @@ def fenced_code(text: str, prefill: str) -> str:
 
 
 def main() -> int:  # noqa: PLR0915 - script lineare: un passo per sezione del docstring
+    """Runs the steps of the module docstring for the prompts of the share and writes the output.
+
+    With ``--share K/M`` only the prompts and codes with index ``i % M == K - 1`` are processed.
+    With ``assistant_prefill`` in the hyperparameters the assistant turn starts with the fence
+    (D20), and the extraction starts from the same first token as generation (the last token of the
+    prefill), as the shim does.
+
+    Returns:
+        0.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument("--variant", choices=["original", "nospeed", "patched"], required=True)
     parser.add_argument(
@@ -128,6 +168,7 @@ def main() -> int:  # noqa: PLR0915 - script lineare: un passo per sezione del d
     }
 
     def reset(message: str) -> None:
+        """Resets the global state of the repository and sets the message."""
         wg.First_watermark_token.clear()
         wg.Bich_kaiwen_First_watermark_token.clear()
         wg._global_dict.clear()
@@ -137,14 +178,35 @@ def main() -> int:  # noqa: PLR0915 - script lineare: un passo per sezione del d
         wg.set_waterinfo_12_global(None)
 
     class Traced(LogitsProcessor):  # type: ignore[misc]
-        """Registra, per passo, γ, posizione marcata e impronta dei logit restituiti."""
+        """Records, per step, γ, the watermarked position and the fingerprint of the logits.
+
+        Attributes:
+            inner: Wrapped processor.
+            digest: Whether to compute the fingerprint of the returned logits.
+            steps: Records of the steps.
+        """
 
         def __init__(self, inner: Any, digest: bool = True) -> None:
+            """Wraps a processor.
+
+            Args:
+                inner: Processor to trace.
+                digest: Whether to compute the fingerprint of the logits.
+            """
             self.inner = inner
             self.digest = digest
             self.steps: List[Dict[str, Any]] = []
 
         def __call__(self, input_ids: Any, scores: Any) -> Any:
+            """Calls the wrapped processor and records the step.
+
+            Args:
+                input_ids: Ids so far.
+                scores: Logits of the step.
+
+            Returns:
+                The logits returned by the wrapped processor.
+            """
             before = int(self.inner.tele_count)
             out = self.inner(input_ids, scores)
             digest = (
@@ -163,6 +225,7 @@ def main() -> int:  # noqa: PLR0915 - script lineare: un passo per sezione del d
             return out
 
     def internal_bits(processor: Any) -> Dict[str, Any]:
+        """Extracts the bits from the positions the processor recorded during generation."""
         records = list(wg.First_watermark_token.items())
         tokens = [str(v[1]) for _, v in records]
         bits = ""
@@ -181,12 +244,13 @@ def main() -> int:  # noqa: PLR0915 - script lineare: un passo per sezione del d
         }
 
     def extract(code: str, message: str) -> Dict[str, Any]:
+        """Extracts tokens, bits and round messages from the code alone."""
         reset(message)
         detector = wp.WatermarkDetector(device=ns.device, tokenizer=tokenizer, **common)
         ids = tokenizer(code, add_special_tokens=False)["input_ids"]
         if ids and ids[0] == tokenizer.bos_token_id:
             ids = ids[1:]
-        if prefill:  # stesso primo token della generazione (ultimo del prefill), come lo shim
+        if prefill:
             ids = [tokenizer(prefill, add_special_tokens=False)["input_ids"][-1], *ids]
         split_tokens = [tokenizer.decode(int(t), skip_special_tokens=False) for t in ids]
         detector._pseudo_generate_mask(split_tokens)
@@ -216,10 +280,9 @@ def main() -> int:  # noqa: PLR0915 - script lineare: un passo per sezione del d
         input_ids = tokenizer.apply_chat_template(
             prompt["messages"], add_generation_prompt=True, return_tensors="pt"
         ).to(ns.device)
-        if prefill:  # turno dell'assistente che inizia con la fence (D20)
+        if prefill:
             tail = tokenizer(prefill, add_special_tokens=False)["input_ids"]
             input_ids = torch.cat([input_ids, torch.tensor([tail], device=ns.device)], dim=1)
-        # 1. generazione
         reset(message)
         traced = Traced(
             wp.WatermarkLogitsProcessor(tokenizer=tokenizer, **common), digest=not ns.no_forced
@@ -244,7 +307,6 @@ def main() -> int:  # noqa: PLR0915 - script lineare: un passo per sezione del d
             prefill
             + tokenizer.batch_decode(output[:, input_ids.shape[1] :], skip_special_tokens=True)[0]
         )
-        # 3. forzatura del testo di riferimento sugli stessi logit
         forced_steps: List[Dict[str, Any]] = []
         if not ns.no_forced:
             ref_ids = reference.get(prompt["problem_key"], new_ids)
@@ -271,7 +333,6 @@ def main() -> int:  # noqa: PLR0915 - script lineare: un passo per sezione del d
             }
         )
 
-    # 4. estrazione dal solo codice
     codes = list(data["codes"]) + [
         {
             "id": f"generated:{g['problem_key']}",
@@ -314,6 +375,14 @@ def main() -> int:  # noqa: PLR0915 - script lineare: un passo per sezione del d
 
 
 def _ids(value: Any) -> List[int]:
+    """Turns a token id, a list of ids or ``None`` into a list of ids.
+
+    Args:
+        value: Token id, ids or ``None``.
+
+    Returns:
+        The ids (empty for ``None``).
+    """
     if value is None:
         return []
     if isinstance(value, int):

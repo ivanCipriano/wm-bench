@@ -1,5 +1,7 @@
-"""Attacchi T4: minificazione (T4.1) e bundling (T4.2); l'import popola
-``bench.registry.ATTACKS`` (import espliciti, SPEC §7.1)."""
+"""T4 attacks: minification (T4.1) and bundling (T4.2).
+
+Importing this package fills ``bench.registry.ATTACKS`` (explicit imports, SPEC §7.1).
+"""
 
 from bench.attacks.t4 import minify
 

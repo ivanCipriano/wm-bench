@@ -1,0 +1,92 @@
+# P8 phase 2a check (ADR-020: dev L1+L2 and thresholds L1+L2 at 1% FPR), 2026-12-10T17:53:27+01:00, lnode01; HEAD 35d407f
+## 1. jobs of groups A and B
+   836142	wmb-watermark.multimark_m4+multimark_m4_L2	COMPLETED	0:0	00:04:42	tnode05
+   836143	wmb-detect.multimark_m4+multimark_m4_L2	COMPLETED	0:0	00:08:22	tnode05
+   836144	wmb-watermark.multimark_m8+multimark_m8_L2	COMPLETED	0:0	00:04:27	tnode01
+   836145	wmb-detect.multimark_m8+multimark_m8_L2	COMPLETED	0:0	00:08:58	tnode01
+   836146	wmb-watermark.multimark_m12+multimark_m12_L2	COMPLETED	0:0	00:04:34	tnode02
+   836147	wmb-detect.multimark_m12+multimark_m12_L2	COMPLETED	0:0	00:10:26	tnode02
+   836148	wmb-watermark.multimark_m16+multimark_m16_L2	COMPLETED	0:0	00:04:02	tnode07
+   836149	wmb-detect.multimark_m16+multimark_m16_L2	COMPLETED	0:0	00:11:00	tnode07
+   836150	wmb-watermark.multimark_m20+multimark_m20_L2	COMPLETED	0:0	00:04:05	tnode07
+   836151	wmb-detect.multimark_m20+multimark_m20_L2	COMPLETED	0:0	00:11:51	tnode07
+   836167	wmb-watermark.multimark_m24+multimark_m24_L2	COMPLETED	0:0	00:02:17	tnode05
+   836168	wmb-detect.multimark_m24+multimark_m24_L2	COMPLETED	0:0	00:05:38	tnode01
+   836169	wmb-calibrate.multimark_m4	COMPLETED	0:0	00:00:27	tnode01
+   836170	wmb-calibrate.multimark_m8	COMPLETED	0:0	00:00:28	tnode02
+   836171	wmb-calibrate.multimark_m12	COMPLETED	0:0	00:00:26	tnode07
+   836172	wmb-calibrate.multimark_m16	COMPLETED	0:0	00:00:27	tnode07
+   836173	wmb-calibrate.multimark_m20	COMPLETED	0:0	00:00:26	tnode08
+   836174	wmb-calibrate.multimark_m24	COMPLETED	0:0	00:00:19	tnode05
+   18 jobs COMPLETED with exit 0:0
+## 2. outputs complete (scripts/check_stage_done.py)
+   multimark_m4 watermark: 16/16 cells complete: DONE
+   multimark_m4 detect: 16/16 cells complete: DONE
+   multimark_m4 calibrate: 8/8 cells complete: DONE
+   multimark_m8 watermark: 16/16 cells complete: DONE
+   multimark_m8 detect: 16/16 cells complete: DONE
+   multimark_m8 calibrate: 8/8 cells complete: DONE
+   multimark_m12 watermark: 16/16 cells complete: DONE
+   multimark_m12 detect: 16/16 cells complete: DONE
+   multimark_m12 calibrate: 8/8 cells complete: DONE
+   multimark_m16 watermark: 16/16 cells complete: DONE
+   multimark_m16 detect: 16/16 cells complete: DONE
+   multimark_m16 calibrate: 8/8 cells complete: DONE
+   multimark_m20 watermark: 16/16 cells complete: DONE
+   multimark_m20 detect: 16/16 cells complete: DONE
+   multimark_m20 calibrate: 8/8 cells complete: DONE
+   multimark_m24 watermark: 8/8 cells complete: DONE
+   multimark_m24 detect: 8/8 cells complete: DONE
+   multimark_m24 calibrate: 4/4 cells complete: DONE
+## 3. library copies
+   P6 copy unchanged (f204ef4b29b88f30a3a46967d9317469bd2eaecca7bdb37816546eb90d63de9b)
+   [OK] build/patched/multimark_p8 identical to patches/multimark_p8/tree_3ffc8ff.txt (86 files)
+## 4. thresholds L1+L2 of the 22 campaign configurations x 2 models (python)
+   target FPR 0.01, min negatives 1000, models ['qwen25_coder_7b', 'deepseek_coder_6p7b']
+   method         label      hash         model                 threshold  FPR dev   neg failed  flags  FPR by part
+   multimark_m4   B_names    7961f9ee6936 qwen25_coder_7b        1.239132   0.0100  2000    422  ok  {"L1_native": {"false_positives": 2, "fpr": 0.009524, "n_negatives": 210}, "L2_native": {"false_positives": 4, "fpr": 0.016, "n_negatives": 250}, "integration_L1L2": {"false_positives": 14, "fpr": 0.009091, "n_negatives": 1540}}
+   multimark_m4   B_names    7961f9ee6936 deepseek_coder_6p7b    1.415597   0.0095  2000    422  ok  {"L1_native": {"false_positives": 0, "fpr": 0.0, "n_negatives": 210}, "L2_native": {"false_positives": 4, "fpr": 0.016, "n_negatives": 250}, "integration_L1L2": {"false_positives": 15, "fpr": 0.00974, "n_negatives": 1540}}
+   multimark_m4   B_nonames  c1804ed080f9 qwen25_coder_7b        0.924664   0.0100  2000    837  ok  {"L1_native": {"false_positives": 3, "fpr": 0.014286, "n_negatives": 210}, "L2_native": {"false_positives": 7, "fpr": 0.028, "n_negatives": 250}, "integration_L1L2": {"false_positives": 10, "fpr": 0.006494, "n_negatives": 1540}}
+   multimark_m4   B_nonames  c1804ed080f9 deepseek_coder_6p7b    0.961082   0.0080  2000    837  ok  {"L1_native": {"false_positives": 3, "fpr": 0.014286, "n_negatives": 210}, "L2_native": {"false_positives": 3, "fpr": 0.012, "n_negatives": 250}, "integration_L1L2": {"false_positives": 10, "fpr": 0.006494, "n_negatives": 1540}}
+   multimark_m4   D_names    2fae2cb65483 qwen25_coder_7b        1.755027   0.0100  2000     79  ok  {"L1_native": {"false_positives": 2, "fpr": 0.009524, "n_negatives": 210}, "L2_native": {"false_positives": 2, "fpr": 0.008, "n_negatives": 250}, "integration_L1L2": {"false_positives": 16, "fpr": 0.01039, "n_negatives": 1540}}
+   multimark_m4   D_names    2fae2cb65483 deepseek_coder_6p7b    1.542322   0.0085  2000     79  ok  {"L1_native": {"false_positives": 2, "fpr": 0.009524, "n_negatives": 210}, "L2_native": {"false_positives": 2, "fpr": 0.008, "n_negatives": 250}, "integration_L1L2": {"false_positives": 13, "fpr": 0.008442, "n_negatives": 1540}}
+   multimark_m4   D_nonames  2205ff591dd6 qwen25_coder_7b        1.046512   0.0090  2000    824  ok  {"L1_native": {"false_positives": 3, "fpr": 0.014286, "n_negatives": 210}, "L2_native": {"false_positives": 6, "fpr": 0.024, "n_negatives": 250}, "integration_L1L2": {"false_positives": 9, "fpr": 0.005844, "n_negatives": 1540}}
+   multimark_m4   D_nonames  2205ff591dd6 deepseek_coder_6p7b    0.961082   0.0090  2000    824  ok  {"L1_native": {"false_positives": 3, "fpr": 0.014286, "n_negatives": 210}, "L2_native": {"false_positives": 4, "fpr": 0.016, "n_negatives": 250}, "integration_L1L2": {"false_positives": 11, "fpr": 0.007143, "n_negatives": 1540}}
+   multimark_m8   B_names    d16384426cab qwen25_coder_7b        1.227424   0.0100  2000    422  ok  {"L1_native": {"false_positives": 2, "fpr": 0.009524, "n_negatives": 210}, "L2_native": {"false_positives": 3, "fpr": 0.012, "n_negatives": 250}, "integration_L1L2": {"false_positives": 15, "fpr": 0.00974, "n_negatives": 1540}}
+   multimark_m8   B_names    d16384426cab deepseek_coder_6p7b    1.485255   0.0085  2000    422  ok  {"L1_native": {"false_positives": 1, "fpr": 0.004762, "n_negatives": 210}, "L2_native": {"false_positives": 6, "fpr": 0.024, "n_negatives": 250}, "integration_L1L2": {"false_positives": 10, "fpr": 0.006494, "n_negatives": 1540}}
+   multimark_m8   B_nonames  f84d684b2c1c qwen25_coder_7b        1.046512   0.0100  2000    837  ok  {"L1_native": {"false_positives": 1, "fpr": 0.004762, "n_negatives": 210}, "L2_native": {"false_positives": 5, "fpr": 0.02, "n_negatives": 250}, "integration_L1L2": {"false_positives": 14, "fpr": 0.009091, "n_negatives": 1540}}
+   multimark_m8   B_nonames  f84d684b2c1c deepseek_coder_6p7b    1.046512   0.0090  2000    837  ok  {"L1_native": {"false_positives": 3, "fpr": 0.014286, "n_negatives": 210}, "L2_native": {"false_positives": 11, "fpr": 0.044, "n_negatives": 250}, "integration_L1L2": {"false_positives": 4, "fpr": 0.002597, "n_negatives": 1540}}
+   multimark_m8   D_names    f02de32093e7 qwen25_coder_7b        1.540512   0.0080  2000     79  ok  {"L1_native": {"false_positives": 0, "fpr": 0.0, "n_negatives": 210}, "L2_native": {"false_positives": 6, "fpr": 0.024, "n_negatives": 250}, "integration_L1L2": {"false_positives": 10, "fpr": 0.006494, "n_negatives": 1540}}
+   multimark_m8   D_names    f02de32093e7 deepseek_coder_6p7b    1.709270   0.0095  2000     79  ok  {"L1_native": {"false_positives": 3, "fpr": 0.014286, "n_negatives": 210}, "L2_native": {"false_positives": 4, "fpr": 0.016, "n_negatives": 250}, "integration_L1L2": {"false_positives": 12, "fpr": 0.007792, "n_negatives": 1540}}
+   multimark_m8   D_nonames  0a12cdd025be qwen25_coder_7b        1.204120   0.0095  2000    824  ok  {"L1_native": {"false_positives": 2, "fpr": 0.009524, "n_negatives": 210}, "L2_native": {"false_positives": 5, "fpr": 0.02, "n_negatives": 250}, "integration_L1L2": {"false_positives": 12, "fpr": 0.007792, "n_negatives": 1540}}
+   multimark_m8   D_nonames  0a12cdd025be deepseek_coder_6p7b    1.046512   0.0095  2000    824  ok  {"L1_native": {"false_positives": 3, "fpr": 0.014286, "n_negatives": 210}, "L2_native": {"false_positives": 12, "fpr": 0.048, "n_negatives": 250}, "integration_L1L2": {"false_positives": 4, "fpr": 0.002597, "n_negatives": 1540}}
+   multimark_m12  B_names    cde12757ce95 qwen25_coder_7b        1.415597   0.0095  2000    422  ok  {"L1_native": {"false_positives": 3, "fpr": 0.014286, "n_negatives": 210}, "L2_native": {"false_positives": 3, "fpr": 0.012, "n_negatives": 250}, "integration_L1L2": {"false_positives": 13, "fpr": 0.008442, "n_negatives": 1540}}
+   multimark_m12  B_names    cde12757ce95 deepseek_coder_6p7b    1.453997   0.0100  2000    422  ok  {"L1_native": {"false_positives": 2, "fpr": 0.009524, "n_negatives": 210}, "L2_native": {"false_positives": 4, "fpr": 0.016, "n_negatives": 250}, "integration_L1L2": {"false_positives": 14, "fpr": 0.009091, "n_negatives": 1540}}
+   multimark_m12  B_nonames  b0094c7f04d9 qwen25_coder_7b        0.961082   0.0085  2000    837  ok  {"L1_native": {"false_positives": 3, "fpr": 0.014286, "n_negatives": 210}, "L2_native": {"false_positives": 4, "fpr": 0.016, "n_negatives": 250}, "integration_L1L2": {"false_positives": 10, "fpr": 0.006494, "n_negatives": 1540}}
+   multimark_m12  B_nonames  b0094c7f04d9 deepseek_coder_6p7b    0.978576   0.0095  2000    837  ok  {"L1_native": {"false_positives": 1, "fpr": 0.004762, "n_negatives": 210}, "L2_native": {"false_positives": 8, "fpr": 0.032, "n_negatives": 250}, "integration_L1L2": {"false_positives": 10, "fpr": 0.006494, "n_negatives": 1540}}
+   multimark_m12  D_names    7167fe916b33 qwen25_coder_7b        1.415597   0.0100  2000     79  ok  {"L1_native": {"false_positives": 5, "fpr": 0.02381, "n_negatives": 210}, "L2_native": {"false_positives": 2, "fpr": 0.008, "n_negatives": 250}, "integration_L1L2": {"false_positives": 13, "fpr": 0.008442, "n_negatives": 1540}}
+   multimark_m12  D_names    7167fe916b33 deepseek_coder_6p7b    1.485255   0.0090  2000     79  ok  {"L1_native": {"false_positives": 3, "fpr": 0.014286, "n_negatives": 210}, "L2_native": {"false_positives": 2, "fpr": 0.008, "n_negatives": 250}, "integration_L1L2": {"false_positives": 13, "fpr": 0.008442, "n_negatives": 1540}}
+   multimark_m12  D_nonames  b1699a8a779a qwen25_coder_7b        0.961082   0.0085  2000    824  ok  {"L1_native": {"false_positives": 4, "fpr": 0.019048, "n_negatives": 210}, "L2_native": {"false_positives": 4, "fpr": 0.016, "n_negatives": 250}, "integration_L1L2": {"false_positives": 9, "fpr": 0.005844, "n_negatives": 1540}}
+   multimark_m12  D_nonames  b1699a8a779a deepseek_coder_6p7b    1.046512   0.0095  2000    824  ok  {"L1_native": {"false_positives": 2, "fpr": 0.009524, "n_negatives": 210}, "L2_native": {"false_positives": 7, "fpr": 0.028, "n_negatives": 250}, "integration_L1L2": {"false_positives": 10, "fpr": 0.006494, "n_negatives": 1540}}
+   multimark_m16  B_names    6f9a04f5ce1c qwen25_coder_7b        1.227424   0.0090  2000    422  ok  {"L1_native": {"false_positives": 2, "fpr": 0.009524, "n_negatives": 210}, "L2_native": {"false_positives": 5, "fpr": 0.02, "n_negatives": 250}, "integration_L1L2": {"false_positives": 11, "fpr": 0.007143, "n_negatives": 1540}}
+   multimark_m16  B_names    6f9a04f5ce1c deepseek_coder_6p7b    1.497791   0.0100  2000    422  ok  {"L1_native": {"false_positives": 3, "fpr": 0.014286, "n_negatives": 210}, "L2_native": {"false_positives": 5, "fpr": 0.02, "n_negatives": 250}, "integration_L1L2": {"false_positives": 12, "fpr": 0.007792, "n_negatives": 1540}}
+   multimark_m16  B_nonames  64e95af53ec8 qwen25_coder_7b        0.961082   0.0080  2000    837  ok  {"L1_native": {"false_positives": 3, "fpr": 0.014286, "n_negatives": 210}, "L2_native": {"false_positives": 7, "fpr": 0.028, "n_negatives": 250}, "integration_L1L2": {"false_positives": 6, "fpr": 0.003896, "n_negatives": 1540}}
+   multimark_m16  B_nonames  64e95af53ec8 deepseek_coder_6p7b    1.262112   0.0040  2000    837  ok  {"L1_native": {"false_positives": 1, "fpr": 0.004762, "n_negatives": 210}, "L2_native": {"false_positives": 4, "fpr": 0.016, "n_negatives": 250}, "integration_L1L2": {"false_positives": 3, "fpr": 0.001948, "n_negatives": 1540}}
+   multimark_m16  D_names    62302c3cc1cb qwen25_coder_7b        1.485255   0.0090  2000     79  ok  {"L1_native": {"false_positives": 1, "fpr": 0.004762, "n_negatives": 210}, "L2_native": {"false_positives": 5, "fpr": 0.02, "n_negatives": 250}, "integration_L1L2": {"false_positives": 12, "fpr": 0.007792, "n_negatives": 1540}}
+   multimark_m16  D_names    62302c3cc1cb deepseek_coder_6p7b    1.714733   0.0085  2000     79  ok  {"L1_native": {"false_positives": 2, "fpr": 0.009524, "n_negatives": 210}, "L2_native": {"false_positives": 5, "fpr": 0.02, "n_negatives": 250}, "integration_L1L2": {"false_positives": 10, "fpr": 0.006494, "n_negatives": 1540}}
+   multimark_m16  D_nonames  55f6ea84dfb5 qwen25_coder_7b        0.945842   0.0085  2000    824  ok  {"L1_native": {"false_positives": 2, "fpr": 0.009524, "n_negatives": 210}, "L2_native": {"false_positives": 7, "fpr": 0.028, "n_negatives": 250}, "integration_L1L2": {"false_positives": 8, "fpr": 0.005195, "n_negatives": 1540}}
+   multimark_m16  D_nonames  55f6ea84dfb5 deepseek_coder_6p7b    1.262112   0.0050  2000    824  ok  {"L1_native": {"false_positives": 3, "fpr": 0.014286, "n_negatives": 210}, "L2_native": {"false_positives": 4, "fpr": 0.016, "n_negatives": 250}, "integration_L1L2": {"false_positives": 3, "fpr": 0.001948, "n_negatives": 1540}}
+   multimark_m20  B_names    74aeff61077a qwen25_coder_7b        1.485255   0.0085  2000    422  ok  {"L1_native": {"false_positives": 2, "fpr": 0.009524, "n_negatives": 210}, "L2_native": {"false_positives": 1, "fpr": 0.004, "n_negatives": 250}, "integration_L1L2": {"false_positives": 14, "fpr": 0.009091, "n_negatives": 1540}}
+   multimark_m20  B_names    74aeff61077a deepseek_coder_6p7b    1.453997   0.0100  2000    422  ok  {"L1_native": {"false_positives": 2, "fpr": 0.009524, "n_negatives": 210}, "L2_native": {"false_positives": 3, "fpr": 0.012, "n_negatives": 250}, "integration_L1L2": {"false_positives": 15, "fpr": 0.00974, "n_negatives": 1540}}
+   multimark_m20  B_nonames  6cce6fd36009 qwen25_coder_7b        1.174572   0.0095  2000    837  ok  {"L1_native": {"false_positives": 3, "fpr": 0.014286, "n_negatives": 210}, "L2_native": {"false_positives": 6, "fpr": 0.024, "n_negatives": 250}, "integration_L1L2": {"false_positives": 10, "fpr": 0.006494, "n_negatives": 1540}}
+   multimark_m20  B_nonames  6cce6fd36009 deepseek_coder_6p7b    0.945842   0.0090  2000    837  ok  {"L1_native": {"false_positives": 1, "fpr": 0.004762, "n_negatives": 210}, "L2_native": {"false_positives": 6, "fpr": 0.024, "n_negatives": 250}, "integration_L1L2": {"false_positives": 11, "fpr": 0.007143, "n_negatives": 1540}}
+   multimark_m20  D_names    37b4199fc5d2 qwen25_coder_7b        1.485255   0.0080  2000     79  ok  {"L1_native": {"false_positives": 0, "fpr": 0.0, "n_negatives": 210}, "L2_native": {"false_positives": 4, "fpr": 0.016, "n_negatives": 250}, "integration_L1L2": {"false_positives": 12, "fpr": 0.007792, "n_negatives": 1540}}
+   multimark_m20  D_names    37b4199fc5d2 deepseek_coder_6p7b    1.542322   0.0090  2000     79  ok  {"L1_native": {"false_positives": 1, "fpr": 0.004762, "n_negatives": 210}, "L2_native": {"false_positives": 3, "fpr": 0.012, "n_negatives": 250}, "integration_L1L2": {"false_positives": 14, "fpr": 0.009091, "n_negatives": 1540}}
+   multimark_m20  D_nonames  d7d917842c7b qwen25_coder_7b        1.174572   0.0100  2000    824  ok  {"L1_native": {"false_positives": 4, "fpr": 0.019048, "n_negatives": 210}, "L2_native": {"false_positives": 6, "fpr": 0.024, "n_negatives": 250}, "integration_L1L2": {"false_positives": 10, "fpr": 0.006494, "n_negatives": 1540}}
+   multimark_m20  D_nonames  d7d917842c7b deepseek_coder_6p7b    0.945842   0.0090  2000    824  ok  {"L1_native": {"false_positives": 1, "fpr": 0.004762, "n_negatives": 210}, "L2_native": {"false_positives": 7, "fpr": 0.028, "n_negatives": 250}, "integration_L1L2": {"false_positives": 10, "fpr": 0.006494, "n_negatives": 1540}}
+   multimark_m24  B_nonames  ebeb5a0753cd qwen25_coder_7b        1.136689   0.0075  2000    837  ok  {"L1_native": {"false_positives": 0, "fpr": 0.0, "n_negatives": 210}, "L2_native": {"false_positives": 10, "fpr": 0.04, "n_negatives": 250}, "integration_L1L2": {"false_positives": 5, "fpr": 0.003247, "n_negatives": 1540}}
+   multimark_m24  B_nonames  ebeb5a0753cd deepseek_coder_6p7b    0.945842   0.0100  2000    837  ok  {"L1_native": {"false_positives": 4, "fpr": 0.019048, "n_negatives": 210}, "L2_native": {"false_positives": 7, "fpr": 0.028, "n_negatives": 250}, "integration_L1L2": {"false_positives": 9, "fpr": 0.005844, "n_negatives": 1540}}
+   multimark_m24  D_nonames  21aaf172f06d qwen25_coder_7b        1.136689   0.0090  2000    824  ok  {"L1_native": {"false_positives": 0, "fpr": 0.0, "n_negatives": 210}, "L2_native": {"false_positives": 12, "fpr": 0.048, "n_negatives": 250}, "integration_L1L2": {"false_positives": 6, "fpr": 0.003896, "n_negatives": 1540}}
+   multimark_m24  D_nonames  21aaf172f06d deepseek_coder_6p7b    1.204120   0.0095  2000    824  ok  {"L1_native": {"false_positives": 4, "fpr": 0.019048, "n_negatives": 210}, "L2_native": {"false_positives": 8, "fpr": 0.032, "n_negatives": 250}, "integration_L1L2": {"false_positives": 7, "fpr": 0.004545, "n_negatives": 1540}}
+   thresholds read: 44 (expected 44); distinct campaign config_hash: 22 (expected 22)
+## result: PHASE 2a PASSED (88+88 dev cells complete, 44 thresholds L1+L2, none underpowered or provisional): 2b (freeze) can go

@@ -1,17 +1,24 @@
-"""Prompt delle funzioni del Livello 3 senza test (CodeSearchNet, The Stack C++; ADR-016 §2).
+"""Prompts of the Level 3 functions without tests (CodeSearchNet, The Stack C++; ADR-016 §2).
 
-Decisioni dell'utente del 29 ottobre 2026:
+Decisions of the user of 29 October 2026:
 
-- **CodeSearchNet** (Python, Java, JavaScript): prompt = **firma + docstring**. Python: il codice
-  fino alla fine della docstring (prima istruzione del corpo). Java e JavaScript: il commento di
-  documentazione (quello del sorgente se ``whole_func_string`` lo contiene, altrimenti ricostruito
-  da ``func_documentation_string`` come ``/** ... */``) + la firma fino alla graffa del corpo;
-- **The Stack C++**: prompt = **commento di documentazione + firma**: il blocco di commenti
-  contiguo subito sopra la funzione (o sopra il suo ``template``), filtrato con gli stessi criteri
-  delle raccolte degli attacchi (ADR-012, ``bench.data.attack_pools``): niente licenze o copyright,
-  niente commenti generati, niente direttive di tool, niente codice commentato, solo inglese.
+- **CodeSearchNet** (Python, Java, JavaScript): prompt = **signature + docstring**. Python: the
+  code up to the end of the docstring (first statement of the body). Java and JavaScript: the
+  documentation comment (that of the source if ``whole_func_string`` contains it, otherwise
+  rebuilt from ``func_documentation_string`` as ``/** ... */``) + the signature up to the brace
+  of the body;
+- **The Stack C++**: prompt = **documentation comment + signature**: the contiguous block of
+  comments right above the function (or above its ``template``), filtered with the same criteria
+  as the attack pools (ADR-012, ``bench.data.attack_pools``): no licences or copyright, no
+  generated comments, no tool directives, no commented-out code, English only.
 
-Il modello genera il corpo; ``loc_to_generate`` sono le righe di codice del corpo (SPEC §10.3).
+The model generates the body; ``loc_to_generate`` are the code lines of the body (SPEC §10.3).
+
+Attributes:
+    DOC_MIN_CHARS: Minimum length of a documentation comment.
+    DOC_MAX_CHARS: Maximum length of a documentation comment.
+    DOC_FILTERS: Filters of the documentation comments, in order.
+    DOXYGEN_STARTS: Starts of a Doxygen comment.
 """
 
 from __future__ import annotations
@@ -45,10 +52,16 @@ DOXYGEN_STARTS = ("/**", "/*!", "///", "//!")
 
 @dataclass(frozen=True)
 class PromptedFunction:
-    """Funzione con il suo prompt.
+    """Function with its prompt.
 
-    ``code`` è la funzione umana completa (canonica), ``prompt`` la parte data al modello,
-    ``entry_point`` il nome della funzione e ``loc_to_generate`` le righe di codice del corpo.
+    Attributes:
+        code: Complete human function (canonical).
+        prompt: Part given to the model.
+        entry_point: Name of the function.
+        loc_to_generate: Code lines of the body.
+        doc_kind: Kind of documentation (``docstring``, ``source``, ``built``, ``doxygen``,
+            ``plain``).
+        start_line: Line of the function in the file (key of The Stack, as for the negatives).
     """
 
     code: str
@@ -56,41 +69,71 @@ class PromptedFunction:
     entry_point: str
     loc_to_generate: int
     doc_kind: str = "docstring"
-    start_line: int = 0  # riga della funzione nel file (chiave di The Stack, come i negativi)
+    start_line: int = 0
 
 
 def dedent_python(code: str, lang: Language) -> str:
-    """Codice Python senza l'indentazione comune (``textwrap.dedent``), gli altri invariati.
+    """Removes the common indentation of Python code (``textwrap.dedent``); others unchanged.
 
-    Decisione dell'utente del 29 ottobre 2026: i metodi di CodeSearchNet e le risposte dei modelli
-    possono avere tutte le righe indentate, e senza questa normalizzazione risultano non validi
-    ("unexpected indent") anche se corretti. Si applica prima di ogni analisi che fa il parsing,
-    allo stesso modo per baseline, metodi e negativi.
+    Decision of the user of 29 October 2026: the CodeSearchNet methods and the answers of the
+    models can have all their lines indented, and without this normalization they are invalid
+    ("unexpected indent") even if correct. It is applied before any analysis that parses, in the
+    same way for baseline, methods and negatives.
+
+    Args:
+        code: Code.
+        lang: Language.
+
+    Returns:
+        The code.
     """
     return textwrap.dedent(code) if Language(lang) is Language.PYTHON else code
 
 
 def tree_sitter_valid(code: str, lang: Language, parsers: ParserService) -> bool:
-    """Validità sintattica di riferimento di L3 senza test (decisione dell'utente del 29 ottobre
-    2026): il codice (Python senza indentazione comune) si analizza senza nodi ERROR, da solo o
-    negli involucri delle funzioni isolate (metodi Java in una classe, ADR-004). ``javac`` e
-    ``g++ -fsyntax-only`` restano informativi: fuori dal loro progetto falliscono anche su codice
-    corretto."""
+    """Tells whether code is syntactically valid: the reference measure of L3 without tests.
+
+    Decision of the user of 29 October 2026: the code (Python without common indentation)
+    parses without ERROR nodes, alone or in the wrappers of the isolated functions (Java methods
+    in a class, ADR-004). ``javac`` and ``g++ -fsyntax-only`` stay informative: outside their
+    project they fail even on correct code.
+
+    Args:
+        code: Code.
+        lang: Language.
+        parsers: Parser service.
+
+    Returns:
+        ``True`` if the code is not empty and parses without errors.
+    """
     code = dedent_python(code, lang)
     return bool(code.strip()) and parse_standalone(code, lang, parsers) is not None
 
 
 def clean_doc(raw: str) -> str:
-    """Testo di un commento di documentazione senza marcatori, su una riga."""
+    """Returns the text of a documentation comment without markers, on one line.
+
+    Args:
+        raw: Comment as in the source.
+
+    Returns:
+        The text.
+    """
     lines = [_DOC_MARKERS.sub("", line).strip() for line in raw.split("\n")]
     return " ".join(" ".join(x for x in lines if x).split())
 
 
 def doc_drop_reason(raw: str) -> str | None:
-    """Primo filtro che scarta un commento di documentazione (``None`` se resta).
+    """Returns the first filter that drops a documentation comment.
 
-    Stessi criteri delle raccolte degli attacchi (ADR-012) sul testo pulito dell'intero blocco;
-    la lunghezza ammessa (10-2.000 caratteri) è quella di un commento di più righe, non di una.
+    Same criteria as the attack pools (ADR-012) on the clean text of the whole block; the allowed
+    length (10-2,000 characters) is that of a multi-line comment, not of a single line.
+
+    Args:
+        raw: Comment as in the source.
+
+    Returns:
+        The name of the filter, or ``None`` if the comment is kept.
     """
     text = clean_doc(raw)
     checks: tuple[tuple[str, Callable[[str], bool]], ...] = (
@@ -105,7 +148,15 @@ def doc_drop_reason(raw: str) -> str | None:
 
 
 def _body_loc(fn: Node, lang: Language) -> int:
-    """Righe di codice del corpo (senza la riga della firma e la docstring Python)."""
+    """Counts the code lines of the body (without the signature line and the Python docstring).
+
+    Args:
+        fn: Function node.
+        lang: Language.
+
+    Returns:
+        The number of lines.
+    """
     body = fn.child_by_field_name("body")
     if body is None:
         return 0
@@ -115,6 +166,14 @@ def _body_loc(fn: Node, lang: Language) -> int:
 
 
 def _python_docstring(body: Node) -> Node | None:
+    """Returns the docstring statement of a Python body (comments skipped).
+
+    Args:
+        body: Body node.
+
+    Returns:
+        The statement, or ``None`` if the first statement is not a string.
+    """
     first = next((c for c in body.named_children if c.type != "comment"), None)
     if first is None or first.type != "expression_statement":
         return None
@@ -124,12 +183,30 @@ def _python_docstring(body: Node) -> Node | None:
 
 
 def _first_function(root: Node, lang: Language) -> Node | None:
+    """Returns the first outermost function of a tree.
+
+    Args:
+        root: Root node.
+        lang: Language.
+
+    Returns:
+        The function node, or ``None``.
+    """
     functions = outermost_functions(root, lang)
     return functions[0] if functions else None
 
 
 def python_prompt(code: str, parsers: ParserService) -> PromptedFunction | str:
-    """Firma + docstring di una funzione Python (o il motivo dello scarto)."""
+    """Builds the prompt signature + docstring of a Python function.
+
+    Args:
+        code: Code of the function.
+        parsers: Parser service.
+
+    Returns:
+        The function with its prompt, or the reason for dropping it (``parse_error``,
+        ``no_name``, ``no_doc_in_code``, ``empty_body``).
+    """
     root = parsers.parse(code, Language.PYTHON).root_node
     fn = _first_function(root, Language.PYTHON)
     if fn is None or root.has_error:
@@ -150,7 +227,14 @@ def python_prompt(code: str, parsers: ParserService) -> PromptedFunction | str:
 
 
 def javadoc(text: str) -> str:
-    """Commento ``/** ... */`` da ``func_documentation_string``."""
+    """Builds a ``/** ... */`` comment from ``func_documentation_string``.
+
+    Args:
+        text: Documentation text.
+
+    Returns:
+        The comment, ending with a newline.
+    """
     lines = [line.rstrip() for line in text.strip().split("\n")]
     return "/**\n" + "".join(f" * {line}".rstrip() + "\n" for line in lines) + " */\n"
 
@@ -158,7 +242,20 @@ def javadoc(text: str) -> str:
 def brace_prompt(
     code: str, lang: Language, documentation: str, parsers: ParserService
 ) -> PromptedFunction | str:
-    """Commento di documentazione + firma fino alla graffa del corpo (Java, JavaScript)."""
+    """Builds the prompt documentation comment + signature up to the brace (Java, JavaScript).
+
+    The signature line keeps its original indentation, up to the brace included.
+
+    Args:
+        code: Code of the function.
+        lang: Language.
+        documentation: ``func_documentation_string``, used if the source has no comment.
+        parsers: Parser service.
+
+    Returns:
+        The function with its prompt (``doc_kind`` ``source`` or ``built``), or the reason for
+        dropping it (``parse_error``, ``no_name``, ``empty_body``).
+    """
     wrapper = parse_standalone(code, lang, parsers)
     if wrapper is None:
         return "parse_error"
@@ -180,7 +277,6 @@ def brace_prompt(
     head = data[:start].decode("utf-8")
     in_source = head.strip().startswith(("/*", "//"))
     doc = head.strip() + "\n" if in_source else javadoc(documentation)
-    # Riga della firma con la sua indentazione originale, fino alla graffa compresa.
     line_start = data.rfind(b"\n", 0, start) + 1
     indent = data[line_start:start].decode("utf-8") if not data[line_start:start].strip() else ""
     signature = indent + data[start:brace].decode("utf-8").rstrip() + " {\n"
@@ -188,7 +284,14 @@ def brace_prompt(
 
 
 def preceding_comments(anchor: Node) -> list[Node]:
-    """Commenti contigui subito sopra ``anchor`` (nessuna riga vuota in mezzo)."""
+    """Returns the contiguous comments right above ``anchor`` (no empty line in between).
+
+    Args:
+        anchor: Node.
+
+    Returns:
+        The comment nodes, top to bottom.
+    """
     out: list[Node] = []
     node, row = anchor.prev_sibling, anchor.start_point[0]
     while node is not None and node.type == "comment" and node.end_point[0] >= row - 1:
@@ -201,10 +304,20 @@ def preceding_comments(anchor: Node) -> list[Node]:
 def cpp_prompts(
     source: str, parsers: ParserService
 ) -> tuple[list[PromptedFunction], dict[str, int]]:
-    """Funzioni C++ di un file con commento di documentazione e conteggi dei filtri."""
+    """Returns the C++ functions of a file with a documentation comment, and the filter counts.
+
+    Args:
+        source: Content of the file.
+        parsers: Parser service.
+
+    Returns:
+        The functions with their prompts, and the counts (``functions``, ``kept`` and the drop
+        reasons).
+    """
     counts: dict[str, int] = {}
 
     def drop(reason: str) -> None:
+        """Counts a dropped function under ``reason``."""
         counts[reason] = counts.get(reason, 0) + 1
 
     root = parsers.parse(source, Language.CPP).root_node

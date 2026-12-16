@@ -1,0 +1,671 @@
+From 19eef3684a158a5a8123ebaaa4bb846ab26723d7 Mon Sep 17 00:00:00 2001
+From: ivanCipriano <ciprianoivan36@gmail.com>
+Date: Thu, 26 Nov 2026 17:06:04 +0100
+Subject: [PATCH 06/15] [P7] cli: dimostratore multimark.cli.demo (mark,
+ verify, show) con le tre configurazioni congelate
+
+P7.d (PIPELINE v1.3.18, decisione N). Preimpostazioni mcss_main (1d3087c73439),
+multimark_prudent (e52b040770df), multimark_high_capacity (3fed1f1c1e24) con le soglie
+congelate per modello dai registri P6_freeze di wm-bench. Chiave solo da file (rifiutato se
+dentro il repository) o da variabile d'ambiente; solo API pubblica (Config, embed, detect).
+Test su un esempio piccolo con chiavi casuali, README con tre esempi, script multimark-demo.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018z5x7LgrLvfpsRpESqRYJT
+---
+ README.md              |  45 ++++++
+ multimark/cli/demo.py  | 339 +++++++++++++++++++++++++++++++++++++++++
+ pyproject.toml         |   1 +
+ tests/test_cli_demo.py | 219 ++++++++++++++++++++++++++
+ 4 files changed, 604 insertions(+)
+ create mode 100644 multimark/cli/demo.py
+ create mode 100644 tests/test_cli_demo.py
+
+diff --git a/README.md b/README.md
+index a0e2bca..881aade 100644
+--- a/README.md
++++ b/README.md
+@@ -44,6 +44,7 @@ pip install -e ".[dev]"     # più pytest, hypothesis, ruff, mypy
+ | `multimark/prf.py`, `codec.py`, `linking.py` | PRF, alfabeto a 6 bit, codice compatto e decodifica per cancellazioni, legame e maschera |
+ | `multimark/embed.py`, `detect.py` | inserimento (§3.9) e rilevazione (§3.10) |
+ | `multimark/synthetic.py`, `multimark/cli/selftest.py` | frammenti sintetici e autovalidazione di P1 (`docs/milestone_logs/P1_selftest.txt`) |
++| `multimark/cli/demo.py` | dimostratore P7.d: `mark`, `verify`, `show` con le configurazioni congelate |
+ 
+ ## Inventario dei siti
+ 
+@@ -74,6 +75,50 @@ r = embed(code, "0101…(24 bit)", key, cfg)  # r.code, r.status (OK/PARTIAL/FAI
+ d = detect(r.code, "0101…", key, cfg, registry_seed=global_seed)  # d.score, d.extra
+ ```
+ 
++## Dimostratore (P7.d)
++
++`python -m multimark.cli.demo` (o `multimark-demo` dopo `pip install -e .`) marca, verifica e mostra
++un file Python con una delle tre configurazioni congelate in P6 (`--preset`):
++
++| Preimpostazione | Metodo | `config_hash` | Soglia τ Qwen / DeepSeek |
++|---|---|---|---|
++| `mcss_main` | `mcss` | `1d3087c73439` | 1,2621 / 1,2621 |
++| `multimark_prudent` (default) | `multimark`, opzioni di B | `e52b040770df` | 1,2274 / 1,3359 |
++| `multimark_high_capacity` | `multimark`, opzioni di D | `3fed1f1c1e24` | 1,5423 / 1,6105 |
++
++Le soglie sono quelle congelate del punteggio principale (`N_reg = 1`, decisione `score ≥ τ`), per il
++modello scelto con `--model {qwen25_coder_7b,deepseek_coder_6p7b}`. La chiave è un intero di 64 bit
++(decimale o `0x…`) letto da `--key-file` (fuori dal repository) o dalla variabile d'ambiente
++`MULTIMARK_KEY` (`--key-env` per cambiarla); non si passa mai sulla riga di comando. Il messaggio è
++di 24 bit: 24 cifre 0/1, `0x` con al più 6 cifre esadecimali o un decimale. Codici di uscita: 0 fatto
++(per `verify`: marchio rilevato), 1 inserimento fallito o marchio non rilevato, 2 errore d'uso.
++
++Esempio 1, chiave nuova e marcatura (scrive `esempio.marked.py` accanto all'originale e non
++sovrascrive mai un file esistente):
++
++```bash
++python -c "import secrets; print(secrets.randbits(64))" > ~/.multimark_key
++python -m multimark.cli.demo mark esempio.py --key-file ~/.multimark_key \
++    --preset multimark_prudent --message 0xABCDEF
++```
++
++Esempio 2, verifica con il messaggio atteso (punteggio, soglia congelata, decisione, messaggio
++della decodifica aperta se c'è; senza `--message` solo la decodifica aperta):
++
++```bash
++python -m multimark.cli.demo verify esempio.marked.py --key-file ~/.multimark_key \
++    --preset multimark_prudent --message 0xABCDEF --model deepseek_coder_6p7b
++```
++
++Esempio 3, chiave dalla variabile d'ambiente; siti letti nel file marcato (funzione, canale, rango,
++bit; con V1 e con due bit per nome il secondo bit di una variabile ha canale `names_b1`) e diff fra
++originale e marcato:
++
++```bash
++export MULTIMARK_KEY="$(cat ~/.multimark_key)"
++python -m multimark.cli.demo show esempio.py --preset multimark_prudent   # usa esempio.marked.py
++```
++
+ ## Sviluppo
+ 
+ ```bash
+diff --git a/multimark/cli/demo.py b/multimark/cli/demo.py
+new file mode 100644
+index 0000000..fb1d9ce
+--- /dev/null
++++ b/multimark/cli/demo.py
+@@ -0,0 +1,339 @@
++"""Dimostratore da riga di comando (PIPELINE_metodo.md v1.3.18, P7.d; decisione N).
++
++Tre sottocomandi su un file Python, con una delle tre configurazioni congelate in P6 come
++preimpostazione (``--preset``):
++
++- ``mark``: inserisce un messaggio di 24 bit e scrive il file marcato accanto all'originale
++  (``<nome>.marked.py``, o ``--output``); non sovrascrive mai l'originale né un file esistente.
++- ``verify``: rileva il marchio; con il messaggio atteso (``--message``) dà il punteggio
++  principale (``N_reg = 1``), la soglia congelata della configurazione e del modello
++  (``--model``) e la decisione ``score >= τ``; in ogni caso il messaggio della decodifica aperta,
++  se c'è.
++- ``show``: elenca i siti letti nel file marcato (funzione, canale, rango, bit) e stampa il diff
++  fra originale e marcato.
++
++La chiave (intero di 64 bit, decimale o ``0x…``) si legge da un file (``--key-file``) o da una
++variabile d'ambiente (``--key-env``, default ``MULTIMARK_KEY``), mai dalla riga di comando in
++chiaro; un file di chiave dentro il repository viene rifiutato.
++
++Il dimostratore usa solo l'API pubblica della libreria (``Config``, ``embed``, ``detect``): nessuna
++logica del metodo è qui. Esempi d'uso in ``README.md`` (sezione «Dimostratore»).
++"""
++
++from __future__ import annotations
++
++import argparse
++import difflib
++import os
++import sys
++from collections.abc import Sequence
++from dataclasses import dataclass
++from pathlib import Path
++from typing import Any, Optional
++
++from multimark.config import Config
++from multimark.detect import detect
++from multimark.embed import embed
++
++DEFAULT_KEY_ENV = "MULTIMARK_KEY"
++MESSAGE_BITS = 24
++MARKED_SUFFIX = ".marked"
++# Repository della libreria (radice con ``.git``): i file di chiave lì dentro sono rifiutati.
++REPO_ROOT = Path(__file__).resolve().parents[2]
++
++
++@dataclass(frozen=True)
++class Preset:
++    """Configurazione congelata in P6 (wm-bench ``configs/freeze/posthoc.yaml``, libreria
++    ``b2b6c18``) con le soglie congelate per modello (``docs/milestone_logs/P6_freeze_*.txt`` di
++    wm-bench, punteggio principale ``N_reg = 1``, decisione ``score >= τ``)."""
++
++    method: str
++    config_hash: str
++    hparams: dict[str, Any]
++    thresholds: dict[str, float]
++
++    def config(self) -> Config:
++        return Config(**self.hparams)
++
++
++# Iperparametri nativi (campi di ``Config``) dei tre punti congelati, come li passa l'adapter di
++# wm-bench con libreria b2b6c18 (``message_bits`` = 24; ``registry_seed`` serve solo per le esche,
++# che il dimostratore non usa).
++_MCSS = {
++    "t": 2,
++    "message_bits": 24,
++    "linking": "positional",
++    "mask": "off",
++    "canonical": "paper",
++    "names_variant": "V1",
++    "names_proposer": "static",
++    "names_include_params": True,
++    "channels": "mcss8",
++    "names_module_level": True,
++    "code_matrix": "random",
++    "names_single_letter": "extend_except_loop",
++    "names_bits_per_name": 1,
++    "canonical_same_kind": "off",
++    "voting": "simple",
++    "channel_weights": None,
++}
++_MULTIMARK_BASE = {
++    "t": 2,
++    "message_bits": 24,
++    "linking": "function_channel",
++    "mask": "on",
++    "canonical": "kind",
++    "names_variant": "V2",
++    "names_proposer": "static",
++    "names_include_params": False,
++    "channels": "extended",
++    "names_module_level": True,
++    "code_matrix": "dmin4",
++    "names_single_letter": "exclude",
++    "names_bits_per_name": 1,
++    "canonical_same_kind": "off",
++    "voting": "simple",
++    "channel_weights": None,
++}
++_PRUDENT = {**_MULTIMARK_BASE, "names_bits_per_name": 2}
++_HIGH_CAPACITY = {
++    **_PRUDENT,
++    "names_single_letter": "extend_except_loop",
++    "canonical_same_kind": "binding_order",
++    "names_include_params": True,
++}
++
++PRESETS: dict[str, Preset] = {
++    "mcss_main": Preset(
++        "mcss",
++        "1d3087c73439",
++        _MCSS,
++        {"qwen25_coder_7b": 1.2621119296336116, "deepseek_coder_6p7b": 1.2621119296336116},
++    ),
++    "multimark_prudent": Preset(
++        "multimark",
++        "e52b040770df",
++        _PRUDENT,
++        {"qwen25_coder_7b": 1.2274243995713552, "deepseek_coder_6p7b": 1.3358981437945303},
++    ),
++    "multimark_high_capacity": Preset(
++        "multimark",
++        "3fed1f1c1e24",
++        _HIGH_CAPACITY,
++        {"qwen25_coder_7b": 1.5423220813600191, "deepseek_coder_6p7b": 1.6104640538603547},
++    ),
++}
++MODELS = ("qwen25_coder_7b", "deepseek_coder_6p7b")
++
++
++class DemoError(Exception):
++    """Errore d'uso: messaggio su stderr e codice di uscita 2."""
++
++
++# ---------------------------------------------------------------------------- chiave e messaggio
++def parse_int(text: str, what: str) -> int:
++    text = text.strip()
++    try:
++        return int(text, 16) if text.lower().startswith("0x") else int(text, 10)
++    except ValueError:
++        raise DemoError(f"{what} is not an integer (decimal or 0x hex)") from None
++
++
++def _inside(path: Path, root: Path) -> bool:
++    try:
++        path.relative_to(root)
++    except ValueError:
++        return False
++    return True
++
++
++def read_key(key_file: Optional[Path], key_env: str, repo_root: Path = REPO_ROOT) -> int:
++    """Chiave dal file (se dato) o dalla variabile d'ambiente; mai stampata."""
++    if key_file is not None:
++        path = key_file.expanduser().resolve()
++        if (repo_root / ".git").exists() and _inside(path, repo_root.resolve()):
++            raise DemoError(f"refusing a key file inside the repository ({repo_root})")
++        if not path.is_file():
++            raise DemoError(f"key file not found: {key_file}")
++        key = parse_int(path.read_text(encoding="utf-8"), "the key file content")
++    else:
++        value = os.environ.get(key_env)
++        if not value:
++            raise DemoError(f"no key: pass --key-file or set the environment variable {key_env}")
++        key = parse_int(value, f"the environment variable {key_env}")
++    if not 0 <= key < 2**64:
++        raise DemoError("the key must be an unsigned 64-bit integer")
++    return key
++
++
++def parse_message(text: str) -> str:
++    """Messaggio di 24 bit: stringa di 0/1 lunga 24, ``0x`` con al più 6 cifre esadecimali o
++    intero decimale in ``[0, 2^24)``; restituisce la stringa di bit."""
++    t = text.strip().replace("_", "")
++    if len(t) == MESSAGE_BITS and set(t) <= {"0", "1"}:
++        return t
++    value = parse_int(t, "the message")
++    if not 0 <= value < 2**MESSAGE_BITS:
++        raise DemoError(f"the message must fit in {MESSAGE_BITS} bits")
++    return format(value, f"0{MESSAGE_BITS}b")
++
++
++def bits_hex(bits: str) -> str:
++    return f"{bits} (0x{int(bits, 2):06x})"
++
++
++# ---------------------------------------------------------------------------- file
++def marked_path(source: Path) -> Path:
++    return source.with_name(f"{source.stem}{MARKED_SUFFIX}{source.suffix or '.py'}")
++
++
++def _read(path: Path) -> str:
++    try:
++        return path.read_text(encoding="utf-8")
++    except FileNotFoundError:
++        raise DemoError(f"file not found: {path}") from None
++
++
++def _write_new(path: Path, text: str) -> None:
++    try:
++        with path.open("x", encoding="utf-8", newline="") as f:
++            f.write(text)
++    except FileExistsError:
++        raise DemoError(f"{path} exists: remove it or pass another --output") from None
++
++
++# ---------------------------------------------------------------------------- sottocomandi
++def cmd_mark(args: argparse.Namespace, out: Any) -> int:
++    preset = PRESETS[args.preset]
++    key = read_key(args.key_file, args.key_env)
++    message = parse_message(args.message)
++    code = _read(args.file)
++    target = args.output or marked_path(args.file)
++    if target.resolve() == args.file.resolve():
++        raise DemoError("the marked file must not overwrite the original")
++    res = embed(code, message, key, preset.config())
++    ex = res.extra
++    print(f"preset   {args.preset} ({preset.method}, config_hash {preset.config_hash})", file=out)
++    print(f"message  {bits_hex(message)}", file=out)
++    print(f"status   {res.status}" + (f" ({res.reason})" if res.reason else ""), file=out)
++    if "n_sites" in ex:
++        by = {c: n for c, n in ex["n_sites_by_channel"].items() if n}
++        print(f"sites    {ex['n_sites']} bits written of {ex['codeword_length']} "
++              f"(codeword); by channel {by}", file=out)  # fmt: skip
++        print(f"renamed  {ex.get('n_renamed', 0)} variables; skipped sites "
++              f"{ex.get('skipped_sites', 0)}", file=out)  # fmt: skip
++    if res.status == "FAILED":
++        print("nothing written: the code cannot carry the mark", file=out)
++        return 1
++    _write_new(target, res.code)
++    print(f"written  {target}", file=out)
++    return 0
++
++
++def _detect(code: str, key: int, preset: Preset, message: Optional[str]) -> Any:
++    # Il messaggio atteso serve solo al punteggio: voti, siti e decodifica aperta non ne dipendono,
++    # quindi senza --message si passa un messaggio qualsiasi e il punteggio non si mostra.
++    expected = message if message is not None else "0" * MESSAGE_BITS
++    return detect(code, expected, key, preset.config(), registry_sizes=(1,), method=preset.method)
++
++
++def cmd_verify(args: argparse.Namespace, out: Any) -> int:
++    preset = PRESETS[args.preset]
++    key = read_key(args.key_file, args.key_env)
++    message = parse_message(args.message) if args.message is not None else None
++    res = _detect(_read(args.file), key, preset, message)
++    ex = res.extra
++    print(f"preset    {args.preset} ({preset.method}, config_hash {preset.config_hash})", file=out)
++    print(f"status    {res.status}" + (f" ({res.reason})" if res.reason else ""), file=out)
++    if res.status != "OK":
++        print("detected  no", file=out)
++        return 1
++    print(f"sites     {ex['n_sites']} ({ex['n_votes']} votes)", file=out)
++    decoded = res.decoded_message
++    print(f"decoded   {bits_hex(decoded) if decoded else 'none'} ({ex['decode_status']}, "
++          f"{ex['n_erasures']} erased bits)", file=out)  # fmt: skip
++    if message is None:
++        print("score     needs the expected message (--message)", file=out)
++        return 0
++    tau = preset.thresholds[args.model]
++    hit = res.score is not None and res.score >= tau
++    print(f"expected  {bits_hex(message)}", file=out)
++    print(f"agreement {ex['agreement']:g} of {ex['n_votes']}; bits correct {ex['bits_correct']}"
++          f"/{MESSAGE_BITS}", file=out)  # fmt: skip
++    print(f"score     {res.score:.4f} (-log10 P[Bin(N, 1/2) >= A])", file=out)
++    print(f"threshold {tau:.4f} (frozen, {args.model})", file=out)
++    print(f"detected  {'yes' if hit else 'no'}", file=out)
++    return 0 if hit else 1
++
++
++def cmd_show(args: argparse.Namespace, out: Any) -> int:
++    preset = PRESETS[args.preset]
++    key = read_key(args.key_file, args.key_env)
++    marked_file = args.marked or marked_path(args.file)
++    original, marked = _read(args.file), _read(marked_file)
++    res = _detect(marked, key, preset, None)
++    sites = res.extra.get("sites") or []
++    print(f"preset {args.preset}; sites read in {marked_file}: {res.extra.get('n_sites', 0)}",
++          file=out)  # fmt: skip
++    print(f"{'function':<24} {'channel':<20} {'rank':>4} {'bit':>3}", file=out)
++    for fid, _n_params, channel, rank, _value_read, vote in sites:
++        bit = "-" if vote is None else str(vote)
++        print(f"{str(fid):<24} {channel:<20} {rank!s:>4} {bit:>3}", file=out)
++    diff = difflib.unified_diff(
++        original.splitlines(keepends=True),
++        marked.splitlines(keepends=True),
++        fromfile=str(args.file),
++        tofile=str(marked_file),
++    )
++    print("", file=out)
++    out.writelines(line if line.endswith("\n") else line + "\n" for line in diff)
++    return 0
++
++
++# ---------------------------------------------------------------------------- parser
++def build_parser() -> argparse.ArgumentParser:
++    p = argparse.ArgumentParser(prog="multimark-demo", description=__doc__.splitlines()[0])
++    sub = p.add_subparsers(dest="command", required=True)
++
++    def common(sp: argparse.ArgumentParser) -> None:
++        sp.add_argument("file", type=Path, help="Python file (the original for mark and show)")
++        sp.add_argument("--preset", choices=sorted(PRESETS), default="multimark_prudent")
++        sp.add_argument("--key-file", type=Path, help="file with the key (outside the repository)")
++        sp.add_argument(
++            "--key-env",
++            default=DEFAULT_KEY_ENV,
++            help=f"environment variable with the key (default {DEFAULT_KEY_ENV})",
++        )
++
++    m = sub.add_parser("mark", help="embed a 24-bit message")
++    common(m)
++    m.add_argument("--message", required=True, help="24 bits of 0/1, 0x hex or decimal")
++    m.add_argument("--output", type=Path, help=f"default: <name>{MARKED_SUFFIX}.py")
++    m.set_defaults(func=cmd_mark)
++
++    v = sub.add_parser("verify", help="detect the mark")
++    common(v)
++    v.add_argument("--message", help="expected message (needed for the score)")
++    v.add_argument("--model", choices=MODELS, default=MODELS[0],
++                   help="model whose frozen threshold is used")  # fmt: skip
++    v.set_defaults(func=cmd_verify)
++
++    s = sub.add_parser("show", help="list the sites and print the diff")
++    common(s)
++    s.add_argument("--marked", type=Path, help=f"default: <name>{MARKED_SUFFIX}.py")
++    s.set_defaults(func=cmd_show)
++    return p
++
++
++def main(argv: Optional[Sequence[str]] = None, out: Any = None) -> int:
++    args = build_parser().parse_args(argv)
++    try:
++        return int(args.func(args, out or sys.stdout))
++    except DemoError as exc:
++        print(f"error: {exc}", file=sys.stderr)
++        return 2
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/pyproject.toml b/pyproject.toml
+index 188a78c..7607ae1 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -19,6 +19,7 @@ multimark-inventory = "multimark.cli.inventory:main"
+ multimark-candidates = "multimark.cli.candidates:main"
+ multimark-selftest = "multimark.cli.selftest:main"
+ multimark-codec-matrices = "multimark.cli.codec_matrices:main"
++multimark-demo = "multimark.cli.demo:main"
+ 
+ [tool.setuptools.packages.find]
+ include = ["multimark*"]
+diff --git a/tests/test_cli_demo.py b/tests/test_cli_demo.py
+new file mode 100644
+index 0000000..60fb308
+--- /dev/null
++++ b/tests/test_cli_demo.py
+@@ -0,0 +1,219 @@
++"""Dimostratore ``multimark.cli.demo`` (P7.d): preimpostazioni uguali alle configurazioni congelate,
++chiave solo da file o variabile d'ambiente, ``mark``/``verify``/``show`` su un esempio piccolo.
++
++Nessuna chiave è scritta qui: ogni test ne genera una a caso (``secrets``) e la passa per variabile
++d'ambiente o per un file temporaneo."""
++
++from __future__ import annotations
++
++import ast
++import io
++import json
++import secrets
++from pathlib import Path
++from typing import Any
++
++import pytest
++
++from multimark.cli import demo
++from multimark.config import Config, mcss_profile, multimark_base
++from multimark.detect import detect
++from multimark.embed import embed
++
++FIXTURE = Path(__file__).parent / "fixtures" / "tiny_functions.jsonl"
++MESSAGE = "0xabcdef"
++BITS = format(0xABCDEF, "024b")
++
++# Iperparametri dei tre punti come nel registro di congelamento di wm-bench
++# (docs/milestone_logs/P6_freeze_*.txt), con i nomi del protocollo (§3.11).
++FROZEN: dict[str, dict[str, Any]] = {
++    "mcss_main": {"t": 2, "linking": "positional", "mask": "off", "canonical": "paper",
++                  "names.variant": "V1", "names.proposer": "static",
++                  "names.include_params": True, "channels": "mcss8", "names.module_level": True,
++                  "code.matrix": "random", "names.single_letter": "extend_except_loop",
++                  "names.bits_per_name": 1, "canonical.same_kind": "off",
++                  "canonical.natural_forms": "off", "names.suffix_by_type": "off",
++                  "voting": "simple", "channel_weights": None},
++    "multimark_prudent": {"names.bits_per_name": 2},
++    "multimark_high_capacity": {"names.single_letter": "extend_except_loop",
++                                "canonical.same_kind": "binding_order", "names.bits_per_name": 2,
++                                "names.include_params": True},
++}  # fmt: skip
++
++
++def _native(hp: dict[str, Any]) -> dict[str, Any]:
++    return {k.replace(".", "_"): v for k, v in hp.items()}
++
++
++@pytest.fixture
++def key(monkeypatch: pytest.MonkeyPatch) -> int:
++    value = secrets.randbits(64)
++    monkeypatch.setenv(demo.DEFAULT_KEY_ENV, str(value))
++    return value
++
++
++@pytest.fixture
++def source(tmp_path: Path) -> Path:
++    rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
++    path = tmp_path / "example.py"
++    path.write_text(rows[0]["code"] + "\n\n" + rows[1]["code"], encoding="utf-8")
++    return path
++
++
++def _run(*argv: str) -> tuple[int, str]:
++    out = io.StringIO()
++    code = demo.main(list(argv), out=out)
++    return code, out.getvalue()
++
++
++# ---------------------------------------------------------------------------- preimpostazioni
++def test_presets_are_the_frozen_configurations() -> None:
++    assert set(demo.PRESETS) == set(FROZEN)
++    hashes = {name: p.config_hash for name, p in demo.PRESETS.items()}
++    assert hashes == {"mcss_main": "1d3087c73439", "multimark_prudent": "e52b040770df",
++                      "multimark_high_capacity": "3fed1f1c1e24"}  # fmt: skip
++    assert demo.PRESETS["mcss_main"].config() == Config(**_native(FROZEN["mcss_main"]))
++    assert demo.PRESETS["mcss_main"].config() == mcss_profile()
++    for name in ("multimark_prudent", "multimark_high_capacity"):
++        expected = multimark_base().with_(**_native(FROZEN[name]))
++        assert demo.PRESETS[name].config() == expected
++        assert demo.PRESETS[name].method == "multimark"
++
++
++def test_every_preset_has_a_frozen_threshold_per_model() -> None:
++    for p in demo.PRESETS.values():
++        assert set(p.thresholds) == set(demo.MODELS)
++        assert all(1.0 < tau < 2.0 for tau in p.thresholds.values())
++
++
++def test_demo_uses_only_the_public_api() -> None:
++    tree = ast.parse(Path(demo.__file__).read_text(encoding="utf-8"))
++    imported = {
++        (n.module, a.name)
++        for n in ast.walk(tree)
++        if isinstance(n, ast.ImportFrom) and (n.module or "").startswith("multimark")
++        for a in n.names
++    }
++    assert imported == {("multimark.config", "Config"), ("multimark.detect", "detect"),
++                        ("multimark.embed", "embed")}  # fmt: skip
++
++
++# ---------------------------------------------------------------------------- chiave e messaggio
++def test_key_from_env_and_from_file(key: int, tmp_path: Path) -> None:
++    assert demo.read_key(None, demo.DEFAULT_KEY_ENV) == key
++    other = secrets.randbits(64)
++    f = tmp_path / "k.txt"
++    f.write_text(hex(other) + "\n", encoding="utf-8")
++    assert demo.read_key(f, demo.DEFAULT_KEY_ENV, repo_root=tmp_path / "repo") == other
++
++
++def test_key_file_inside_the_repository_is_refused(tmp_path: Path) -> None:
++    repo = tmp_path / "repo"
++    (repo / ".git").mkdir(parents=True)
++    f = repo / "sub" / "k.txt"
++    f.parent.mkdir()
++    f.write_text(str(secrets.randbits(64)), encoding="utf-8")
++    with pytest.raises(demo.DemoError, match="inside the repository"):
++        demo.read_key(f, demo.DEFAULT_KEY_ENV, repo_root=repo)
++
++
++def test_missing_or_bad_key(monkeypatch: pytest.MonkeyPatch) -> None:
++    monkeypatch.delenv("MM_DEMO_TEST_KEY", raising=False)
++    with pytest.raises(demo.DemoError, match="no key"):
++        demo.read_key(None, "MM_DEMO_TEST_KEY")
++    monkeypatch.setenv("MM_DEMO_TEST_KEY", str(2**64))
++    with pytest.raises(demo.DemoError, match="64-bit"):
++        demo.read_key(None, "MM_DEMO_TEST_KEY")
++    monkeypatch.setenv("MM_DEMO_TEST_KEY", "not-a-number")
++    with pytest.raises(demo.DemoError, match="not an integer"):
++        demo.read_key(None, "MM_DEMO_TEST_KEY")
++
++
++def test_no_key_on_the_command_line(source: Path) -> None:
++    with pytest.raises(SystemExit):
++        demo.build_parser().parse_args(["mark", str(source), "--message", "1", "--key", "5"])
++
++
++def test_parse_message() -> None:
++    assert demo.parse_message(BITS) == BITS
++    assert demo.parse_message("0xABCDEF") == BITS
++    assert demo.parse_message(str(0xABCDEF)) == BITS
++    assert demo.parse_message("1") == "0" * 23 + "1"
++    for bad in ("0x1000000", "-1", "abc"):
++        with pytest.raises(demo.DemoError):
++            demo.parse_message(bad)
++
++
++# ---------------------------------------------------------------------------- sottocomandi
++@pytest.mark.parametrize("preset", sorted(demo.PRESETS))
++def test_mark_then_verify(preset: str, key: int, source: Path) -> None:
++    original = source.read_text(encoding="utf-8")
++    code, out = _run("mark", str(source), "--preset", preset, "--message", MESSAGE)
++    assert code == 0, out
++    marked = source.with_name("example.marked.py")
++    assert source.read_text(encoding="utf-8") == original
++    p = demo.PRESETS[preset]
++    assert marked.read_text(encoding="utf-8") == embed(original, BITS, key, p.config()).code
++    assert str(key) not in out
++
++    code, out = _run("verify", str(marked), "--preset", preset, "--message", MESSAGE)
++    res = detect(marked.read_text(encoding="utf-8"), BITS, key, p.config(), registry_sizes=(1,),
++                 method=p.method)  # fmt: skip
++    assert res.score is not None and res.score >= p.thresholds["qwen25_coder_7b"]
++    assert code == 0 and "detected  yes" in out
++    assert f"score     {res.score:.4f}" in out
++    assert f"threshold {p.thresholds['qwen25_coder_7b']:.4f}" in out
++
++
++def test_verify_scores_like_the_library_on_unmarked_code(key: int, source: Path) -> None:
++    p = demo.PRESETS["multimark_high_capacity"]
++    code, out = _run("verify", str(source), "--preset", "multimark_high_capacity",
++                     "--message", MESSAGE, "--model", "deepseek_coder_6p7b")  # fmt: skip
++    res = detect(source.read_text(encoding="utf-8"), BITS, key, p.config(), registry_sizes=(1,))
++    assert res.score is not None
++    hit = res.score >= p.thresholds["deepseek_coder_6p7b"]
++    assert code == (0 if hit else 1)
++    assert f"score     {res.score:.4f}" in out
++
++
++def test_verify_without_message_gives_the_open_decoding(key: int, source: Path) -> None:
++    assert _run("mark", str(source), "--preset", "mcss_main", "--message", MESSAGE)[0] == 0
++    code, out = _run("verify", str(source.with_name("example.marked.py")), "--preset", "mcss_main")
++    assert code == 0
++    assert "decoded   " in out and "needs the expected message" in out
++
++
++def test_mark_never_overwrites(key: int, source: Path) -> None:
++    assert _run("mark", str(source), "--message", MESSAGE)[0] == 0
++    marked = source.with_name("example.marked.py")
++    before = marked.read_text(encoding="utf-8")
++    assert _run("mark", str(source), "--message", "0x000001")[0] == 2
++    assert marked.read_text(encoding="utf-8") == before
++    assert _run("mark", str(source), "--message", MESSAGE, "--output", str(source))[0] == 2
++
++
++def test_mark_without_sites_writes_nothing(key: int, tmp_path: Path) -> None:
++    src = tmp_path / "empty.py"
++    src.write_text("import os\n", encoding="utf-8")
++    code, out = _run("mark", str(src), "--message", MESSAGE)
++    assert code == 1 and "FAILED" in out
++    assert not (tmp_path / "empty.marked.py").exists()
++
++
++def test_show_lists_sites_and_diff(key: int, source: Path) -> None:
++    preset = "multimark_high_capacity"
++    assert _run("mark", str(source), "--preset", preset, "--message", MESSAGE)[0] == 0
++    code, out = _run("show", str(source), "--preset", preset)
++    assert code == 0
++    marked = source.with_name("example.marked.py").read_text(encoding="utf-8")
++    res = detect(marked, BITS, key, demo.PRESETS[preset].config(), registry_sizes=(1,))
++    rows = [line.split() for line in out.splitlines()
++            if line.split()[:1] in (["has_close_elements"], ["separate_paren_groups"])]  # fmt: skip
++    assert len(rows) == len(res.extra["sites"]) == res.extra["n_votes"]
++    assert [r[1:] for r in rows] == [[c, str(rank), str(v)]
++                                     for _f, _n, c, rank, _r, v in res.extra["sites"]]  # fmt: skip
++    assert "--- " in out and "+++ " in out and "\n-def has_close_elements" in out
++
++
++def test_errors_exit_with_2(key: int, tmp_path: Path) -> None:
++    assert _run("verify", str(tmp_path / "missing.py"), "--message", MESSAGE)[0] == 2
+-- 
+2.54.0.windows.1
+

@@ -1,19 +1,25 @@
-"""Input dell'oracle di MCGMark su codice lungo (bench-core, cluster).
+"""Inputs of the MCGMark oracle on long code (bench-core, cluster).
 
     python tests/oracle/make_mcgmark_long_inputs.py
 
-Decisione dell'utente del 7 ottobre 2026: su L1 MCGMark non arriva mai a un ciclo di 24 posizioni,
-quindi la catena inserimento → estrazione D4 → rilevazione → messaggio si verifica su codice più
-lungo. Scrive ``tests/fixtures/oracle/mcgmark/inputs_long.json`` con lo stesso schema di
-``inputs.json``:
-- i 3 problemi CodeNet di ``configs/dataset/codenet_excluded.yaml`` (uso ``oracle_mcgmark``,
-  esclusi dalla selezione della M9), con la descrizione HTML senza tag;
-- 6 classi di ClassEval, in ordine ``derive_seed(global_seed, "classeval-oracle-mcgmark",
-  task_id)`` fra quelle con almeno 5 metodi; codici fissati: le loro soluzioni canoniche;
-- template provvisori ``tests/oracle/templates/`` (solo oracle), system prompt bloccato;
-- decoding neutro dei livelli 2-4 (``max_new_tokens`` 1024) con n = 1; seme e messaggio del
-  campione 0 (schema ``per_sample``).
-I campioni servono solo alla verifica: nessuna metrica e nessuna scelta di iperparametri.
+Decision of the user of 7 October 2026: on L1 MCGMark never reaches a round of 24 positions, so
+the chain embedding → D4 extraction → detection → message is checked on longer code. It writes
+``tests/fixtures/oracle/mcgmark/inputs_long.json`` with the same schema as ``inputs.json``:
+- the 3 CodeNet problems of ``configs/dataset/codenet_excluded.yaml`` (use ``oracle_mcgmark``,
+  excluded from the M9 selection), with the HTML description without tags;
+- 6 ClassEval classes, in the order ``derive_seed(global_seed, "classeval-oracle-mcgmark",
+  task_id)`` among those with at least 5 methods; fixed codes: their canonical solutions;
+- provisional templates ``tests/oracle/templates/`` (oracle only), locked system prompt;
+- neutral decoding of levels 2-4 (``max_new_tokens`` 1024) with n = 1; seed and message of
+  sample 0 (``per_sample`` scheme).
+The samples serve only the check: no metric and no choice of hyperparameters.
+
+Attributes:
+    MODEL: Model of the generation.
+    METHOD: Method of the oracle.
+    N_CLASSEVAL: Number of ClassEval classes.
+    MIN_METHODS: Minimum number of methods of an eligible class.
+    BLOCKS: HTML tags that start or end a line in the extracted text.
 """
 
 from __future__ import annotations
@@ -45,25 +51,55 @@ BLOCKS = {"p", "div", "br", "li", "pre", "h1", "h2", "h3", "h4", "section", "tr"
 
 
 class _Text(HTMLParser):
-    """Testo di una descrizione HTML di CodeNet: tag rimossi, a capo sui blocchi."""
+    """Text of a CodeNet HTML description: tags removed, newlines around block tags.
+
+    Attributes:
+        parts: Pieces of text collected so far.
+    """
 
     def __init__(self) -> None:
+        """Initializes the parser with no text."""
         super().__init__()
         self.parts: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: Any) -> None:
+        """Adds a newline before a block tag.
+
+        Args:
+            tag: Tag name.
+            attrs: Attributes of the tag (unused).
+        """
         if tag in BLOCKS:
             self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
+        """Adds a newline after a block tag.
+
+        Args:
+            tag: Tag name.
+        """
         if tag in BLOCKS:
             self.parts.append("\n")
 
     def handle_data(self, data: str) -> None:
+        """Keeps the text.
+
+        Args:
+            data: Text between tags.
+        """
         self.parts.append(data)
 
 
 def html_text(html: str) -> str:
+    """Converts a CodeNet HTML description into plain text.
+
+    Args:
+        html: HTML of the description.
+
+    Returns:
+        The text, with trailing spaces removed, at most one empty line in a row and a final
+        newline.
+    """
     parser = _Text()
     parser.feed(html)
     lines = [line.rstrip() for line in "".join(parser.parts).splitlines()]
@@ -71,9 +107,20 @@ def html_text(html: str) -> str:
 
 
 def main() -> int:
+    """Builds the long-code inputs and writes them.
+
+    The worker client of the adapter is a stub, needed only for the key and the
+    hyperparameters. The file is written atomically, because parallel jobs write it.
+
+    Returns:
+        0.
+
+    Raises:
+        SystemExit: If the exclusion file does not list exactly 3 CodeNet problems.
+    """
     cfg = load_experiment(["paths=cluster", "stage=watermark"])
     adapter = make_adapter(cfg, METHOD)
-    adapter.worker = WorkerClient({}, Path("."), 1)  # serve solo per chiave e iperparametri
+    adapter.worker = WorkerClient({}, Path("."), 1)
     assert isinstance(adapter, PromptEmbedder)
     model = cfg.models_catalog[MODEL]
     system = PromptBuilder.from_config(cfg.prompt).system_prompt
@@ -152,7 +199,7 @@ def main() -> int:
     }
     out = repo_root() / "tests" / "fixtures" / "oracle" / METHOD / "inputs_long.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(f"{out.name}.{os.getpid()}.tmp")  # scrittura atomica (job paralleli)
+    tmp = out.with_name(f"{out.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(tmp, out)
     sys.stdout.write(f"wrote {out} ({len(prompts)} prompts, {len(codes)} codes)\n")
@@ -168,6 +215,20 @@ def _problem(
     entry_point: str | None,
     solution: str | None,
 ) -> Problem:
+    """Builds a Python ``Problem`` for the oracle.
+
+    Args:
+        key: Problem key.
+        dataset: Dataset name.
+        level: Level.
+        split: Split, or ``None``.
+        prompt: Prompt text.
+        entry_point: Entry point, or ``None``.
+        solution: Canonical solution, or ``None``.
+
+    Returns:
+        The problem, without tests, not contaminated and without a line target.
+    """
     return Problem.model_validate(
         {
             "problem_key": key,

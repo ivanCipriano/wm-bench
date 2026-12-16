@@ -1,21 +1,28 @@
-"""Fase ``metrics_acw_format``: ACW al netto delle regole di formattazione (M12, ADR-015 §7).
+"""Stage ``metrics_acw_format``: ACW net of the formatting rules (M12, ADR-015 §7).
 
-Decisione dell'utente del 29 ottobre 2026, misure **secondarie** solo per ACW (la principale resta
-quella di ``metrics`` e ``metrics_imperceptibility``):
+Decision of the user of 29 October 2026, **secondary** measures for ACW only (the primary one
+stays that of ``metrics`` and ``metrics_imperceptibility``):
 
-- **rilevamento senza le regole 44 e 45** (autopep8 E30x per le righe vuote, spazi → tab): il
-  punteggio è la frazione delle regole di k1 diverse da 44 e 45 rimaste invariate, dall'esito per
-  regola già salvato (``rule_unchanged`` in ``DetectionRecord.extra``); nessuna nuova rilevazione.
-  La soglia si ricalibra sui negativi umani di sviluppo come per le altre misure secondarie
-  (stesse parti della fase ``calibrate`` con L1+L2, stesso calibratore); TPR e AUROC sul test
-  pulito e dopo T1.1, accanto a quelli ufficiali (ricalcolati con la soglia congelata, che deve
-  coincidere con quella ricalcolata sugli stessi negativi);
-- **classificatori sul codice normalizzato** (fasi ``adversarial_*_fmtfree``): AUROC out-of-fold e
-  media fra i fold, come in ``metrics_imperceptibility``.
+- **detection without rules 44 and 45** (autopep8 E30x for the blank lines, spaces → tabs): the
+  score is the fraction of the k1 rules other than 44 and 45 left unchanged, from the per-rule
+  outcome already saved (``rule_unchanged`` in ``DetectionRecord.extra``); no new detection.
+  The threshold is recalibrated on the human development negatives as for the other secondary
+  measures (same parts as the ``calibrate`` stage with L1+L2, same calibrator); TPR and AUROC
+  on the clean test and after T1.1, next to the official ones (recomputed with the frozen
+  threshold, which must match the one recomputed on the same negatives);
+- **classifiers on the normalized code** (stages ``adversarial_*_fmtfree``): out-of-fold AUROC
+  and mean over the folds, as in ``metrics_imperceptibility``.
 
-Nomi delle metriche: ``<metrica>_<official|format_free>|<clean|T1.1>`` per il rilevamento,
-``adversarial_<variante>_fmtfree_auroc_*`` per i classificatori. Output sotto
+Metric names: ``<metric>_<official|format_free>|<clean|T1.1>`` for the detection,
+``adversarial_<variant>_fmtfree_auroc_*`` for the classifiers. Output under
 ``imperceptibility/acw_format/``.
+
+Attributes:
+    logger: Logger of the module.
+    FORMAT_RULES: Formatting rules of ACW (``one_rule_format.py``).
+    FORMAT_ATTACK: Formatting attack.
+    DEV_PARTS: Development parts of the negatives, as in ``CalibrateStage._parts``.
+    View: Function from a detection table to a table with the score in ``score``.
 """
 
 from __future__ import annotations
@@ -54,22 +61,37 @@ from bench.store.refs import ArtifactRef
 
 logger = logging.getLogger(__name__)
 
-FORMAT_RULES = frozenset({"44", "45"})  # regole di formattazione di ACW (one_rule_format.py)
+FORMAT_RULES = frozenset({"44", "45"})
 FORMAT_ATTACK = "T1.1"
-DEV_PARTS = ("L1_native", "L2_native", "integration_L1L2")  # come ``CalibrateStage._parts``
-View = Callable[[pd.DataFrame], pd.DataFrame]  # tabella di rilevazione → punteggio in ``score``
+DEV_PARTS = ("L1_native", "L2_native", "integration_L1L2")
+View = Callable[[pd.DataFrame], pd.DataFrame]
 
 
 def format_free_score(extra: dict[str, Any]) -> float | None:
-    """Frazione delle regole di k1 diverse da 44 e 45 rimaste invariate; ``None`` senza regole."""
+    """Returns the fraction of the k1 rules other than 44 and 45 left unchanged.
+
+    Args:
+        extra: ``extra`` of a detection record.
+
+    Returns:
+        The fraction, or ``None`` without rules.
+    """
     kept = [bool(v) for r, v in (extra.get("rule_unchanged") or {}).items()
             if str(r) not in FORMAT_RULES]  # fmt: skip
     return sum(kept) / len(kept) if kept else None
 
 
 def format_free_view(table: pd.DataFrame) -> pd.DataFrame:
-    """La tabella di rilevazione con il punteggio senza regole di formattazione in ``score``;
-    senza valore la rilevazione conta come non riuscita (come ``with_secondary``)."""
+    """Returns the detection table with the score without formatting rules in ``score``.
+
+    Without a value the detection counts as failed (as in ``with_secondary``).
+
+    Args:
+        table: Detection table.
+
+    Returns:
+        A copy of the table with ``score`` and ``status`` replaced.
+    """
     values = [
         format_free_score(json.loads(raw) if isinstance(raw, str) and raw else {})
         if status == "OK"
@@ -86,7 +108,7 @@ def format_free_view(table: pd.DataFrame) -> pd.DataFrame:
 
 
 def k1_rules(table: pd.DataFrame) -> set[str]:
-    """Regole del sottoinsieme di k1, dagli esiti per regola delle rilevazioni."""
+    """Returns the rules of the k1 subset, from the per-rule outcomes of the detections."""
     rules: set[str] = set()
     for raw in table["extra_json"]:
         extra = json.loads(raw) if isinstance(raw, str) and raw else {}
@@ -97,7 +119,7 @@ def k1_rules(table: pd.DataFrame) -> set[str]:
 def acw_format_ref(
     method: str, model_id: str, cfg_hash: str, level: str, language: str, split: str
 ) -> ArtifactRef:
-    """Metriche di ACW al netto della formattazione di una cella."""
+    """Returns the reference of the ACW metrics net of formatting of a cell."""
     return ArtifactRef.of(
         "acw_format_metrics",
         f"imperceptibility/acw_format/{method}/{model_id}/{cfg_hash}/{level}_{language}_{split}"
@@ -107,31 +129,55 @@ def acw_format_ref(
 
 @STAGES.register("metrics_acw_format")
 class AcwFormatMetricsStage(MetricsStage):
-    """Rilevamento senza regole di formattazione e classificatori sul codice normalizzato."""
+    """Detection without formatting rules and classifiers on the normalized code."""
 
     name: ClassVar[str] = "metrics_acw_format"
     output_kinds: ClassVar[frozenset[str]] = frozenset({"acw_format_metrics"})
 
     @classmethod
     def normalize_cell(cls, cell: Cell) -> Cell | None:
+        """Keeps only the cells without attack of the methods with format-free measures."""
         if cell.method not in FORMAT_FREE_METHODS or cell.attack_id:
             return None
         return cell
 
     @staticmethod
     def _format_attack(language: str) -> str:
+        """Returns the parameter hash of the single grid point of T1.1 for a language.
+
+        Args:
+            language: Language.
+
+        Returns:
+            The hash.
+
+        Raises:
+            ConfigError: If the grid does not have exactly one point.
+        """
         hashes = list(grid_attacks(FORMAT_ATTACK, language=language))
         if len(hashes) != 1:
             raise ConfigError(f"{FORMAT_ATTACK}: expected one grid point, got {len(hashes)}")
         return hashes[0]
 
     def _refs(self, cell: Cell) -> dict[str, ArtifactRef]:
+        """Returns the inputs of a cell by role.
+
+        Args:
+            cell: Cell.
+
+        Returns:
+            Threshold, detections, natives and classifier outputs.
+
+        Raises:
+            ConfigError: If the threshold levels do not include L2.
+        """
         method, model_id, level, language, split = self._require(cell)
         cfg_hash = self.config_hash(cell)
         if "L2" not in self.levels():
             raise ConfigError(f"{self.name} needs detection.threshold_levels=[L1,L2]")
 
         def det(subject: str, lvl: str = level, part: str = split) -> ArtifactRef:
+            """Returns the detection table of a subject of the cell."""
             return detection_ref(method, model_id, cfg_hash, subject, lvl, language, part)
 
         refs = {
@@ -153,21 +199,37 @@ class AcwFormatMetricsStage(MetricsStage):
         return refs
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the metrics table of the cell."""
         method, model_id, level, language, split = self._require(cell)
         return [acw_format_ref(method, model_id, self.config_hash(cell), level, language, split)]
 
     def _dev_negatives(self, ctx: StageContext, refs: dict[str, ArtifactRef]) -> pd.DataFrame:
-        """Negativi di sviluppo L1+L2 per parte, come ``CalibrateStage._negatives``."""
+        """Returns the L1+L2 development negatives by part, as ``CalibrateStage._negatives``.
+
+        The ``neg_human`` of L1 dev are natives plus L1 integration: only the natives are kept.
+
+        Args:
+            ctx: Stage context.
+            refs: Inputs by role.
+
+        Returns:
+            The negatives with a ``part`` column.
+        """
         natives = set(ctx.store.read_table(refs["natives"])["sample_id"])
         frames = []
         for part in DEV_PARTS:
             table = ctx.store.read_table(refs[f"dev_{part}"])
-            if part == "L1_native":  # neg_human di L1 dev = nativi + integrazione di L1
+            if part == "L1_native":
                 table = table[table["sample_id"].isin(natives)]
             frames.append(table.assign(part=part))
         return pd.concat(frames, ignore_index=True)
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Computes the format-free measures of a cell and writes them.
+
+        Thresholds: the frozen official one (also recomputed, as a check) and the one without
+        formatting, fitted on the development negatives.
+        """
         cfg = self._cfg()
         method, model_id, level, language, split = self._require(cell)
         cfg_hash = self.config_hash(cell)
@@ -181,6 +243,7 @@ class AcwFormatMetricsStage(MetricsStage):
         rows: list[MetricValue] = []
 
         def add(name: str, value: float, ci: tuple[float, float], how: str, n: int) -> None:
+            """Appends a metric with its interval (``NaN`` bounds become ``None``)."""
             rows.append(MetricValue(
                 name=name, value=float(value),
                 ci_low=None if math.isnan(ci[0]) else ci[0],
@@ -189,9 +252,9 @@ class AcwFormatMetricsStage(MetricsStage):
             ))  # fmt: skip
 
         def seed(name: str) -> int:
+            """Returns the bootstrap seed of a metric of the cell."""
             return bootstrap_seed(cfg.global_seed, name, cell.key())
 
-        # soglie: ufficiale congelata (e ricalcolata, per controllo) e senza formattazione
         dev = self._dev_negatives(ctx, refs)
         calibrator = ThresholdCalibrator(
             target_fpr=cfg.detection.target_fpr, min_negatives=cfg.detection.min_negatives
@@ -227,8 +290,19 @@ class AcwFormatMetricsStage(MetricsStage):
         ctx: StageContext, refs: dict[str, ArtifactRef], views: dict[str, tuple[View, float]],
         add: Callable[..., None], seed: Callable[[str], int], n_boot: int,
     ) -> None:  # fmt: skip
-        """FPR sui negativi umani di test, TPR e AUROC sul test pulito e dopo T1.1, per ogni
-        punteggio (ufficiale e senza formattazione) con la sua soglia."""
+        """Adds FPR, TPR and AUROC for each score with its threshold.
+
+        FPR on the human test negatives, TPR and AUROC on the clean test and after T1.1, for
+        each score (official and without formatting).
+
+        Args:
+            ctx: Stage context.
+            refs: Inputs by role.
+            views: Score view and threshold by variant.
+            add: Function that appends a metric.
+            seed: Bootstrap seed of a metric.
+            n_boot: Bootstrap resamples.
+        """
         neg_test = ctx.store.read_table(refs["neg_human"])
         for variant, (view, tau) in views.items():
             negatives = view(neg_test)
@@ -258,7 +332,16 @@ class AcwFormatMetricsStage(MetricsStage):
         ctx: StageContext, refs: dict[str, ArtifactRef], method: str, add: Callable[..., None],
         seed: Callable[[str], int], n_boot: int,
     ) -> None:  # fmt: skip
-        """AUROC dei classificatori sul codice normalizzato."""
+        """Adds the AUROC of the classifiers on the normalized code.
+
+        Args:
+            ctx: Stage context.
+            refs: Inputs by role.
+            method: Method.
+            add: Function that appends a metric.
+            seed: Bootstrap seed of a metric.
+            n_boot: Bootstrap resamples.
+        """
         for variant in VARIANTS:
             for i, reference in enumerate(references(method)):
                 suffix = "" if i == 0 else f"_{reference}"
@@ -268,6 +351,7 @@ class AcwFormatMetricsStage(MetricsStage):
                 name = f"adversarial_{variant}{FORMAT_FREE}"
 
                 def add_suffixed(metric: str, *args: Any, sfx: str = suffix) -> None:
+                    """Adds a metric with the suffix of the reference."""
                     add(f"{metric}{sfx}", *args)
 
                 adversarial_metrics(add_suffixed, ctx.store.read_table(ref), fold_auc, name,

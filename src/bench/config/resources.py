@@ -1,8 +1,15 @@
-"""Scelta delle risorse e coerenza dei profili SLURM (SPEC §16.3, cluster_info §4).
+"""Choice of resources and consistency of the SLURM profiles (SPEC §16.3, cluster_info §4).
 
-``ResourcePolicy`` decide se una ``(fase, metodo, attacco)`` va su CPU o GPU NVIDIA e quale
-profilo usare; ``validate_profile`` rifiuta i profili incoerenti (GPU su partizioni AMD,
-account o QoS sbagliati, timeout oltre il limite della partizione).
+``ResourcePolicy`` decides whether a ``(stage, method, attack)`` runs on CPU or on an NVIDIA
+GPU, and which execution profile it uses; ``validate_profile`` rejects inconsistent profiles
+(GPU on AMD partitions, wrong account or QoS, time limit over the limit of the partition).
+
+Attributes:
+    SAME_RESOURCES_AS: Stages that follow the resource rules of another stage. The stages of
+        the negative control of the attacks (D34) and of the second key of T3.1 (ADR-014 §3) use
+        the rules of the corresponding stage.
+    METHOD_GENERATOR_ATTACKS: Attacks that use the generator of the method (T3.1); they get the
+        resources of the ``watermark`` stage of that method (ACW on CPU, the others on GPU).
 """
 
 from __future__ import annotations
@@ -16,7 +23,7 @@ from bench.domain.errors import ConfigError
 
 
 class ResourceClass(StrEnum):
-    """Classe di risorse richiesta da un lavoro."""
+    """Class of resources needed by a job: CPU only, or an NVIDIA GPU."""
 
     CPU = "CPU"
     GPU_NVIDIA = "GPU_NVIDIA"
@@ -24,40 +31,48 @@ class ResourceClass(StrEnum):
 
 @dataclass(frozen=True)
 class ProfileIssue:
-    """Problema di un profilo: ``error`` blocca, ``warning`` segnala."""
+    """Problem found in an execution profile.
+
+    Attributes:
+        severity: ``"error"`` blocks the use of the profile, ``"warning"`` is only reported.
+        message: Description of the problem, starting with the name of the profile.
+    """
 
     severity: Literal["error", "warning"]
     message: str
 
 
-# Fasi del controllo negativo degli attacchi (D34): stesse regole della fase corrispondente.
 SAME_RESOURCES_AS = {
     "attack_baseline": "attack",
     "detect_attack_control": "detect",
     "metrics_attack_control": "metrics",
-    # Seconda chiave di T3.1 (ADR-014 §3): come le fasi della prima chiave.
     "detect_k2": "detect",
     "calibrate_k2": "calibrate",
     "freeze_k2": "freeze",
     "metrics_remark": "metrics",
 }
-# Attacchi che usano il generatore del metodo (T3.1): risorse della fase ``watermark`` del metodo
-# (ACW su CPU, gli altri su GPU).
 METHOD_GENERATOR_ATTACKS = frozenset({"T3.1"})
 
 
 class ResourcePolicy:
-    """Politica delle risorse.
+    """Resource policy: class of resources and execution profile of each job.
 
-    Args:
-        rules: regole da configurazione.
-        profiles: profili disponibili per nome.
-        slurm: partizioni e account.
+    Attributes:
+        rules: Resource rules (``configs/resources/default.yaml``).
+        profiles: Available execution profiles, by name (``configs/cluster/*.yaml``).
+        slurm: Account and partitions (``configs/slurm/partitions.yaml``).
     """
 
     def __init__(
         self, rules: ResourceRules, profiles: dict[str, ClusterProfile], slurm: SlurmConfig
     ) -> None:
+        """Initializes the policy.
+
+        Args:
+            rules: Resource rules from the configuration.
+            profiles: Available execution profiles, by name.
+            slurm: Account and partitions of the cluster.
+        """
         self.rules = rules
         self.profiles = profiles
         self.slurm = slurm
@@ -65,7 +80,32 @@ class ResourcePolicy:
     def resource_for(
         self, stage: str, method: str | None = None, attack: str | None = None
     ) -> ResourceClass:
-        """Classe di risorse per una fase (eventualmente per metodo o attacco)."""
+        """Returns the class of resources of a stage, possibly for a method or an attack.
+
+        The rules are applied in this order:
+
+        1. stages listed in ``SAME_RESOURCES_AS`` are replaced by their reference stage;
+        2. an ``attack`` with an attack of ``METHOD_GENERATOR_ATTACKS`` and a method is treated
+           as the ``watermark`` stage of that method;
+        3. stages in ``gpu_stages`` run on GPU;
+        4. stages in ``gpu_methods_by_stage`` run on GPU or CPU according to the method;
+        5. an ``attack`` runs on GPU if its entry of ``gpu_attack_groups`` is the attack itself
+           (for example ``T2.2``) or its group, the part before the first dot (for example
+           ``T3``);
+        6. every other case runs on CPU.
+
+        Args:
+            stage: Name of the stage.
+            method: Watermarking method, if the stage has one.
+            attack: Attack identifier, if the stage has one.
+
+        Returns:
+            ``ResourceClass.GPU_NVIDIA`` or ``ResourceClass.CPU``.
+
+        Raises:
+            ConfigError: If the rules of the stage depend on the method and ``method`` is
+                ``None`` or has no rule.
+        """
         stage = SAME_RESOURCES_AS.get(stage, stage)
         if stage == "attack" and attack in METHOD_GENERATOR_ATTACKS and method is not None:
             stage = "watermark"
@@ -79,17 +119,23 @@ class ResourcePolicy:
                 raise ConfigError(f"no resource rule for stage '{stage}' and method '{method}'")
             return ResourceClass.GPU_NVIDIA if by_method[method] else ResourceClass.CPU
         if stage == "attack" and attack is not None:
-            # Voci di gpu_attack_groups: un gruppo (T3) o un attacco (T2.2).
             group = attack.split(".", 1)[0]
             if attack in self.rules.gpu_attack_groups or group in self.rules.gpu_attack_groups:
                 return ResourceClass.GPU_NVIDIA
         return ResourceClass.CPU
 
     def profile_for(self, resource: ResourceClass) -> ClusterProfile:
-        """Profilo SLURM associato a una classe di risorse, dopo averne verificato la coerenza.
+        """Returns the execution profile of a class of resources, after checking it.
+
+        Args:
+            resource: Class of resources.
+
+        Returns:
+            The profile named by the rules for ``resource``.
 
         Raises:
-            ConfigError: se il profilo manca o ha errori bloccanti.
+            ConfigError: If the profile does not exist, has blocking errors (see
+                ``validate_profile``), or is used for GPU jobs without requesting a GPU.
         """
         name = self.rules.profiles[resource.value]
         if name not in self.profiles:
@@ -104,15 +150,31 @@ class ResourcePolicy:
 
 
 def validate_profile(profile: ClusterProfile, slurm: SlurmConfig) -> list[ProfileIssue]:
-    """Controlla un profilo rispetto alle partizioni e all'account del progetto."""
+    """Checks an execution profile against the partitions and the account of the project.
+
+    Local profiles are always valid. For SLURM profiles the errors are: wrong account, unknown
+    partition (the check stops there), unusable partition, wrong QoS, GPU requested on a
+    partition without NVIDIA GPUs, missing time limit, time limit not below the limit of the
+    partition. The warnings are: ``gres`` without a GPU request, no GPU requested on an NVIDIA
+    partition, time limit above ``timeout_target_fraction`` of the limit of the partition.
+
+    Args:
+        profile: Execution profile to check.
+        slurm: Account and partitions of the cluster.
+
+    Returns:
+        The problems found, empty if there is none.
+    """
     if profile.kind == "local":
         return []
     issues: list[ProfileIssue] = []
 
     def error(msg: str) -> None:
+        """Records a blocking problem of the profile."""
         issues.append(ProfileIssue("error", f"{profile.name}: {msg}"))
 
     def warning(msg: str) -> None:
+        """Records a non-blocking problem of the profile."""
         issues.append(ProfileIssue("warning", f"{profile.name}: {msg}"))
 
     if profile.account != slurm.account:

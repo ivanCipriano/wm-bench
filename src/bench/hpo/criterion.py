@@ -1,4 +1,4 @@
-"""Criterio di selezione dell'HPO (SPEC §14.4): massimo TPR con un vincolo su ΔPass@1."""
+"""Selection criterion of the HPO (SPEC §14.4): maximum TPR with a constraint on ΔPass@1."""
 
 from __future__ import annotations
 
@@ -11,9 +11,18 @@ from bench.domain.errors import ConfigError
 
 @dataclass(frozen=True)
 class Candidate:
-    """Una configurazione valutata sulla parte di sviluppo (SPEC §14.3).
+    """A configuration evaluated on the development split (SPEC §14.3).
 
-    ``pass1_drop_pp`` = (Pass@1 della baseline − Pass@1 dei marcati) × 100: positivo = perdita.
+    Attributes:
+        config_hash: Configuration hash.
+        hparams: Hyperparameters.
+        n_positives: Number of watermarked samples.
+        n_detected: Number of detected watermarked samples.
+        tpr_dev: TPR on dev.
+        pass1_dev: Pass@1 of the watermarked samples on dev.
+        pass1_baseline_dev: Pass@1 of the baseline on dev.
+        pass1_drop_pp: (Pass@1 of the baseline − Pass@1 of the watermarked samples) × 100;
+            positive means a loss.
     """
 
     config_hash: str
@@ -28,7 +37,13 @@ class Candidate:
 
 @dataclass(frozen=True)
 class Selection:
-    """Configurazione scelta, con l'esito del vincolo."""
+    """Selected configuration, with the outcome of the constraint.
+
+    Attributes:
+        candidate: Selected candidate.
+        constraint_satisfied: Whether the candidate meets the constraint on ΔPass@1.
+        n_admissible: Number of admissible candidates.
+    """
 
     candidate: Candidate
     constraint_satisfied: bool
@@ -36,30 +51,57 @@ class Selection:
 
 
 class ConstrainedTprCriterion:
-    """Ammissibili = ``pass1_drop_pp ≤ max``.
+    """Selects the candidate with the highest TPR among the admissible ones.
 
-    - Se ce ne sono: massimo ``tpr_dev``; a parità di TPR minimo ``pass1_drop_pp``; a ulteriore
-      parità ``config_hash`` lessicograficamente minore (deterministico).
-    - Altrimenti: minimo ``pass1_drop_pp`` (a parità, ``config_hash`` minore) e
-      ``constraint_satisfied = False``: il caso va segnalato nel report.
+    Admissible means ``pass1_drop_pp ≤ max``.
 
-    Args:
-        max_pass1_drop_pp: perdita massima di Pass@1 in punti percentuali (``hpo``, provvisoria).
+    - If there are admissible candidates: maximum ``tpr_dev``; with equal TPR, minimum
+      ``pass1_drop_pp``; with further ties, the lexicographically smallest ``config_hash``
+      (deterministic).
+    - Otherwise: minimum ``pass1_drop_pp`` (ties: smallest ``config_hash``) and
+      ``constraint_satisfied = False``: the case must be flagged in the report.
+
+    Attributes:
+        max_pass1_drop_pp: Maximum loss of Pass@1, in percentage points.
     """
 
     def __init__(self, max_pass1_drop_pp: float) -> None:
+        """Initializes the criterion.
+
+        Args:
+            max_pass1_drop_pp: Maximum loss of Pass@1, in percentage points (``hpo``,
+                provisional).
+
+        Raises:
+            ConfigError: If ``max_pass1_drop_pp`` is negative.
+        """
         if max_pass1_drop_pp < 0:
             raise ConfigError("max_pass1_drop_pp must be >= 0")
         self.max_pass1_drop_pp = max_pass1_drop_pp
 
     def admissible(self, candidate: Candidate) -> bool:
+        """Tells whether a candidate meets the constraint on ΔPass@1.
+
+        Args:
+            candidate: Candidate configuration.
+
+        Returns:
+            ``True`` if ``pass1_drop_pp`` is at most ``max_pass1_drop_pp``.
+        """
         return candidate.pass1_drop_pp <= self.max_pass1_drop_pp
 
     def select(self, candidates: list[Candidate]) -> Selection:
-        """Configurazione scelta fra i candidati.
+        """Selects a configuration among the candidates.
+
+        Args:
+            candidates: Evaluated candidates.
+
+        Returns:
+            The selected candidate, whether it meets the constraint and the number of admissible
+            candidates.
 
         Raises:
-            ConfigError: nessun candidato, o valori mancanti (NaN).
+            ConfigError: If there are no candidates, or if a TPR or ΔPass@1 is NaN.
         """
         if not candidates:
             raise ConfigError("no HPO candidates")

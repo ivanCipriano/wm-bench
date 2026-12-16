@@ -1,5 +1,6 @@
-"""Shim dei metodi di watermarking (SPEC §8): girano negli ambienti dei metodi (Python >= 3.9).
+"""Shims of the watermarking methods (SPEC §8), run in the method environments (Python >= 3.9).
 
-Nessuna dipendenza dal framework ``bench``: solo stdlib, ``bench_contracts`` e le librerie
-dell'ambiente del metodo. Si lanciano con ``<python> -m bench_shims.<metodo> --request ...``.
+No dependency on the ``bench`` framework: only the standard library, ``bench_contracts`` and
+the libraries of the method environment. They are started with
+``<python> -m bench_shims.<method> --request ...``.
 """

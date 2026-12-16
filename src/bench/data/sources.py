@@ -1,11 +1,15 @@
-"""Sorgenti di funzioni umane per l'integrazione dei negativi (SPEC §10.4, ADR-004).
+"""Sources of human functions for the integration of the negatives (SPEC §10.4, ADR-004).
 
-- CodeSearchNet (Python, Java, JS): una riga = una funzione (``whole_func_string``).
-- The Stack (C++): una riga = un file; le funzioni si estraggono con tree-sitter. I
-  repository sono assegnati a usi disgiunti con una partizione fissa (cluster_info §8.5).
+- CodeSearchNet (Python, Java, JS): one row = one function (``whole_func_string``).
+- The Stack (C++): one row = one file; the functions are extracted with tree-sitter. The
+  repositories are assigned to disjoint uses with a fixed partition (cluster_info §8.5).
 
-Si tengono solo funzioni che si analizzano senza errori; tutte portano
-``contamination_risk=True`` (I6).
+Only functions that parse without errors are kept; all carry ``contamination_risk=True`` (I6).
+
+Attributes:
+    logger: Logger of the module.
+    CSN_COLUMNS: Columns read from CodeSearchNet.
+    STACK_COLUMNS: Columns read from The Stack.
 """
 
 from __future__ import annotations
@@ -35,7 +39,14 @@ _SEED_RANGE = 2**31 - 1
 
 @dataclass(frozen=True)
 class Candidate:
-    """Funzione candidata per l'integrazione dei negativi."""
+    """Candidate function for the integration of the negatives.
+
+    Attributes:
+        key: Key of the function.
+        code: Code.
+        loc: Lines of code.
+        repo: Repository.
+    """
 
     key: str
     code: str
@@ -45,7 +56,14 @@ class Candidate:
 
 @dataclass
 class SourceStats:
-    """Diagnostica della lettura di una sorgente (finisce nel manifest)."""
+    """Diagnostics of the reading of a source (it goes into the manifest).
+
+    Attributes:
+        rows: Rows read.
+        candidates: Candidate functions.
+        dropped_parse_error: Functions dropped because they do not parse.
+        extra: Further statistics.
+    """
 
     rows: int = 0
     candidates: int = 0
@@ -53,7 +71,7 @@ class SourceStats:
     extra: dict[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
-        """Statistiche come dizionario JSON."""
+        """Returns the statistics as a JSON dictionary."""
         return {
             "rows": self.rows,
             "candidates": self.candidates,
@@ -72,31 +90,53 @@ CSN_COLUMNS = (
 
 
 class CodeSearchNetSource:
-    """Funzioni di CodeSearchNet (``$DATA/codesearchnet/<lang>/<split>-...parquet``).
+    """Functions of CodeSearchNet (``$DATA/codesearchnet/<lang>/<split>-...parquet``).
 
-    Args:
-        spec: configurazione del dataset ``codesearchnet``.
-        parsers: servizio di parsing.
+    Attributes:
+        name: Name of the source.
+        spec: Configuration of the dataset ``codesearchnet``.
+        parsers: Parser service.
     """
 
     name = "codesearchnet"
 
     def __init__(self, spec: DatasetSpec, parsers: ParserService | None = None) -> None:
+        """Initializes the source.
+
+        Args:
+            spec: Configuration of the dataset ``codesearchnet``.
+            parsers: Parser service; ``None`` uses the default one.
+        """
         self.spec = spec
         self.parsers = parsers or default_parsers()
 
     def repos(self, language: Language, split: str) -> set[str]:
-        """Repository presenti in uno split (per la disgiunzione tra usi)."""
+        """Returns the repositories of a split (for the disjointness between uses).
+
+        Args:
+            language: Language.
+            split: Split of CodeSearchNet.
+
+        Returns:
+            The repository names.
+        """
         role = f"{Language(language)}/{split}"
         frame = read_parquet(self.spec.file(role), ("repository_name",))
         check_rows(self.spec, role, len(frame))
         return {str(repo) for repo in frame["repository_name"].tolist()}
 
     def candidates(self, language: Language, split: str) -> tuple[list[Candidate], SourceStats]:
-        """Funzioni candidate di uno split.
+        """Returns the candidate functions of a split.
 
-        Si usa ``whole_func_string`` (la funzione come scritta nel repository); il manifest
-        registra la frazione di righe in cui coincide con ``func_code_string``.
+        ``whole_func_string`` is used (the function as written in the repository); the manifest
+        records the fraction of rows where it equals ``func_code_string``.
+
+        Args:
+            language: Language.
+            split: Split of CodeSearchNet.
+
+        Returns:
+            The candidates and the statistics.
         """
         lang = Language(language)
         role = f"{lang}/{split}"
@@ -124,13 +164,13 @@ STACK_COLUMNS = ("content", "max_stars_repo_name", "max_stars_repo_path", "hexsh
 
 
 class TheStackCppSource:
-    """Funzioni C++ estratte dai file di The Stack (``$DATA/thestack/data/cpp/``).
+    """C++ functions extracted from the files of The Stack (``$DATA/thestack/data/cpp/``).
 
-    Args:
-        spec: configurazione del dataset ``thestack_cpp``.
-        partition: frazioni per uso (es. ``{"l3_test": 0.4, "l1_test": 0.2, ...}``).
-        seed: seme globale (la partizione deriva da ``derive_seed``).
-        parsers: servizio di parsing.
+    Attributes:
+        name: Name of the source.
+        spec: Configuration of the dataset ``thestack_cpp``.
+        seed: Global seed.
+        parsers: Parser service.
     """
 
     name = "thestack_cpp"
@@ -142,6 +182,14 @@ class TheStackCppSource:
         seed: int,
         parsers: ParserService | None = None,
     ) -> None:
+        """Initializes the source.
+
+        Args:
+            spec: Configuration of the dataset ``thestack_cpp``.
+            partition: Fractions by use (e.g. ``{"l3_test": 0.4, "l1_test": 0.2, ...}``).
+            seed: Global seed (the partition derives from ``derive_seed``).
+            parsers: Parser service; ``None`` uses the default one.
+        """
         self.spec = spec
         self.seed = seed
         self.parsers = parsers or default_parsers()
@@ -149,15 +197,31 @@ class TheStackCppSource:
         self._cuts = list(itertools.accumulate(partition.values()))
 
     def bucket(self, repo: str) -> str:
-        """Uso a cui è assegnato un repository (partizione fissa e deterministica)."""
+        """Returns the use a repository is assigned to (fixed, deterministic partition).
+
+        Args:
+            repo: Repository.
+
+        Returns:
+            The bucket.
+        """
         u = derive_seed(self.seed, "sample", self.name, "repo", repo) / _SEED_RANGE
         index = min(bisect.bisect_right(self._cuts, u), len(self._buckets) - 1)
         return self._buckets[index]
 
     def candidates(self, buckets: Iterable[str]) -> tuple[dict[str, list[Candidate]], SourceStats]:
-        """Funzioni candidate per gli usi richiesti, in una sola passata sui file.
+        """Returns the candidate functions of the requested uses, in a single pass on the files.
 
-        I file senza repository usano ``hexsha`` come repository.
+        Files without a repository use ``hexsha`` as repository.
+
+        Args:
+            buckets: Requested uses.
+
+        Returns:
+            The candidates by bucket and the statistics.
+
+        Raises:
+            DataError: If a bucket is unknown or a file is missing.
         """
         wanted = set(buckets)
         unknown = wanted - set(self._buckets)

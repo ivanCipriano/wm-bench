@@ -1,0 +1,94 @@
+# P8 phase 4, block of multimark_m20 (ADR-020: attacks on test, L1+L2 8 points and L3 ClassEval 3 points), 2026-12-14T10:06:39+01:00, lnode01; HEAD 23c346d = origin/posthoc-multimark
+## 1. guards passed: branch posthoc-multimark, tracked files clean, no jobs queued, gitlink and checkout at b2b6c18
+   P6 copy unchanged (f204ef4b29b88f30a3a46967d9317469bd2eaecca7bdb37816546eb90d63de9b)
+   [OK] build/patched/multimark_p8 identical to patches/multimark_p8/tree_3ffc8ff.txt (86 files)
+   freeze records of P6 and P8 unchanged (40 files of /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase2b/freeze_after.sha256)
+   L3 image /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/containers/sandbox_l3.sif (sha256 432fd0442437b029) and sandbox_l3_dir present
+## 2. previous block (multimark_m16)
+   838317	wmb-attack.multimark_m16_L2_test_T14+multimark_m16_L2_test_T15+multimark_m16_L2_test_T16+multimark_m16_L2_test_T21+multimark_m16_L2_test_T24+multimark_m16_L2_test_T25+multimark_m16_L2_test_T41+multimark_m16_test_T14+multimark_m16_test_T15+multimark_m16_te	COMPLETED	0:0	00:45:35	tnode04
+   838318	wmb-execute.multimark_m16_L2_test_T14+multimark_m16_L2_test_T15+multimark_m16_L2_test_T16+multimark_m16_L2_test_T21+multimark_m16_L2_test_T24+multimark_m16_L2_test_T25+multimark_m16_L2_test_T41+multimark_m16_test_T14+multimark_m16_test_T15+multimark_m16_t	COMPLETED	0:0	01:57:22	tnode04
+   838319	wmb-execute.multimark_m16_L2_test_T14+multimark_m16_L2_test_T15+multimark_m16_L2_test_T16+multimark_m16_L2_test_T21+multimark_m16_L2_test_T24+multimark_m16_L2_test_T25+multimark_m16_L2_test_T41+multimark_m16_test_T14+multimark_m16_test_T15+multimark_m16_t	COMPLETED	0:0	01:57:14	tnode07
+   838320	wmb-detect.multimark_m16_L2_test_T14+multimark_m16_L2_test_T15+multimark_m16_L2_test_T16+multimark_m16_L2_test_T21+multimark_m16_L2_test_T24+multimark_m16_L2_test_T25+multimark_m16_L2_test_T41+multimark_m16_test_T14+multimark_m16_test_T15+multimark_m16_te	COMPLETED	0:0	01:05:25	tnode08
+   838321	wmb-metrics.multimark_m16_L2_test_T14+multimark_m16_L2_test_T15+multimark_m16_L2_test_T16+multimark_m16_L2_test_T21+multimark_m16_L2_test_T24+multimark_m16_L2_test_T25+multimark_m16_L2_test_T41+multimark_m16_test_T14+multimark_m16_test_T15+multimark_m16_t	COMPLETED	0:0	00:17:32	tnode04
+   838322	wmb-attack.multimark_m16_L3_test_T14+multimark_m16_L3_test_T16+multimark_m16_L3_test_T25	COMPLETED	0:0	00:09:40	tnode05
+   838323	wmb-execute.multimark_m16_L3_test_T14+multimark_m16_L3_test_T16+multimark_m16_L3_test_T25	COMPLETED	0:0	02:14:19	tnode05
+   838324	wmb-execute.multimark_m16_L3_test_T14+multimark_m16_L3_test_T16+multimark_m16_L3_test_T25	COMPLETED	0:0	02:14:02	tnode06
+   838325	wmb-detect.multimark_m16_L3_test_T14+multimark_m16_L3_test_T16+multimark_m16_L3_test_T25	COMPLETED	0:0	00:05:54	tnode07
+   838326	wmb-metrics.multimark_m16_L3_test_T14+multimark_m16_L3_test_T16+multimark_m16_L3_test_T25	COMPLETED	0:0	00:10:54	tnode08
+   multimark_m16 L12 attacked attack: 128/128 cells complete: DONE
+   multimark_m16 L12 attacked execute: 128/128 cells complete: DONE
+   multimark_m16 L12 attacked detect: 128/128 cells complete: DONE
+   multimark_m16 L12 attacked metrics: 128/128 cells complete: DONE
+   multimark_m16 L3 attacked attack: 24/24 cells complete: DONE
+   multimark_m16 L3 attacked execute: 24/24 cells complete: DONE
+   multimark_m16 L3 attacked detect: 24/24 cells complete: DONE
+   multimark_m16 L3 attacked metrics: 24/24 cells complete: DONE
+## 3. clean test of multimark_m20 complete (phase 3), attacked outputs not yet there
+   multimark_m20 L12 clean watermark: 16/16 cells complete: DONE
+   multimark_m20 L12 clean execute: 16/16 cells complete: DONE
+   multimark_m20 L12 clean detect: 16/16 cells complete: DONE
+   multimark_m20 L12 clean metrics: 16/16 cells complete: DONE
+   multimark_m20 L3 clean watermark: 8/8 cells complete: DONE
+   multimark_m20 L3 clean execute: 8/8 cells complete: DONE
+   multimark_m20 L3 clean detect: 8/8 cells complete: DONE
+   multimark_m20 L3 clean metrics: 8/8 cells complete: DONE
+   multimark_m20 L12 attacked attack: 0/128 cells complete: NOT DONE
+   multimark_m20 L12 attacked execute: 0/128 cells complete: NOT DONE
+   multimark_m20 L12 attacked detect: 0/128 cells complete: NOT DONE
+   multimark_m20 L12 attacked metrics: 0/128 cells complete: NOT DONE
+   multimark_m20 L3 attacked attack: 0/24 cells complete: NOT DONE
+   multimark_m20 L3 attacked execute: 0/24 cells complete: NOT DONE
+   multimark_m20 L3 attacked detect: 0/24 cells complete: NOT DONE
+   multimark_m20 L3 attacked metrics: 0/24 cells complete: NOT DONE
+## 4. dry runs (nothing submitted): cells per stage and level group, metrics expanded per configuration too
+   attack L12: 1 SLURM job(s) for 128 cell(s) planned (dry run)
+   execute L12: 2 SLURM job(s) for 128 cell(s) planned (dry run)
+   detect L12: 1 SLURM job(s) for 128 cell(s) planned (dry run)
+   metrics L12: 1 SLURM job(s) for 128 cell(s) planned (dry run)
+   attack L3: 1 SLURM job(s) for 24 cell(s) planned (dry run)
+   execute L3: 2 SLURM job(s) for 24 cell(s) planned (dry run)
+   detect L3: 1 SLURM job(s) for 24 cell(s) planned (dry run)
+   metrics L3: 1 SLURM job(s) for 24 cell(s) planned (dry run)
+   jobs to submit: 10 (max 10, queue empty)
+## 6. submission
+   SLURM job 838722 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 128 cell(s) submitted
+   SLURM job 838723 (slurm_cpu), cells run in sequence:
+   SLURM job 838724 (slurm_cpu), cells run in sequence:
+   2 SLURM job(s) for 128 cell(s) submitted
+   SLURM job 838725 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 128 cell(s) submitted
+   SLURM job 838726 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 128 cell(s) submitted
+   SLURM job 838728 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 24 cell(s) submitted
+   SLURM job 838729 (slurm_cpu), cells run in sequence:
+   SLURM job 838730 (slurm_cpu), cells run in sequence:
+   2 SLURM job(s) for 24 cell(s) submitted
+   SLURM job 838731 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 24 cell(s) submitted
+   SLURM job 838732 (slurm_cpu), cells run in sequence:
+   1 SLURM job(s) for 24 cell(s) submitted
+   job ids saved in /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase4/jobs_m20.txt:
+     attack multimark_m20 L12 838722
+     execute multimark_m20 L12 838723:838724
+     detect multimark_m20 L12 838725
+     metrics multimark_m20 L12 838726
+     attack multimark_m20 L3 838728
+     execute multimark_m20 L3 838729:838730
+     detect multimark_m20 L3 838731
+     metrics multimark_m20 L3 838732
+   queue now:
+          JOBID                                               NAME    STATE               REASON
+         838732 wmb-metrics.multimark_m20_L3_test_T14+multimark_m2  PENDING           Dependency
+         838731 wmb-detect.multimark_m20_L3_test_T14+multimark_m20  PENDING           Dependency
+         838730 wmb-execute.multimark_m20_L3_test_T14+multimark_m2  PENDING           Dependency
+         838729 wmb-execute.multimark_m20_L3_test_T14+multimark_m2  PENDING           Dependency
+         838726 wmb-metrics.multimark_m20_L2_test_T14+multimark_m2  PENDING           Dependency
+         838725 wmb-detect.multimark_m20_L2_test_T14+multimark_m20  PENDING           Dependency
+         838724 wmb-execute.multimark_m20_L2_test_T14+multimark_m2  PENDING           Dependency
+         838723 wmb-execute.multimark_m20_L2_test_T14+multimark_m2  PENDING           Dependency
+         838728 wmb-attack.multimark_m20_L3_test_T14+multimark_m20  RUNNING                 None
+         838722 wmb-attack.multimark_m20_L2_test_T14+multimark_m20  RUNNING                 None
+## result: PHASE 4 BLOCK multimark_m20 SUBMITTED (10 jobs; per group attack -> execute and detect -> metrics, afterany)
+   next: wait until squeue is empty, then run the next block; no git pull or commit meanwhile

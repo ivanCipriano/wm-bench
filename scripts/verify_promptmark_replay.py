@@ -1,33 +1,42 @@
-"""Verifica della griglia di PromptMark ricostruita (Milestone 8). Job GPU su gpuq, circa 30-40 min.
+"""Check of the replayed PromptMark grid (Milestone 8). GPU job on gpuq, about 30-40 min.
 
-Uso (con bench-core, su un nodo NVIDIA):
+Usage (with bench-core, on an NVIDIA node):
     python scripts/verify_promptmark_replay.py [--level L1|L2] [--artifacts DIR] [--out DIR]
                                                [--problems 10] [--samples 2]
 
-Idea: per una dimensione della green list si esegue **una** traiettoria con 5 iterazioni e soglia
-irraggiungibile (η = z 1e6, p < 0 mai vero) e si ricava a posteriori il risultato di ogni
-combinazione (iterazioni massime k, soglia η), fermando la traiettoria dove ``run_phase1`` si
-sarebbe fermato (``exp_iterative_wm.py:207-284``):
+Idea: for one size of the green list, **one** trajectory is run with 5 iterations and an
+unreachable threshold (η = z 1e6, p < 0 never true), and the result of each combination (maximum
+iterations k, threshold η) is derived afterwards, stopping the trajectory where ``run_phase1``
+would have stopped (``exp_iterative_wm.py:207-284``):
 
-- stop alla prima iterazione t < k con codice corretto e ``p_exact < norm.sf(η)``;
-- altrimenti la candidata ``best``: la prima iterazione corretta, se c'è, se no la prima.
+- stop at the first iteration t < k with correct code and ``p_exact < norm.sf(η)``;
+- otherwise the ``best`` candidate: the first correct iteration, if any, else the first one.
 
-Prima condizione (codice): il feedback dell'iterazione t dipende solo dall'esito dell'iterazione
-t-1 (errore degli esempi, oppure p-value e conteggi se il codice è corretto ma non marcato) e i
-semi da ``derive_seed(seme, "promptmark-iter", t)``: nessuno dei due dipende da η o da k, salvo
-la decisione di fermarsi. Seconda condizione (questo script): su campioni reali, due configurazioni
-eseguite davvero (A: 3 iterazioni, η = 2,12; B: 5 iterazioni, η = 1,64) devono coincidere
-carattere per carattere con quelle ricostruite (risposta scelta, iterazione scelta, numero di
-iterazioni e tutte le risposte intermedie). Per esercitare anche lo stop, si scelgono i problemi
-con il p-value più basso fra le iterazioni corrette della M7 (Qwen, default).
+First condition (code): the feedback of iteration t depends only on the outcome of iteration t-1
+(error on the examples, or p-value and counts if the code is correct but not watermarked) and the
+seeds come from ``derive_seed(seed, "promptmark-iter", t)``: neither depends on η or k, except for
+the decision to stop. Second condition (this script): on real samples, two configurations actually
+run (A: 3 iterations, η = 2.12; B: 5 iterations, η = 1.64) must match the replayed ones character
+by character (chosen answer, chosen iteration, number of iterations and all the intermediate
+answers). To exercise the stop too, the problems with the lowest p-value among the correct
+iterations of M7 (Qwen, default) are chosen.
 
-Con ``--level L2`` (D27, M9) la verifica si ripete su CodeNet, dove il ciclo di correttezza è
-spento (``test_list`` vuota): ogni iterazione è corretta, quindi lo stop dipende solo da p e η. I
-problemi sono quelli con il p-value più basso fra le iterazioni del default di L2 o di una
-traiettoria di L2, se ci sono già; altrimenti i primi problemi dev in ordine di chiave.
+With ``--level L2`` (D27, M9) the check is repeated on CodeNet, where the correctness loop is off
+(empty ``test_list``): every iteration is correct, so the stop depends only on p and η. The
+problems are those with the lowest p-value among the iterations of the L2 default or of an L2
+trajectory, if they already exist; otherwise the first dev problems in key order.
 
-Tutto fuori dagli artefatti del benchmark (``--out``, default
-``$WMB/tmp/promptmark_replay[_L2]``). Exit code 1 se una sola differenza.
+Everything goes outside the artifacts of the benchmark (``--out``, default
+``$WMB/tmp/promptmark_replay[_L2]``). Exit code 1 if there is even one difference.
+
+Attributes:
+    WMB: Root of the benchmark on the cluster, from the ``WMB`` environment variable.
+    MODEL: Model of the check.
+    UNREACHABLE_Z: Unreachable threshold as z: ``norm.sf(1e6) = 0.0``, so ``p_exact < 0`` is
+        never true.
+    CONFIGS: Configurations actually run, as (iter_cap, η as z).
+    TRAJECTORY: Hyperparameters of the full trajectory.
+    replay: Same function used by the framework for the replayed candidates (ADR-009).
 """
 
 from __future__ import annotations
@@ -43,19 +52,28 @@ from bench.methods.adapters.promptmark import replay_selection
 
 WMB = os.environ.get("WMB", "/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench")
 MODEL = "qwen25_coder_7b"
-UNREACHABLE_Z = 1e6  # norm.sf(1e6) = 0.0: p_exact < 0 non è mai vero
-CONFIGS: dict[str, tuple[int, float]] = {"A": (3, 2.12), "B": (5, 1.64)}  # (iter_cap, η come z)
+UNREACHABLE_Z = 1e6
+CONFIGS: dict[str, tuple[int, float]] = {"A": (3, 2.12), "B": (5, 1.64)}
 TRAJECTORY = {"iter_cap": 5, "z_threshold": UNREACHABLE_Z}
 
 
-# Stessa funzione usata dal framework per i candidati ricostruiti (ADR-009).
 replay = replay_selection
 
 
 def compare(
     trajectory: dict[str, Any], actual: dict[str, Any], iter_cap: int, z: float
 ) -> list[str]:
-    """Differenze fra la configurazione eseguita e quella ricostruita (lista vuota = uguali)."""
+    """Compares the configuration actually run with the replayed one.
+
+    Args:
+        trajectory: Full trajectory of the sample.
+        actual: Result of the configuration actually run.
+        iter_cap: Maximum iterations of the configuration.
+        z: Threshold η of the configuration, as z.
+
+    Returns:
+        The differences; empty if they are equal.
+    """
     its = trajectory["iterations"]
     chosen, steps = replay(its, iter_cap, z)
     diffs = []
@@ -72,6 +90,14 @@ def compare(
 
 
 def _results(path: Path) -> list[dict[str, Any]]:
+    """Reads a JSON lines file, skipping lines that do not parse.
+
+    Args:
+        path: File to read.
+
+    Returns:
+        The rows; empty if the file is missing.
+    """
     if not path.is_file():
         return []
     rows = []
@@ -85,14 +111,34 @@ def _results(path: Path) -> list[dict[str, Any]]:
 
 
 def run_results(artifacts: Path, cfg_hash: str, level: str) -> Path:
-    """``results.jsonl`` del worker di una configurazione (Qwen) su un livello, parte dev."""
+    """Returns the ``results.jsonl`` of the worker of a configuration (Qwen) on a level, dev split.
+
+    Args:
+        artifacts: Root of the artifacts.
+        cfg_hash: Configuration hash.
+        level: Level.
+
+    Returns:
+        The path.
+    """
     base = artifacts / "_runs" / "watermark" / "promptmark" / MODEL
     return base / cfg_hash / f"{level}_python_dev" / "results.jsonl"
 
 
 def pick_problems(artifacts: Path, n: int, sources: list[Path], dev_keys: list[str]) -> list[str]:
-    """Problemi con il p-value più basso fra le iterazioni corrette dei risultati ``sources``
-    (il primo file esistente); senza risultati, i primi ``n`` problemi dev in ordine di chiave."""
+    """Picks the problems with the lowest p-value among the correct iterations of ``sources``.
+
+    Only the first existing file of ``sources`` is read.
+
+    Args:
+        artifacts: Root of the artifacts (unused).
+        n: Number of problems.
+        sources: Candidate ``results.jsonl`` files.
+        dev_keys: Keys of the dev problems.
+
+    Returns:
+        The problem keys; without results, the first ``n`` dev problems in key order.
+    """
     rows = next((_results(p) for p in sources if p.is_file()), [])
     if not rows:
         return sorted(dev_keys)[:n]
@@ -110,6 +156,18 @@ def pick_problems(artifacts: Path, n: int, sources: list[Path], dev_keys: list[s
 
 
 def run_config(diag: Any, problems: list[Any], hp: dict[str, Any], name: str, n: int) -> Any:
+    """Runs PromptMark with a configuration and collects the iterations of each item.
+
+    Args:
+        diag: Adapter, model, key, decoding, prompts and output folder.
+        problems: Problems.
+        hp: Hyperparameters.
+        name: Subfolder of the run.
+        n: Samples per problem.
+
+    Returns:
+        For each item, the output, the iterations and the status.
+    """
     run = diag["adapter"].embed_from_prompts(
         problems,
         hp,
@@ -134,6 +192,11 @@ def run_config(diag: Any, problems: list[Any], hp: dict[str, Any], name: str, n:
 
 
 def main() -> int:
+    """Runs the trajectory and the two configurations and compares them.
+
+    Returns:
+        0 if everything matches, 1 otherwise.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--level", default="L1", choices=["L1", "L2"])
     parser.add_argument("--artifacts", default=f"{WMB}/artifacts")
@@ -210,10 +273,19 @@ def main() -> int:
 def extra_checks(
     trajectory: dict[str, Any], default_results: Path, default: dict[str, Any], level: str
 ) -> int:
-    """Controlli in più; restituisce le differenze che contano come errori.
+    """Runs extra checks and returns the differences that count as errors.
 
-    - Su L2 il ciclo di correttezza è spento (D27): ogni iterazione deve risultare corretta.
-    - Il default ricostruito contro gli artefatti del livello (altro nodo: solo informativo).
+    - On L2 the correctness loop is off (D27): every iteration must be correct.
+    - The replayed default against the artifacts of the level (other node: informative only).
+
+    Args:
+        trajectory: Full trajectories by item.
+        default_results: ``results.jsonl`` of the default configuration.
+        default: Default hyperparameters.
+        level: Level.
+
+    Returns:
+        The number of errors.
     """
     failures = 0
     if level == "L2":

@@ -1,28 +1,36 @@
-"""Shim di PromptMark (SPEC §9.4; audit ``docs/audit/promptmark.md``). Compatibile con Python 3.9.
+"""Shim of PromptMark (SPEC §9.4; audit ``docs/audit/promptmark.md``). Compatible with Python 3.9.
 
-Gira nell'ambiente ``promptmark`` con ``PYTHONPATH`` = ``shims/`` + ``build/patched/promptmark/src``
-(patch 0001 provider in-process, 0002 soglia e dimensione della green list come parametri). La
-variante è expI (``src/watermarking/exp_iterative_wm.py``, ciclo iterativo con green list per
-frequenza).
+It runs in the ``promptmark`` environment with ``PYTHONPATH`` = ``shims/`` +
+``build/patched/promptmark/src`` (patch 0001 in-process provider, 0002 threshold and size of the
+green list as parameters). The variant is expI (``src/watermarking/exp_iterative_wm.py``,
+iterative loop with a frequency-based green list).
 
-Configurazione del metodo (i punti di configurazione del codice, audit §3): ``SEED_KEY`` = chiave
-del framework, ``Z_THRESHOLD``, ``G_MIN``/``G_MAX`` e ``max_iterations`` dagli iperparametri; la
-lista di frequenza (D8) è scritta in ``<lavoro>/results/dataset/`` e la cartella di lavoro è la
-directory corrente, perché il codice legge ``base_dir="."``.
+Configuration of the method (the configuration points of the code, audit §3): ``SEED_KEY`` =
+key of the framework, ``Z_THRESHOLD``, ``G_MIN``/``G_MAX`` and ``max_iterations`` from the
+hyperparameters; the frequency list (D8) is written in ``<work>/results/dataset/`` and the
+working folder is the current directory, because the code reads ``base_dir="."``.
 
-- **embed** (un campione per item): record con ``prompt`` = messaggio utente del framework e
-  ``test_list`` = esempi del prompt (``examples.prompt_examples``, audit §8), vuota se
-  ``correctness_loop`` è falso (L2, D27); ``run_phase1`` con il
-  provider ``inprocess_hf`` (seme del campione alla prima generazione, poi
-  ``derive_seed(seme, "promptmark-iter", t)``). ``raw_output`` = risposta completa della candidata
-  scelta (la regola D4 si applica a quel testo); in ``extra`` tutte le iterazioni e i conteggi.
-- **detect**: ``detect_watermark("", code, ...)`` come ``evaluate_candidate``; punteggio
-  ``generated_score`` = −log10 p; variante del paper (p adattivo) come misura secondaria.
+- **embed** (one sample per item): record with ``prompt`` = user message of the framework and
+  ``test_list`` = examples of the prompt (``examples.prompt_examples``, audit §8), empty if
+  ``correctness_loop`` is false (L2, D27); ``run_phase1`` with the ``inprocess_hf`` provider
+  (seed of the sample at the first generation, then ``derive_seed(seed, "promptmark-iter",
+  t)``). ``raw_output`` = full response of the chosen candidate (rule D4 applies to that text);
+  ``extra`` holds all the iterations and the counts.
+- **detect**: ``detect_watermark("", code, ...)`` like ``evaluate_candidate``; score
+  ``generated_score`` = −log10 p; variant of the paper (adaptive p) as a secondary measure.
 
-Esecuzione degli esempi (audit §9): processo figlio del repository (timeout 2 s invariato) con
-limiti applicati sostituendo ``shared_utils.run_code_with_tests`` con un wrapper che, nel figlio,
-usa una cartella temporanea dedicata sotto ``$WMB_TMP``, ripulisce l'ambiente, nasconde la GPU e
-imposta ``setrlimit`` su memoria, file, processi e CPU prima di eseguire il codice.
+Execution of the examples (audit §9): child process of the repository (2 s timeout unchanged),
+with limits applied by replacing ``shared_utils.run_code_with_tests`` with a wrapper that, in
+the child, uses a dedicated temporary folder under ``$WMB_TMP``, cleans the environment, hides
+the GPU and sets ``setrlimit`` on memory, files, processes and CPU before running the code.
+
+Attributes:
+    KEEP_ENV: Environment variables kept in the child process.
+    EXACT_BELOW: Below this number of tokens the paper uses the exact binomial (Eq. 5).
+    CHILD_ENV: Environment variables set in the child process (no GPU, one thread).
+    MEMORY_EXTRA: Address space allowed beyond the one inherited from the worker (2 GB).
+    FILE_SIZE: Maximum size of a file written by the child (64 MB).
+    CPU_SECONDS: CPU time limit of the child, above the 2 s timeout of the repository.
 """
 
 from __future__ import annotations
@@ -51,40 +59,57 @@ from bench_shims.promptmark.examples import prompt_examples
 from bench_shims.promptmark.sites import free_identifiers
 
 KEEP_ENV = ("PATH", "LANG", "LC_ALL", "LC_CTYPE")
-EXACT_BELOW = 30  # sotto questa soglia il paper usa il binomiale esatto (Eq. 5)
+EXACT_BELOW = 30
 CHILD_ENV = {
     "CUDA_VISIBLE_DEVICES": "",
     "OMP_NUM_THREADS": "1",
     "OPENBLAS_NUM_THREADS": "1",
     "MKL_NUM_THREADS": "1",
 }
-MEMORY_EXTRA = 2 * 1024**3  # 2 GB oltre lo spazio virtuale ereditato dal worker
+MEMORY_EXTRA = 2 * 1024**3
 FILE_SIZE = 64 * 1024**2
-CPU_SECONDS = 10  # oltre il timeout di 2 s del repository
+CPU_SECONDS = 10
 
 
 def _virtual_memory() -> int:
-    """Spazio virtuale del processo (byte), da ``/proc/self/statm``."""
+    """Returns the virtual memory of the process, from ``/proc/self/statm``.
+
+    Returns:
+        The size of the address space, in bytes.
+    """
     with open("/proc/self/statm") as handle:
         pages = int(handle.read().split()[0])
     return pages * os.sysconf("SC_PAGE_SIZE")
 
 
 def apply_limits() -> None:
-    """Limiti del processo figlio che esegue il codice generato (audit §9)."""
+    """Sets the limits of the child process that runs the generated code (audit §9).
+
+    Address space (current size plus ``MEMORY_EXTRA``), file size, no new process or thread,
+    and CPU time.
+    """
     import resource
 
     limit = _virtual_memory() + MEMORY_EXTRA
     resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
     resource.setrlimit(resource.RLIMIT_FSIZE, (FILE_SIZE, FILE_SIZE))
-    resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))  # nessun nuovo processo né thread
+    resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
     resource.setrlimit(resource.RLIMIT_CPU, (CPU_SECONDS, CPU_SECONDS))
 
 
 def limited(original: Callable[..., Any], tmp_root: str) -> Callable[..., Any]:
-    """Wrapper di ``run_code_with_tests`` eseguito nel processo figlio, con i limiti."""
+    """Wraps ``run_code_with_tests`` so that it runs with the limits in the child process.
+
+    Args:
+        original: Original ``run_code_with_tests`` of the repository.
+        tmp_root: Folder under which the temporary working folders are created.
+
+    Returns:
+        The wrapper, with the same signature as the original.
+    """
 
     def run(code: str, test_imports: Any, tests: Any, return_dict: Any) -> Any:
+        """Runs the original in a fresh folder, with a clean environment and the limits."""
         workdir = tempfile.mkdtemp(prefix="exec_", dir=tmp_root)
         try:
             os.chdir(workdir)
@@ -103,7 +128,19 @@ def limited(original: Callable[..., Any], tmp_root: str) -> Callable[..., Any]:
 
 
 def adaptive_p(green: int, total: int, gamma: float) -> Optional[float]:
-    """p adattivo del paper (Eq. 5): binomiale esatto se N < 30, normale altrimenti."""
+    """Computes the adaptive p-value of the paper (Eq. 5).
+
+    Exact binomial when the number of tokens is below ``EXACT_BELOW``, normal approximation
+    otherwise.
+
+    Args:
+        green: Number of green tokens.
+        total: Number of tokens.
+        gamma: Expected fraction of green tokens.
+
+    Returns:
+        The p-value, or ``None`` when there are no tokens or ``gamma`` is not in (0, 1).
+    """
     if total == 0 or not 0 < gamma < 1:
         return None
     from scipy.stats import binom, norm
@@ -115,17 +152,42 @@ def adaptive_p(green: int, total: int, gamma: float) -> Optional[float]:
 
 
 class PromptMarkShim(ShimBase):
-    """Inserimento (ciclo iterativo) e rilevazione con l'implementazione di PromptMark."""
+    """Embedding (iterative loop) and detection with the implementation of PromptMark.
+
+    Attributes:
+        method: Name of the method (``promptmark``).
+        request: Request of the worker.
+        hp: Hyperparameters of the request.
+        workdir: Working folder of the repository code (``promptmark_work`` next to the
+            output file).
+        tmp_root: Temporary folder of the example executions.
+        su: Module ``shared_utils`` of the repository.
+        lp: Module ``llm_providers`` of the repository.
+        exp: Module ``exp_iterative_wm`` of the repository.
+        iter_cap: Maximum number of iterations.
+        model: Generator, loaded only for embed (``None`` for detect).
+        generation_config: Generation configuration (embed only).
+        tokenizer: Tokenizer of the generator (embed only).
+    """
 
     method = "promptmark"
 
     def setup(self, request: WorkerRequest) -> None:
+        """Prepares the working folder, imports and configures the repository code.
+
+        It writes the frequency lists, moves into the working folder (the code reads the lists
+        from ``base_dir="."``), sets the key, threshold and green-list bounds, wraps the example
+        execution with the limits and, for embed, loads the model.
+
+        Args:
+            request: Request of the worker.
+        """
         self.request = request
         self.hp = dict(request.hparams)
         run_dir = os.path.dirname(os.path.abspath(request.output_path))
         self.workdir = os.path.join(run_dir, "promptmark_work")
         self._write_frequencies(self.workdir)
-        os.chdir(self.workdir)  # il codice legge le liste da base_dir="."
+        os.chdir(self.workdir)
         tmp = os.environ.get("WMB_TMP") or tempfile.gettempdir()
         os.makedirs(tmp, exist_ok=True)
         self.tmp_root = tempfile.mkdtemp(prefix="promptmark_", dir=tmp)
@@ -151,7 +213,13 @@ class PromptMarkShim(ShimBase):
         self._logged_config = False
 
     def _write_frequencies(self, workdir: str) -> None:
-        """Lista di frequenza del framework (D8) nei file letti dal codice."""
+        """Writes the frequency list of the framework (D8) in the files read by the code.
+
+        The code adds up two lists: the second one (``mbpp_letter_freqs.json``) stays empty.
+
+        Args:
+            workdir: Working folder.
+        """
         target = os.path.join(workdir, "results", "dataset")
         os.makedirs(target, exist_ok=True)
         lists = {
@@ -159,7 +227,6 @@ class PromptMarkShim(ShimBase):
                 "letter_freqs": self.hp["letter_freqs"],
                 "total_identifiers": self.hp["total_identifiers"],
             },
-            # Il codice somma due liste: la seconda resta vuota.
             "mbpp_letter_freqs.json": {"letter_freqs": {}, "total_identifiers": 0},
         }
         for name, data in lists.items():
@@ -167,6 +234,11 @@ class PromptMarkShim(ShimBase):
                 json.dump(data, handle)
 
     def _load_model(self, request: WorkerRequest) -> None:
+        """Loads the model and installs the in-process provider in the repository code.
+
+        Args:
+            request: Request of the worker.
+        """
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         self.tokenizer = AutoTokenizer.from_pretrained(
@@ -192,12 +264,21 @@ class PromptMarkShim(ShimBase):
         self.su._current_provider_name = "inprocess_hf"
 
     def _next_seed(self) -> int:
+        """Returns the seed of the next generation and records it as used.
+
+        Returns:
+            The seed.
+        """
         seed = self._seeds.pop(0)
         self._used_seeds.append(seed)
         return seed
 
-    # ------------------------------------------------------------------ green list e γ
     def green_red_gamma(self) -> Any:
+        """Computes the green and red sets and γ, as the repository code does.
+
+        Returns:
+            The green letters, the red letters, the size of the green list and γ.
+        """
         exp = self.exp
         green, red, size = exp.get_red_green_sets(
             secret_key=exp.SEED_KEY, base_dir=".", g_min=exp.G_MIN, g_max=exp.G_MAX
@@ -205,15 +286,30 @@ class PromptMarkShim(ShimBase):
         freqs, total = exp.load_frequency_data(green, ".")
         return green, red, size, exp.calculate_gamma(freqs, total, green)
 
-    # ------------------------------------------------------------------ inserimento
     def embed(self, item: WorkerItem) -> List[WorkerResult]:
+        """Runs the iterative loop of PromptMark for one prompt.
+
+        With the correctness loop off (L2, D27) ``test_list`` is empty: the method still runs
+        the program, without tests, so there are 0 failed tests, correctness is always true and
+        the loop iterates only on the strength of the watermark. The eligible sites (identifiers
+        chosen freely by the model, audit §10) are counted for the selected code and for every
+        iteration: the candidates rebuilt from the trajectory (ADR-009) choose an iteration
+        other than the one of this run.
+
+        Args:
+            item: Item with the prompt and the seed.
+
+        Returns:
+            One result: ``OK`` with the full response of the chosen candidate, or ``FAILED``
+            when there is no candidate.
+
+        Raises:
+            ValueError: If ``n`` is not 1.
+        """
         if item.n != 1:
             raise ValueError("PromptMark generates one sample per item (n must be 1)")
         messages = item.prompt_messages or []
         user = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
-        # Ciclo di correttezza spento (L2, D27): ``test_list`` vuota. Il codice del metodo esegue
-        # comunque il programma, senza test: 0 test falliti, quindi la correttezza è sempre vera
-        # e il ciclo itera solo sulla forza del watermark.
         loop = bool(self.hp.get("correctness_loop", True))
         examples = prompt_examples(user) if loop else []
         record = {
@@ -231,13 +327,14 @@ class PromptMarkShim(ShimBase):
         original_evaluate = self.exp.evaluate_candidate
 
         def recorded(record_: Any, code: str) -> Dict[str, Any]:
+            """Calls ``evaluate_candidate`` and keeps its result (``run_phase1`` adds to it)."""
             result: Dict[str, Any] = original_evaluate(record_, code)
-            evaluations.append(result)  # run_phase1 aggiunge poi codice e risposta allo stesso dict
+            evaluations.append(result)
             return result
 
         self.exp.evaluate_candidate = recorded
         try:
-            with contextlib.redirect_stdout(io.StringIO()):  # il repository stampa molto
+            with contextlib.redirect_stdout(io.StringIO()):
                 selected, _ = self.exp.run_phase1(record, max_iterations=self.iter_cap)
         finally:
             self.exp.evaluate_candidate = original_evaluate
@@ -245,8 +342,6 @@ class PromptMarkShim(ShimBase):
         if not selected:
             return [self.result(item, EmbedStatus.FAILED, sample_index=0, error="no candidate")]
         iterations = [self._iteration(e) for e in evaluations]
-        # Siti idonei anche per iterazione: servono ai candidati ricostruiti dalla traiettoria
-        # (ADR-009), che scelgono un'iterazione diversa da quella di questa esecuzione.
         for it in iterations:
             it["n_free_identifiers"] = free_identifiers(it["code"], user, self.su.CodeNavigator)
         retries_wm = retries_corr = 0
@@ -267,7 +362,6 @@ class PromptMarkShim(ShimBase):
             "selected_iteration": selected.get("iteration"),
             "selected_code": selected.get("code", ""),
             "watermarked": bool(selected.get("meets_z")),
-            # Siti idonei: identificatori scelti liberamente dal modello (audit §10).
             "n_free_identifiers": free_identifiers(
                 selected.get("code", ""), user, self.su.CodeNavigator
             ),
@@ -292,6 +386,15 @@ class PromptMarkShim(ShimBase):
 
     @staticmethod
     def _iteration(e: Dict[str, Any]) -> Dict[str, Any]:
+        """Summarizes one evaluation of the loop for ``extra``.
+
+        Args:
+            e: Evaluation of a candidate, as filled by the repository code.
+
+        Returns:
+            Iteration, correctness, test counts, threshold reached, exact p, token and green
+            counts, code, response and error.
+        """
         return {
             "iteration": e.get("iteration"),
             "correctness": bool(e.get("correctness")),
@@ -307,12 +410,23 @@ class PromptMarkShim(ShimBase):
         }
 
     def _clean_tmp(self) -> None:
-        """Cartelle temporanee rimaste da esecuzioni interrotte dal timeout."""
+        """Removes the temporary folders left by executions stopped by the timeout."""
         for name in os.listdir(self.tmp_root):
             shutil.rmtree(os.path.join(self.tmp_root, name), ignore_errors=True)
 
-    # ------------------------------------------------------------------ rilevazione
     def detect(self, item: WorkerItem) -> WorkerResult:
+        """Scores a code with the detector of the repository.
+
+        The result is ``FAILED`` on a syntax error (the error branch of the code has no
+        ``"unique_starts"`` and raises ``KeyError``, audit §6) and when the code has no
+        identifiers.
+
+        Args:
+            item: Item with the code.
+
+        Returns:
+            The result, with ``generated_score`` (−log10 p) as score.
+        """
         green, red, size, gamma = self.green_red_gamma()
         code = item.code or ""
         try:
@@ -327,7 +441,6 @@ class PromptMarkShim(ShimBase):
                     z_threshold=self.exp.Z_THRESHOLD,
                 )
         except KeyError:
-            # Errore di sintassi: nel codice il ramo d'errore non ha "unique_starts" (audit §6).
             return self.result(
                 item, DetectStatus.FAILED, error="syntax error", extra={"gamma": gamma}
             )

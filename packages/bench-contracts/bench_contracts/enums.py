@@ -1,6 +1,6 @@
-"""Stringhe costanti degli stati scambiati con i worker (SPEC §5.1).
+"""Constant strings of the statuses exchanged with the workers (SPEC §5.1).
 
-Sono costanti stringa e non ``Enum`` per la massima portabilità in JSON.
+They are string constants and not ``Enum`` members, for the widest portability in JSON.
 """
 
 from __future__ import annotations
@@ -9,30 +9,51 @@ from typing import ClassVar
 
 
 class EmbedStatus:
-    """Esito dell'inserimento del watermark per un campione."""
+    """Outcome of the watermark embedding for a sample.
 
-    OK = "OK"  # watermark inserito come previsto
-    PARTIAL = "PARTIAL"  # inserito parzialmente (es. MCGMark: meno di 24 bit)
-    FAILED = "FAILED"  # inserimento impossibile o errore -> conta come non rilevato (I2)
-    NOT_APPLICABLE = "NOT_APPLICABLE"  # linguaggio non supportato (es. ACW su Java)
+    Attributes:
+        OK: Watermark embedded as expected.
+        PARTIAL: Watermark embedded only in part (for example MCGMark: fewer than 24 bits).
+        FAILED: Embedding impossible or failed with an error; it counts as not detected (I2).
+        NOT_APPLICABLE: Language not supported (for example ACW on Java).
+        ALL: Every status.
+    """
+
+    OK = "OK"
+    PARTIAL = "PARTIAL"
+    FAILED = "FAILED"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
 
     ALL: ClassVar[frozenset[str]] = frozenset({OK, PARTIAL, FAILED, NOT_APPLICABLE})
 
 
 class DetectStatus:
-    """Esito della rilevazione per un campione."""
+    """Outcome of the detection for a sample.
+
+    Attributes:
+        OK: Detection completed.
+        FAILED: Error of the detector; the sample gets the minimum score.
+        NOT_APPLICABLE: Language not supported.
+        ALL: Every status.
+    """
 
     OK = "OK"
-    FAILED = "FAILED"  # errore del rilevatore -> punteggio minimo
+    FAILED = "FAILED"
     NOT_APPLICABLE = "NOT_APPLICABLE"
 
     ALL: ClassVar[frozenset[str]] = frozenset({OK, FAILED, NOT_APPLICABLE})
 
 
 class WorkerOp:
-    """Operazioni richieste a un worker."""
+    """Operations requested from a worker.
 
-    EMBED = "embed"  # da prompt (metodi in generazione) o da codice (ACW)
+    Attributes:
+        EMBED: Embedding, from a prompt (generation-time methods) or from code (ACW).
+        DETECT: Detection.
+        ALL: Every operation.
+    """
+
+    EMBED = "embed"
     DETECT = "detect"
 
     ALL: ClassVar[frozenset[str]] = frozenset({EMBED, DETECT})

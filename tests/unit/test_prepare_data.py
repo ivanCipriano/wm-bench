@@ -1,4 +1,8 @@
-"""Test end-to-end della fase prepare_data sulla fixture tiny (conteggi, I1, I4)."""
+"""End-to-end tests of the ``prepare_data`` stage on the ``tiny`` fixture (counts, I1, I4).
+
+Attributes:
+    LANGS: The four L1 languages.
+"""
 
 from __future__ import annotations
 
@@ -22,6 +26,14 @@ LANGS = ("python", "java", "cpp", "javascript")
 
 @pytest.fixture
 def run(cfg: ExperimentConfig) -> tuple[BenchmarkFacade, ExperimentConfig]:
+    """Builds the ``tiny`` datasets and runs ``prepare_data`` once.
+
+    Args:
+        cfg: Real configuration.
+
+    Returns:
+        The facade and the configuration of the fixture.
+    """
     build_tiny_datasets(cfg.paths.datasets)
     tcfg = tiny_config(cfg)
     facade = BenchmarkFacade(tcfg)
@@ -31,6 +43,13 @@ def run(cfg: ExperimentConfig) -> tuple[BenchmarkFacade, ExperimentConfig]:
 
 
 def test_counts_and_invariants(run: tuple[BenchmarkFacade, ExperimentConfig]) -> None:
+    """Checks the number of rows of the split, problem, native and integration tables.
+
+    There are no Python integration samples for the test split.
+
+    Args:
+        run: Facade and configuration after ``prepare_data``.
+    """
     facade, _ = run
     store = facade.store
     exp = expected_tiny_counts()
@@ -56,6 +75,13 @@ def test_counts_and_invariants(run: tuple[BenchmarkFacade, ExperimentConfig]) ->
 
 
 def test_i4_one_split_per_problem_key(run: tuple[BenchmarkFacade, ExperimentConfig]) -> None:
+    """Checks invariant I4: each problem key belongs to one split only.
+
+    The same HumanEval problem is in the same split in all languages.
+
+    Args:
+        run: Facade and configuration after ``prepare_data``.
+    """
     facade, _ = run
     store = facade.store
     frames = [store.read_table(split_ref())]
@@ -65,7 +91,6 @@ def test_i4_one_split_per_problem_key(run: tuple[BenchmarkFacade, ExperimentConf
     allrows = pd.concat([f[["problem_key", "split"]] for f in frames])
     per_key = allrows.groupby("problem_key")["split"].nunique()
     assert (per_key == 1).all()
-    # Stesso problema HumanEval: stessa parte in tutti i linguaggi.
     he = {
         lang: store.read_table(problems_ref(lang)).set_index("problem_key")["split"]
         for lang in LANGS
@@ -76,6 +101,14 @@ def test_i4_one_split_per_problem_key(run: tuple[BenchmarkFacade, ExperimentConf
 
 
 def test_integration_samples(run: tuple[BenchmarkFacade, ExperimentConfig]) -> None:
+    """Checks the human integration samples and their manifest.
+
+    The lengths are in the reference range, and the C++ dev and test samples come from
+    different repositories.
+
+    Args:
+        run: Facade and configuration after ``prepare_data``.
+    """
     facade, _ = run
     store = facade.store
     for lang, part in (("java", "test"), ("cpp", "dev"), ("python", "dev")):
@@ -98,6 +131,11 @@ def test_integration_samples(run: tuple[BenchmarkFacade, ExperimentConfig]) -> N
 
 
 def test_problem_loc_statistics_in_manifest(run: tuple[BenchmarkFacade, ExperimentConfig]) -> None:
+    """Checks the statistics of the lines to generate, per dataset, in the manifest.
+
+    Args:
+        run: Facade and configuration after ``prepare_data``.
+    """
     facade, _ = run
     manifest = facade.store.read_manifest(problems_ref("python"))  # type: ignore[arg-type]
     assert manifest is not None
@@ -107,10 +145,20 @@ def test_problem_loc_statistics_in_manifest(run: tuple[BenchmarkFacade, Experime
 
 
 def test_second_run_is_skipped(run: tuple[BenchmarkFacade, ExperimentConfig]) -> None:
+    """Checks that a second run of ``prepare_data`` is skipped.
+
+    Args:
+        run: Facade and configuration after ``prepare_data``.
+    """
     facade, _ = run
     assert facade.run_stage("prepare_data").skipped == 1
 
 
 def test_unsupported_levels_rejected(cfg: ExperimentConfig) -> None:
+    """Checks that an unsupported level raises ``ConfigError``.
+
+    Args:
+        cfg: Real configuration.
+    """
     with pytest.raises(ConfigError, match="levels among"):
         BenchmarkFacade(rebuild(cfg, levels=["L1", "L4"])).run_stage("prepare_data")

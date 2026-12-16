@@ -1,18 +1,27 @@
-"""Diagnostica delle differenze superficiali fra campioni marcati e riferimento (M12, ADR-015).
+"""Diagnostics of the surface differences between watermarked and reference samples (M12, ADR-015).
 
-Serve a capire un AUROC avversario sospetto (es. UniXcoder = 1,000 su ACW): un classificatore
-perfetto con CodeBLEU alto indica di solito un artefatto di superficie (spazi, a capo, virgolette,
-intestazioni) introdotto dallo strumento d'inserimento.
+It serves to understand a suspect adversarial AUROC (e.g. UniXcoder = 1.000 on ACW): a perfect
+classifier with a high CodeBLEU usually points to a surface artifact (spaces, newlines, quotes,
+headers) introduced by the embedding tool.
 
-Uso (con bench-core, nodo di login, nessun job; pochi secondi):
+Usage (with bench-core, on the login node, no job; a few seconds):
     python scripts/diag_m12_surface.py acw | tee docs/milestone_logs/M12_acw_surface.txt
-    (file nuovo: non riscrivere un log già committato; se esiste, usare un altro nome)
+    (new file: do not overwrite a log already committed; if it exists, use another name)
 
-Per ogni cella congelata (L1 test) e riferimento stampa, per marcati e riferimento, la frazione di
-campioni con ciascuna proprietà di superficie (a capo finale, CR, tab, spazi a fine riga, righe
-vuote, virgolette, primo carattere, ...) e, se il metodo ha un campione d'origine (ACW:
-``parent_id``), quanti marcati sono identici all'origine, quanti lo diventano normalizzando gli
-spazi e tre esempi del primo punto in cui marcato e origine differiscono.
+For each frozen cell (L1 test) and reference it prints, for the watermarked and the reference
+samples, the fraction of samples with each surface property (final newline, CR, tab, trailing
+spaces, blank lines, quotes, first character, ...) and, if the method has an origin sample (ACW:
+``parent_id``), how many watermarked samples are identical to their origin, how many become so
+after normalizing the spaces, and three examples of the first point where watermarked sample and
+origin differ.
+
+Attributes:
+    LEVEL: Level of the frozen cells.
+    SPLIT: Split of the frozen cells.
+    N_EXAMPLES: Number of differences printed.
+    ASCII_MAX: Largest ASCII code point.
+    FLAG_GAP: Difference of frequency that is flagged.
+    PROPERTIES: Surface property tests, by name.
 """
 
 from __future__ import annotations
@@ -36,7 +45,7 @@ from bench.store.artifact_store import ArtifactStore
 LEVEL, SPLIT = "L1", "test"
 N_EXAMPLES = 3
 ASCII_MAX = 127
-FLAG_GAP = 0.2  # differenza di frequenza da segnalare
+FLAG_GAP = 0.2
 
 PROPERTIES: dict[str, Callable[[str], bool]] = {
     "ends_with_newline": lambda c: c.endswith("\n"),
@@ -58,11 +67,27 @@ PROPERTIES: dict[str, Callable[[str], bool]] = {
 
 
 def squash(code: str) -> str:
-    """Codice senza differenze di spazi: righe senza spazi finali, senza righe vuote."""
+    """Removes the differences of whitespace: trailing spaces, carriage returns and blank lines.
+
+    Args:
+        code: Code.
+
+    Returns:
+        The normalized code.
+    """
     return "\n".join(x.rstrip() for x in code.replace("\r", "").split("\n") if x.strip())
 
 
 def first_diff(a: str, b: str) -> str:
+    """Describes the first point where two codes differ.
+
+    Args:
+        a: Code of the origin sample.
+        b: Code of the watermarked sample.
+
+    Returns:
+        The position and the text of both codes around it.
+    """
     i = next((k for k, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), min(len(a), len(b)))
     lo = max(0, i - 40)
     return (
@@ -72,6 +97,14 @@ def first_diff(a: str, b: str) -> str:
 
 
 def surface(marked: pd.DataFrame, reference: pd.DataFrame) -> None:
+    """Prints the frequency of each surface property and the median sizes of the codes.
+
+    Properties whose frequency differs by more than ``FLAG_GAP`` are flagged.
+
+    Args:
+        marked: Watermarked samples.
+        reference: Reference samples.
+    """
     sys.stdout.write(f"  {'property':<26} {'marked':>8} {'reference':>10}\n")
     for name, test in PROPERTIES.items():
         m = sum(test(str(c)) for c in marked["code"]) / len(marked)
@@ -86,6 +119,12 @@ def surface(marked: pd.DataFrame, reference: pd.DataFrame) -> None:
 
 
 def exact(marked: pd.DataFrame, reference: pd.DataFrame) -> None:
+    """Compares each watermarked sample with its origin sample and prints some differences.
+
+    Args:
+        marked: Watermarked samples.
+        reference: Reference samples.
+    """
     parents = reference.set_index("sample_id")["code"].astype(str)
     pairs = [(parents[p], str(c)) for p, c in zip(marked["parent_id"], marked["code"], strict=True)
              if p in parents.index]  # fmt: skip
@@ -100,6 +139,11 @@ def exact(marked: pd.DataFrame, reference: pd.DataFrame) -> None:
 
 
 def main() -> int:
+    """Prints the surface diagnostics of each frozen cell of the method against each reference.
+
+    Returns:
+        0 on success, 1 if the method is not frozen.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("method", choices=["sweet", "acw", "stone", "promptmark", "mcgmark"])
     args = parser.parse_args()

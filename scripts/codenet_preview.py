@@ -1,18 +1,21 @@
-"""Anteprima dei prompt di CodeNet da approvare (Milestone 9). Nodo di login, nessun job.
+"""Preview of the CodeNet prompts to approve (Milestone 9). Login node, no job.
 
-Uso (con bench-core, dopo ``codenet_select.py finalize``):
+Usage (with bench-core, after ``codenet_select.py finalize``):
     python scripts/codenet_preview.py [--pid p02547]
 
-Stampa:
-1. i 4 template di CodeNet (``configs/prompt/user/codenet_<lang>.j2``) riga per riga, con i
-   caratteri non visibili resi espliciti (``·`` spazio finale, ``⇥`` tabulazione, ``⏎`` fine riga);
-2. per i 250 problemi selezionati: quanti hanno formule, tabelle, blocchi ``<pre>``, immagini e
-   caratteri non inglesi dopo la conversione;
-3. un problema selezionato reale (con formule e, se c'è, una tabella), con un frammento dell'HTML
-   originale accanto al testo convertito, e il messaggio utente completo per ogni linguaggio.
+It prints:
+1. the 4 CodeNet templates (``configs/prompt/user/codenet_<lang>.j2``) line by line, with the
+   invisible characters made explicit (``·`` trailing space, ``⇥`` tab, ``⏎`` end of line);
+2. for the 250 selected problems: how many have formulas, tables, ``<pre>`` blocks, images and
+   non-English characters after the conversion;
+3. a real selected problem (with formulas and, if there is one, a table), with a fragment of the
+   original HTML next to the converted text, and the full user message for each language.
 
-I template sono stati approvati dall'utente il 13 ottobre 2026 e stanno in ``configs/prompt/user/``
-(cartella dei testi approvati, i cui hash entrano nei manifest).
+The templates were approved by the user on 13 October 2026 and are in ``configs/prompt/user/``
+(folder of the approved texts, whose hashes enter the manifests).
+
+Attributes:
+    TEMPLATES: Folder of the user templates, relative to the repository.
 """
 
 from __future__ import annotations
@@ -34,11 +37,29 @@ TEMPLATES = Path("configs") / "prompt" / "user"
 
 
 def _visible(line: str) -> str:
+    """Makes trailing spaces, tabs and the end of the line visible.
+
+    Args:
+        line: Line of a template.
+
+    Returns:
+        The line with ``·`` for each trailing space, ``⇥`` for tabs and a final ``⏎``.
+    """
     stripped = line.rstrip(" ")
     return (stripped + "·" * (len(line) - len(stripped))).replace("\t", "⇥") + "⏎"
 
 
 def _fragment(html: str, pattern: str, width: int = 400) -> str | None:
+    """Returns a fragment of the HTML around the first match of a pattern.
+
+    Args:
+        html: HTML of the problem.
+        pattern: Regular expression, matched without case.
+        width: Length of the fragment; it starts 50 characters before the match.
+
+    Returns:
+        The fragment, or ``None`` if there is no match.
+    """
     match = re.search(pattern, html, re.IGNORECASE | re.DOTALL)
     if match is None:
         return None
@@ -47,6 +68,11 @@ def _fragment(html: str, pattern: str, width: int = 400) -> str | None:
 
 
 def main() -> int:
+    """Prints the templates, the statistics of the conversion and a real example.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--pid", default=None, help="problema da mostrare (default: automatico)")
     args = parser.parse_args()

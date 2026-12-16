@@ -1,29 +1,37 @@
-"""T1.5 modifiche localizzate senza effetto sul comportamento (SPEC §12; ADR-012).
+"""T1.5 localized edits without effect on the behaviour (SPEC §12; ADR-012).
 
-Griglia ``k ∈ {1, 3, 5}``. Per ognuna delle ``k`` modifiche si sceglie con il seme dell'attacco un
-tipo fra quelli che hanno punti disponibili, poi un punto (``statement_sites``); dopo ogni modifica
-il codice si rianalizza. Tipi:
+Grid ``k ∈ {1, 3, 5}``. For each of the ``k`` edits, a type among those with available points is
+chosen with the seed of the attack, then a point (``statement_sites``); after each edit the code
+is parsed again. Types:
 
-- ``unused_var``: variabile temporanea inutilizzata (``x = 0`` / ``int x = 0;`` /
+- ``unused_var``: unused temporary variable (``x = 0`` / ``int x = 0;`` /
   ``[[maybe_unused]] int x = 0;`` / ``let x = 0;``);
-- ``stderr_log``: log su **stderr**, mai su stdout (CodeNet confronta stdout):
-  ``print(..., file=__import__("sys").stderr)`` / ``System.err.println`` / ``std::cerr`` (con
-  ``#include <iostream>`` se manca). Solo in punti eseguiti al massimo una volta per chiamata: nel
-  corpo diretto delle funzioni (mai in cicli o rami) e mai in funzioni che richiamano sé stesse
-  (versione 2, decisione dell'utente del 19 ottobre 2026: un log eseguito milioni di volte non è
-  "senza effetto" e fa scadere i test). **Mai in JavaScript** (D30): il valutatore di
-  HumanEvalPack considera fallito ogni programma JavaScript che scrive su stderr; lì le ``k``
-  modifiche si scelgono fra gli altri due tipi;
-- ``extract``: un'espressione binaria senza effetti collaterali, presa da un'istruzione semplice
-  (espressione, ``return``, dichiarazione con un solo dichiaratore) che non contiene chiamate,
-  ``new``, incrementi o assegnazioni annidate, si sposta in una temporanea prima dell'istruzione
-  (``t = (...)`` / ``var`` / ``auto`` / ``const``). Mai dal lato destro di ``&&``, ``||``, ``and``,
-  ``or``, ``??`` né dai rami di un'espressione condizionale (sarebbero valutati sempre), mai da
-  argomenti di template, mai espressioni di soli letterali; in C++ mai ``<<`` e ``>>`` (possono
-  essere operatori di stream).
+- ``stderr_log``: log on **stderr**, never on stdout (CodeNet compares stdout):
+  ``print(..., file=__import__("sys").stderr)`` / ``System.err.println`` / ``std::cerr`` (with
+  ``#include <iostream>`` if missing). Only at points run at most once per call: in the direct
+  body of the functions (never in loops or branches) and never in functions that call
+  themselves (version 2, decision of the user of 19 October 2026: a log run millions of times is
+  not "without effect" and makes the tests time out). **Never in JavaScript** (D30): the
+  evaluator of HumanEvalPack considers failed every JavaScript program that writes on stderr;
+  there the ``k`` edits are chosen among the other two types;
+- ``extract``: a binary expression without side effects, taken from a simple statement
+  (expression, ``return``, declaration with a single declarator) that contains no calls,
+  ``new``, increments or nested assignments, is moved into a temporary before the statement
+  (``t = (...)`` / ``var`` / ``auto`` / ``const``). Never from the right side of ``&&``,
+  ``||``, ``and``, ``or``, ``??`` nor from the branches of a conditional expression (they would
+  always be evaluated), never from template arguments, never literal-only expressions; in C++
+  never ``<<`` and ``>>`` (they can be stream operators). Statements with nodes that have side
+  effects or their own scope are not candidates (in Java also ``instanceof``: a pattern binds a
+  variable to the scope of the condition), nor constant or static declarations: their value can
+  serve as a constant expression (array, template, case) or be computed only once.
 
-Punti esclusi per tutti i tipi: prima di ``super(...)``/``this(...)`` in un costruttore Java,
-prima della docstring di Python e prima di una direttiva JavaScript (``"use strict"``).
+Points excluded for all the types: before ``super(...)``/``this(...)`` in a Java constructor,
+before the Python docstring and before a JavaScript directive (``"use strict"``).
+
+Attributes:
+    EDIT_TYPES: Types of edit.
+    LOG_LANGUAGES: Languages with the stderr log (D30: in JavaScript the harness of
+        HumanEvalPack counts stderr).
 """
 
 from __future__ import annotations
@@ -49,7 +57,6 @@ from bench.lang.parsers import iter_nodes
 from bench.registry import ATTACKS
 
 EDIT_TYPES = ("unused_var", "stderr_log", "extract")
-# Linguaggi con il log su stderr (D30: in JavaScript l'harness di HumanEvalPack conta stderr).
 LOG_LANGUAGES = frozenset({Language.PYTHON, Language.JAVA, Language.CPP})
 
 _BINARY = {
@@ -68,7 +75,6 @@ _SIMPLE_STATEMENTS = {
         {"expression_statement", "return_statement", "lexical_declaration", "variable_declaration"}
     ),
 }
-# Nodi con effetti collaterali o con uno scope proprio: l'istruzione non è candidata.
 _FORBIDDEN = {
     Language.PYTHON: frozenset({
         "call", "lambda", "list_comprehension", "set_comprehension", "dictionary_comprehension",
@@ -77,7 +83,7 @@ _FORBIDDEN = {
     Language.JAVA: frozenset({
         "method_invocation", "object_creation_expression", "array_creation_expression",
         "update_expression", "lambda_expression", "switch_expression", "method_reference",
-        "instanceof_expression",  # un pattern lega una variabile allo scope della condizione
+        "instanceof_expression",
     }),
     Language.CPP: frozenset({
         "call_expression", "new_expression", "delete_expression", "update_expression",
@@ -90,8 +96,6 @@ _FORBIDDEN = {
         "augmented_assignment_expression", "sequence_expression",
     }),
 }  # fmt: skip
-# Dichiarazioni costanti o statiche: il valore può servire come espressione costante (array,
-# template, case) o essere calcolato una volta sola.
 _CONSTANT_WORDS = frozenset({"const", "constexpr", "constinit", "consteval", "static", "final"})
 _ASSIGN = frozenset({"assignment", "assignment_expression", "augmented_assignment",
                      "augmented_assignment_expression"})  # fmt: skip
@@ -106,26 +110,59 @@ _LITERALS = frozenset({
 
 
 def _operator(node: Node) -> str:
+    """Returns the operator of a binary node.
+
+    For the Python ``boolean_operator`` and comparisons, it is the token between the operands.
+
+    Args:
+        node: Binary node.
+
+    Returns:
+        The operator, or ``""``.
+    """
     op = node.child_by_field_name("operator")
     if op is not None and op.text is not None:
         return op.text.decode("utf-8")
-    # Python boolean_operator/comparison: il token fra gli operandi.
     tokens = [c.type for c in node.children if not c.is_named]
     return tokens[0] if tokens else ""
 
 
 def _excluded_site(site: Site, lang: Language) -> bool:
+    """Tells whether a point is excluded for all the edit types.
+
+    Excluded: before ``super(...)``/``this(...)`` in Java, before a docstring or a JavaScript
+    directive (a string as the first statement of a function body).
+
+    Args:
+        site: Point.
+        lang: Language.
+
+    Returns:
+        ``True`` if excluded.
+    """
     stmt = site.statement
     if lang is Language.JAVA and stmt.type == "explicit_constructor_invocation":
         return True
     if site.first and site.function_body and stmt.type == "expression_statement":
         first = stmt.named_children[0] if stmt.named_children else None
-        if first is not None and first.type == "string":  # docstring o direttiva JS
+        if first is not None and first.type == "string":
             return True
     return False
 
 
 def _statement_ok(stmt: Node, lang: Language) -> bool:
+    """Tells whether a statement can host an ``extract`` edit.
+
+    It must be simple, declare a single non-constant, non-static name, and contain no
+    forbidden node and no nested assignment.
+
+    Args:
+        stmt: Statement node.
+        lang: Language.
+
+    Returns:
+        ``True`` if it is a candidate.
+    """
     if stmt.type not in _SIMPLE_STATEMENTS[lang]:
         return False
     if stmt.type in ("local_variable_declaration", "declaration", "lexical_declaration",
@@ -158,7 +195,20 @@ def _statement_ok(stmt: Node, lang: Language) -> bool:
 
 
 def _excluded_expr(node: Node, stmt: Node, lang: Language) -> bool:
-    """Sottoespressioni valutate solo a volte o in posizione non di valore."""
+    """Tells whether a subexpression is evaluated only sometimes or is not in a value position.
+
+    Excluded: right side of a short-circuit operator, branches of a conditional (for the Python
+    ``a if c else b`` the children are ``[a, c, b]`` and the always evaluated value is ``c``),
+    left side of an assignment, C++ declarator.
+
+    Args:
+        node: Expression node.
+        stmt: Enclosing statement.
+        lang: Language.
+
+    Returns:
+        ``True`` if excluded.
+    """
     child = node
     cur = node.parent
     while cur is not None and cur != stmt:
@@ -169,12 +219,11 @@ def _excluded_expr(node: Node, stmt: Node, lang: Language) -> bool:
         if cur.type in _CONDITIONAL:
             cond = cur.child_by_field_name("condition")
             if cond is None and cur.named_children:
-                # Python: "a if c else b" -> [a, c, b]; il valore valutato sempre è c.
                 cond = cur.named_children[1] if lang is Language.PYTHON else cur.named_children[0]
             if child != cond:
                 return True
         if cur.type in _ASSIGN and cur.child_by_field_name("left") == child:
-            return True  # lato sinistro di un'assegnazione
+            return True
         if (
             lang is Language.CPP
             and cur.type in ("init_declarator",)
@@ -187,9 +236,21 @@ def _excluded_expr(node: Node, stmt: Node, lang: Language) -> bool:
 
 
 def _expr_ok(node: Node, lang: Language) -> bool:
+    """Tells whether an expression can be extracted.
+
+    It must contain an identifier (literal-only expressions can be constant expressions in Java)
+    and, in C++, no ``<<`` or ``>>``.
+
+    Args:
+        node: Expression node.
+        lang: Language.
+
+    Returns:
+        ``True`` if it can be extracted.
+    """
     leaves = [n for n in iter_nodes(node) if n.child_count == 0 and n.is_named]
     if not any(n.type == "identifier" for n in leaves):
-        return False  # solo letterali (in Java può essere un'espressione costante)
+        return False
     return not (
         lang is Language.CPP
         and any(
@@ -199,6 +260,15 @@ def _expr_ok(node: Node, lang: Language) -> bool:
 
 
 def _extract_candidates(site: Site, lang: Language) -> list[Node]:
+    """Returns the extractable binary expressions of the statement of a point.
+
+    Args:
+        site: Point.
+        lang: Language.
+
+    Returns:
+        The expression nodes.
+    """
     stmt = site.statement
     if not _statement_ok(stmt, lang):
         return []
@@ -210,7 +280,15 @@ def _extract_candidates(site: Site, lang: Language) -> list[Node]:
 
 
 def _function_name(fn: Node, lang: Language) -> str | None:
-    """Nome di una funzione (``None`` per lambda e funzioni anonime)."""
+    """Returns the name of a function (for a qualified C++ name ``A::f``, ``f``).
+
+    Args:
+        fn: Function node.
+        lang: Language.
+
+    Returns:
+        The name, or ``None`` for lambdas and anonymous functions.
+    """
     name = fn.child_by_field_name("name")
     if name is None and lang is Language.CPP:
         decl = fn.child_by_field_name("declarator")
@@ -218,12 +296,20 @@ def _function_name(fn: Node, lang: Language) -> str | None:
             decl = decl.child_by_field_name("declarator")
         name = decl.child_by_field_name("declarator") if decl is not None else None
         while name is not None and name.child_by_field_name("name") is not None:
-            name = name.child_by_field_name("name")  # nome qualificato: A::f -> f
+            name = name.child_by_field_name("name")
     return name.text.decode("utf-8") if name is not None and name.text is not None else None
 
 
 def _callee(node: Node, lang: Language) -> str | None:
-    """Nome della funzione chiamata da un nodo di chiamata (``None`` se non è una chiamata)."""
+    """Returns the name of the function called by a call node.
+
+    Args:
+        node: Node.
+        lang: Language.
+
+    Returns:
+        The name, or ``None`` if the node is not a call.
+    """
     if lang is Language.JAVA:
         target = node.child_by_field_name("name") if node.type == "method_invocation" else None
     elif node.type in ("call", "call_expression"):
@@ -244,13 +330,30 @@ def _callee(node: Node, lang: Language) -> str | None:
 
 
 def recursive(fn: Node, lang: Language) -> bool:
-    """La funzione contiene una chiamata al proprio nome (ricorsione diretta, anche come metodo)."""
+    """Tells whether a function calls its own name (direct recursion, also as a method).
+
+    Args:
+        fn: Function node.
+        lang: Language.
+
+    Returns:
+        ``True`` if it is recursive.
+    """
     name = _function_name(fn, lang)
     return name is not None and any(_callee(n, lang) == name for n in iter_nodes(fn))
 
 
 def log_sites(sites: list[Site], lang: Language, exclude_recursive: bool = True) -> list[Site]:
-    """Punti del log su stderr: corpo diretto di una funzione non ricorsiva (vuoto in JS)."""
+    """Returns the points of the stderr log: direct body of a non-recursive function.
+
+    Args:
+        sites: Points.
+        lang: Language.
+        exclude_recursive: Whether recursive functions are excluded.
+
+    Returns:
+        The points; empty in JavaScript.
+    """
     if Language(lang) not in LOG_LANGUAGES:
         return []
     out = [s for s in sites if s.function_body]
@@ -260,6 +363,7 @@ def log_sites(sites: list[Site], lang: Language, exclude_recursive: bool = True)
 
 
 def _unused_var(lang: Language, name: str) -> str:
+    """Returns the line of an unused variable ``name`` initialized to 0."""
     return {
         Language.PYTHON: f"{name} = 0",
         Language.JAVA: f"int {name} = 0;",
@@ -269,6 +373,7 @@ def _unused_var(lang: Language, name: str) -> str:
 
 
 def _log(lang: Language, message: str) -> str:
+    """Returns the line that logs ``message`` on stderr."""
     return {
         Language.PYTHON: f'print("{message}", file=__import__("sys").stderr)',
         Language.JAVA: f'System.err.println("{message}");',
@@ -278,6 +383,7 @@ def _log(lang: Language, message: str) -> str:
 
 
 def _temp(lang: Language, name: str, expr: str) -> str:
+    """Returns the line that assigns ``expr`` to the temporary ``name``."""
     return {
         Language.PYTHON: f"{name} = ({expr})",
         Language.JAVA: f"var {name} = ({expr});",
@@ -287,6 +393,7 @@ def _temp(lang: Language, name: str, expr: str) -> str:
 
 
 def _ensure_iostream(code: str) -> str:
+    """Adds ``#include <iostream>`` at the top of C++ code that lacks it."""
     if "<iostream>" in code or "<bits/stdc++.h>" in code:
         return code
     return "#include <iostream>\n" + code
@@ -294,18 +401,41 @@ def _ensure_iostream(code: str) -> str:
 
 @ATTACKS.register("T1.5")
 class LocalEditsAttack(Attack):
-    """T1.5: ``k`` modifiche localizzate."""
+    """T1.5: ``k`` localized edits.
+
+    Attributes:
+        version: 2: stderr log never in recursive functions nor in JavaScript.
+    """
 
     attack_id: ClassVar[str] = "T1.5"
     group: ClassVar[str] = "T1"
-    version: ClassVar[int] = 2  # 2: log su stderr mai in funzioni ricorsive né in JavaScript
+    version: ClassVar[int] = 2
 
     def __init__(self, params: dict[str, Any]) -> None:
+        """Initializes the attack and checks the parameters.
+
+        Args:
+            params: ``k``.
+
+        Raises:
+            ConfigError: If ``k`` < 1.
+        """
         super().__init__(params)
         if int(self.params.get("k", 0)) < 1:
             raise ConfigError("T1.5: k must be >= 1")
 
     def apply(self, code: str, language: Language, ctx: AttackContext) -> AttackOutcome:
+        """Applies up to ``k`` edits, stopping early if no point is left.
+
+        Args:
+            code: Code of the sample.
+            language: Language.
+            ctx: Context of the attack (parsers, seeded generator, pools, problem).
+
+        Returns:
+            The outcome; ``TOOL_ERROR`` with the original code if the attacked code no longer
+            parses while the original did.
+        """
         lang = Language(language)
         had_error = ctx.parsers.has_error(code, lang)
         names = NameFactory(ctx.rng, lang, identifiers_in(code))
@@ -345,11 +475,13 @@ class LocalEditsAttack(Attack):
     def _add_unused(
         code: str, lang: Language, ctx: AttackContext, sites: list[Site], names: NameFactory
     ) -> str:
+        """Inserts an unused variable at a random point."""
         site = ctx.rng.choice(sites)
         return insert_line(code, site, _unused_var(lang, names.random()))
 
     @staticmethod
     def _add_log(code: str, lang: Language, ctx: AttackContext, sites: list[Site]) -> str:
+        """Inserts a stderr log with a random message at a random point."""
         site = ctx.rng.choice(sites)
         message = f"trace {ctx.rng.randrange(16**6):06x}"
         new = insert_line(code, site, _log(lang, message))
@@ -363,6 +495,7 @@ class LocalEditsAttack(Attack):
         candidates: list[tuple[Site, Node]],
         names: NameFactory,
     ) -> str:
+        """Moves a random candidate expression into a new temporary before its statement."""
         site, expr = ctx.rng.choice(candidates)
         to_char = byte_to_char(code)
         start, end = to_char[expr.start_byte], to_char[expr.end_byte]

@@ -1,9 +1,15 @@
-"""Costruzione validata e immutabile di ``ExperimentConfig`` (Builder, SPEC §6).
+"""Validated, immutable construction of ``ExperimentConfig`` (Builder, SPEC §6).
 
-Due ingressi equivalenti:
+Two equivalent entry points:
 
-- da Hydra: ``ExperimentBuilder.from_hydra(cfg)`` (CLI) o ``compose_config(overrides)``;
-- da codice: ``ExperimentBuilder.from_dict(d).with_stage("...").with_methods([...]).build()``.
+- from Hydra: ``ExperimentBuilder.from_hydra(cfg)`` (CLI) or ``compose_config(overrides)``;
+- from code: ``ExperimentBuilder.from_dict(d).with_stage("...").with_methods([...]).build()``.
+
+Importing the module registers the OmegaConf resolver ``wmb_repo`` (once), which
+``configs/paths/local.yaml`` uses for the root of the repository.
+
+Attributes:
+    REPO_ENV_VAR: Environment variable that, when set, gives the root of the repository.
 """
 
 from __future__ import annotations
@@ -26,10 +32,16 @@ REPO_ENV_VAR = "WMB_REPO"
 
 
 def repo_root() -> Path:
-    """Radice del repository: ``$WMB_REPO`` se definita, altrimenti dedotta dal pacchetto.
+    """Returns the root of the repository.
+
+    The root is ``$WMB_REPO`` when it is set, otherwise it is derived from the location of the
+    package.
+
+    Returns:
+        The root of the repository.
 
     Raises:
-        ConfigError: se nella radice non c'è ``configs/config.yaml``.
+        ConfigError: If the root does not contain ``configs/config.yaml``.
     """
     env = os.environ.get(REPO_ENV_VAR)
     root = Path(env) if env else Path(__file__).resolve().parents[3]
@@ -38,21 +50,28 @@ def repo_root() -> Path:
     return root
 
 
-# Risolutore usato da configs/paths/local.yaml per la radice del repository.
 if not OmegaConf.has_resolver("wmb_repo"):
     OmegaConf.register_new_resolver("wmb_repo", lambda: str(repo_root()))
 
 
 def config_dir() -> Path:
-    """Cartella ``configs/`` del repository."""
+    """Returns the ``configs/`` folder of the repository."""
     return repo_root() / "configs"
 
 
 def compose_config(overrides: Sequence[str] = (), config_name: str = "config") -> DictConfig:
-    """Compone la configurazione Hydra fuori da ``@hydra.main`` (doctor, test, notebook).
+    """Composes the Hydra configuration outside ``@hydra.main`` (doctor, tests, notebooks).
+
+    Args:
+        overrides: Hydra overrides.
+        config_name: Name of the primary configuration in ``configs/``.
+
+    Returns:
+        The composed configuration, with interpolations not yet resolved.
 
     Raises:
-        ConfigError: se un override non è valido (con un suggerimento per gli spazi incollati).
+        ConfigError: If an override is not valid. When some overrides contain whitespace, the
+            message suggests that two arguments were pasted with a non-breaking space.
     """
     from hydra.errors import HydraException
 
@@ -72,6 +91,14 @@ def compose_config(overrides: Sequence[str] = (), config_name: str = "config") -
 
 
 def _format_validation_error(exc: ValidationError) -> str:
+    """Formats a Pydantic validation error with one line per invalid field.
+
+    Args:
+        exc: Validation error.
+
+    Returns:
+        The message, starting with ``invalid configuration:``.
+    """
     lines = []
     for err in exc.errors():
         loc = ".".join(str(part) for part in err["loc"]) or "<root>"
@@ -80,62 +107,121 @@ def _format_validation_error(exc: ValidationError) -> str:
 
 
 class ExperimentBuilder:
-    """Builder di ``ExperimentConfig``.
+    """Builder of ``ExperimentConfig``.
 
-    Args:
-        data: configurazione come dizionario (già risolta, senza interpolazioni).
+    The ``with_*`` methods change a private copy of the data and return the builder itself, so
+    calls can be chained; ``build`` validates the result.
     """
 
     def __init__(self, data: dict[str, Any]) -> None:
+        """Initializes the builder with a deep copy of the data.
+
+        Args:
+            data: Configuration as a dictionary (already resolved, without interpolations).
+        """
         self._data = copy.deepcopy(data)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ExperimentBuilder:
-        """Builder da un dizionario."""
+        """Returns a builder for a dictionary.
+
+        Args:
+            data: Configuration as a dictionary (already resolved).
+
+        Returns:
+            The builder.
+        """
         return cls(data)
 
     @classmethod
     def from_hydra(cls, cfg: DictConfig) -> ExperimentBuilder:
-        """Builder da una ``DictConfig`` di Hydra (le interpolazioni vengono risolte).
+        """Returns a builder for a Hydra ``DictConfig``, resolving its interpolations.
+
+        Any exception of OmegaConf is turned into ``ConfigError``, because OmegaConf raises
+        different types depending on the problem.
+
+        Args:
+            cfg: Hydra configuration.
+
+        Returns:
+            The builder.
 
         Raises:
-            ConfigError: se un valore obbligatorio (``???``) manca o un'interpolazione fallisce.
+            ConfigError: If a mandatory value (``???``) is missing or an interpolation fails.
         """
         try:
             container = OmegaConf.to_container(cfg, resolve=True, throw_on_missing=True)
-        except Exception as exc:  # omegaconf solleva tipi diversi a seconda del problema
+        except Exception as exc:
             raise ConfigError(f"cannot resolve configuration: {exc}") from exc
         return cls(cast(dict[str, Any], container))
 
     def with_overrides(self, **values: Any) -> ExperimentBuilder:
-        """Imposta campi di primo livello."""
+        """Sets top-level fields.
+
+        Args:
+            **values: Fields and their values (deep-copied).
+
+        Returns:
+            The builder itself.
+        """
         self._data.update(copy.deepcopy(values))
         return self
 
     def with_stage(self, stage: str) -> ExperimentBuilder:
-        """Imposta la fase."""
+        """Sets the stage.
+
+        Args:
+            stage: Name of the stage.
+
+        Returns:
+            The builder itself.
+        """
         return self.with_overrides(stage=stage)
 
     def with_methods(self, methods: Iterable[str]) -> ExperimentBuilder:
-        """Imposta i metodi."""
+        """Sets the methods.
+
+        Args:
+            methods: Names of the methods.
+
+        Returns:
+            The builder itself.
+        """
         return self.with_overrides(methods=list(methods))
 
     def with_models(self, models: Iterable[str]) -> ExperimentBuilder:
-        """Imposta i modelli."""
+        """Sets the models.
+
+        Args:
+            models: Identifiers of the models.
+
+        Returns:
+            The builder itself.
+        """
         return self.with_overrides(models=list(models))
 
     def with_paths(self, **paths: str | Path) -> ExperimentBuilder:
-        """Sostituisce alcune radici dei percorsi (es. ``artifacts`` nei test)."""
+        """Replaces some roots of the paths (for example ``artifacts`` in the tests).
+
+        Args:
+            **paths: Path keys and their new values; the other keys are kept.
+
+        Returns:
+            The builder itself.
+        """
         current = dict(self._data.get("paths", {}))
         current.update({k: str(v) for k, v in paths.items()})
         self._data["paths"] = current
         return self
 
     def build(self) -> ExperimentConfig:
-        """Valida e restituisce la configurazione immutabile.
+        """Validates the data and returns the immutable configuration.
+
+        Returns:
+            The validated configuration.
 
         Raises:
-            ConfigError: se la configurazione non è valida (messaggio con tutti gli errori).
+            ConfigError: If the configuration is not valid (the message lists every error).
         """
         try:
             return ExperimentConfig.model_validate(self._data)
@@ -144,5 +230,16 @@ class ExperimentBuilder:
 
 
 def load_experiment(overrides: Sequence[str] = ()) -> ExperimentConfig:
-    """Compone e valida la configurazione con gli override Hydra dati."""
+    """Composes and validates the configuration with the given Hydra overrides.
+
+    Args:
+        overrides: Hydra overrides.
+
+    Returns:
+        The validated configuration.
+
+    Raises:
+        ConfigError: If an override is not valid, a value is missing or the configuration is
+            not valid.
+    """
     return ExperimentBuilder.from_hydra(compose_config(overrides)).build()

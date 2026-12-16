@@ -1,1 +1,1 @@
-"""Generazione: costruzione dei prompt, decoding, generazione HF ed estrazione del codice."""
+"""Generation: prompt building, decoding, HF generation and code extraction."""

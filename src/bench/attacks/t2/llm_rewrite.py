@@ -1,11 +1,14 @@
-"""T2.2: riscrittura con LLM (SPEC §12), varianti ``conservative`` e ``full_rewrite``.
+"""T2.2: LLM rewriting (SPEC §12), variants ``conservative`` and ``full_rewrite``.
 
-Testi approvati dall'utente il 24 ottobre 2026 (bozza v2, ``M11_t2_2_preview_draft_v2.txt``):
-``configs/prompt/attacks/{system,conservative,full_rewrite}.txt``, uguali per tutti i metodi e i
-linguaggi (cambia solo il nome del linguaggio), senza riferimenti al watermark.
-Llama-3.1-8B-Instruct, greedy, ``max_new_tokens`` = 2048 (:mod:`bench.attacks.llm`). Il codice si
-estrae con la regola D4;
-se l'estrazione fallisce il campione è ``TOOL_ERROR`` con il codice originale, mai scartato.
+Texts approved by the user on 24 October 2026 (draft v2, ``M11_t2_2_preview_draft_v2.txt``):
+``configs/prompt/attacks/{system,conservative,full_rewrite}.txt``, the same for all the methods
+and languages (only the language name changes), without references to the watermark.
+Llama-3.1-8B-Instruct, greedy, ``max_new_tokens`` = 2048 (:mod:`bench.attacks.llm`). The code is
+extracted with rule D4; if the extraction fails the sample is ``TOOL_ERROR`` with the original
+code, never dropped.
+
+Attributes:
+    VARIANTS: Prompt variants.
 """
 
 from __future__ import annotations
@@ -31,7 +34,11 @@ VARIANTS = ("conservative", "full_rewrite")
 
 @ATTACKS.register("T2.2")
 class LLMRewriteAttack(Attack):
-    """T2.2: una cella per variante; parametri in ``configs/attack/t2_2_llm_rewrite.yaml``."""
+    """T2.2: one cell per variant; parameters in ``configs/attack/t2_2_llm_rewrite.yaml``.
+
+    Attributes:
+        extractor: Code extractor (rule D4).
+    """
 
     attack_id: ClassVar[str] = "T2.2"
     group: ClassVar[str] = "T2"
@@ -39,6 +46,14 @@ class LLMRewriteAttack(Attack):
     needs_llm: ClassVar[bool] = True
 
     def __init__(self, params: dict[str, Any]) -> None:
+        """Initializes the attack and checks the parameters.
+
+        Args:
+            params: LLM parameters, ``variant``, ``system_sha256`` and ``prompt_sha256``.
+
+        Raises:
+            ConfigError: If ``variant`` is not one of ``VARIANTS``.
+        """
         super().__init__(params)
         require_llm_params(
             self.attack_id, self.params, ("variant", "system_sha256", "prompt_sha256")
@@ -50,12 +65,13 @@ class LLMRewriteAttack(Attack):
         self.extractor = FencedCodeExtractor()
 
     def prompts(self) -> tuple[str, str]:
-        """System prompt e template della variante (con il controllo dello SHA-256)."""
+        """Returns the system prompt and the template of the variant (with the SHA-256 check)."""
         system = load_prompt("system", str(self.params["system_sha256"]))
         template = load_prompt(str(self.params["variant"]), str(self.params["prompt_sha256"]))
         return system, template
 
     def manifest_extra(self) -> dict[str, Any]:
+        """Returns the SHA-256 of the prompts, for the manifest."""
         return {
             "prompts_sha256": {
                 "system.txt": self.params["system_sha256"],
@@ -64,12 +80,25 @@ class LLMRewriteAttack(Attack):
         }
 
     def apply(self, code: str, language: Language, ctx: AttackContext) -> AttackOutcome:
+        """Applies the attack to one sample; see ``apply_many``."""
         return self.apply_many([code], language, [ctx])[0]
 
     def apply_many(
         self, codes: Sequence[str], language: Language, ctxs: Sequence[AttackContext]
     ) -> list[AttackOutcome]:
-        """Tutti i campioni non vuoti della cella in lotti di ``batch_size``."""
+        """Rewrites all the non-empty samples of the cell, in batches of ``batch_size``.
+
+        Args:
+            codes: Codes of the samples.
+            language: Language.
+            ctxs: Contexts of the samples; the first non-empty one gives the LLM.
+
+        Returns:
+            One outcome per sample, in order.
+
+        Raises:
+            ConfigError: If the context has no attacker LLM.
+        """
         if not self.supports(language):
             return [AttackOutcome(c, AttackStatus.NOT_APPLICABLE, {}) for c in codes]
         out: list[AttackOutcome | None] = [None] * len(codes)

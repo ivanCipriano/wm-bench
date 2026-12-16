@@ -1,8 +1,11 @@
-"""Problemi CodeNet esclusi dalla selezione della M9 (``configs/dataset/codenet_excluded.yaml``).
+"""CodeNet problems excluded from the selection of M9 (``configs/dataset/codenet_excluded.yaml``).
 
-I tre problemi dell'oracle di MCGMark su codice lungo (decisione dell'utente del 7 ottobre 2026)
-servono solo alla verifica dell'integrazione: la selezione dei 250 problemi deve escluderli
-(``check_not_excluded``), così non entrano in nessuna metrica né nell'HPO.
+The three problems of the oracle of MCGMark on long code (decision of the user of 7 October
+2026) serve only to check the integration: the selection of the 250 problems must exclude them
+(``check_not_excluded``), so they enter no metric and no HPO.
+
+Attributes:
+    USES: Allowed uses of an excluded problem.
 """
 
 from __future__ import annotations
@@ -18,13 +21,19 @@ USES = frozenset({"oracle_mcgmark"})
 
 
 def load_excluded(path: Path, prefix: str = "codenet/p") -> dict[str, str]:
-    """``problem_key`` → uso, dal file versionato.
+    """Loads the excluded problems from the versioned file.
 
-    ``prefix`` è l'inizio atteso delle chiavi (``classeval/ClassEval_`` per le classi escluse
-    di ClassEval, stesso formato del file).
+    Args:
+        path: YAML file with the list ``excluded``.
+        prefix: Expected start of the keys (``classeval/ClassEval_`` for the excluded classes of
+            ClassEval, same file format).
+
+    Returns:
+        ``problem_key`` → use.
 
     Raises:
-        ConfigError: se il file è malformato, un uso è sconosciuto o una chiave è ripetuta.
+        ConfigError: If the file is malformed, a key is invalid or repeated, a use is unknown,
+            or a reason is missing.
     """
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     entries = data.get("excluded")
@@ -48,10 +57,17 @@ def load_excluded(path: Path, prefix: str = "codenet/p") -> dict[str, str]:
 def check_not_excluded(
     problem_keys: Iterable[str], excluded: dict[str, str], what: str = "CodeNet"
 ) -> None:
-    """Da chiamare nella selezione della M9 e nel loader di ClassEval (M13).
+    """Checks that no selected problem is excluded.
+
+    To be called in the selection of M9 and in the ClassEval loader (M13).
+
+    Args:
+        problem_keys: Selected keys.
+        excluded: Excluded keys, from ``load_excluded``.
+        what: Name of the dataset, for the message.
 
     Raises:
-        DataError: se un problema selezionato è escluso.
+        DataError: If a selected problem is excluded.
     """
     clash = sorted(set(problem_keys) & set(excluded))
     if clash:

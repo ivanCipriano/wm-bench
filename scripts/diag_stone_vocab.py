@@ -1,21 +1,33 @@
-"""Verifiche sul punteggio di STONE con la GPU (Milestone 8, prima dell'HPO). Job gpuq, circa 1 h.
+"""Checks on the STONE score with the GPU (Milestone 8, before the HPO). gpuq job, about 1 h.
 
-Uso (con bench-core, su un nodo NVIDIA; comando completo fornito con le istruzioni della M8):
+Usage (with bench-core, on an NVIDIA node; full command given with the instructions of M8):
     python scripts/diag_stone_vocab.py [--artifacts DIR] [--out DIR] [--n 100] [--n-problems 20]
 
-Due prove, entrambe con la catena del framework (adapter, worker e shim di STONE, nessuna patch);
-l'unica differenza è ``vocab_size`` passato allo shim, che lo legge già dagli iperparametri:
+Two tests, both with the chain of the framework (adapter, worker and STONE shim, no patch); the
+only difference is the ``vocab_size`` passed to the shim, which already reads it from the
+hyperparameters:
 
-1. **Vocabolario** (Qwen, Python/Java/C++): un campione di positivi della M7, di negativi umani
-   nativi e di integrazione ripunteggiato con ``vocab_size`` 50.272 (autori, ``run.py``) e con il
-   vocabolario del generatore (D15). Confronta z ufficiale, frazione di verdi fra i non sintattici
-   e AUROC. I conteggi di token sintattici e non sintattici non dipendono dal vocabolario.
-2. **Configurazione degli autori** (Qwen, Python): 20 problemi HumanEval+ e 20 MBPP+ di sviluppo,
-   5 campioni ciascuno, generati con ``vocab_size`` 50.272, γ = 0,5 e δ del repository (0,5 per
-   HumanEval, 1,0 per MBPP+); AUROC dello z ufficiale contro le soluzioni canoniche degli stessi
-   problemi, come ``run.py``.
+1. **Vocabulary** (Qwen, Python/Java/C++): a sample of M7 positives, of native and of integration
+   human negatives, scored again with ``vocab_size`` 50,272 (authors, ``run.py``) and with the
+   vocabulary of the generator (D15). It compares official z, fraction of green tokens among the
+   non-syntax ones, and AUROC. The counts of syntax and non-syntax tokens do not depend on the
+   vocabulary.
+2. **Configuration of the authors** (Qwen, Python): 20 HumanEval+ and 20 MBPP+ dev problems,
+   5 samples each, generated with ``vocab_size`` 50,272, γ = 0.5 and the δ of the repository (0.5
+   for HumanEval, 1.0 for MBPP+); AUROC of the official z against the canonical solutions of the
+   same problems, as ``run.py`` does.
 
-Tutto fuori dagli artefatti del benchmark (``--out``, default ``$WMB/tmp/diag_stone``).
+Everything is written outside the artifacts of the benchmark (``--out``, default
+``$WMB/tmp/diag_stone``).
+
+Attributes:
+    WMB: Root of the benchmark on the cluster, from the ``WMB`` environment variable.
+    MODEL: Model of the tests.
+    LANGS: Languages of the vocabulary test.
+    AUTHORS_VOCAB: Vocabulary size used by the authors.
+    INTEGRATION: Datasets of the integration negatives.
+    AUTHORS_DELTA: δ of each dataset in ``run.sh`` of the repository.
+    MIN_GROUP: Minimum number of scores per group for the AUROC.
 """
 
 from __future__ import annotations
@@ -45,14 +57,22 @@ MODEL = "qwen25_coder_7b"
 LANGS = ["python", "java", "cpp"]
 AUTHORS_VOCAB = 50272
 INTEGRATION = {"codesearchnet", "thestack_cpp"}
-AUTHORS_DELTA = {"humanevalplus": 0.5, "mbppplus": 1.0}  # run.sh del repository
+AUTHORS_DELTA = {"humanevalplus": 0.5, "mbppplus": 1.0}
 MIN_GROUP = 5
 
 
 class VocabStone(StoneAdapter):
-    """STONE con ``vocab_size`` esplicito negli iperparametri (solo per questa diagnosi)."""
+    """STONE with an explicit ``vocab_size`` in the hyperparameters (only for this diagnosis)."""
 
     def to_native_hparams(self, hp: dict[str, Any]) -> dict[str, Any]:
+        """Converts the hyperparameters as STONE does, then sets ``vocab_size`` from ``hp``.
+
+        Args:
+            hp: Hyperparameters, possibly with ``vocab_size``.
+
+        Returns:
+            The native hyperparameters.
+        """
         vocab = hp.get("vocab_size")
         native = super().to_native_hparams({k: v for k, v in hp.items() if k != "vocab_size"})
         native["vocab_size"] = vocab
@@ -60,6 +80,15 @@ class VocabStone(StoneAdapter):
 
 
 def auroc(pos: list[float], neg: list[float]) -> float:
+    """Computes the AUROC of positives against negatives, without missing values.
+
+    Args:
+        pos: Scores of the positives.
+        neg: Scores of the negatives.
+
+    Returns:
+        The AUROC, or NaN if a group has fewer than ``MIN_GROUP`` scores.
+    """
     p = [x for x in pos if x is not None and not math.isnan(x)]
     n = [x for x in neg if x is not None and not math.isnan(x)]
     if len(p) < MIN_GROUP or len(n) < MIN_GROUP:
@@ -69,7 +98,15 @@ def auroc(pos: list[float], neg: list[float]) -> float:
 
 
 def score_rows(results: list[Any]) -> list[dict[str, float]]:
-    """z ufficiale, z_nonsyntax e frazione di verdi fra i non sintattici per risultato."""
+    """Extracts the scores of each detection result.
+
+    Args:
+        results: Detection results.
+
+    Returns:
+        The official z, ``z_nonsyntax`` and the fraction of green non-syntax tokens of each
+        result.
+    """
     rows = []
     for r in results:
         extra = r.extra or {}
@@ -87,7 +124,24 @@ def score_rows(results: list[Any]) -> list[dict[str, float]]:
 
 
 class Diag:
+    """Runs the two tests with the ``VocabStone`` adapter.
+
+    Attributes:
+        cfg: Configuration of the experiment.
+        adapter: STONE adapter with an explicit ``vocab_size``.
+        model: Model of the tests.
+        root: Root of the artifacts.
+        out: Output folder.
+        decoding: Neutral L1 decoding with the dtype of the model.
+    """
+
     def __init__(self, artifacts: Path, out: Path) -> None:
+        """Loads the configuration and builds the adapter.
+
+        Args:
+            artifacts: Root of the artifacts.
+            out: Output folder.
+        """
         self.cfg = load_experiment(["paths=cluster", "stage=watermark"])
         method_cfg = self.cfg.methods_catalog["stone"]
         self.adapter = VocabStone(
@@ -100,6 +154,17 @@ class Diag:
         self.decoding = {**neutral_settings(decoding), "torch_dtype": self.model.dtype}
 
     def detect(self, name: str, codes: list[tuple[str, str]], lang: str, hp: dict[str, Any]) -> Any:
+        """Scores codes with STONE.
+
+        Args:
+            name: Subfolder of the run.
+            codes: Sample id and code of each sample.
+            lang: Language.
+            hp: Hyperparameters.
+
+        Returns:
+            The scores of each sample.
+        """
         inputs = [DetectInput(item_id=i, language=lang, code=c) for i, c in codes]
         results = self.adapter.detect_codes(
             inputs, hp, self.model, KEY_ID, self.decoding, self.out / name, "cuda:0"
@@ -107,12 +172,17 @@ class Diag:
         return score_rows(results)
 
     def _cfg_hash(self) -> str:
+        """Returns the only STONE configuration watermarked for the model."""
         folder = self.root / "watermarked" / "stone" / MODEL
         (cfg,) = (p.name for p in folder.iterdir())
         return cfg
 
-    # ------------------------------------------------------------------ prova 1
     def vocabulary(self, n: int) -> None:
+        """Runs test 1: the vocabulary of the authors against that of the generator.
+
+        Args:
+            n: Samples per group.
+        """
         sys.stdout.write("##### 1. vocabolario: 50.272 (autori) contro generatore (D15), Qwen\n")
         cfg_hash = self._cfg_hash()
         for lang in LANGS:
@@ -160,8 +230,15 @@ class Diag:
                         f"  AUROC positives vs {g:<18} z_uff {a_off:.3f}  z_nonsyntax {a_ns:.3f}\n"
                     )
 
-    # ------------------------------------------------------------------ prova 2
     def authors(self, n_problems: int) -> None:
+        """Runs test 2: the configuration of the authors against the canonical solutions.
+
+        The negatives are the human code of ``run.py`` for the same problems (HumanEval+:
+        prompt + canonical solution; MBPP+: canonical solution).
+
+        Args:
+            n_problems: Problems per dataset.
+        """
         sys.stdout.write(
             "\n##### 2. configurazione degli autori: vocab 50.272, γ 0,5, δ del repository, "
             "5 campioni, contro le soluzioni canoniche\n"
@@ -185,8 +262,6 @@ class Diag:
                 self.out / "authors" / dataset / "embed",
             )
             marked = [(s.sample_id, s.code) for s in run.samples if s.code.strip()]
-            # Negativi nativi = codice umano di run.py (HumanEval+: prompt + soluzione canonica,
-            # MBPP+: soluzione canonica), degli stessi problemi.
             keys = {p.problem_key for p in problems}
             native = pd.read_parquet(self.root / "data" / "negatives" / "L1_python_native.parquet")
             native = native[native["problem_key"].isin(keys)]
@@ -212,6 +287,7 @@ class Diag:
 
 
 def main() -> None:
+    """Runs the two tests."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--artifacts", default=f"{WMB}/artifacts")
     parser.add_argument("--out", default=f"{WMB}/tmp/diag_stone")

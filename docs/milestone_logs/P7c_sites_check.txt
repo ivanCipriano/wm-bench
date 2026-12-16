@@ -1,0 +1,478 @@
+srun: job 832311 queued and waiting for resources
+srun: job 832311 has been allocated resources
+# P7.c(1) step 0: sites check 2026-12-03T13:18:13+01:00 tnode03 HEAD 564ee4cd657a dirty=0
+## pytest tests/unit/test_p7c_flip_rate.py
+...                                                                      [100%]
+3 passed in 1.54s
+## pytest exit 0
+## scripts/p7c_flip_rate.py --check-sites
+# 0. Sites available in the P6 test detections of the post-hoc methods (read only)
+  columns: rows | with sites (of which without any vote) | without sites, by reason
+
+## mcss/main (1d3087c73439) qwen25_coder_7b L1
+  clean                                                       2676 |  2667 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T1.1 {}                                                     2676 |  2667 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T1.2 {}                                                     2676 |  2667 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T1.3 {"mode": "remove"}                                     2676 |  2667 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T1.3 {"density": 0.333, "mode": "insert"}                   2676 |  2667 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "random", "ratio": 0.25}                 2676 |  2352 (58) | {'FAILED:no_sites': 321, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "natural", "ratio": 0.25}                2676 |  2657 (170) | {'FAILED:no_sites': 16, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "random", "ratio": 0.5}                  2676 |  2365 (74) | {'FAILED:no_sites': 308, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "natural", "ratio": 0.5}                 2676 |  2659 (182) | {'FAILED:no_sites': 14, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "random", "ratio": 0.75}                 2676 |  2037 (205) | {'FAILED:no_sites': 636, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "natural", "ratio": 0.75}                2676 |  2660 (294) | {'FAILED:no_sites': 13, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "random", "ratio": 1.0}                  2676 |  1840 (350) | {'FAILED:no_sites': 833, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                 2676 |  2651 (329) | {'FAILED:no_sites': 22, 'FAILED:syntax_error': 3}
+  T1.5 {"k": 1}                                               2676 |  2667 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T1.5 {"k": 3}                                               2676 |  2667 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T1.5 {"k": 5}                                               2676 |  2667 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T1.6 {"caps": "convert"}                                    2676 |  2665 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 3}
+  T1.6 {"caps": "keep"}                                       2676 |  2665 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 3}
+  T2.1 {"b": 1, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T2.1 {"b": 2, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T2.1 {"b": 3, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T2.1 {"b": "all", "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T2.2 {"attacker": "llama31_8b_attacker", "batch_size": 8, "max_new_tokens": 2048, "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe", "variant": "conservative"}  2676 |  2670 (3) | {'FAILED:no_sites': 6}
+  T2.2 {"attacker": "llama31_8b_attacker", "batch_size": 8, "max_new_tokens": 2048, "prompt_sha256": "d1aecc0e1f02d9dd816550044ab03d824a126c2cb2659be1570d3816ed1a9a5e", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe", "variant": "full_rewrite"}  2676 |  2672 (121) | {'FAILED:syntax_error': 4}
+  T2.4 {"p": 0.75}                                            2676 |  2670 (3) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T2.4 {"p": 0.5}                                             2676 |  2670 (3) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T2.5 {"n": 1, "position": "before"}                         2676 |  2673 (1) | {'FAILED:syntax_error': 3}
+  T2.5 {"n": 2, "position": "around"}                         2676 |  2673 (1) | {'FAILED:syntax_error': 3}
+  T2.5 {"n": 4, "position": "around"}                         2676 |  2673 (0) | {'FAILED:syntax_error': 3}
+  T4.1 {"rename": false}                                      2676 |  2667 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T4.1 {"rename": true}                                       2676 |  2667 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T3.1 {"key_id": "k2", "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe"}  2676 |  2667 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T3.1 {"key_id": "k2", "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe"} [k2]  2676 |  2667 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+
+## mcss/main (1d3087c73439) qwen25_coder_7b L2
+  clean                                                       1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T1.4 {"name_kind": "random", "ratio": 0.5}                  1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                 1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T1.5 {"k": 5}                                               1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T1.6 {"caps": "convert"}                                    1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T1.6 {"caps": "keep"}                                       1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.1 {"b": "all", "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4 {"p": 0.5}                                             1200 |  1192 (3) | {'FAILED:no_sites': 8}
+  T2.4k {"k": 1}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 2}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 3}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 4}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 5}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 6}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 7}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 8}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 9}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 10}                                             1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.5 {"n": 1, "position": "before"}                         1200 |  1197 (4) | {'FAILED:no_sites': 1, 'FAILED:syntax_error': 2}
+  T2.5 {"n": 2, "position": "around"}                         1200 |  1198 (0) | {'FAILED:syntax_error': 2}
+  T2.5 {"n": 4, "position": "around"}                         1200 |  1198 (0) | {'FAILED:syntax_error': 2}
+  T4.1 {"rename": true}                                       1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+
+## mcss/main (1d3087c73439) qwen25_coder_7b L3
+  clean                                                        564 |   555 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                  564 |   561 (2) | {'FAILED:syntax_error': 3}
+  T1.6 {"caps": "convert"}                                     564 |   550 (0) | {'FAILED:no_sites': 11, 'FAILED:syntax_error': 3}
+  T2.4k {"k": 1}                                               564 |   445 (3) | {'FAILED:no_sites': 119}
+  T2.4k {"k": 2}                                               564 |   538 (1) | {'FAILED:no_sites': 26}
+  T2.4k {"k": 3}                                               564 |   554 (0) | {'FAILED:no_sites': 9, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 4}                                               564 |   555 (0) | {'FAILED:no_sites': 7, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 5}                                               564 |   555 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T2.4k {"k": 6}                                               564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 7}                                               564 |   555 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T2.4k {"k": 8}                                               564 |   555 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T2.4k {"k": 9}                                               564 |   555 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T2.4k {"k": 10}                                              564 |   555 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T2.5 {"n": 1, "position": "before"}                          564 |   560 (0) | {'FAILED:no_sites': 1, 'FAILED:syntax_error': 3}
+  T2.5 {"n": 2, "position": "around"}                          564 |   561 (2) | {'FAILED:syntax_error': 3}
+  T2.5 {"n": 4, "position": "around"}                          564 |   561 (0) | {'FAILED:syntax_error': 3}
+
+## mcss/main (1d3087c73439) deepseek_coder_6p7b L1
+  clean                                                       2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.1 {}                                                     2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.2 {}                                                     2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.3 {"mode": "remove"}                                     2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.3 {"density": 0.333, "mode": "insert"}                   2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.4 {"name_kind": "random", "ratio": 0.25}                 2676 |  2207 (95) | {'FAILED:no_sites': 469}
+  T1.4 {"name_kind": "natural", "ratio": 0.25}                2676 |  2657 (276) | {'FAILED:no_sites': 19}
+  T1.4 {"name_kind": "random", "ratio": 0.5}                  2676 |  2201 (98) | {'FAILED:no_sites': 475}
+  T1.4 {"name_kind": "natural", "ratio": 0.5}                 2676 |  2654 (239) | {'FAILED:no_sites': 22}
+  T1.4 {"name_kind": "random", "ratio": 0.75}                 2676 |  1885 (228) | {'FAILED:no_sites': 791}
+  T1.4 {"name_kind": "natural", "ratio": 0.75}                2676 |  2653 (395) | {'FAILED:no_sites': 23}
+  T1.4 {"name_kind": "random", "ratio": 1.0}                  2676 |  1791 (316) | {'FAILED:no_sites': 885}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                 2676 |  2652 (363) | {'FAILED:no_sites': 24}
+  T1.5 {"k": 1}                                               2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.5 {"k": 3}                                               2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.5 {"k": 5}                                               2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.6 {"caps": "convert"}                                    2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.6 {"caps": "keep"}                                       2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T2.1 {"b": 1, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2668 (0) | {'FAILED:no_sites': 8}
+  T2.1 {"b": 2, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2668 (0) | {'FAILED:no_sites': 8}
+  T2.1 {"b": 3, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2668 (0) | {'FAILED:no_sites': 8}
+  T2.1 {"b": "all", "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2668 (0) | {'FAILED:no_sites': 8}
+  T2.2 {"attacker": "llama31_8b_attacker", "batch_size": 8, "max_new_tokens": 2048, "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe", "variant": "conservative"}  2676 |  2662 (0) | {'FAILED:no_sites': 11, 'FAILED:syntax_error': 3}
+  T2.2 {"attacker": "llama31_8b_attacker", "batch_size": 8, "max_new_tokens": 2048, "prompt_sha256": "d1aecc0e1f02d9dd816550044ab03d824a126c2cb2659be1570d3816ed1a9a5e", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe", "variant": "full_rewrite"}  2676 |  2666 (189) | {'FAILED:no_sites': 7, 'FAILED:syntax_error': 3}
+  T2.4 {"p": 0.75}                                            2676 |  2668 (3) | {'FAILED:no_sites': 8}
+  T2.4 {"p": 0.5}                                             2676 |  2668 (6) | {'FAILED:no_sites': 8}
+  T2.5 {"n": 1, "position": "before"}                         2676 |  2676 (5) | -
+  T2.5 {"n": 2, "position": "around"}                         2676 |  2676 (0) | -
+  T2.5 {"n": 4, "position": "around"}                         2676 |  2676 (0) | -
+  T4.1 {"rename": false}                                      2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T4.1 {"rename": true}                                       2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T3.1 {"key_id": "k2", "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe"}  2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T3.1 {"key_id": "k2", "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe"} [k2]  2676 |  2665 (0) | {'FAILED:no_sites': 11}
+
+## mcss/main (1d3087c73439) deepseek_coder_6p7b L2
+  clean                                                       1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T1.4 {"name_kind": "random", "ratio": 0.5}                  1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                 1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T1.5 {"k": 5}                                               1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T1.6 {"caps": "convert"}                                    1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T1.6 {"caps": "keep"}                                       1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.1 {"b": "all", "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4 {"p": 0.5}                                             1200 |  1198 (0) | {'FAILED:syntax_error': 1, 'FAILED:no_sites': 1}
+  T2.4k {"k": 1}                                              1200 |  1200 (0) | -
+  T2.4k {"k": 2}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 3}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 4}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 5}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 6}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 7}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 8}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 9}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 10}                                             1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.5 {"n": 1, "position": "before"}                         1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.5 {"n": 2, "position": "around"}                         1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.5 {"n": 4, "position": "around"}                         1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T4.1 {"rename": true}                                       1200 |  1199 (16) | {'FAILED:syntax_error': 1}
+
+## mcss/main (1d3087c73439) deepseek_coder_6p7b L3
+  clean                                                        564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                  564 |   562 (6) | {'FAILED:no_sites': 1, 'FAILED:syntax_error': 1}
+  T1.6 {"caps": "convert"}                                     564 |   553 (0) | {'FAILED:no_sites': 10, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 1}                                               564 |   453 (4) | {'FAILED:no_sites': 110, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 2}                                               564 |   537 (1) | {'FAILED:no_sites': 26, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 3}                                               564 |   554 (0) | {'FAILED:no_sites': 9, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 4}                                               564 |   555 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 5}                                               564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 6}                                               564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 7}                                               564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 8}                                               564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 9}                                               564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 10}                                              564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.5 {"n": 1, "position": "before"}                          564 |   563 (2) | {'FAILED:syntax_error': 1}
+  T2.5 {"n": 2, "position": "around"}                          564 |   563 (1) | {'FAILED:syntax_error': 1}
+  T2.5 {"n": 4, "position": "around"}                          564 |   563 (0) | {'FAILED:syntax_error': 1}
+
+## multimark/prudent (e52b040770df) qwen25_coder_7b L1
+  clean                                                       2676 |  2079 (0) | {'FAILED:no_sites': 594, 'FAILED:syntax_error': 3}
+  T1.1 {}                                                     2676 |  2079 (0) | {'FAILED:no_sites': 594, 'FAILED:syntax_error': 3}
+  T1.2 {}                                                     2676 |  2079 (0) | {'FAILED:no_sites': 594, 'FAILED:syntax_error': 3}
+  T1.3 {"mode": "remove"}                                     2676 |  2079 (0) | {'FAILED:no_sites': 594, 'FAILED:syntax_error': 3}
+  T1.3 {"density": 0.333, "mode": "insert"}                   2676 |  2079 (0) | {'FAILED:no_sites': 594, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "random", "ratio": 0.25}                 2676 |  2087 (0) | {'FAILED:no_sites': 586, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "natural", "ratio": 0.25}                2676 |  2085 (0) | {'FAILED:no_sites': 588, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "random", "ratio": 0.5}                  2676 |  2091 (0) | {'FAILED:no_sites': 582, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "natural", "ratio": 0.5}                 2676 |  2089 (0) | {'FAILED:no_sites': 584, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "random", "ratio": 0.75}                 2676 |  2092 (0) | {'FAILED:no_sites': 581, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "natural", "ratio": 0.75}                2676 |  2090 (0) | {'FAILED:no_sites': 583, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "random", "ratio": 1.0}                  2676 |  2095 (0) | {'FAILED:no_sites': 578, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                 2676 |  2091 (0) | {'FAILED:no_sites': 582, 'FAILED:syntax_error': 3}
+  T1.5 {"k": 1}                                               2676 |  2403 (0) | {'FAILED:no_sites': 270, 'FAILED:syntax_error': 3}
+  T1.5 {"k": 3}                                               2676 |  2610 (0) | {'FAILED:no_sites': 63, 'FAILED:syntax_error': 3}
+  T1.5 {"k": 5}                                               2676 |  2660 (0) | {'FAILED:no_sites': 13, 'FAILED:syntax_error': 3}
+  T1.6 {"caps": "convert"}                                    2676 |  2079 (0) | {'FAILED:no_sites': 594, 'FAILED:syntax_error': 3}
+  T1.6 {"caps": "keep"}                                       2676 |  2079 (0) | {'FAILED:no_sites': 594, 'FAILED:syntax_error': 3}
+  T2.1 {"b": 1, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  1872 (0) | {'FAILED:no_sites': 801, 'FAILED:syntax_error': 3}
+  T2.1 {"b": 2, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  1861 (0) | {'FAILED:no_sites': 812, 'FAILED:syntax_error': 3}
+  T2.1 {"b": 3, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  1861 (0) | {'FAILED:no_sites': 812, 'FAILED:syntax_error': 3}
+  T2.1 {"b": "all", "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  1861 (0) | {'FAILED:no_sites': 812, 'FAILED:syntax_error': 3}
+  T2.2 {"attacker": "llama31_8b_attacker", "batch_size": 8, "max_new_tokens": 2048, "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe", "variant": "conservative"}  2676 |  2082 (0) | {'FAILED:no_sites': 594}
+  T2.2 {"attacker": "llama31_8b_attacker", "batch_size": 8, "max_new_tokens": 2048, "prompt_sha256": "d1aecc0e1f02d9dd816550044ab03d824a126c2cb2659be1570d3816ed1a9a5e", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe", "variant": "full_rewrite"}  2676 |  2256 (0) | {'FAILED:no_sites': 420}
+  T2.4 {"p": 0.75}                                            2676 |  2040 (0) | {'FAILED:no_sites': 633, 'FAILED:syntax_error': 3}
+  T2.4 {"p": 0.5}                                             2676 |  1992 (0) | {'FAILED:no_sites': 681, 'FAILED:syntax_error': 3}
+  T2.5 {"n": 1, "position": "before"}                         2676 |  2564 (0) | {'FAILED:no_sites': 109, 'FAILED:syntax_error': 3}
+  T2.5 {"n": 2, "position": "around"}                         2676 |  2651 (0) | {'FAILED:no_sites': 22, 'FAILED:syntax_error': 3}
+  T2.5 {"n": 4, "position": "around"}                         2676 |  2672 (0) | {'FAILED:no_sites': 1, 'FAILED:syntax_error': 3}
+  T4.1 {"rename": false}                                      2676 |  2078 (0) | {'FAILED:no_sites': 595, 'FAILED:syntax_error': 3}
+  T4.1 {"rename": true}                                       2676 |  1615 (0) | {'FAILED:no_sites': 1058, 'FAILED:syntax_error': 3}
+  T3.1 {"key_id": "k2", "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe"}  2676 |  2079 (0) | {'FAILED:no_sites': 594, 'FAILED:syntax_error': 3}
+  T3.1 {"key_id": "k2", "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe"} [k2]  2676 |  2079 (0) | {'FAILED:no_sites': 594, 'FAILED:syntax_error': 3}
+
+## multimark/prudent (e52b040770df) qwen25_coder_7b L2
+  clean                                                       1200 |  1082 (0) | {'FAILED:no_sites': 116, 'FAILED:syntax_error': 2}
+  T1.4 {"name_kind": "random", "ratio": 0.5}                  1200 |  1082 (0) | {'FAILED:no_sites': 116, 'FAILED:syntax_error': 2}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                 1200 |  1082 (0) | {'FAILED:no_sites': 116, 'FAILED:syntax_error': 2}
+  T1.5 {"k": 5}                                               1200 |  1083 (0) | {'FAILED:no_sites': 115, 'FAILED:syntax_error': 2}
+  T1.6 {"caps": "convert"}                                    1200 |  1082 (0) | {'FAILED:no_sites': 116, 'FAILED:syntax_error': 2}
+  T1.6 {"caps": "keep"}                                       1200 |  1082 (0) | {'FAILED:no_sites': 116, 'FAILED:syntax_error': 2}
+  T2.1 {"b": "all", "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  1200 |  1082 (0) | {'FAILED:no_sites': 116, 'FAILED:syntax_error': 2}
+  T2.4 {"p": 0.5}                                             1200 |   927 (0) | {'FAILED:no_sites': 273}
+  T2.4k {"k": 1}                                              1200 |  1081 (0) | {'FAILED:no_sites': 117, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 2}                                              1200 |  1082 (0) | {'FAILED:no_sites': 116, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 3}                                              1200 |  1082 (0) | {'FAILED:no_sites': 116, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 4}                                              1200 |  1082 (0) | {'FAILED:no_sites': 116, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 5}                                              1200 |  1082 (0) | {'FAILED:no_sites': 116, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 6}                                              1200 |  1082 (0) | {'FAILED:no_sites': 116, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 7}                                              1200 |  1082 (0) | {'FAILED:no_sites': 116, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 8}                                              1200 |  1082 (0) | {'FAILED:no_sites': 116, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 9}                                              1200 |  1082 (0) | {'FAILED:no_sites': 116, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 10}                                             1200 |  1082 (0) | {'FAILED:no_sites': 116, 'FAILED:syntax_error': 2}
+  T2.5 {"n": 1, "position": "before"}                         1200 |  1180 (0) | {'FAILED:no_sites': 18, 'FAILED:syntax_error': 2}
+  T2.5 {"n": 2, "position": "around"}                         1200 |  1194 (0) | {'FAILED:no_sites': 4, 'FAILED:syntax_error': 2}
+  T2.5 {"n": 4, "position": "around"}                         1200 |  1198 (0) | {'FAILED:syntax_error': 2}
+  T4.1 {"rename": true}                                       1200 |  1081 (0) | {'FAILED:no_sites': 117, 'FAILED:syntax_error': 2}
+
+## multimark/prudent (e52b040770df) qwen25_coder_7b L3
+  clean                                                        564 |   528 (0) | {'FAILED:no_sites': 33, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                  564 |   528 (0) | {'FAILED:no_sites': 33, 'FAILED:syntax_error': 3}
+  T1.6 {"caps": "convert"}                                     564 |   528 (0) | {'FAILED:no_sites': 33, 'FAILED:syntax_error': 3}
+  T2.4k {"k": 1}                                               564 |   356 (0) | {'FAILED:no_sites': 208}
+  T2.4k {"k": 2}                                               564 |   468 (0) | {'FAILED:no_sites': 95, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 3}                                               564 |   505 (0) | {'FAILED:no_sites': 57, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 4}                                               564 |   521 (0) | {'FAILED:no_sites': 40, 'FAILED:syntax_error': 3}
+  T2.4k {"k": 5}                                               564 |   525 (0) | {'FAILED:no_sites': 38, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 6}                                               564 |   528 (0) | {'FAILED:no_sites': 33, 'FAILED:syntax_error': 3}
+  T2.4k {"k": 7}                                               564 |   528 (0) | {'FAILED:no_sites': 33, 'FAILED:syntax_error': 3}
+  T2.4k {"k": 8}                                               564 |   528 (0) | {'FAILED:no_sites': 33, 'FAILED:syntax_error': 3}
+  T2.4k {"k": 9}                                               564 |   528 (0) | {'FAILED:no_sites': 33, 'FAILED:syntax_error': 3}
+  T2.4k {"k": 10}                                              564 |   528 (0) | {'FAILED:no_sites': 33, 'FAILED:syntax_error': 3}
+  T2.5 {"n": 1, "position": "before"}                          564 |   554 (0) | {'FAILED:no_sites': 7, 'FAILED:syntax_error': 3}
+  T2.5 {"n": 2, "position": "around"}                          564 |   560 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 1}
+  T2.5 {"n": 4, "position": "around"}                          564 |   561 (0) | {'FAILED:syntax_error': 3}
+
+## multimark/high_capacity (3fed1f1c1e24) qwen25_coder_7b L1
+  clean                                                       2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T1.1 {}                                                     2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T1.2 {}                                                     2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T1.3 {"mode": "remove"}                                     2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T1.3 {"density": 0.333, "mode": "insert"}                   2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T1.4 {"name_kind": "random", "ratio": 0.25}                 2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T1.4 {"name_kind": "natural", "ratio": 0.25}                2676 |  2663 (0) | {'FAILED:no_sites': 10, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "random", "ratio": 0.5}                  2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T1.4 {"name_kind": "natural", "ratio": 0.5}                 2676 |  2667 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 6}
+  T1.4 {"name_kind": "random", "ratio": 0.75}                 2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T1.4 {"name_kind": "natural", "ratio": 0.75}                2676 |  2666 (0) | {'FAILED:no_sites': 7, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "random", "ratio": 1.0}                  2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                 2676 |  2668 (0) | {'FAILED:no_sites': 5, 'FAILED:syntax_error': 3}
+  T1.5 {"k": 1}                                               2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T1.5 {"k": 3}                                               2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T1.5 {"k": 5}                                               2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T1.6 {"caps": "convert"}                                    2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T1.6 {"caps": "keep"}                                       2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T2.1 {"b": 1, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T2.1 {"b": 2, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T2.1 {"b": 3, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T2.1 {"b": "all", "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T2.2 {"attacker": "llama31_8b_attacker", "batch_size": 8, "max_new_tokens": 2048, "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe", "variant": "conservative"}  2676 |  2673 (0) | {'FAILED:no_sites': 3}
+  T2.2 {"attacker": "llama31_8b_attacker", "batch_size": 8, "max_new_tokens": 2048, "prompt_sha256": "d1aecc0e1f02d9dd816550044ab03d824a126c2cb2659be1570d3816ed1a9a5e", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe", "variant": "full_rewrite"}  2676 |  2675 (0) | {'FAILED:syntax_error': 1}
+  T2.4 {"p": 0.75}                                            2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T2.4 {"p": 0.5}                                             2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T2.5 {"n": 1, "position": "before"}                         2676 |  2673 (0) | {'FAILED:syntax_error': 3}
+  T2.5 {"n": 2, "position": "around"}                         2676 |  2673 (0) | {'FAILED:syntax_error': 3}
+  T2.5 {"n": 4, "position": "around"}                         2676 |  2673 (0) | {'FAILED:syntax_error': 3}
+  T4.1 {"rename": false}                                      2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T4.1 {"rename": true}                                       2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T3.1 {"key_id": "k2", "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe"}  2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+  T3.1 {"key_id": "k2", "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe"} [k2]  2676 |  2670 (0) | {'FAILED:syntax_error': 3, 'FAILED:no_sites': 3}
+
+## multimark/high_capacity (3fed1f1c1e24) qwen25_coder_7b L2
+  clean                                                       1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T1.4 {"name_kind": "random", "ratio": 0.5}                  1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                 1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T1.5 {"k": 5}                                               1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T1.6 {"caps": "convert"}                                    1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T1.6 {"caps": "keep"}                                       1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.1 {"b": "all", "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4 {"p": 0.5}                                             1200 |  1192 (0) | {'FAILED:no_sites': 8}
+  T2.4k {"k": 1}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 2}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 3}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 4}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 5}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 6}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 7}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 8}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 9}                                              1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.4k {"k": 10}                                             1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+  T2.5 {"n": 1, "position": "before"}                         1200 |  1198 (0) | {'FAILED:syntax_error': 2}
+  T2.5 {"n": 2, "position": "around"}                         1200 |  1198 (0) | {'FAILED:syntax_error': 2}
+  T2.5 {"n": 4, "position": "around"}                         1200 |  1198 (0) | {'FAILED:syntax_error': 2}
+  T4.1 {"rename": true}                                       1200 |  1190 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 2}
+
+## multimark/high_capacity (3fed1f1c1e24) qwen25_coder_7b L3
+  clean                                                        564 |   555 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                  564 |   561 (0) | {'FAILED:syntax_error': 3}
+  T1.6 {"caps": "convert"}                                     564 |   555 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T2.4k {"k": 1}                                               564 |   461 (0) | {'FAILED:no_sites': 103}
+  T2.4k {"k": 2}                                               564 |   543 (0) | {'FAILED:no_sites': 20, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 3}                                               564 |   554 (0) | {'FAILED:no_sites': 9, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 4}                                               564 |   555 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 5}                                               564 |   558 (0) | {'FAILED:no_sites': 6}
+  T2.4k {"k": 6}                                               564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 7}                                               564 |   555 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T2.4k {"k": 8}                                               564 |   555 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T2.4k {"k": 9}                                               564 |   555 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T2.4k {"k": 10}                                              564 |   555 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 3}
+  T2.5 {"n": 1, "position": "before"}                          564 |   561 (0) | {'FAILED:syntax_error': 3}
+  T2.5 {"n": 2, "position": "around"}                          564 |   561 (0) | {'FAILED:syntax_error': 3}
+  T2.5 {"n": 4, "position": "around"}                          564 |   561 (0) | {'FAILED:syntax_error': 3}
+
+## multimark/prudent (e52b040770df) deepseek_coder_6p7b L1
+  clean                                                       2676 |  1762 (0) | {'FAILED:no_sites': 914}
+  T1.1 {}                                                     2676 |  1762 (0) | {'FAILED:no_sites': 914}
+  T1.2 {}                                                     2676 |  1762 (0) | {'FAILED:no_sites': 914}
+  T1.3 {"mode": "remove"}                                     2676 |  1762 (0) | {'FAILED:no_sites': 914}
+  T1.3 {"density": 0.333, "mode": "insert"}                   2676 |  1762 (0) | {'FAILED:no_sites': 914}
+  T1.4 {"name_kind": "random", "ratio": 0.25}                 2676 |  1765 (0) | {'FAILED:no_sites': 911}
+  T1.4 {"name_kind": "natural", "ratio": 0.25}                2676 |  1764 (0) | {'FAILED:no_sites': 912}
+  T1.4 {"name_kind": "random", "ratio": 0.5}                  2676 |  1767 (0) | {'FAILED:no_sites': 909}
+  T1.4 {"name_kind": "natural", "ratio": 0.5}                 2676 |  1765 (0) | {'FAILED:no_sites': 911}
+  T1.4 {"name_kind": "random", "ratio": 0.75}                 2676 |  1765 (0) | {'FAILED:no_sites': 911}
+  T1.4 {"name_kind": "natural", "ratio": 0.75}                2676 |  1767 (0) | {'FAILED:no_sites': 909}
+  T1.4 {"name_kind": "random", "ratio": 1.0}                  2676 |  1769 (0) | {'FAILED:no_sites': 907}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                 2676 |  1769 (0) | {'FAILED:no_sites': 907}
+  T1.5 {"k": 1}                                               2676 |  2219 (0) | {'FAILED:no_sites': 457}
+  T1.5 {"k": 3}                                               2676 |  2572 (0) | {'FAILED:no_sites': 104}
+  T1.5 {"k": 5}                                               2676 |  2641 (0) | {'FAILED:no_sites': 35}
+  T1.6 {"caps": "convert"}                                    2676 |  1762 (0) | {'FAILED:no_sites': 914}
+  T1.6 {"caps": "keep"}                                       2676 |  1762 (0) | {'FAILED:no_sites': 914}
+  T2.1 {"b": 1, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  1752 (0) | {'FAILED:no_sites': 924}
+  T2.1 {"b": 2, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  1750 (0) | {'FAILED:no_sites': 926}
+  T2.1 {"b": 3, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  1754 (0) | {'FAILED:no_sites': 922}
+  T2.1 {"b": "all", "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  1754 (0) | {'FAILED:no_sites': 922}
+  T2.2 {"attacker": "llama31_8b_attacker", "batch_size": 8, "max_new_tokens": 2048, "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe", "variant": "conservative"}  2676 |  1760 (0) | {'FAILED:no_sites': 914, 'FAILED:syntax_error': 2}
+  T2.2 {"attacker": "llama31_8b_attacker", "batch_size": 8, "max_new_tokens": 2048, "prompt_sha256": "d1aecc0e1f02d9dd816550044ab03d824a126c2cb2659be1570d3816ed1a9a5e", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe", "variant": "full_rewrite"}  2676 |  2086 (0) | {'FAILED:no_sites': 590}
+  T2.4 {"p": 0.75}                                            2676 |  1720 (0) | {'FAILED:no_sites': 956}
+  T2.4 {"p": 0.5}                                             2676 |  1678 (0) | {'FAILED:no_sites': 998}
+  T2.5 {"n": 1, "position": "before"}                         2676 |  2539 (0) | {'FAILED:no_sites': 137}
+  T2.5 {"n": 2, "position": "around"}                         2676 |  2658 (0) | {'FAILED:no_sites': 18}
+  T2.5 {"n": 4, "position": "around"}                         2676 |  2674 (0) | {'FAILED:no_sites': 2}
+  T4.1 {"rename": false}                                      2676 |  1761 (0) | {'FAILED:no_sites': 915}
+  T4.1 {"rename": true}                                       2676 |  1544 (0) | {'FAILED:no_sites': 1132}
+  T3.1 {"key_id": "k2", "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe"}  2676 |  1762 (0) | {'FAILED:no_sites': 914}
+  T3.1 {"key_id": "k2", "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe"} [k2]  2676 |  1762 (0) | {'FAILED:no_sites': 914}
+
+## multimark/prudent (e52b040770df) deepseek_coder_6p7b L2
+  clean                                                       1200 |  1030 (0) | {'FAILED:no_sites': 169, 'FAILED:syntax_error': 1}
+  T1.4 {"name_kind": "random", "ratio": 0.5}                  1200 |  1037 (0) | {'FAILED:no_sites': 162, 'FAILED:syntax_error': 1}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                 1200 |  1037 (0) | {'FAILED:no_sites': 162, 'FAILED:syntax_error': 1}
+  T1.5 {"k": 5}                                               1200 |  1052 (0) | {'FAILED:no_sites': 147, 'FAILED:syntax_error': 1}
+  T1.6 {"caps": "convert"}                                    1200 |  1039 (0) | {'FAILED:no_sites': 160, 'FAILED:syntax_error': 1}
+  T1.6 {"caps": "keep"}                                       1200 |  1030 (0) | {'FAILED:no_sites': 169, 'FAILED:syntax_error': 1}
+  T2.1 {"b": "all", "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  1200 |  1030 (0) | {'FAILED:no_sites': 169, 'FAILED:syntax_error': 1}
+  T2.4 {"p": 0.5}                                             1200 |   772 (0) | {'FAILED:no_sites': 427, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 1}                                              1200 |  1029 (0) | {'FAILED:no_sites': 170, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 2}                                              1200 |  1030 (0) | {'FAILED:no_sites': 169, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 3}                                              1200 |  1030 (0) | {'FAILED:no_sites': 169, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 4}                                              1200 |  1030 (0) | {'FAILED:no_sites': 169, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 5}                                              1200 |  1030 (0) | {'FAILED:no_sites': 169, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 6}                                              1200 |  1030 (0) | {'FAILED:no_sites': 169, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 7}                                              1200 |  1030 (0) | {'FAILED:no_sites': 169, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 8}                                              1200 |  1030 (0) | {'FAILED:no_sites': 169, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 9}                                              1200 |  1030 (0) | {'FAILED:no_sites': 169, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 10}                                             1200 |  1030 (0) | {'FAILED:no_sites': 169, 'FAILED:syntax_error': 1}
+  T2.5 {"n": 1, "position": "before"}                         1200 |  1161 (0) | {'FAILED:no_sites': 38, 'FAILED:syntax_error': 1}
+  T2.5 {"n": 2, "position": "around"}                         1200 |  1191 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 1}
+  T2.5 {"n": 4, "position": "around"}                         1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T4.1 {"rename": true}                                       1200 |  1016 (0) | {'FAILED:no_sites': 183, 'FAILED:syntax_error': 1}
+
+## multimark/prudent (e52b040770df) deepseek_coder_6p7b L3
+  clean                                                        564 |   511 (0) | {'FAILED:no_sites': 52, 'FAILED:syntax_error': 1}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                  564 |   517 (0) | {'FAILED:no_sites': 46, 'FAILED:syntax_error': 1}
+  T1.6 {"caps": "convert"}                                     564 |   511 (0) | {'FAILED:no_sites': 52, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 1}                                               564 |   335 (0) | {'FAILED:no_sites': 228, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 2}                                               564 |   446 (0) | {'FAILED:no_sites': 117, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 3}                                               564 |   488 (0) | {'FAILED:no_sites': 75, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 4}                                               564 |   504 (0) | {'FAILED:no_sites': 59, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 5}                                               564 |   501 (0) | {'FAILED:no_sites': 62, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 6}                                               564 |   511 (0) | {'FAILED:no_sites': 52, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 7}                                               564 |   511 (0) | {'FAILED:no_sites': 52, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 8}                                               564 |   511 (0) | {'FAILED:no_sites': 52, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 9}                                               564 |   511 (0) | {'FAILED:no_sites': 52, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 10}                                              564 |   511 (0) | {'FAILED:no_sites': 52, 'FAILED:syntax_error': 1}
+  T2.5 {"n": 1, "position": "before"}                          564 |   554 (0) | {'FAILED:no_sites': 9, 'FAILED:syntax_error': 1}
+  T2.5 {"n": 2, "position": "around"}                          564 |   562 (0) | {'FAILED:syntax_error': 1, 'FAILED:no_sites': 1}
+  T2.5 {"n": 4, "position": "around"}                          564 |   563 (0) | {'FAILED:syntax_error': 1}
+
+## multimark/high_capacity (3fed1f1c1e24) deepseek_coder_6p7b L1
+  clean                                                       2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.1 {}                                                     2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.2 {}                                                     2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.3 {"mode": "remove"}                                     2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.3 {"density": 0.333, "mode": "insert"}                   2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.4 {"name_kind": "random", "ratio": 0.25}                 2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.4 {"name_kind": "natural", "ratio": 0.25}                2676 |  2656 (0) | {'FAILED:no_sites': 20}
+  T1.4 {"name_kind": "random", "ratio": 0.5}                  2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.4 {"name_kind": "natural", "ratio": 0.5}                 2676 |  2657 (0) | {'FAILED:no_sites': 19}
+  T1.4 {"name_kind": "random", "ratio": 0.75}                 2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.4 {"name_kind": "natural", "ratio": 0.75}                2676 |  2659 (0) | {'FAILED:no_sites': 17}
+  T1.4 {"name_kind": "random", "ratio": 1.0}                  2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                 2676 |  2656 (0) | {'FAILED:no_sites': 20}
+  T1.5 {"k": 1}                                               2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.5 {"k": 3}                                               2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.5 {"k": 5}                                               2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.6 {"caps": "convert"}                                    2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T1.6 {"caps": "keep"}                                       2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T2.1 {"b": 1, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2668 (0) | {'FAILED:no_sites': 8}
+  T2.1 {"b": 2, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2668 (0) | {'FAILED:no_sites': 8}
+  T2.1 {"b": 3, "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2668 (0) | {'FAILED:no_sites': 8}
+  T2.1 {"b": "all", "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  2676 |  2668 (0) | {'FAILED:no_sites': 8}
+  T2.2 {"attacker": "llama31_8b_attacker", "batch_size": 8, "max_new_tokens": 2048, "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe", "variant": "conservative"}  2676 |  2663 (0) | {'FAILED:no_sites': 11, 'FAILED:syntax_error': 2}
+  T2.2 {"attacker": "llama31_8b_attacker", "batch_size": 8, "max_new_tokens": 2048, "prompt_sha256": "d1aecc0e1f02d9dd816550044ab03d824a126c2cb2659be1570d3816ed1a9a5e", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe", "variant": "full_rewrite"}  2676 |  2667 (0) | {'FAILED:syntax_error': 4, 'FAILED:no_sites': 5}
+  T2.4 {"p": 0.75}                                            2676 |  2668 (0) | {'FAILED:no_sites': 8}
+  T2.4 {"p": 0.5}                                             2676 |  2668 (0) | {'FAILED:no_sites': 8}
+  T2.5 {"n": 1, "position": "before"}                         2676 |  2676 (0) | -
+  T2.5 {"n": 2, "position": "around"}                         2676 |  2676 (0) | -
+  T2.5 {"n": 4, "position": "around"}                         2676 |  2676 (0) | -
+  T4.1 {"rename": false}                                      2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T4.1 {"rename": true}                                       2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T3.1 {"key_id": "k2", "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe"}  2676 |  2665 (0) | {'FAILED:no_sites': 11}
+  T3.1 {"key_id": "k2", "prompt_sha256": "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7", "system_sha256": "1d4acf7484f9c76d9f9110c847ee5fecb2f18c76831bd2f8711c6a3cd093aafe"} [k2]  2676 |  2665 (0) | {'FAILED:no_sites': 11}
+
+## multimark/high_capacity (3fed1f1c1e24) deepseek_coder_6p7b L2
+  clean                                                       1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T1.4 {"name_kind": "random", "ratio": 0.5}                  1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                 1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T1.5 {"k": 5}                                               1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T1.6 {"caps": "convert"}                                    1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T1.6 {"caps": "keep"}                                       1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.1 {"b": "all", "ruff_rules": [{"acw": [1], "codes": ["RET505", "RET506", "RET507", "RET508"], "type": "remove-unnecessary-else"}, {"acw": [3], "codes": ["SIM210", "SIM211"], "type": "boolean-if-exp-identity"}, {"acw": [4, 29], "codes": ["PERF401"], "type": "list-comprehension"}, {"acw": [6], "codes": ["PLR1714"], "type": "merge-comparisons"}, {"acw": [9], "codes": ["SIM102"], "type": "merge-nested-ifs"}, {"acw": [11], "codes": ["RET504"], "type": "inline-immediately-returned-variable"}, {"acw": [12], "codes": ["B007"], "type": "for-index-underscore"}, {"acw": [15], "codes": ["C419"], "type": "comprehension-to-generator"}, {"acw": [16], "codes": ["SIM110"], "type": "use-any"}, {"acw": [18], "codes": ["FURB136"], "type": "min-max-identity"}, {"acw": [19], "codes": ["SIM114"], "type": "merge-duplicate-blocks"}, {"acw": [22], "codes": ["PLR5501"], "type": "merge-else-if-into-elif"}, {"acw": [31], "codes": ["C416"], "type": "identity-comprehension"}, {"acw": [32], "codes": ["FURB113"], "type": "merge-list-appends-into-extend"}, {"acw": [35], "codes": ["SIM108"], "type": "assign-if-exp"}], "ruff_version": "0.7.4"}  1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4 {"p": 0.5}                                             1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 1}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 2}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 3}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 4}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 5}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 6}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 7}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 8}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 9}                                              1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.4k {"k": 10}                                             1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.5 {"n": 1, "position": "before"}                         1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.5 {"n": 2, "position": "around"}                         1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T2.5 {"n": 4, "position": "around"}                         1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+  T4.1 {"rename": true}                                       1200 |  1199 (0) | {'FAILED:syntax_error': 1}
+
+## multimark/high_capacity (3fed1f1c1e24) deepseek_coder_6p7b L3
+  clean                                                        564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T1.4 {"name_kind": "natural", "ratio": 1.0}                  564 |   563 (0) | {'FAILED:syntax_error': 1}
+  T1.6 {"caps": "convert"}                                     564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 1}                                               564 |   442 (0) | {'FAILED:no_sites': 121, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 2}                                               564 |   545 (0) | {'FAILED:no_sites': 18, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 3}                                               564 |   555 (0) | {'FAILED:no_sites': 8, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 4}                                               564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 5}                                               564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 6}                                               564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 7}                                               564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 8}                                               564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 9}                                               564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.4k {"k": 10}                                              564 |   557 (0) | {'FAILED:no_sites': 6, 'FAILED:syntax_error': 1}
+  T2.5 {"n": 1, "position": "before"}                          564 |   563 (0) | {'FAILED:syntax_error': 1}
+  T2.5 {"n": 2, "position": "around"}                          564 |   563 (0) | {'FAILED:syntax_error': 1}
+  T2.5 {"n": 4, "position": "around"}                          564 |   563 (0) | {'FAILED:syntax_error': 1}
+
+# Summary
+  tables read 426, rows 742392, rows with sites 684283
+  missing tables: 0
+  tables with rows without sites and without reason: 0
+## exit 0

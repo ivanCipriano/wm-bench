@@ -1,20 +1,23 @@
-"""T4.1 minificazione e T4.2 bundling (SPEC §12; ADR-014 §4; decisioni dell'utente del 28 ottobre
-2026).
+"""T4.1 minification and T4.2 bundling (SPEC §12; ADR-014 §4).
 
-- T4.1, Python: ``python-minifier`` 2.11.3 in processo con le trasformazioni di default della
-  versione fissata; ``rename`` = ``rename_locals`` (i parametri non si rinominano: la libreria li
-  copia in una variabile locale), ``rename_globals`` sempre falso, così il nome della funzione
-  d'ingresso non cambia; docstring conservate (``remove_literal_statements`` falso, default).
-- T4.1, JavaScript: ``terser`` 5.36.0, ``compress`` con le opzioni di default; con ``rename``
-  anche ``mangle`` con ``toplevel`` falso (i nomi globali, compresa la funzione d'ingresso,
-  restano).
+Decisions of the user of 28 October 2026:
+
+- T4.1, Python: ``python-minifier`` 2.11.3 in process with the default transformations of the
+  pinned version; ``rename`` = ``rename_locals`` (parameters are not renamed: the library copies
+  them into a local variable), ``rename_globals`` always false, so the name of the entry
+  function does not change; docstrings kept (``remove_literal_statements`` false, default).
+- T4.1, JavaScript: ``terser`` 5.36.0, ``compress`` with the default options; with ``rename``
+  also ``mangle`` with ``toplevel`` false (the global names, entry function included, stay).
 - T4.2, JavaScript: ``esbuild`` 0.24.0 ``--bundle --format=cjs --platform=node
-  --tree-shaking=false``: in un progetto la funzione è raggiungibile da chi la chiama e non verrebbe
-  eliminata; senza tree-shaking e con l'output per Node si riproduce questa condizione sul
-  campione isolato.
+  --tree-shaking=false``: in a project the function is reachable from its callers and would not
+  be removed; without tree-shaking and with output for Node this condition is reproduced on the
+  isolated sample.
 
-Nessuna scelta casuale: l'esito dipende solo dal codice. Un errore del tool dà ``TOOL_ERROR`` con il
-codice originale.
+No random choice: the outcome depends only on the code. A tool error gives ``TOOL_ERROR`` with
+the original code.
+
+Attributes:
+    PYTHON_MINIFIER: Name of the in-process Python minifier.
 """
 
 from __future__ import annotations
@@ -30,14 +33,22 @@ from bench.domain.enums import Language
 from bench.registry import ATTACKS
 
 PYTHON_MINIFIER = "python-minifier"
-# require("x"), import ... from "x", import "x", import("x"): il nome del modulo importato.
 _JS_IMPORT = re.compile(
     r"""(?:\brequire\s*\(\s*|\bimport\s*\(\s*|\bfrom\s+|\bimport\s+)(['"])([^'"\n]+)\1"""
 )
 
 
 def node_builtins(runner: ToolRunner) -> frozenset[str]:
-    """Moduli predefiniti del Node dell'ambiente dei tool (``require('module').builtinModules``)."""
+    """Returns the builtin modules of the Node of the tool environment.
+
+    They come from ``require('module').builtinModules``.
+
+    Args:
+        runner: Tool runner, for the environment.
+
+    Returns:
+        The module names.
+    """
     proc = subprocess.run(
         ["node", "-e", "console.log(JSON.stringify(require('module').builtinModules))"],
         capture_output=True, text=True, env=runner.env(), check=True, timeout=60,
@@ -46,8 +57,19 @@ def node_builtins(runner: ToolRunner) -> frozenset[str]:
 
 
 def npm_packages(code: str, builtins: frozenset[str]) -> list[str]:
-    """Pacchetti npm importati dal codice (non relativi, non ``node:``, non predefiniti), in
-    ordine di comparsa; per lo scoped ``@a/b/c`` il pacchetto è ``@a/b``, per ``a/b`` è ``a``."""
+    """Returns the npm packages imported by the code, in order of appearance.
+
+    The imports found are ``require("x")``, ``import ... from "x"``, ``import "x"`` and
+    ``import("x")``. Relative, ``node:`` and builtin modules are skipped; for the scoped
+    ``@a/b/c`` the package is ``@a/b``, for ``a/b`` it is ``a``.
+
+    Args:
+        code: JavaScript code.
+        builtins: Builtin modules of Node.
+
+    Returns:
+        The packages, without repetitions.
+    """
     out: list[str] = []
     for _, spec in _JS_IMPORT.findall(code):
         if spec.startswith((".", "/", "node:")):
@@ -61,7 +83,7 @@ def npm_packages(code: str, builtins: frozenset[str]) -> list[str]:
 
 @ATTACKS.register("T4.1")
 class MinifyAttack(ToolAttack):
-    """T4.1: minificazione con o senza rinomina (parametro ``rename``); solo Python e JavaScript."""
+    """T4.1: minification with or without renaming (parameter ``rename``); Python and JavaScript."""
 
     attack_id: ClassVar[str] = "T4.1"
     group: ClassVar[str] = "T4"
@@ -72,14 +94,17 @@ class MinifyAttack(ToolAttack):
 
     @property
     def rename(self) -> bool:
+        """Whether local names are renamed (parameter ``rename``, default false)."""
         return bool(self.params.get("rename", False))
 
     def tool(self, language: Language) -> str:
+        """Returns ``python-minifier`` (Python), ``terser`` or ``terser-mangle`` (JavaScript)."""
         if Language(language) is Language.PYTHON:
             return PYTHON_MINIFIER
         return "terser-mangle" if self.rename else "terser"
 
     def apply_python(self, code: str) -> str | None:
+        """Minifies Python code in process, never renaming the globals."""
         import python_minifier
 
         return str(python_minifier.minify(code, rename_locals=self.rename, rename_globals=False))
@@ -87,7 +112,7 @@ class MinifyAttack(ToolAttack):
 
 @ATTACKS.register("T4.2")
 class BundleAttack(ToolAttack):
-    """T4.2: bundling con esbuild; solo JavaScript."""
+    """T4.2: bundling with esbuild; JavaScript only."""
 
     attack_id: ClassVar[str] = "T4.2"
     group: ClassVar[str] = "T4"

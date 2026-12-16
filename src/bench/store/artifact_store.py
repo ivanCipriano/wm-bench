@@ -1,15 +1,22 @@
-"""Repository degli artefatti: unico punto di accesso a dati e manifest (SPEC §7.11).
+"""Repository of the artifacts: the only access point to data and manifests (SPEC §7.11).
 
-Protocollo di scrittura (atomico rispetto ai crash):
+Write protocol (atomic with respect to crashes):
 
-1. si cancella l'eventuale manifest precedente, così un artefatto in riscrittura non
-   risulta mai "complete";
-2. i dati si scrivono in un file temporaneo nella stessa cartella, con ``fsync``, e si
-   rinominano con ``os.replace``;
-3. il manifest si scrive allo stesso modo, con ``status=complete``, SHA-256 e dimensione
-   dei dati.
+1. the previous manifest, if any, is deleted, so an artifact being rewritten is never
+   "complete";
+2. the data are written to a temporary file in the same folder, with ``fsync``, and renamed
+   with ``os.replace``;
+3. the manifest is written in the same way, with ``status=complete``, the SHA-256 and the size
+   of the data.
 
-Un artefatto esiste solo se il file c'è, il manifest è ``complete`` e la dimensione coincide.
+An artifact exists only if the file is there, the manifest is ``complete`` and the size
+matches.
+
+Attributes:
+    logger: Logger of the module.
+    M: Type of a Pydantic model read with ``read_model``.
+    WRITE_ROOT_ENV: Environment variable with the folder outside which nothing is written
+        (smoke test, ``scripts/chains.py --smoke``); empty: no limit.
 """
 
 from __future__ import annotations
@@ -37,13 +44,17 @@ logger = logging.getLogger(__name__)
 
 M = TypeVar("M", bound=BaseModel)
 
-# Cartella fuori dalla quale non si scrive (smoke test, scripts/chains.py --smoke);
-# vuota: nessun limite.
 WRITE_ROOT_ENV = "WMB_WRITE_ROOT"
 
 
 def _fsync_dir(directory: Path) -> None:
-    # Su POSIX rende persistente il rename; su Windows aprire una cartella non è possibile.
+    """Syncs a folder, so that a rename in it is persistent; it does nothing outside POSIX.
+
+    On Windows a folder cannot be opened.
+
+    Args:
+        directory: Folder to sync.
+    """
     if os.name != "posix":
         return
     fd = os.open(directory, os.O_RDONLY)
@@ -54,30 +65,42 @@ def _fsync_dir(directory: Path) -> None:
 
 
 class ArtifactStore:
-    """Lettura e scrittura degli artefatti sotto una radice.
+    """Reads and writes the artifacts under a root.
 
-    Args:
-        root: radice degli artefatti (``paths.artifacts``).
-        producers: mappa ``kind`` → nome della fase che lo produce, usata nei messaggi
-            di ``MissingInputError``.
+    Attributes:
+        root: Root of the artifacts (``paths.artifacts``).
+        producers: Map ``kind`` → name of the stage that produces it, used in the messages of
+            ``MissingInputError``.
     """
 
     def __init__(self, root: Path, producers: dict[str, str] | None = None) -> None:
+        """Initializes the store.
+
+        Args:
+            root: Root of the artifacts (``paths.artifacts``).
+            producers: Map ``kind`` → name of the stage that produces it, used in the messages
+                of ``MissingInputError``.
+        """
         self.root = root
         self.producers = dict(producers or {})
 
-    # ------------------------------------------------------------------ percorsi
     def path_of(self, ref: ArtifactRef) -> Path:
-        """Percorso assoluto del file di dati."""
+        """Returns the absolute path of the data file of an artifact."""
         return self.root.joinpath(*ref.path.parts)
 
     def manifest_of(self, ref: ArtifactRef) -> Path:
-        """Percorso assoluto del manifest."""
+        """Returns the absolute path of the manifest of an artifact."""
         return self.root.joinpath(*ref.manifest_path().parts)
 
-    # ------------------------------------------------------------------ stato
     def read_manifest(self, ref: ArtifactRef) -> Manifest | None:
-        """Legge il manifest, o ``None`` se manca o non è leggibile."""
+        """Reads the manifest of an artifact.
+
+        Args:
+            ref: Reference of the artifact.
+
+        Returns:
+            The manifest, or ``None`` if it is missing or cannot be read (with a warning).
+        """
         path = self.manifest_of(ref)
         if not path.is_file():
             return None
@@ -88,7 +111,14 @@ class ArtifactStore:
             return None
 
     def exists(self, ref: ArtifactRef) -> bool:
-        """``True`` se file e manifest ``complete`` esistono e la dimensione coincide."""
+        """Tells whether an artifact exists.
+
+        Args:
+            ref: Reference of the artifact.
+
+        Returns:
+            ``True`` if the data file and a ``complete`` manifest exist and the size matches.
+        """
         data = self.path_of(ref)
         if not data.is_file():
             return False
@@ -100,35 +130,63 @@ class ArtifactStore:
         )
 
     def verify(self, ref: ArtifactRef) -> bool:
-        """Come ``exists``, ma ricalcola anche lo SHA-256 dei dati."""
+        """Tells whether an artifact exists, like ``exists``, also recomputing the SHA-256.
+
+        Args:
+            ref: Reference of the artifact.
+
+        Returns:
+            ``True`` if the artifact exists and the SHA-256 of the data matches the manifest.
+        """
         if not self.exists(ref):
             return False
         manifest = self.read_manifest(ref)
         return manifest is not None and manifest.data_sha256 == sha256_file(self.path_of(ref))
 
     def count_rows(self, ref: ArtifactRef) -> int | None:
-        """Numero reale di righe di un Parquet (dai metadati), ``None`` per altri formati."""
+        """Returns the real number of rows of a Parquet file, from its metadata.
+
+        Args:
+            ref: Reference of the artifact.
+
+        Returns:
+            The number of rows, or ``None`` for other formats or a missing file.
+        """
         path = self.path_of(ref)
         if path.suffix != ".parquet" or not path.is_file():
             return None
         return int(pq.ParquetFile(path).metadata.num_rows)
 
     def _require(self, ref: ArtifactRef) -> Path:
+        """Returns the data path of an artifact that must exist.
+
+        Args:
+            ref: Reference of the artifact.
+
+        Returns:
+            The path of the data file.
+
+        Raises:
+            MissingInputError: If the artifact does not exist (or is not complete).
+        """
         if not self.exists(ref):
             raise MissingInputError(str(ref.path), self.producers.get(ref.kind))
         return self.path_of(ref)
 
-    # ------------------------------------------------------------------ scrittura
     def _check_write(self, path: Path) -> None:
+        """Checks that a path can be written; see ``_check_write_static``."""
         ArtifactStore._check_write_static(path)
 
     @staticmethod
     def _check_write_static(path: Path) -> None:
-        """Con ``WMB_WRITE_ROOT`` (smoke test) si scrive solo sotto quella cartella.
+        """Checks that a path is under ``WMB_WRITE_ROOT``, when it is set (smoke test).
+
+        Args:
+            path: Path to write.
 
         Raises:
-            ConfigError: se ``path`` è fuori da ``WMB_WRITE_ROOT`` (gli artefatti veri non si
-                toccano: decisione dell'utente del 30 ottobre 2026).
+            ConfigError: If ``path`` is outside ``WMB_WRITE_ROOT`` (the real artifacts are not
+                touched: decision of the user of 30 October 2026).
         """
         allowed = os.environ.get(WRITE_ROOT_ENV, "").strip()
         if allowed and not Path(path).resolve().is_relative_to(Path(allowed).resolve()):
@@ -137,6 +195,19 @@ class ArtifactStore:
     def _atomic_write(
         self, ref: ArtifactRef, writer: Callable[[Path], None], manifest: Manifest
     ) -> Manifest:
+        """Writes the data and the manifest of an artifact with the atomic protocol.
+
+        The temporary file is opened with ``"r+b"`` for the ``fsync``, because on Windows
+        ``fsync`` needs write access.
+
+        Args:
+            ref: Reference of the artifact.
+            writer: Function that writes the data to a given path.
+            manifest: Manifest to complete with kind, status, hash, size and end time.
+
+        Returns:
+            The final manifest.
+        """
         data_path = self.path_of(ref)
         self._check_write(data_path)
         manifest_path = self.manifest_of(ref)
@@ -146,7 +217,7 @@ class ArtifactStore:
         tmp = data_path.with_name(f".{data_path.name}.tmp-{uuid.uuid4().hex}")
         try:
             writer(tmp)
-            with open(tmp, "r+b") as handle:  # "r+b": su Windows fsync richiede la scrittura
+            with open(tmp, "r+b") as handle:
                 os.fsync(handle.fileno())
             os.replace(tmp, data_path)
         finally:
@@ -167,11 +238,20 @@ class ArtifactStore:
         return final
 
     def mark_superseded(self, ref: ArtifactRef, info: dict[str, Any]) -> Manifest:
-        """Segna come superato un artefatto completo (dati e stato invariati): ``info`` va in
-        ``extra["superseded"]`` del manifest. I report usano solo le celle correnti.
+        """Marks a complete artifact as superseded, with data and status unchanged.
+
+        ``info`` goes into ``extra["superseded"]`` of the manifest. The reports use only the
+        current cells.
+
+        Args:
+            ref: Reference of the artifact.
+            info: Information on what supersedes it.
+
+        Returns:
+            The updated manifest.
 
         Raises:
-            MissingInputError: artefatto mancante o incompleto.
+            MissingInputError: If the artifact is missing or incomplete.
         """
         self._require(ref)
         manifest = self.read_manifest(ref)
@@ -182,6 +262,12 @@ class ArtifactStore:
 
     @staticmethod
     def _write_text_atomic(path: Path, text: str) -> None:
+        """Writes a text file atomically (temporary file, ``fsync``, ``os.replace``), with LF.
+
+        Args:
+            path: File to write.
+            text: Content.
+        """
         ArtifactStore._check_write_static(path)
         tmp = path.with_name(f".{path.name}.tmp-{uuid.uuid4().hex}")
         try:
@@ -196,30 +282,61 @@ class ArtifactStore:
         _fsync_dir(path.parent)
 
     def write_table(self, ref: ArtifactRef, df: pd.DataFrame, manifest: Manifest) -> Manifest:
-        """Scrive una tabella Parquet e il suo manifest; restituisce il manifest finale."""
+        """Writes a Parquet table and its manifest.
+
+        Args:
+            ref: Reference of the artifact.
+            df: Table to write, without the index.
+            manifest: Manifest to complete.
+
+        Returns:
+            The final manifest.
+        """
         return self._atomic_write(ref, lambda p: df.to_parquet(p, index=False), manifest)
 
     def write_model(self, ref: ArtifactRef, obj: BaseModel, manifest: Manifest) -> Manifest:
-        """Scrive un modello Pydantic come JSON e il suo manifest."""
+        """Writes a Pydantic model as JSON and its manifest.
+
+        Args:
+            ref: Reference of the artifact.
+            obj: Model to write.
+            manifest: Manifest to complete.
+
+        Returns:
+            The final manifest.
+        """
 
         def writer(path: Path) -> None:
+            """Writes the model as indented JSON."""
             path.write_text(obj.model_dump_json(indent=2), encoding="utf-8")
 
         return self._atomic_write(ref, writer, manifest)
 
-    # ------------------------------------------------------------------ lettura
     def read_table(self, ref: ArtifactRef) -> pd.DataFrame:
-        """Legge una tabella Parquet.
+        """Reads a Parquet table.
+
+        Args:
+            ref: Reference of the artifact.
+
+        Returns:
+            The table.
 
         Raises:
-            MissingInputError: se l'artefatto non esiste (o non è completo).
+            MissingInputError: If the artifact does not exist (or is not complete).
         """
         return pd.read_parquet(self._require(ref))
 
     def read_model(self, ref: ArtifactRef, cls: type[M]) -> M:
-        """Legge un modello Pydantic scritto con ``write_model``.
+        """Reads a Pydantic model written with ``write_model``.
+
+        Args:
+            ref: Reference of the artifact.
+            cls: Class of the model.
+
+        Returns:
+            The model.
 
         Raises:
-            MissingInputError: se l'artefatto non esiste (o non è completo).
+            MissingInputError: If the artifact does not exist (or is not complete).
         """
         return cls.model_validate(json.loads(self._require(ref).read_text(encoding="utf-8")))

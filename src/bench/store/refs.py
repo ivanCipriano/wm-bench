@@ -1,4 +1,8 @@
-"""Riferimenti agli artefatti, relativi alla radice ``artifacts/``."""
+"""References to the artifacts, relative to the ``artifacts/`` root.
+
+Attributes:
+    MANIFEST_SUFFIX: Suffix of the manifest file next to each data file.
+"""
 
 from __future__ import annotations
 
@@ -10,18 +14,24 @@ MANIFEST_SUFFIX = ".manifest.json"
 
 @dataclass(frozen=True)
 class ArtifactRef:
-    """Riferimento a un artefatto.
+    """Reference to an artifact.
 
     Attributes:
-        kind: tipo di artefatto (``"problems"``, ``"baseline"``, ...): permette di
-            risalire alla fase che lo produce.
-        path: percorso relativo alla radice degli artefatti, con ``/`` come separatore.
+        kind: Kind of artifact (``"problems"``, ``"baseline"``, ...); it gives the stage that
+            produces it.
+        path: Path relative to the root of the artifacts, with ``/`` as separator.
     """
 
     kind: str
     path: PurePosixPath
 
     def __post_init__(self) -> None:
+        """Validates the reference and stores ``path`` as a ``PurePosixPath``.
+
+        Raises:
+            ValueError: If ``kind`` is empty, if ``path`` is absolute, empty or contains
+                ``..``, or if it is a manifest.
+        """
         path = PurePosixPath(self.path)
         if not self.kind:
             raise ValueError("ArtifactRef.kind must not be empty")
@@ -32,10 +42,18 @@ class ArtifactRef:
         object.__setattr__(self, "path", path)
 
     def manifest_path(self) -> PurePosixPath:
-        """Percorso del manifest associato: ``<file>.manifest.json``."""
+        """Returns the path of the associated manifest: ``<file>.manifest.json``."""
         return self.path.with_name(self.path.name + MANIFEST_SUFFIX)
 
     @classmethod
     def of(cls, kind: str, path: str) -> ArtifactRef:
-        """Costruisce un riferimento da una stringa di percorso."""
+        """Builds a reference from a path string.
+
+        Args:
+            kind: Kind of artifact.
+            path: Path relative to the root of the artifacts.
+
+        Returns:
+            The reference.
+        """
         return cls(kind, PurePosixPath(path))

@@ -1,13 +1,17 @@
-"""Diagnosi delle soluzioni canoniche di HumanEval+/MBPP+ che non passano (Milestone 4).
+"""Diagnosis of the canonical solutions of HumanEval+/MBPP+ that do not pass (Milestone 4).
 
-Uso (su un nodo defq, con Apptainer caricato; vedi scripts/debug_canonical.sh):
+Usage (on a defq node, with Apptainer loaded; see scripts/debug_canonical.sh):
     python scripts/debug_canonical.py humaneval/32 humaneval/139 mbpp/255 [--load 16] [--repeat 3]
 
-Per ogni problema esegue nella sandbox, con EvalPlus 0.3.1 come il runner ma con
-``fast_check=False``, la canonica sui test base e plus e stampa quanti test falliscono. Per i
-primi test falliti rilancia la funzione senza limite di tempo e riporta: tempo misurato, limite
-di EvalPlus (max(1 s, 4 x tempo della ground truth)), eccezione, confronto con l'output atteso.
-Con ``--load N`` ripete la prova con N invocazioni in parallelo (carico simile ai job).
+For each problem it runs in the sandbox, with EvalPlus 0.3.1 as the runner does but with
+``fast_check=False``, the canonical solution on the base and plus tests, and prints how many tests
+fail. For the first failed tests it runs the function again without time limit and reports: the
+measured time, the EvalPlus limit (max(1 s, 4 x time of the ground truth)), the exception, and the
+comparison with the expected output. With ``--load N`` it repeats the test with N calls in
+parallel (a load similar to the jobs).
+
+Attributes:
+    PROBE: Python program run in the sandbox; ``MEM_GB`` is prepended to it.
 """
 
 from __future__ import annotations
@@ -65,6 +69,17 @@ print(json.dumps(report))
 
 
 def run_one(box: ApptainerSandbox, root, payload: bytes, mem_gb: int = 4) -> dict:  # type: ignore[no-untyped-def,type-arg]
+    """Runs the probe once in a fresh work folder, removed at the end.
+
+    Args:
+        box: Apptainer sandbox.
+        root: Root of the work folders.
+        payload: Pickled problem and oracle of the ground truth.
+        mem_gb: EvalPlus memory limit in GB.
+
+    Returns:
+        The report of the probe, or ``{"error": ...}`` with the end of its output on failure.
+    """
     work = root / f"dbg_{uuid.uuid4().hex[:8]}"
     work.mkdir(parents=True)
     try:
@@ -79,6 +94,11 @@ def run_one(box: ApptainerSandbox, root, payload: bytes, mem_gb: int = 4) -> dic
 
 
 def main() -> int:
+    """Runs the probe on each problem, alone and under load, and prints the reports.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("problems", nargs="+", help="problem keys, e.g. humaneval/32 mbpp/255")
     parser.add_argument("--repeat", type=int, default=3)

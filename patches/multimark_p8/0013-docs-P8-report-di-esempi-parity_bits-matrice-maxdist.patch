@@ -1,0 +1,184 @@
+From b959850c7cecc128140891a7b816837c062c65e7 Mon Sep 17 00:00:00 2001
+From: ivanCipriano <ciprianoivan36@gmail.com>
+Date: Wed, 9 Dec 2026 17:27:16 +0100
+Subject: [PATCH 13/15] [docs] P8: report di esempi (parity_bits, matrice
+ maxdist, cinque coppie)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ docs/reports/P8_esempi.md | 163 ++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 163 insertions(+)
+ create mode 100644 docs/reports/P8_esempi.md
+
+diff --git a/docs/reports/P8_esempi.md b/docs/reports/P8_esempi.md
+new file mode 100644
+index 0000000..7b5e3c7
+--- /dev/null
++++ b/docs/reports/P8_esempi.md
+@@ -0,0 +1,163 @@
++# P8 — Numero di bit di controllo libero (`parity_bits`) e matrice `maxdist`
++
++Report di esempi della fase P8 (`PIPELINE_metodo.md` §1 regola 12; CLAUDE.md). Libreria ai commit
++`1f5e835` (valori di riferimento prodotti prima della modifica) e `6e63779` (funzionalità), 9
++dicembre 2026. Tutti i numeri sono prodotti dalla libreria (`multimark.codec`,
++`multimark.codec_check`); quelli delle cinque coppie sono verificati da `tests/test_parity_bits.py`.
++
++## 1. Cosa fa `parity_bits`
++
++Fino a P6 il codice compatto ha `4t` bit di controllo: con `t = 2` e 24 bit di messaggio la parola di
++codice è lunga `B = 24 + 8 = 32`. P8 rende libero il numero di bit di controllo:
++
++- `Config.parity_bits: Optional[int] = None`, dopo `t`.
++- Con `None` i bit di controllo restano `4t` e il comportamento è identico a P6, byte per byte:
++  - lo verifica `tests/test_golden_embed_detect.py` su 10 programmi × 3 profili congelati (mcss main,
++    B = prudent, D = high_capacity), con codice marcato, `extra` e rilevazione;
++  - lo verifica anche sulle impronte delle matrici per ogni `t`;
++  - con `None` non c'è nessun controllo nuovo: per esempio `Config(t=8, code_matrix="dmin4")` si
++    costruisce come prima e fallisce solo all'uso.
++- Con un intero `p` fra 0 e 16, `parity_bits` **prevale su `t`**:
++  - `t` resta validato su `T_VALUES` ma non conta più per il codice;
++  - `B = message_bits + p`;
++  - `Config` controlla che il valore sia un intero, non un bool, e che la matrice sia costruibile
++    (`codec.check_matrix`). Per `dmin4` servono almeno `message_bits` vettori di peso dispari ≥ 3,
++    cioè `2^(p−1) − p ≥ m`.
++- `codeword_length`, `parity_matrix`, `matrix_digest`, `encode` e `decode_erasures` (in `codec`) e
++  `columns`, `analyse` e `minimum_distance` (in `codec_check`) ricevono in coda
++  `parity_bits=None`. `embed` e `detect` passano `cfg.parity_bits`.
++- Restano invariati:
++  - `__version__` e i campi di `extra`;
++  - `MATRICES = ("random", "dmin4")`: la demo `cli/codec_matrices.py` la scorre e il suo output non
++    cambia.
++
++## 2. La matrice `maxdist`
++
++`maxdist` sta solo in `ALL_MATRICES = ("random", "dmin4", "maxdist")`, la tupla usata da `Config` e
++da `_matrix`. Per `m` righe e `p` bit di controllo dà la distanza più alta che sanno dare le tre
++costruzioni seguenti, provate in quest'ordine:
++
++| Ramo | Condizione | Righe | Distanza |
++|---|---|---|---|
++| d ≥ 4 | `m ≤ 2^(p−1) − p` (bastano i vettori di peso dispari ≥ 3) | la stessa chiamata di `dmin4`: righe identiche, stesso seme | ≥ 4 |
++| d = 3 | altrimenti, `m ≤ 2^p − 1 − p` (bastano i vettori di peso ≥ 2) | `m` vettori distinti di peso ≥ 2, estratti con `random.Random(seme_d3).sample` dalla lista ordinata | 3 |
++| d = 2 | altrimenti | i `2^p − 1` vettori non nulli, in ordine, mescolati con `random.Random(seme_d2).shuffle` e ripetuti ciclicamente fino a `m` righe | 2 |
++
++Altri dettagli:
++- Con `p = 0` le righe sono vuote.
++- Le liste ordinate mettono per primo il bit più significativo, come `dmin4_candidates`.
++- I semi sono i primi 8 byte di `sha256(b"multimark-compact-code-maxdist-d3-v1")` e
++  `sha256(b"multimark-compact-code-maxdist-d2-v1")`: le sequenze di `random` e di `dmin4` non
++  cambiano.
++- Perché la distanza è quella della tabella:
++  - le colonne di `H = [Pᵀ | I]` sono le righe di `P` più i vettori di peso 1;
++  - nel ramo d = 3 sono tutte distinte e non nulle, quindi la distanza è 3;
++  - nel ramo d = 2 una riga uguale a un'altra, o a un vettore di peso 1, dà una parola di peso 2.
++- `test_maxdist_equals_dmin4_when_enough` controlla che, per `p` da 4 a 8 e ogni `m ≤ 2^(p−1) − p`,
++  le righe di `maxdist` coincidano con quelle di `dmin4`.
++
++## 3. Le cinque coppie di P8
++
++- **Distanza minima:** esatta, da `codec_check.minimum_distance`. Enumera i messaggi di peso ≤ 4,
++  quindi è esatta fino a 5.
++- **Sempre recuperabili:** ogni insieme di al più `d − 1` posizioni vuote si decodifica in modo unico
++  e corretto. `test_p8_erasures_recoverable` lo enumera tutto.
++- **Frazioni con `d` e con `d + 1` posizioni vuote:** quota degli insiemi di quella dimensione che si
++  decodificano in modo unico, per enumerazione completa.
++
++| m | p | B | Matrice | Ramo | Distanza minima | Sempre recuperabili | `d` vuote: frazione recuperabile | `d + 1` vuote: frazione recuperabile |
++|---|---|---|---|---|---|---|---|---|
++| 4 | 2 | 6 | `maxdist` | d = 2 | 2 | 1 | 2 vuote: 0,7333 (11/15) | 3 vuote: 0 (più incognite che equazioni) |
++| 8 | 4 | 12 | `maxdist` | d = 3 | 3 | 2 | 3 vuote: 0,9227 | 4 vuote: 0,6141 |
++| 12 | 6 | 18 | `dmin4` | – | 4 | 3 | 4 vuote: 0,9650 | 5 vuote: 0,8252 |
++| 16 | 8 | 24 | `dmin4` | – | 4 | 3 | 4 vuote: 0,9927 | 5 vuote: 0,9633 |
++| 20 | 8 | 28 | `dmin4` | – | 4 | 3 | 4 vuote: 0,9920 | 5 vuote: 0,9600 |
++| 24 | 8 | 32 | `dmin4` (P6, riferimento) | – | 4 | 3 | 4 vuote: 0,9921 | 5 vuote: 0,9605 |
++
++Le prime due distanze sono anche le massime possibili per un codice lineare di quella lunghezza:
++- un codice [6, 4] non può avere distanza 3, perché servirebbero 6 colonne distinte non nulle di
++  2 bit, e ce ne sono solo 3;
++- un codice [12, 8] non può avere distanza 4, perché `2^(4−1) − 4 = 4 < 8`.
++
++Le tre coppie con `dmin4` hanno distanza esattamente 4, non 6. Per le ultime tre coppie si usa
++`dmin4` e non `maxdist`, come deciso da Ivan: le righe sono le stesse (ramo d ≥ 4), ma resta il nome
++già usato nelle configurazioni.
++
++## 4. Esempio con m = 4 e p = 2
++
++Configurazione: `encode(msg, t, "maxdist", parity_bits=2)` (`t` non conta). B = 6, ramo d = 2.
++
++**Matrice.** Con `p = 2` i vettori non nulli sono 3 (`01`, `10`, `11`). Mescolati e ripetuti fino a 4
++righe danno:
++
++| Riga | Bit del messaggio | `P[i]` |
++|---|---|---|
++| 0 | `m0` | `0 1` |
++| 1 | `m1` | `1 0` |
++| 2 | `m2` | `1 1` |
++| 3 | `m3` | `0 1` (ripete la riga 0) |
++
++Equazioni di parità:
++- `c4 = m1 ⊕ m2`;
++- `c5 = m0 ⊕ m2 ⊕ m3`.
++
++**Messaggio e parola di codice.**
++- Messaggio `m = 1 0 1 1`.
++- Parità: `c4 = 0 ⊕ 1 = 1` e `c5 = 1 ⊕ 1 ⊕ 1 = 1`.
++- Parola di codice: `cw = 1 0 1 1 | 1 1` (posizioni 0–5).
++
++**Una posizione vuota, recuperata.** Si cancella la posizione 2 (`m2`), cioè
++`tally = 1 0 ? 1 1 1`:
++- dalla prima equazione `m2 = c4 ⊕ m1 = 1 ⊕ 0 = 1`;
++- `decode_erasures` restituisce `([1, 0, 1, 1], "ok")`;
++- lo stesso vale per ognuna delle 6 posizioni, perché la distanza è 2 e quindi una posizione vuota si
++  recupera sempre.
++
++**Due posizioni vuote, ambigue.** Si cancellano le posizioni 0 e 3 (`m0` e `m3`), cioè
++`tally = ? 0 1 ? 1 1`:
++- le due righe sono uguali (`0 1`), quindi `m0` e `m3` compaiono solo nella seconda equazione, e
++  sempre insieme: `m0 ⊕ m3 = c5 ⊕ m2 = 0`;
++- sia `m0 = m3 = 0` sia `m0 = m3 = 1` soddisfano le parità;
++- `decode_erasures` restituisce `(None, "ambiguous")`.
++
++**Il quadro completo delle 15 coppie.** Sono ambigue esattamente le 4 coppie di posizioni con la
++stessa colonna di `H`:
++
++| Coppia | Perché le colonne coincidono |
++|---|---|
++| (0, 3) | due righe uguali di `P` |
++| (0, 5) | riga 0 = `0 1` = colonna della parità `c5` |
++| (3, 5) | riga 3 = `0 1` = colonna della parità `c5` |
++| (1, 4) | riga 1 = `1 0` = colonna della parità `c4` |
++
++Le altre 11 coppie si decodificano, per esempio (0, 1) dà `([1, 0, 1, 1], "ok")`; da qui la
++frazione 11/15 = 0,7333 della tabella.
++
++## 5. Test di andata e ritorno: una deviazione dal piano
++
++Il piano chiedeva, per le cinque coppie con nomi (V2) e senza (V0), inserimento e rilevazione «su
++programmi con molti siti», con messaggio decodificato uguale all'atteso a copertura completa.
++
++- **Corpus di riferimento:** i 5 programmi CodeNet di `golden_programs.jsonl` hanno solo 3–36 siti
++  con il profilo di base. Nessuno arriva alla copertura completa, nemmeno con la configurazione di
++  P6 (24/8): restano sempre posizioni vuote.
++- **Controllo stretto solo sui frammenti sintetici.** Si fa su 3 frammenti di
++  `multimark.synthetic.generate(500 + s, 120)`, con 114–248 siti. Si controllano:
++  - stato `OK` e `codeword_length = m + p`;
++  - agreement uguale al numero di voti;
++  - `n_erasures = 0`, `decode_status = "ok"` e messaggio identico.
++- **Sui programmi CodeNet restano controlli più deboli:**
++  - stato `OK` o `PARTIAL`, e `OK` se i siti sono almeno `B`;
++  - rilevazione `OK`, con agreement uguale al numero di voti;
++  - messaggio giusto quando la decodifica è `ok`.
++- **Registro:** nei test di andata e ritorno la rilevazione usa solo `N_reg = 1`
++  (`registry_sizes=(1,)`).
++
++## 6. Esito
++
++- **Suite completa:** 929 passati e 1 saltato (`test_names_neural.py`, manca
++  `MULTIMARK_NEURAL_MODEL`). Prima di P8 erano 901 passati e 1 saltato; i test nuovi sono 28 (3 in
++  `test_golden_embed_detect.py`, 25 in `test_parity_bits.py`).
++- **Limite noto, non corretto:** `codec_check.analyse` campiona sempre fino a 8 posizioni vuote,
++  quindi con `B < 9` (la coppia m = 4/p = 2) dà `ValueError`. Prima di P8 non poteva succedere
++  (B ≥ 24); le frazioni del §3 sono calcolate per enumerazione completa.
+-- 
+2.54.0.windows.1
+

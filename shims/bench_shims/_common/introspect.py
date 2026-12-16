@@ -1,8 +1,8 @@
-"""Versioni dell'ambiente del worker per il manifest (SPEC §8.3). Compatibile con Python 3.9.
+"""Versions of the worker environment for the manifest (SPEC §8.3). Compatible with Python 3.9.
 
-La cartella della copia patchata arriva in ``WMB_METHOD_SOURCE`` (impostata dal
-``WorkerClient``): accanto ci sono ``<metodo>.source_commit`` e ``<metodo>.patches.sha256``
-scritti da ``scripts/apply_patches.sh``.
+The folder of the patched copy arrives in ``WMB_METHOD_SOURCE`` (set by the ``WorkerClient``):
+next to it are ``<method>.source_commit`` and ``<method>.patches.sha256``, written by
+``scripts/apply_patches.sh``.
 """
 
 from __future__ import annotations
@@ -16,6 +16,14 @@ from typing import Any, Dict
 
 
 def _read(path: str) -> str:
+    """Reads a small text file.
+
+    Args:
+        path: File to read.
+
+    Returns:
+        Its content without surrounding whitespace, or ``""`` if it cannot be read.
+    """
     try:
         with open(path, encoding="utf-8") as handle:
             return handle.read().strip()
@@ -24,7 +32,17 @@ def _read(path: str) -> str:
 
 
 def introspect(method: str) -> Dict[str, Any]:
-    """Python, pacchetti (``pip freeze`` e suo hash), torch e CUDA, commit e patch del metodo."""
+    """Describes the environment of the worker.
+
+    Args:
+        method: Name of the method.
+
+    Returns:
+        The Python version, the installed packages (sorted ``pip freeze`` lines and the
+        SHA-256 of their list), the versions of torch, CUDA and transformers (``None`` when not
+        installed), the GPU name and, when ``WMB_METHOD_SOURCE`` is set, the commit and the
+        patch checksum of the patched copy.
+    """
     info: Dict[str, Any] = {"method": method, "python": platform.python_version()}
     try:
         freeze = subprocess.run(

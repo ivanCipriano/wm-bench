@@ -1,0 +1,1133 @@
+From 756c2baa00cb675281369ce993a934707873080b Mon Sep 17 00:00:00 2001
+From: ivanCipriano <ciprianoivan36@gmail.com>
+Date: Fri, 27 Nov 2026 10:05:50 +0100
+Subject: [PATCH 07/15] [P7] cli: pagina web Streamlit del dimostratore e
+ lettura dei file con BOM
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- mark, verify e show leggono i file in utf-8-sig (Out-File -Encoding utf8 di Windows
+  PowerShell scrive il BOM e mark rispondeva FAILED syntax_error); test con BOM e CRLF.
+- Funzioni di calcolo pure in demo.py (mark_code, verify_code, site_rows, side_by_side,
+  diff_html), usate dalla riga di comando e dalla pagina; i risultati non contengono la chiave.
+- multimark/cli/demo_web.py: pagina Streamlit (extra [demo], importato solo lì), avviata da
+  "multimark-demo web" su 127.0.0.1:8765; chiave solo lato server in st.cache_resource, mai in
+  session_state; nessuna risorsa esterna; errori come st.warning.
+- Test con streamlit.testing.AppTest (saltati senza Streamlit); README con il comando.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018z5x7LgrLvfpsRpESqRYJT
+---
+ README.md                   |  33 +++-
+ multimark/cli/demo.py       | 366 +++++++++++++++++++++++++++++++-----
+ multimark/cli/demo_web.py   | 189 +++++++++++++++++++
+ pyproject.toml              |   4 +-
+ tests/test_cli_demo.py      |   5 +-
+ tests/test_cli_demo_core.py | 174 +++++++++++++++++
+ tests/test_cli_demo_web.py  | 171 +++++++++++++++++
+ 7 files changed, 888 insertions(+), 54 deletions(-)
+ create mode 100644 multimark/cli/demo_web.py
+ create mode 100644 tests/test_cli_demo_core.py
+ create mode 100644 tests/test_cli_demo_web.py
+
+diff --git a/README.md b/README.md
+index 881aade..6a69cfd 100644
+--- a/README.md
++++ b/README.md
+@@ -44,7 +44,7 @@ pip install -e ".[dev]"     # più pytest, hypothesis, ruff, mypy
+ | `multimark/prf.py`, `codec.py`, `linking.py` | PRF, alfabeto a 6 bit, codice compatto e decodifica per cancellazioni, legame e maschera |
+ | `multimark/embed.py`, `detect.py` | inserimento (§3.9) e rilevazione (§3.10) |
+ | `multimark/synthetic.py`, `multimark/cli/selftest.py` | frammenti sintetici e autovalidazione di P1 (`docs/milestone_logs/P1_selftest.txt`) |
+-| `multimark/cli/demo.py` | dimostratore P7.d: `mark`, `verify`, `show` con le configurazioni congelate |
++| `multimark/cli/demo.py`, `multimark/cli/demo_web.py` | dimostratore P7.d: `mark`, `verify`, `show`, `web` (pagina Streamlit) con le configurazioni congelate |
+ 
+ ## Inventario dei siti
+ 
+@@ -119,6 +119,37 @@ export MULTIMARK_KEY="$(cat ~/.multimark_key)"
+ python -m multimark.cli.demo show esempio.py --preset multimark_prudent   # usa esempio.marked.py
+ ```
+ 
++I file si leggono in `utf-8-sig`, quindi vanno bene anche quelli con BOM (per esempio scritti da
++Windows PowerShell con `Out-File -Encoding utf8`).
++
++### Pagina web
++
++`multimark-demo web` avvia in locale la pagina Streamlit `multimark/cli/demo_web.py`
++(`streamlit run`, solo su `127.0.0.1`, porta 8765 di default, `--port` per cambiarla, statistiche
++d'uso di Streamlit spente). Streamlit è nell'extra `demo` e si importa solo in quel file: la libreria
++e wm-bench non ne dipendono; se manca, `multimark-demo web` stampa come installarlo. La pagina non
++carica risorse esterne e funziona senza internet. La chiave si legge solo sul server, da
++`--key-file` o da `MULTIMARK_KEY`, e non compare mai nella pagina né nello stato della sessione.
++
++```bash
++pip install -e ".[demo]"
++multimark-demo web --key-file ~/.multimark_key     # poi http://127.0.0.1:8765
++```
++
++Su Windows (PowerShell):
++
++```powershell
++pip install -e ".[demo]"
++multimark-demo web --key-file "$HOME\.multimark_key"
++```
++
++Nella barra laterale: preimpostazione, modello della soglia, linguaggio (solo Python) e messaggio
++esadecimale (al più 6 cifre). Al centro: caricamento di un file `.py` o area di testo, «Inserisci
++marchio» (originale e marcato affiancati con le righe cambiate evidenziate, siti e bit inseriti,
++scaricamento del file marcato), area di testo modificabile con il codice marcato e «Verifica»
++(rilevato o non rilevato, punteggio contro la soglia congelata, messaggio estratto contro atteso).
++Errori di sintassi, codice vuoto o senza siti compaiono come avvisi.
++
+ ## Sviluppo
+ 
+ ```bash
+diff --git a/multimark/cli/demo.py b/multimark/cli/demo.py
+index fb1d9ce..3b667b7 100644
+--- a/multimark/cli/demo.py
++++ b/multimark/cli/demo.py
+@@ -11,6 +11,11 @@ preimpostazione (``--preset``):
+   se c'è.
+ - ``show``: elenca i siti letti nel file marcato (funzione, canale, rango, bit) e stampa il diff
+   fra originale e marcato.
++- ``web``: avvia in locale (``127.0.0.1:8765``) la pagina Streamlit ``demo_web.py`` (extra
++  ``[demo]``), con le stesse funzioni di calcolo (``mark_code``, ``verify_code``, ``side_by_side``).
++
++I file si leggono in ``utf-8-sig``: il BOM che PowerShell scrive con ``Out-File -Encoding utf8``
++non rende il codice illeggibile.
+ 
+ La chiave (intero di 64 bit, decimale o ``0x…``) si legge da un file (``--key-file``) o da una
+ variabile d'ambiente (``--key-env``, default ``MULTIMARK_KEY``), mai dalla riga di comando in
+@@ -24,7 +29,10 @@ from __future__ import annotations
+ 
+ import argparse
+ import difflib
++import html
++import importlib.util
+ import os
++import subprocess
+ import sys
+ from collections.abc import Sequence
+ from dataclasses import dataclass
+@@ -183,14 +191,238 @@ def bits_hex(bits: str) -> str:
+     return f"{bits} (0x{int(bits, 2):06x})"
+ 
+ 
++# ---------------------------------------------------------------------------- calcolo
++# Funzioni pure, senza I/O né Streamlit, usate dalla riga di comando e dalla pagina web
++# (``demo_web.py``). I risultati non contengono mai la chiave.
++BOM = "﻿"
++
++
++def strip_bom(code: str) -> str:
++    """Toglie il BOM iniziale (``Out-File -Encoding utf8`` su Windows lo scrive)."""
++    return code[1:] if code.startswith(BOM) else code
++
++
++@dataclass(frozen=True)
++class MarkOutcome:
++    """Esito di ``mark_code``: ``code`` è il codice marcato (``None`` se l'inserimento fallisce)."""
++
++    preset: str
++    message: str
++    status: str
++    reason: Optional[str]
++    code: Optional[str]
++    n_sites: int
++    codeword_length: Optional[int]
++    by_channel: dict[str, int]
++    n_renamed: int
++    skipped_sites: int
++
++
++@dataclass(frozen=True)
++class VerifyOutcome:
++    """Esito di ``verify_code``; punteggio, soglia e decisione solo con il messaggio atteso."""
++
++    preset: str
++    model: str
++    status: str
++    reason: Optional[str]
++    n_sites: int
++    n_votes: int
++    decoded: Optional[str]
++    decode_status: Optional[str]
++    n_erasures: Optional[int]
++    expected: Optional[str]
++    agreement: Optional[float]
++    bits_correct: Optional[int]
++    score: Optional[float]
++    threshold: Optional[float]
++    detected: Optional[bool]
++
++
++@dataclass(frozen=True)
++class SiteRow:
++    function: str
++    channel: str
++    rank: Optional[int]
++    bit: Optional[int]
++
++
++@dataclass(frozen=True)
++class DiffRow:
++    """Una riga del diff affiancato: numero e testo a sinistra (originale) e a destra (marcato);
++    ``tag`` è ``equal``, ``replace``, ``delete`` o ``insert`` (``difflib.SequenceMatcher``)."""
++
++    left_no: Optional[int]
++    left: str
++    right_no: Optional[int]
++    right: str
++    tag: str
++
++
++def mark_code(code: str, message: str, key: int, preset_name: str) -> MarkOutcome:
++    """Inserisce ``message`` (stringa di 24 bit) in ``code`` con la preimpostazione data."""
++    code = strip_bom(code)
++    if not code.strip():
++        return MarkOutcome(preset_name, message, "FAILED", "empty", None, 0, None, {}, 0, 0)
++    res = embed(code, message, key, PRESETS[preset_name].config())
++    ex = res.extra
++    return MarkOutcome(
++        preset=preset_name,
++        message=message,
++        status=res.status,
++        reason=res.reason,
++        code=None if res.status == "FAILED" else res.code,
++        n_sites=int(ex.get("n_sites") or 0),
++        codeword_length=ex.get("codeword_length"),
++        by_channel={c: n for c, n in (ex.get("n_sites_by_channel") or {}).items() if n},
++        n_renamed=int(ex.get("n_renamed") or 0),
++        skipped_sites=int(ex.get("skipped_sites") or 0),
++    )
++
++
++def _detect(code: str, key: int, preset: Preset, message: Optional[str]) -> Any:
++    # Il messaggio atteso serve solo al punteggio: voti, siti e decodifica aperta non ne dipendono,
++    # quindi senza messaggio si passa un messaggio qualsiasi e il punteggio non si mostra.
++    expected = message if message is not None else "0" * MESSAGE_BITS
++    return detect(code, expected, key, preset.config(), registry_sizes=(1,), method=preset.method)
++
++
++def verify_code(
++    code: str, key: int, preset_name: str, model: str, message: Optional[str] = None
++) -> VerifyOutcome:
++    """Rileva il marchio; con ``message`` (24 bit) punteggio contro la soglia congelata."""
++    preset = PRESETS[preset_name]
++    code = strip_bom(code)
++    if not code.strip():
++        no = False if message is not None else None
++        return VerifyOutcome(preset_name, model, "FAILED", "empty", 0, 0, None, None, None,
++                             message, None, None, None, None, no)  # fmt: skip
++    res = _detect(code, key, preset, message)
++    ex = res.extra
++    ok = res.status == "OK"
++    scored = ok and message is not None
++    tau = preset.thresholds[model] if message is not None else None
++    score = res.score if scored else None
++    detected: Optional[bool] = None
++    if message is not None:
++        detected = score is not None and tau is not None and score >= tau
++    return VerifyOutcome(
++        preset=preset_name,
++        model=model,
++        status=res.status,
++        reason=res.reason,
++        n_sites=int(ex.get("n_sites") or 0),
++        n_votes=int(ex.get("n_votes") or 0),
++        decoded=res.decoded_message if ok else None,
++        decode_status=ex.get("decode_status") if ok else None,
++        n_erasures=ex.get("n_erasures") if ok else None,
++        expected=message,
++        agreement=ex.get("agreement") if scored else None,
++        bits_correct=ex.get("bits_correct") if scored else None,
++        score=score,
++        threshold=tau,
++        detected=detected,
++    )
++
++
++def site_rows(code: str, key: int, preset_name: str) -> list[SiteRow]:
++    """Siti letti in ``code``: funzione, canale (``names_b1`` = secondo bit di un nome), rango,
++    bit votato (``None`` se il nome non si legge)."""
++    res = _detect(strip_bom(code), key, PRESETS[preset_name], None)
++    return [
++        SiteRow(str(fid), str(channel), rank, vote)
++        for fid, _n_params, channel, rank, _value_read, vote in res.extra.get("sites") or []
++    ]
++
++
++def side_by_side(original: str, marked: str) -> list[DiffRow]:
++    """Diff riga per riga allineato per due colonne (righe mancanti come stringa vuota)."""
++    a, b = original.splitlines(), marked.splitlines()
++    rows: list[DiffRow] = []
++    sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
++    for tag, i1, i2, j1, j2 in sm.get_opcodes():
++        for k in range(max(i2 - i1, j2 - j1)):
++            i, j = i1 + k, j1 + k
++            left_no, left = (i + 1, a[i]) if i < i2 else (None, "")
++            right_no, right = (j + 1, b[j]) if j < j2 else (None, "")
++            rows.append(DiffRow(left_no, left, right_no, right, tag))
++    return rows
++
++
++def unified_diff(original: str, marked: str, from_name: str, to_name: str) -> str:
++    lines = difflib.unified_diff(
++        original.splitlines(keepends=True),
++        marked.splitlines(keepends=True),
++        fromfile=from_name,
++        tofile=to_name,
++    )
++    return "".join(line if line.endswith("\n") else line + "\n" for line in lines)
++
++
++# ---------------------------------------------------------------------------- testi della pagina
++# Spiegazioni leggibili dei motivi di fallimento della libreria (pagina web: avvisi, non tracce).
++REASON_TEXT: dict[str, str] = {
++    "empty": "Il codice è vuoto: incolla del codice Python o carica un file.",
++    "syntax_error": "Il codice non è Python valido (errore di sintassi): correggilo e riprova.",
++    "no_sites": "Nel codice non c'è nessun sito su cui scrivere o leggere bit: è troppo corto o "
++    "non ha costrutti marcabili (servono funzioni con variabili, confronti, assegnamenti).",
++    "rewrite_mismatch": "La riscrittura non si rilegge in modo coerente: il codice non può "
++    "portare il marchio con questa configurazione.",
++}
++MESSAGE_HEX_DIGITS = 6
++
++
++def explain(reason: Optional[str]) -> str:
++    return REASON_TEXT.get(reason or "", f"Operazione non riuscita ({reason}).")
++
++
++def parse_hex_message(text: str) -> str:
++    """Messaggio esadecimale della pagina (al più 6 cifre, ``0x`` facoltativo) → 24 bit."""
++    t = text.strip().replace("_", "").replace(" ", "")
++    t = t[2:] if t.lower().startswith("0x") else t
++    if not t or len(t) > MESSAGE_HEX_DIGITS or any(c not in "0123456789abcdefABCDEF" for c in t):
++        raise DemoError(f"il messaggio deve avere da 1 a {MESSAGE_HEX_DIGITS} cifre esadecimali")
++    return format(int(t, 16), f"0{MESSAGE_BITS}b")
++
++
++DIFF_CSS = (
++    "font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace; "
++    "font-size: 0.82rem; line-height: 1.45; overflow-x: auto; white-space: pre; "
++    "border: 1px solid rgba(128,128,128,0.35); border-radius: 6px; padding: 6px 0;"
++)
++DIFF_BG = {"left": "rgba(220, 70, 70, 0.22)", "right": "rgba(40, 170, 90, 0.22)"}
++
++
++def diff_html(rows: Sequence[DiffRow], side: str) -> str:
++    """Una colonna del diff affiancato in HTML (testo con escape, nessuna risorsa esterna): le
++    righe cambiate hanno lo sfondo rosso a sinistra e verde a destra, le righe mancanti sono
++    vuote così le due colonne restano allineate."""
++    out = [f'<div style="{DIFF_CSS}">']
++    for r in rows:
++        no, text = (r.left_no, r.left) if side == "left" else (r.right_no, r.right)
++        bg = DIFF_BG[side] if r.tag != "equal" and no is not None else "transparent"
++        if r.tag != "equal" and no is None:
++            bg = "rgba(128,128,128,0.10)"
++        num = "" if no is None else str(no)
++        out.append(
++            f'<div style="background:{bg}; padding:0 8px;">'
++            f'<span style="opacity:0.5; display:inline-block; width:3.2em; user-select:none;">'
++            f"{num}</span>{html.escape(text) or '&nbsp;'}</div>"
++        )
++    out.append("</div>")
++    return "".join(out)
++
++
+ # ---------------------------------------------------------------------------- file
+ def marked_path(source: Path) -> Path:
+     return source.with_name(f"{source.stem}{MARKED_SUFFIX}{source.suffix or '.py'}")
+ 
+ 
+ def _read(path: Path) -> str:
++    """Legge un file di codice; ``utf-8-sig`` toglie il BOM che PowerShell scrive con
++    ``Out-File -Encoding utf8``."""
+     try:
+-        return path.read_text(encoding="utf-8")
++        return path.read_text(encoding="utf-8-sig")
+     except FileNotFoundError:
+         raise DemoError(f"file not found: {path}") from None
+ 
+@@ -212,18 +444,15 @@ def cmd_mark(args: argparse.Namespace, out: Any) -> int:
+     target = args.output or marked_path(args.file)
+     if target.resolve() == args.file.resolve():
+         raise DemoError("the marked file must not overwrite the original")
+-    res = embed(code, message, key, preset.config())
+-    ex = res.extra
++    res = mark_code(code, message, key, args.preset)
+     print(f"preset   {args.preset} ({preset.method}, config_hash {preset.config_hash})", file=out)
+     print(f"message  {bits_hex(message)}", file=out)
+     print(f"status   {res.status}" + (f" ({res.reason})" if res.reason else ""), file=out)
+-    if "n_sites" in ex:
+-        by = {c: n for c, n in ex["n_sites_by_channel"].items() if n}
+-        print(f"sites    {ex['n_sites']} bits written of {ex['codeword_length']} "
+-              f"(codeword); by channel {by}", file=out)  # fmt: skip
+-        print(f"renamed  {ex.get('n_renamed', 0)} variables; skipped sites "
+-              f"{ex.get('skipped_sites', 0)}", file=out)  # fmt: skip
+-    if res.status == "FAILED":
++    if res.codeword_length is not None:
++        print(f"sites    {res.n_sites} bits written of {res.codeword_length} "
++              f"(codeword); by channel {res.by_channel}", file=out)  # fmt: skip
++        print(f"renamed  {res.n_renamed} variables; skipped sites {res.skipped_sites}", file=out)
++    if res.code is None:
+         print("nothing written: the code cannot carry the mark", file=out)
+         return 1
+     _write_new(target, res.code)
+@@ -231,67 +460,101 @@ def cmd_mark(args: argparse.Namespace, out: Any) -> int:
+     return 0
+ 
+ 
+-def _detect(code: str, key: int, preset: Preset, message: Optional[str]) -> Any:
+-    # Il messaggio atteso serve solo al punteggio: voti, siti e decodifica aperta non ne dipendono,
+-    # quindi senza --message si passa un messaggio qualsiasi e il punteggio non si mostra.
+-    expected = message if message is not None else "0" * MESSAGE_BITS
+-    return detect(code, expected, key, preset.config(), registry_sizes=(1,), method=preset.method)
+-
+-
+ def cmd_verify(args: argparse.Namespace, out: Any) -> int:
+     preset = PRESETS[args.preset]
+     key = read_key(args.key_file, args.key_env)
+     message = parse_message(args.message) if args.message is not None else None
+-    res = _detect(_read(args.file), key, preset, message)
+-    ex = res.extra
++    res = verify_code(_read(args.file), key, args.preset, args.model, message)
+     print(f"preset    {args.preset} ({preset.method}, config_hash {preset.config_hash})", file=out)
+     print(f"status    {res.status}" + (f" ({res.reason})" if res.reason else ""), file=out)
+     if res.status != "OK":
+         print("detected  no", file=out)
+         return 1
+-    print(f"sites     {ex['n_sites']} ({ex['n_votes']} votes)", file=out)
+-    decoded = res.decoded_message
+-    print(f"decoded   {bits_hex(decoded) if decoded else 'none'} ({ex['decode_status']}, "
+-          f"{ex['n_erasures']} erased bits)", file=out)  # fmt: skip
+-    if message is None:
++    print(f"sites     {res.n_sites} ({res.n_votes} votes)", file=out)
++    decoded = bits_hex(res.decoded) if res.decoded else "none"
++    print(f"decoded   {decoded} ({res.decode_status}, {res.n_erasures} erased bits)", file=out)
++    if message is None or res.score is None or res.threshold is None:
+         print("score     needs the expected message (--message)", file=out)
+         return 0
+-    tau = preset.thresholds[args.model]
+-    hit = res.score is not None and res.score >= tau
+     print(f"expected  {bits_hex(message)}", file=out)
+-    print(f"agreement {ex['agreement']:g} of {ex['n_votes']}; bits correct {ex['bits_correct']}"
++    print(f"agreement {res.agreement:g} of {res.n_votes}; bits correct {res.bits_correct}"
+           f"/{MESSAGE_BITS}", file=out)  # fmt: skip
+     print(f"score     {res.score:.4f} (-log10 P[Bin(N, 1/2) >= A])", file=out)
+-    print(f"threshold {tau:.4f} (frozen, {args.model})", file=out)
+-    print(f"detected  {'yes' if hit else 'no'}", file=out)
+-    return 0 if hit else 1
++    print(f"threshold {res.threshold:.4f} (frozen, {args.model})", file=out)
++    print(f"detected  {'yes' if res.detected else 'no'}", file=out)
++    return 0 if res.detected else 1
+ 
+ 
+ def cmd_show(args: argparse.Namespace, out: Any) -> int:
+-    preset = PRESETS[args.preset]
+     key = read_key(args.key_file, args.key_env)
+     marked_file = args.marked or marked_path(args.file)
+     original, marked = _read(args.file), _read(marked_file)
+-    res = _detect(marked, key, preset, None)
+-    sites = res.extra.get("sites") or []
+-    print(f"preset {args.preset}; sites read in {marked_file}: {res.extra.get('n_sites', 0)}",
+-          file=out)  # fmt: skip
++    rows = site_rows(marked, key, args.preset)
++    print(f"preset {args.preset}; sites read in {marked_file}: {len(rows)}", file=out)
+     print(f"{'function':<24} {'channel':<20} {'rank':>4} {'bit':>3}", file=out)
+-    for fid, _n_params, channel, rank, _value_read, vote in sites:
+-        bit = "-" if vote is None else str(vote)
+-        print(f"{str(fid):<24} {channel:<20} {rank!s:>4} {bit:>3}", file=out)
+-    diff = difflib.unified_diff(
+-        original.splitlines(keepends=True),
+-        marked.splitlines(keepends=True),
+-        fromfile=str(args.file),
+-        tofile=str(marked_file),
+-    )
++    for r in rows:
++        bit = "-" if r.bit is None else str(r.bit)
++        print(f"{r.function:<24} {r.channel:<20} {r.rank!s:>4} {bit:>3}", file=out)
+     print("", file=out)
+-    out.writelines(line if line.endswith("\n") else line + "\n" for line in diff)
++    out.write(unified_diff(original, marked, str(args.file), str(marked_file)))
+     return 0
+ 
+ 
++# ---------------------------------------------------------------------------- pagina web
++WEB_SCRIPT = Path(__file__).with_name("demo_web.py")
++# Variabili d'ambiente con cui ``web`` dice alla pagina dove sta la chiave (mai la chiave stessa).
++WEB_KEY_FILE_ENV = "MULTIMARK_DEMO_KEY_FILE"
++WEB_KEY_ENV_ENV = "MULTIMARK_DEMO_KEY_ENV"
++INSTALL_HINT = 'pip install "multimark[demo]"   (from a checkout: pip install -e ".[demo]")'
++
++
++def web_command(host: str, port: int) -> list[str]:
++    """``streamlit run`` della pagina, solo in locale e senza statistiche d'uso inviate fuori."""
++    return [
++        sys.executable, "-m", "streamlit", "run", str(WEB_SCRIPT),
++        "--server.address", host,
++        "--server.port", str(port),
++        "--server.fileWatcherType", "none",
++        "--browser.gatherUsageStats", "false",
++        "--global.developmentMode", "false",
++        "--client.toolbarMode", "minimal",
++    ]  # fmt: skip
++
++
++def web_env(key_file: Optional[Path], key_env: str) -> dict[str, str]:
++    """Ambiente del processo Streamlit: dove leggere la chiave, non la chiave."""
++    env = dict(os.environ)
++    env[WEB_KEY_ENV_ENV] = key_env
++    env.pop(WEB_KEY_FILE_ENV, None)
++    if key_file is not None:
++        env[WEB_KEY_FILE_ENV] = str(key_file.expanduser().resolve())
++    return env
++
++
++def cmd_web(args: argparse.Namespace, out: Any) -> int:
++    if importlib.util.find_spec("streamlit") is None:
++        print(f"streamlit is not installed: {INSTALL_HINT}", file=sys.stderr)
++        return 2
++    read_key(args.key_file, args.key_env)  # errore subito se la chiave manca o non è valida
++    print(f"page on http://{args.host}:{args.port} (Ctrl+C to stop)", file=out, flush=True)
++    try:
++        return subprocess.call(
++            web_command(args.host, args.port), env=web_env(args.key_file, args.key_env)
++        )
++    except KeyboardInterrupt:
++        return 0
++
++
+ # ---------------------------------------------------------------------------- parser
++def _key_options(sp: argparse.ArgumentParser) -> None:
++    sp.add_argument("--key-file", type=Path, help="file with the key (outside the repository)")
++    sp.add_argument(
++        "--key-env",
++        default=DEFAULT_KEY_ENV,
++        help=f"environment variable with the key (default {DEFAULT_KEY_ENV})",
++    )
++
++
+ def build_parser() -> argparse.ArgumentParser:
+     p = argparse.ArgumentParser(prog="multimark-demo", description=__doc__.splitlines()[0])
+     sub = p.add_subparsers(dest="command", required=True)
+@@ -299,12 +562,7 @@ def build_parser() -> argparse.ArgumentParser:
+     def common(sp: argparse.ArgumentParser) -> None:
+         sp.add_argument("file", type=Path, help="Python file (the original for mark and show)")
+         sp.add_argument("--preset", choices=sorted(PRESETS), default="multimark_prudent")
+-        sp.add_argument("--key-file", type=Path, help="file with the key (outside the repository)")
+-        sp.add_argument(
+-            "--key-env",
+-            default=DEFAULT_KEY_ENV,
+-            help=f"environment variable with the key (default {DEFAULT_KEY_ENV})",
+-        )
++        _key_options(sp)
+ 
+     m = sub.add_parser("mark", help="embed a 24-bit message")
+     common(m)
+@@ -323,6 +581,12 @@ def build_parser() -> argparse.ArgumentParser:
+     common(s)
+     s.add_argument("--marked", type=Path, help=f"default: <name>{MARKED_SUFFIX}.py")
+     s.set_defaults(func=cmd_show)
++
++    w = sub.add_parser("web", help="local web page (Streamlit, extra [demo])")
++    _key_options(w)
++    w.add_argument("--host", default="127.0.0.1")
++    w.add_argument("--port", type=int, default=8765)
++    w.set_defaults(func=cmd_web)
+     return p
+ 
+ 
+diff --git a/multimark/cli/demo_web.py b/multimark/cli/demo_web.py
+new file mode 100644
+index 0000000..63d6883
+--- /dev/null
++++ b/multimark/cli/demo_web.py
+@@ -0,0 +1,189 @@
++"""Pagina web del dimostratore (P7.d), con Streamlit (extra ``[demo]``).
++
++Si avvia con ``multimark-demo web`` (``streamlit run`` su ``127.0.0.1:8765``). Tutto il calcolo è in
++``multimark.cli.demo`` (``mark_code``, ``verify_code``, ``side_by_side``, ``diff_html``): qui c'è
++solo la parte Streamlit. Streamlit si importa solo in questo file, quindi la libreria e wm-bench
++non ne dipendono.
++
++- La chiave si legge solo lato server, una volta (``st.cache_resource``), dal file indicato da
++  ``multimark-demo web --key-file`` (variabile ``MULTIMARK_DEMO_KEY_FILE``) o dalla variabile
++  d'ambiente della chiave (``MULTIMARK_KEY`` o ``--key-env``). Non va mai in ``st.session_state``,
++  non si mostra e non si stampa: ``ServerKey`` la nasconde anche in ``repr``.
++- ``st.session_state`` tiene solo codice originale, codice marcato e ultimi risultati (che non
++  contengono la chiave).
++- Nessuna risorsa esterna: niente font, immagini o icone da URL (niente emoji, che Streamlit
++  scaricherebbe come favicon).
++"""
++
++from __future__ import annotations
++
++import os
++from dataclasses import dataclass, field
++from pathlib import Path
++from typing import Optional
++
++import streamlit as st
++
++from multimark.cli import demo
++
++
++@dataclass(frozen=True)
++class ServerKey:
++    """Chiave tenuta solo nella memoria del server; ``repr`` non la mostra."""
++
++    value: int = field(repr=False)
++
++    def __repr__(self) -> str:
++        return "ServerKey(<hidden>)"
++
++    __str__ = __repr__
++
++
++@dataclass(frozen=True)
++class Resources:
++    presets: dict[str, demo.Preset]
++    key: Optional[ServerKey]
++    key_error: Optional[str]
++
++
++@st.cache_resource(show_spinner=False)
++def load_resources(key_file: Optional[str], key_env: str) -> Resources:
++    """Preimpostazioni congelate e chiave, caricate una sola volta per processo."""
++    try:
++        key = demo.read_key(Path(key_file) if key_file else None, key_env)
++    except demo.DemoError as exc:
++        return Resources(dict(demo.PRESETS), None, str(exc))
++    return Resources(dict(demo.PRESETS), ServerKey(key), None)
++
++
++def _on_upload() -> None:
++    up = st.session_state.get("upload")
++    if up is not None:
++        st.session_state["original_input"] = up.getvalue().decode("utf-8-sig", errors="replace")
++        st.session_state["filename"] = up.name
++
++
++def _sidebar(res: Resources) -> tuple[str, str, Optional[str]]:
++    sb = st.sidebar
++    sb.header("Configurazione")
++    preset = sb.selectbox(
++        "Preimpostazione (congelata in P6)",
++        list(res.presets),
++        index=list(res.presets).index("multimark_prudent"),
++        key="preset",
++    )
++    p = res.presets[preset]
++    sb.caption(f"metodo {p.method}, config_hash {p.config_hash}")
++    model = sb.selectbox("Modello per la soglia", list(demo.MODELS), key="model")
++    sb.caption(f"soglia congelata τ = {p.thresholds[model]:.4f}")
++    sb.selectbox("Linguaggio", ["Python"], disabled=True, key="language",
++                 help="Il metodo marca solo codice Python.")  # fmt: skip
++    text = sb.text_input("Messaggio (esadecimale, 24 bit)", value="ABCDEF", key="message_hex")
++    try:
++        message: Optional[str] = demo.parse_hex_message(text)
++        sb.caption(f"bit: {message}")
++    except demo.DemoError as exc:
++        sb.warning(f"Messaggio non valido: {exc}.")
++        message = None
++    return preset, model, message
++
++
++def _show_mark(outcome: demo.MarkOutcome) -> None:
++    if outcome.code is None:
++        st.warning(demo.explain(outcome.reason))
++        return
++    c1, c2, c3 = st.columns(3)
++    c1.metric("Siti trovati", outcome.n_sites)
++    c2.metric("Bit inseriti", f"{outcome.n_sites} / {outcome.codeword_length}")
++    c3.metric("Variabili rinominate", outcome.n_renamed)
++    if outcome.status == "PARTIAL":
++        st.info(
++            f"Inserimento parziale: {outcome.n_sites} bit della parola di codice su "
++            f"{outcome.codeword_length}. Il marchio si rileva lo stesso; la decodifica del "
++            "messaggio può restare ambigua."
++        )
++    if outcome.by_channel:
++        st.caption(
++            "Siti per canale: " + ", ".join(f"{c} {n}" for c, n in outcome.by_channel.items())
++        )
++    rows = demo.side_by_side(st.session_state.get("original", ""), outcome.code)
++    left, right = st.columns(2)
++    left.markdown("**Originale**")
++    left.markdown(demo.diff_html(rows, "left"), unsafe_allow_html=True)
++    right.markdown("**Marcato**")
++    right.markdown(demo.diff_html(rows, "right"), unsafe_allow_html=True)
++    stem = Path(st.session_state.get("filename") or "codice.py").stem
++    st.download_button(
++        "Scarica il file marcato",
++        data=outcome.code.encode("utf-8"),
++        file_name=f"{stem}{demo.MARKED_SUFFIX}.py",
++        mime="text/x-python",
++        key="download",
++    )
++
++
++def _show_verify(outcome: demo.VerifyOutcome) -> None:
++    if outcome.status != "OK":
++        st.warning(demo.explain(outcome.reason))
++        return
++    if outcome.detected:
++        st.success("Marchio rilevato.")
++    else:
++        st.error("Marchio non rilevato.")
++    if outcome.score is not None and outcome.threshold is not None:
++        c1, c2, c3 = st.columns(3)
++        margin = outcome.score - outcome.threshold
++        c1.metric("Punteggio", f"{outcome.score:.3f}", delta=f"{margin:+.3f} rispetto alla soglia")
++        c2.metric(f"Soglia congelata ({outcome.model})", f"{outcome.threshold:.3f}")
++        c3.metric("Siti letti", outcome.n_votes)
++    expected = demo.bits_hex(outcome.expected) if outcome.expected else "—"
++    decoded = demo.bits_hex(outcome.decoded) if outcome.decoded else "nessuno"
++    st.markdown(
++        f"- Messaggio atteso: `{expected}`\n"
++        f"- Messaggio estratto: `{decoded}` (decodifica {outcome.decode_status}, "
++        f"{outcome.n_erasures} bit cancellati)\n"
++        f"- Bit del messaggio corretti: {outcome.bits_correct} / {demo.MESSAGE_BITS}"
++    )
++
++
++def page() -> None:
++    st.set_page_config(page_title="MultiMark, dimostratore", layout="wide")
++    res = load_resources(os.environ.get(demo.WEB_KEY_FILE_ENV),
++                         os.environ.get(demo.WEB_KEY_ENV_ENV, demo.DEFAULT_KEY_ENV))  # fmt: skip
++    st.title("MultiMark: watermark multi-bit post-hoc per codice Python")
++    if res.key is None:
++        st.warning(f"Chiave non disponibile sul server: {res.key_error}. Avvia la pagina con "
++                   "`multimark-demo web --key-file FILE` o imposta MULTIMARK_KEY.")  # fmt: skip
++        return
++    key = res.key.value
++    preset, model, message = _sidebar(res)
++
++    st.file_uploader("Carica un file Python", type=["py"], key="upload", on_change=_on_upload)
++    original = st.text_area("Codice originale", height=260, key="original_input")
++    if st.button("Inserisci marchio", key="mark_btn", disabled=message is None, type="primary"):
++        try:
++            outcome = demo.mark_code(original, message or "", key, preset)
++        except Exception as exc:  # avviso leggibile, mai una traccia
++            st.session_state.pop("mark", None)
++            st.warning(f"Inserimento non riuscito: {type(exc).__name__}: {exc}")
++        else:
++            st.session_state["original"] = demo.strip_bom(original)
++            st.session_state["mark"] = outcome
++            st.session_state["marked_edit"] = outcome.code or ""
++            st.session_state.pop("verify", None)
++    if "mark" in st.session_state:
++        _show_mark(st.session_state["mark"])
++
++    st.subheader("Verifica")
++    marked = st.text_area("Codice da verificare (modificabile)", height=260, key="marked_edit")
++    if st.button("Verifica", key="verify_btn", disabled=message is None):
++        try:
++            st.session_state["verify"] = demo.verify_code(marked, key, preset, model, message)
++        except Exception as exc:
++            st.session_state.pop("verify", None)
++            st.warning(f"Verifica non riuscita: {type(exc).__name__}: {exc}")
++    if "verify" in st.session_state:
++        _show_verify(st.session_state["verify"])
++
++
++page()
+diff --git a/pyproject.toml b/pyproject.toml
+index 7607ae1..c54ef75 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -12,6 +12,8 @@ dependencies = ["libcst"]
+ 
+ [project.optional-dependencies]
+ neural = ["torch", "transformers"]
++# Pagina web del dimostratore (multimark/cli/demo_web.py, P7.d): solo lì si importa streamlit.
++demo = ["streamlit>=1.30"]
+ dev = ["pytest", "hypothesis", "ruff", "mypy<1.16", "black"]
+ 
+ [project.scripts]
+@@ -50,7 +52,7 @@ files = ["multimark", "tests"]
+ warn_unused_ignores = true
+ 
+ [[tool.mypy.overrides]]
+-module = ["hypothesis.*", "torch.*", "transformers.*"]
++module = ["hypothesis.*", "torch.*", "transformers.*", "streamlit.*"]
+ ignore_missing_imports = true
+ 
+ [tool.pytest.ini_options]
+diff --git a/tests/test_cli_demo.py b/tests/test_cli_demo.py
+index 60fb308..bd422de 100644
+--- a/tests/test_cli_demo.py
++++ b/tests/test_cli_demo.py
+@@ -212,7 +212,10 @@ def test_show_lists_sites_and_diff(key: int, source: Path) -> None:
+     assert len(rows) == len(res.extra["sites"]) == res.extra["n_votes"]
+     assert [r[1:] for r in rows] == [[c, str(rank), str(v)]
+                                      for _f, _n, c, rank, _r, v in res.extra["sites"]]  # fmt: skip
+-    assert "--- " in out and "+++ " in out and "\n-def has_close_elements" in out
++    assert "--- " in out and "+++ " in out
++    # righe tolte = righe dell'originale (quali cambiano dipende dalla chiave casuale)
++    removed = [line for line in out.splitlines() if line.startswith("-") and line[:3] != "---"]
++    assert removed and all(line[1:] in source.read_text(encoding="utf-8") for line in removed)
+ 
+ 
+ def test_errors_exit_with_2(key: int, tmp_path: Path) -> None:
+diff --git a/tests/test_cli_demo_core.py b/tests/test_cli_demo_core.py
+new file mode 100644
+index 0000000..c7e2712
+--- /dev/null
++++ b/tests/test_cli_demo_core.py
+@@ -0,0 +1,174 @@
++"""Funzioni di calcolo del dimostratore (``mark_code``, ``verify_code``, ``site_rows``,
++``side_by_side``, ``diff_html``), file con BOM e avvio della pagina web, senza Streamlit.
++
++Nessuna chiave è scritta qui: ogni test ne genera una a caso."""
++
++from __future__ import annotations
++
++import dataclasses
++import importlib.util
++import io
++import json
++import secrets
++from pathlib import Path
++from typing import Any
++
++import pytest
++
++from multimark.cli import demo
++
++FIXTURE = Path(__file__).parent / "fixtures" / "tiny_functions.jsonl"
++BITS = format(0xABCDEF, "024b")
++
++
++def _code() -> str:
++    rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
++    return str(rows[0]["code"]) + "\n\n" + str(rows[1]["code"])
++
++
++@pytest.fixture
++def key(monkeypatch: pytest.MonkeyPatch) -> int:
++    value = secrets.randbits(64)
++    monkeypatch.setenv(demo.DEFAULT_KEY_ENV, str(value))
++    return value
++
++
++def _key_forms(key: int) -> list[str]:
++    return [str(key), hex(key), f"{key:x}", f"{key:016x}", format(key, "b")]
++
++
++def _assert_no_key(obj: Any, key: int) -> None:
++    text = repr(dataclasses.asdict(obj))
++    for form in _key_forms(key):
++        assert form not in text
++
++
++# ---------------------------------------------------------------------------- BOM
++def test_bom_file_is_marked_and_verified(key: int, tmp_path: Path) -> None:
++    """``Out-File -Encoding utf8`` di Windows PowerShell scrive il BOM: in 19eef36
++    ``mark`` rispondeva FAILED (syntax_error)."""
++    src = tmp_path / "bom.py"
++    src.write_bytes(b"\xef\xbb\xbf" + _code().replace("\n", "\r\n").encode("utf-8"))
++    out = io.StringIO()
++    assert demo.main(["mark", str(src), "--message", "0xabcdef"], out=out) == 0, out.getvalue()
++    marked = tmp_path / "bom.marked.py"
++    assert not marked.read_bytes().startswith(b"\xef\xbb\xbf")
++    out = io.StringIO()
++    assert demo.main(["verify", str(marked), "--message", "0xabcdef"], out=out) == 0
++    assert "detected  yes" in out.getvalue()
++    bom_marked = tmp_path / "bom_marked_again.py"
++    bom_marked.write_bytes(b"\xef\xbb\xbf" + marked.read_bytes())
++    out = io.StringIO()
++    assert demo.main(["show", str(src), "--marked", str(bom_marked)], out=out) == 0
++    assert "names" in out.getvalue()
++
++
++def test_bom_string_is_stripped(key: int) -> None:
++    res = demo.mark_code("﻿" + _code(), BITS, key, "multimark_prudent")
++    assert res.status in ("OK", "PARTIAL") and res.code is not None
++    assert not res.code.startswith("﻿")
++    assert demo.verify_code("﻿" + res.code, key, "multimark_prudent", demo.MODELS[0],
++                            BITS).detected  # fmt: skip
++
++
++# ---------------------------------------------------------------------------- calcolo
++@pytest.mark.parametrize("preset", sorted(demo.PRESETS))
++def test_mark_and_verify_code(preset: str, key: int) -> None:
++    m = demo.mark_code(_code(), BITS, key, preset)
++    assert m.code is not None and m.n_sites > 0 and m.codeword_length == 32
++    v = demo.verify_code(m.code, key, preset, "deepseek_coder_6p7b", BITS)
++    assert v.status == "OK" and v.detected is True
++    assert v.score is not None and v.threshold == demo.PRESETS[preset].thresholds[v.model]
++    assert v.score >= v.threshold and v.agreement == v.n_votes
++    rows = demo.site_rows(m.code, key, preset)
++    assert len(rows) == v.n_votes
++    _assert_no_key(m, key)
++    _assert_no_key(v, key)
++    for r in rows:
++        _assert_no_key(r, key)
++
++
++def test_verify_without_message_has_no_score(key: int) -> None:
++    m = demo.mark_code(_code(), BITS, key, "mcss_main")
++    assert m.code is not None
++    v = demo.verify_code(m.code, key, "mcss_main", demo.MODELS[0])
++    assert v.status == "OK" and v.score is None and v.detected is None and v.threshold is None
++
++
++@pytest.mark.parametrize(
++    "code, reason",
++    [("def f(:\n    pass\n", "syntax_error"), ("import os\n", "no_sites"), ("  \n", "empty")],
++)
++def test_failures_have_readable_reasons(code: str, reason: str, key: int) -> None:
++    m = demo.mark_code(code, BITS, key, "multimark_prudent")
++    assert (m.status, m.reason, m.code) == ("FAILED", reason, None)
++    v = demo.verify_code(code, key, "multimark_prudent", demo.MODELS[0], BITS)
++    assert (v.status, v.reason, v.detected) == ("FAILED", reason, False)
++    assert demo.explain(reason) == demo.REASON_TEXT[reason]
++    _assert_no_key(m, key)
++    _assert_no_key(v, key)
++
++
++def test_parse_hex_message() -> None:
++    assert demo.parse_hex_message("ABCDEF") == BITS
++    assert demo.parse_hex_message("0xabcdef") == BITS
++    assert demo.parse_hex_message("1") == "0" * 23 + "1"
++    for bad in ("", "1234567", "xyz", "0x"):
++        with pytest.raises(demo.DemoError):
++            demo.parse_hex_message(bad)
++
++
++def test_side_by_side_aligns_and_marks_changes() -> None:
++    a = "x = 1\ny = 2\nz = 3\n"
++    b = "x = 1\ny = 20\nw = 0\nz = 3\n"
++    rows = demo.side_by_side(a, b)
++    assert [(r.left_no, r.right_no, r.tag) for r in rows] == [
++        (1, 1, "equal"), (2, 2, "replace"), (None, 3, "replace"), (3, 4, "equal")
++    ]  # fmt: skip
++    left, right = demo.diff_html(rows, "left"), demo.diff_html(rows, "right")
++    assert left.count('<div style="background:') == right.count('<div style="background:') == 4
++    assert demo.DIFF_BG["left"] in left and demo.DIFF_BG["right"] in right
++    assert "http" not in left + right  # nessuna risorsa esterna
++
++
++def test_diff_html_escapes_code() -> None:
++    rows = demo.side_by_side("a = '<b>'\n", "a = '<i>'\n")
++    assert "&lt;i&gt;" in demo.diff_html(rows, "right") and "<i>" not in demo.diff_html(
++        rows, "right"
++    )
++
++
++# ---------------------------------------------------------------------------- avvio della pagina
++def test_web_without_streamlit_prints_how_to_install(
++    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], key: int
++) -> None:
++    real = importlib.util.find_spec
++
++    def fake(name: str, *a: Any) -> Any:
++        return None if name == "streamlit" else real(name, *a)
++
++    monkeypatch.setattr(importlib.util, "find_spec", fake)
++    assert demo.main(["web"]) == 2
++    assert 'pip install "multimark[demo]"' in capsys.readouterr().err
++
++
++def test_web_command_is_local_and_keyless(key: int, tmp_path: Path) -> None:
++    cmd = demo.web_command("127.0.0.1", 8765)
++    assert cmd[1:4] == ["-m", "streamlit", "run"] and cmd[4].endswith("demo_web.py")
++    joined = " ".join(cmd)
++    assert "--server.address 127.0.0.1" in joined and "--server.port 8765" in joined
++    assert "--browser.gatherUsageStats false" in joined
++    f = tmp_path / "k.txt"
++    f.write_text(str(key), encoding="utf-8")
++    env = demo.web_env(f, demo.DEFAULT_KEY_ENV)
++    assert env[demo.WEB_KEY_FILE_ENV] == str(f.resolve())
++    for name, value in env.items():
++        if name != demo.DEFAULT_KEY_ENV:  # la variabile della chiave è già nell'ambiente
++            assert str(key) not in value
++    for form in _key_forms(key):
++        assert form not in joined
++
++
++def test_web_defaults() -> None:
++    args = demo.build_parser().parse_args(["web"])
++    assert (args.host, args.port) == ("127.0.0.1", 8765)
+diff --git a/tests/test_cli_demo_web.py b/tests/test_cli_demo_web.py
+new file mode 100644
+index 0000000..504e2e7
+--- /dev/null
++++ b/tests/test_cli_demo_web.py
+@@ -0,0 +1,171 @@
++"""Pagina Streamlit del dimostratore (``multimark/cli/demo_web.py``) con ``streamlit.testing``:
++inserimento, verifica, errore di sintassi come avviso, chiave mai nella pagina né in
++``st.session_state``. Saltati se Streamlit non c'è (extra ``[demo]``).
++
++Nessuna chiave è scritta qui: ogni test ne genera una a caso."""
++
++from __future__ import annotations
++
++import json
++import secrets
++from collections.abc import Iterator
++from pathlib import Path
++from typing import Any
++
++import pytest
++
++st = pytest.importorskip("streamlit")
++from streamlit.testing.v1 import AppTest  # noqa: E402
++
++from multimark.cli import demo  # noqa: E402
++
++FIXTURE = Path(__file__).parent / "fixtures" / "tiny_functions.jsonl"
++TIMEOUT = 60
++
++
++def _code() -> str:
++    rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
++    return str(rows[0]["code"]) + "\n\n" + str(rows[1]["code"])
++
++
++@pytest.fixture
++def key(monkeypatch: pytest.MonkeyPatch) -> Iterator[int]:
++    value = secrets.randbits(64)
++    monkeypatch.setenv(demo.DEFAULT_KEY_ENV, str(value))
++    monkeypatch.delenv(demo.WEB_KEY_FILE_ENV, raising=False)
++    monkeypatch.delenv(demo.WEB_KEY_ENV_ENV, raising=False)
++    st.cache_resource.clear()  # la chiave cambia a ogni test
++    yield value
++    st.cache_resource.clear()
++
++
++def _app() -> AppTest:
++    at = AppTest.from_file(str(demo.WEB_SCRIPT), default_timeout=TIMEOUT)
++    at.run()
++    assert not at.exception, at.exception
++    return at
++
++
++def _texts(at: AppTest) -> str:
++    """Tutto ciò che la pagina mostra, più lo stato di sessione."""
++    parts: list[Any] = []
++    for kind in ("markdown", "caption", "metric", "success", "error", "warning", "info",
++                 "text_area", "text_input", "title", "subheader", "header"):  # fmt: skip
++        for el in getattr(at, kind):
++            parts.append(getattr(el, "value", None))
++            parts.append(getattr(el, "label", None))
++            parts.append(getattr(el, "delta", None))
++    for k in at.session_state.filtered_state:
++        parts.append(k)
++        parts.append(repr(at.session_state[k]))
++    return "\n".join(str(p) for p in parts)
++
++
++def _assert_no_key(at: AppTest, key: int) -> None:
++    text = _texts(at)
++    for form in (str(key), hex(key), f"{key:x}", f"{key:016x}"):
++        assert form not in text
++
++
++def test_mark_then_verify(key: int) -> None:
++    at = _app()
++    at.text_area(key="original_input").input(_code())
++    at.button(key="mark_btn").click()
++    at.run()
++    assert not at.exception and not at.warning
++    outcome = at.session_state["mark"]
++    assert isinstance(outcome, demo.MarkOutcome) and outcome.code is not None
++    assert at.text_area(key="marked_edit").value == outcome.code
++    labels = {m.label: m.value for m in at.metric}
++    assert labels["Siti trovati"] == str(outcome.n_sites)
++    diff = [m.value for m in at.markdown if demo.DIFF_BG["right"] in m.value]
++    assert len(diff) == 1
++
++    at.button(key="verify_btn").click()
++    at.run()
++    assert not at.exception
++    assert [s.value for s in at.success] == ["Marchio rilevato."]
++    labels = {m.label: m.value for m in at.metric}
++    tau = demo.PRESETS["multimark_prudent"].thresholds[demo.MODELS[0]]
++    assert labels[f"Soglia congelata ({demo.MODELS[0]})"] == f"{tau:.3f}"
++    assert float(labels["Punteggio"]) >= tau
++    _assert_no_key(at, key)
++
++
++def test_edited_code_is_not_detected(key: int) -> None:
++    at = _app()
++    at.text_area(key="original_input").input(_code())
++    at.button(key="mark_btn").click()
++    at.run()
++    at.text_area(key="marked_edit").input(_code())  # di nuovo l'originale, non marcato
++    at.button(key="verify_btn").click()
++    at.run()
++    v = at.session_state["verify"]
++    assert isinstance(v, demo.VerifyOutcome)
++    if v.detected:
++        assert [s.value for s in at.success] == ["Marchio rilevato."]
++    else:
++        assert [e.value for e in at.error] == ["Marchio non rilevato."]
++    _assert_no_key(at, key)
++
++
++def test_syntax_error_is_a_warning(key: int) -> None:
++    at = _app()
++    at.text_area(key="original_input").input("def f(:\n    return 1\n")
++    at.button(key="mark_btn").click()
++    at.run()
++    assert not at.exception
++    assert [w.value for w in at.warning] == [demo.REASON_TEXT["syntax_error"]]
++    at.text_area(key="marked_edit").input("x = (\n")
++    at.button(key="verify_btn").click()
++    at.run()
++    assert not at.exception
++    assert demo.REASON_TEXT["syntax_error"] in [w.value for w in at.warning]
++    _assert_no_key(at, key)
++
++
++def test_no_sites_is_a_warning(key: int) -> None:
++    at = _app()
++    at.text_area(key="original_input").input("import os\n")
++    at.button(key="mark_btn").click()
++    at.run()
++    assert [w.value for w in at.warning] == [demo.REASON_TEXT["no_sites"]]
++
++
++def test_bad_message_disables_the_buttons(key: int) -> None:
++    at = _app()
++    at.text_input(key="message_hex").input("XYZ")
++    at.run()
++    assert at.button(key="mark_btn").disabled and at.button(key="verify_btn").disabled
++    assert at.sidebar.warning
++
++
++def test_missing_key_is_a_warning(monkeypatch: pytest.MonkeyPatch) -> None:
++    monkeypatch.delenv(demo.DEFAULT_KEY_ENV, raising=False)
++    monkeypatch.delenv(demo.WEB_KEY_FILE_ENV, raising=False)
++    st.cache_resource.clear()
++    try:
++        at = _app()
++        assert at.warning and "Chiave non disponibile" in at.warning[0].value
++        assert not at.button
++    finally:
++        st.cache_resource.clear()
++
++
++def test_key_from_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
++    value = secrets.randbits(64)
++    f = tmp_path / "k.txt"
++    f.write_text(str(value), encoding="utf-8")
++    monkeypatch.delenv(demo.DEFAULT_KEY_ENV, raising=False)
++    monkeypatch.setenv(demo.WEB_KEY_FILE_ENV, str(f))
++    st.cache_resource.clear()
++    try:
++        at = _app()
++        at.text_area(key="original_input").input(_code())
++        at.button(key="mark_btn").click()
++        at.run()
++        outcome = at.session_state["mark"]
++        assert outcome.code == demo.mark_code(_code(), outcome.message, value, outcome.preset).code
++        _assert_no_key(at, value)
++    finally:
++        st.cache_resource.clear()
+-- 
+2.54.0.windows.1
+

@@ -1,9 +1,13 @@
-"""Generazione della baseline senza watermark con transformers (SPEC §7.5, §10.5; ADR-006).
+"""Generation of the baseline without watermark with transformers (SPEC §7.5, §10.5; ADR-006).
 
-Un prompt alla volta: prima di ogni ``generate`` si fissano ``torch.manual_seed(seed)`` e
-``torch.cuda.manual_seed_all(seed)`` con ``seed = derive_seed(global_seed, "gen", model_id,
-problem_key, language)``, lo stesso seme passato ai worker dei metodi; poi si generano gli N
-campioni con ``num_return_sequences``. Il backend è iniettabile per i test senza GPU.
+One prompt at a time: before each ``generate``, ``torch.manual_seed(seed)`` and
+``torch.cuda.manual_seed_all(seed)`` are set with ``seed = derive_seed(global_seed, "gen",
+model_id, problem_key, language)``, the same seed passed to the workers of the methods; then the
+N samples are generated with ``num_return_sequences``. The backend can be injected, for the
+tests without GPU.
+
+Attributes:
+    logger: Logger of the module.
 """
 
 from __future__ import annotations
@@ -25,24 +29,54 @@ logger = logging.getLogger(__name__)
 
 
 def generation_seed(global_seed: int, model_id: str, problem_key: str, language: str) -> int:
-    """Seme di generazione di un problema (SPEC §10.5, §18)."""
+    """Returns the generation seed of a problem (SPEC §10.5, §18).
+
+    Args:
+        global_seed: Global seed.
+        model_id: Generator model.
+        problem_key: Key of the problem.
+        language: Language.
+
+    Returns:
+        The seed.
+    """
     return derive_seed(global_seed, "gen", model_id, problem_key, language)
 
 
 class TextGenerator(Protocol):
-    """Backend di generazione: N completamenti per una chat, dato un seme."""
+    """Generation backend: N completions for a chat, given a seed."""
 
     def generate(self, messages: list[dict[str, str]], n: int, seed: int) -> list[str]:
-        """N testi generati (solo la parte nuova, senza prompt)."""
+        """Generates N texts (only the new part, without the prompt).
+
+        Args:
+            messages: Chat messages.
+            n: Number of completions.
+            seed: Generation seed.
+
+        Returns:
+            The generated texts.
+        """
         ...
 
     def info(self) -> dict[str, Any]:
-        """Diagnostica: configurazione effettiva, versioni, dispositivo."""
+        """Returns diagnostics: effective configuration, versions, device."""
         ...
 
 
 def sample_sequences(model: Any, input_ids: Any, generation_config: Any, n: int, seed: int) -> Any:
-    """Esegue ``generate`` con il seme fissato e restituisce solo i token nuovi (``n`` righe)."""
+    """Runs ``generate`` with the seed set and returns only the new tokens.
+
+    Args:
+        model: Causal language model.
+        input_ids: Tokens of the prompt.
+        generation_config: Generation configuration.
+        n: Number of sequences.
+        seed: Seed set on torch (and on CUDA, if available).
+
+    Returns:
+        The new tokens, one row per sequence (``n`` rows).
+    """
     import torch
 
     torch.manual_seed(seed)
@@ -60,17 +94,27 @@ def sample_sequences(model: Any, input_ids: Any, generation_config: Any, n: int,
 
 
 class HFTextGenerator:
-    """Backend reale: modello e tokenizer locali dalla snapshot (offline).
+    """Real backend: local model and tokenizer from the snapshot (offline).
 
-    Args:
-        model: modello (``path`` = snapshot della cache HF).
-        decoding: parametri di decoding (SPEC §2.1).
-        device: dispositivo (default: ``cuda`` se disponibile).
+    Attributes:
+        spec: Model specification.
+        device: Torch device.
+        tokenizer: Tokenizer.
+        model: Model, in evaluation mode.
+        generation_config: Neutral generation configuration; it replaces the
+            ``generation_config.json`` of the model, so that none of its defaults leak in.
     """
 
     def __init__(
         self, model: ModelSpec, decoding: DecodingConfig, device: str | None = None
     ) -> None:
+        """Loads the model and the tokenizer and builds the neutral generation configuration.
+
+        Args:
+            model: Model (``path`` = snapshot of the HF cache).
+            decoding: Decoding parameters (SPEC §2.1).
+            device: Device (default: ``cuda`` if available); on CPU a warning is logged.
+        """
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -94,10 +138,19 @@ class HFTextGenerator:
             getattr(self.model.generation_config, "eos_token_id", None),
         )
         self.generation_config = neutral_generation_config(decoding, eos, pad)
-        # Il generation_config.json del modello viene sostituito: niente ricadute sui suoi default.
         self.model.generation_config = self.generation_config
 
     def generate(self, messages: list[dict[str, str]], n: int, seed: int) -> list[str]:
+        """Generates N texts for a chat with the chat template of the tokenizer.
+
+        Args:
+            messages: Chat messages.
+            n: Number of completions.
+            seed: Generation seed.
+
+        Returns:
+            The decoded new texts, without special tokens.
+        """
         input_ids = self.tokenizer.apply_chat_template(
             messages, add_generation_prompt=True, return_tensors="pt"
         ).to(self.device)
@@ -105,6 +158,7 @@ class HFTextGenerator:
         return [str(t) for t in self.tokenizer.batch_decode(new_tokens, skip_special_tokens=True)]
 
     def info(self) -> dict[str, Any]:
+        """Returns the effective configuration, the model, the device and the versions."""
         import torch
         import transformers
 
@@ -123,15 +177,15 @@ class HFTextGenerator:
 
 
 class HFBaselineGenerator:
-    """Baseline senza watermark (SPEC §7.5).
+    """Baseline without watermark (SPEC §7.5).
 
-    Args:
-        model: modello generatore.
-        decoding: parametri di decoding.
-        prompts: costruttore dei messaggi chat.
-        global_seed: seme globale.
-        backend: backend di generazione (default: ``HFTextGenerator``).
-        extractor: estrattore del codice (default: regola unica D4).
+    Attributes:
+        model: Generator model.
+        decoding: Decoding parameters.
+        prompts: Builder of the chat messages.
+        global_seed: Global seed.
+        backend: Generation backend.
+        extractor: Code extractor.
     """
 
     def __init__(
@@ -144,6 +198,16 @@ class HFBaselineGenerator:
         backend: TextGenerator | None = None,
         extractor: CodeExtractor | None = None,
     ) -> None:
+        """Initializes the generator.
+
+        Args:
+            model: Generator model.
+            decoding: Decoding parameters.
+            prompts: Builder of the chat messages.
+            global_seed: Global seed.
+            backend: Generation backend (default: ``HFTextGenerator``).
+            extractor: Code extractor (default: the single rule D4).
+        """
         self.model = model
         self.decoding = decoding
         self.prompts = prompts
@@ -152,13 +216,31 @@ class HFBaselineGenerator:
         self.extractor = extractor or FencedCodeExtractor()
 
     def seed_for(self, problem: Problem) -> int:
-        """Seme del problema (uguale a quello dei worker dei metodi)."""
+        """Returns the seed of a problem (the same as for the workers of the methods).
+
+        Args:
+            problem: Problem.
+
+        Returns:
+            The seed.
+        """
         return generation_seed(
             self.global_seed, self.model.model_id, problem.problem_key, problem.language
         )
 
     def generate_problem(self, problem: Problem, seed: int | None = None) -> list[CodeSample]:
-        """Gli N campioni di un problema, con codice estratto."""
+        """Generates the N samples of a problem, with the extracted code.
+
+        Args:
+            problem: Problem.
+            seed: Generation seed; ``None`` uses ``seed_for``.
+
+        Returns:
+            The samples.
+
+        Raises:
+            RuntimeError: If the backend returns a number of outputs different from N.
+        """
         seed = self.seed_for(problem) if seed is None else seed
         outputs = self.backend.generate(self.prompts.build(problem), self.decoding.n, seed)
         if len(outputs) != self.decoding.n:
@@ -204,7 +286,15 @@ class HFBaselineGenerator:
         return samples
 
     def generate(self, problems: Sequence[Problem], seeds: Mapping[str, int]) -> list[CodeSample]:
-        """Campioni di tutti i problemi (SPEC §7.5), con i semi dati per ``problem_key``."""
+        """Generates the samples of all the problems (SPEC §7.5).
+
+        Args:
+            problems: Problems.
+            seeds: Seed of each problem, by ``problem_key``.
+
+        Returns:
+            The samples, problem by problem.
+        """
         out: list[CodeSample] = []
         for problem in problems:
             out.extend(self.generate_problem(problem, seeds[problem.problem_key]))

@@ -1,8 +1,11 @@
-"""Fasi ``evalplus_groundtruth`` ed ``execute`` con una sandbox finta (nessun container).
+"""Stages ``evalplus_groundtruth`` and ``execute`` with a fake sandbox (no container).
 
-La sandbox finta legge ``job.json`` come farebbe il runner e scrive ``result.json``:
-i campioni che contengono ``FAIL`` falliscono, gli altri passano. Così si verificano
-pianificazione delle celle, I1, ripresa, manifest e costruzione dei job senza eseguire codice.
+The fake sandbox reads ``job.json`` as the runner would and writes ``result.json``: the samples
+that contain ``FAIL`` fail, the others pass. This way the tests check the planning of the
+cells, I1, resuming, the manifests and the building of the jobs without running any code.
+
+Attributes:
+    LOCK: Lock of the shared records of ``FakeSandbox``.
 """
 
 from __future__ import annotations
@@ -33,7 +36,18 @@ LOCK = threading.Lock()
 
 
 def _fake_status(program: str, alone: bool) -> str:
-    """FAIL: risposta sbagliata; SLOW: TIMEOUT in compagnia, e da solo PASSED solo con RECOVER."""
+    """Returns the fake status of a program from the markers it contains.
+
+    ``FAIL`` gives a wrong answer. ``SLOW`` gives ``TIMEOUT`` in a batch; run alone it passes
+    only if ``RECOVER`` is also present. Any other program passes.
+
+    Args:
+        program: Program of the sample.
+        alone: Whether the sample is the only one of its job.
+
+    Returns:
+        ``"FAILED"``, ``"TIMEOUT"`` or ``"PASSED"``.
+    """
     if "FAIL" in program:
         return "FAILED"
     if "SLOW" in program:
@@ -42,7 +56,17 @@ def _fake_status(program: str, alone: bool) -> str:
 
 
 class FakeSandbox(sb.Sandbox):
-    """Sandbox finta: registra i job e risponde come il runner."""
+    """Fake sandbox that records the jobs and answers as the runner would.
+
+    The records are class attributes, shared by every instance and reset by the fixtures.
+
+    Attributes:
+        jobs: Jobs of mode ``samples`` received so far.
+        files: Extra files of each recorded job, by name.
+        fail_after: Number of jobs after which the next one raises, to simulate an interruption;
+            ``None`` to never raise.
+        broken: Whether every job fails as a broken container.
+    """
 
     jobs: ClassVar[list[dict[str, Any]]] = []
     files: ClassVar[list[dict[str, bytes]]] = []
@@ -51,21 +75,58 @@ class FakeSandbox(sb.Sandbox):
 
     @property
     def image_hash(self) -> str:
+        """Returns a fixed fake hash of the image."""
         return "f" * 64
 
     def runner_command(self, workdir: Path) -> list[str]:
+        """Returns a fake runner command on the job file of ``workdir``.
+
+        Args:
+            workdir: Working directory of the job.
+
+        Returns:
+            The command.
+        """
         return ["runner", str(workdir / "job.json")]
 
     def work_path(self, workdir: Path, name: str) -> str:
+        """Returns the path of a file of the working directory, as seen by the host.
+
+        Args:
+            workdir: Working directory of the job.
+            name: Name of the file.
+
+        Returns:
+            The path, unchanged since there is no container.
+        """
         return str(workdir / name)
 
     def run(
         self, cmd: list[str], workdir: Path, timeout_s: float, mem_mb: int | None = None
     ) -> sb.SandboxResult:
+        """Answers the job of ``workdir`` by writing ``result.json``.
+
+        For a ``samples`` job, it records the job and its files (under ``LOCK``, since the
+        stage runs problems on several threads) and gives each sample the status of
+        ``_fake_status``. For a ground truth job, it writes one pickle per problem of the
+        JSONL files of the fixture, which must have been copied into the working directory.
+
+        Args:
+            cmd: Command; ignored.
+            workdir: Working directory with ``job.json``.
+            timeout_s: Timeout; ignored.
+            mem_mb: Memory limit; ignored.
+
+        Returns:
+            A successful result, or exit code 255 when ``broken`` is set.
+
+        Raises:
+            RuntimeError: When ``fail_after`` jobs have already been recorded.
+        """
         job = json.loads((workdir / "job.json").read_text(encoding="utf-8"))
         if job["mode"] == "samples":
             files = {p.name: p.read_bytes() for p in workdir.iterdir() if p.name != "job.json"}
-            with LOCK:  # la fase esegue i problemi in parallelo su più thread
+            with LOCK:
                 if (
                     FakeSandbox.fail_after is not None
                     and len(FakeSandbox.jobs) >= FakeSandbox.fail_after
@@ -87,11 +148,11 @@ class FakeSandbox(sb.Sandbox):
                 for s in job["samples"]
             ]
             out: dict[str, Any] = {"versions": {"image": "fake"}, "results": results}
-        else:  # groundtruth: un pickle per problema dei file JSONL della fixture
+        else:
             entries = []
             (workdir / job["out_dir"]).mkdir()
             for name, path in job["datasets"].items():
-                assert Path(path).parent == workdir  # copiati nella cartella di lavoro
+                assert Path(path).parent == workdir
                 for row in (
                     json.loads(x) for x in Path(path).read_text(encoding="utf-8").splitlines()
                 ):
@@ -118,6 +179,17 @@ class FakeSandbox(sb.Sandbox):
 
 @pytest.fixture
 def facade(cfg: ExperimentConfig, monkeypatch: pytest.MonkeyPatch) -> BenchmarkFacade:
+    """Prepares the ``tiny`` data and the baseline, then installs the fake sandbox.
+
+    The baseline covers Qwen, Python and Java, dev and test, with the fake backend.
+
+    Args:
+        cfg: Real configuration.
+        monkeypatch: Pytest fixture used to replace the backend and the sandbox.
+
+    Returns:
+        The facade, ready for ``evalplus_groundtruth`` and ``execute``.
+    """
     build_tiny_datasets(cfg.paths.datasets)
     tcfg = tiny_config(cfg)
     BenchmarkFacade(tcfg).run_stage("prepare_data")
@@ -133,6 +205,14 @@ def facade(cfg: ExperimentConfig, monkeypatch: pytest.MonkeyPatch) -> BenchmarkF
 
 
 def test_cells_of_execute(cfg: ExperimentConfig) -> None:
+    """Checks the cells of ``execute`` and their paths.
+
+    The canonical solutions have one cell per language, without model or split; the baseline
+    has one per model, language and split.
+
+    Args:
+        cfg: Real configuration.
+    """
     cells = CellPlanner(rebuild(cfg, levels=["L1"], splits=["dev", "test"])).cells_for(ExecuteStage)
     canonical = [c for c in cells if c.source == "canonical"]
     baseline = [c for c in cells if c.source == "llm_baseline"]
@@ -145,6 +225,11 @@ def test_cells_of_execute(cfg: ExperimentConfig) -> None:
 
 
 def test_python_needs_the_groundtruth_first(facade: BenchmarkFacade) -> None:
+    """Checks that executing Python without the EvalPlus ground truth raises an error.
+
+    Args:
+        facade: Facade with the baseline.
+    """
     from bench.domain.errors import MissingInputError
 
     with pytest.raises(MissingInputError, match="evalplus_groundtruth"):
@@ -152,6 +237,14 @@ def test_python_needs_the_groundtruth_first(facade: BenchmarkFacade) -> None:
 
 
 def test_groundtruth_and_canonical_python(facade: BenchmarkFacade) -> None:
+    """Checks the EvalPlus ground truth and the execution of the Python canonical solutions.
+
+    Each canonical solution runs 3 times. The EvalPlus job carries the pickle of the ground
+    truth and the name of the EvalPlus dataset.
+
+    Args:
+        facade: Facade with the baseline.
+    """
     facade.run_stage("evalplus_groundtruth")
     gt = facade.store.read_table(groundtruth_ref())
     assert len(gt) == HE_TOTAL + MBPP_TOTAL
@@ -164,13 +257,12 @@ def test_groundtruth_and_canonical_python(facade: BenchmarkFacade) -> None:
     table = facade.store.read_table(ref)
     repeats = facade.cfg.execution.canonical_repeats
     assert repeats == 3
-    assert len(table) == (HE_TOTAL + MBPP_TOTAL) * repeats  # la canonica 3 volte per problema
+    assert len(table) == (HE_TOTAL + MBPP_TOTAL) * repeats
     assert set(table["status"]) == {"PASSED"}
     assert sorted(set(table["sample_index"])) == list(range(repeats))
     assert table["sample_id"].is_unique
     assert set(table["first_attempt_status"]) == {"PASSED"} and table["retry_status"].isna().all()
     assert set(table["executor"]) == {"evalplus"}
-    # Il job di EvalPlus porta il pickle della ground truth e il nome del dataset di EvalPlus.
     datasets = {job["evalplus"]["dataset"] for job in FakeSandbox.jobs}
     assert datasets == {"humaneval", "mbpp"}
     payload = pickle.loads(FakeSandbox.files[0]["payload.pkl"])
@@ -184,21 +276,28 @@ def test_groundtruth_and_canonical_python(facade: BenchmarkFacade) -> None:
 
 
 def test_baseline_java_rows_statuses_and_manifest(facade: BenchmarkFacade) -> None:
+    """Checks the execution of the Java baseline: rows, statuses, jobs and manifest.
+
+    There is one row per sample (I1); samples whose extraction failed are not run. Only the
+    extracted samples go to the sandbox, one job per problem, and the program is that of the
+    harness: the prepared code, a newline and the test of the dataset.
+
+    Args:
+        facade: Facade with the baseline.
+    """
     cell = Cell(source="llm_baseline", model_id=MODEL, level="L1", language="java", split="dev")
     facade.run_stage("execute", cells=[cell])
     samples = facade.store.read_table(gb.baseline_ref(MODEL, "L1", "java", "dev"))
     table = facade.store.read_table(execution_ref(cell))
-    assert len(table) == len(samples)  # I1
+    assert len(table) == len(samples)
     assert list(table["sample_id"]) == list(
         samples.sort_values(["problem_key", "sample_index"])["sample_id"]
     )
     failed_extraction = set(samples.loc[~samples["extraction_ok"], "sample_id"])
     by_id = table.set_index("sample_id")["status"]
     assert all(by_id[s] == ExecStatus.EXTRACTION_FAILED.value for s in failed_extraction)
-    # Solo i campioni estratti vanno nella sandbox, un job per problema.
     assert len(FakeSandbox.jobs) == samples["problem_key"].nunique()
     assert all(len(j["samples"]) == facade.cfg.decoding["level1"].n - 1 for j in FakeSandbox.jobs)
-    # Il programma è quello dell'harness: codice preparato + "\n" + test del dataset.
     tests = {r["task_id"]: r["test"] for r in _jsonl("humanevalpack.jsonl") if r["dir"] == "java"}
     job = FakeSandbox.jobs[0]
     assert job["rule"] == "java" and job["compile_cmd"] == ["javac", "Main.java"]
@@ -211,6 +310,13 @@ def test_baseline_java_rows_statuses_and_manifest(facade: BenchmarkFacade) -> No
 
 
 def test_resume_after_interruption(facade: BenchmarkFacade) -> None:
+    """Checks that an interrupted execution resumes without running finished problems again.
+
+    The partial file is removed at the end.
+
+    Args:
+        facade: Facade with the baseline.
+    """
     cell = Cell(source="llm_baseline", model_id=MODEL, level="L1", language="java", split="test")
     FakeSandbox.fail_after = 2
     with pytest.raises(RuntimeError, match="simulated"):
@@ -220,7 +326,7 @@ def test_resume_after_interruption(facade: BenchmarkFacade) -> None:
     FakeSandbox.fail_after = None
     facade.run_stage("execute", cells=[cell])
     n_problems = facade.store.read_table(execution_ref(cell))["problem_key"].nunique()
-    assert len(FakeSandbox.jobs) == n_problems  # i problemi già fatti non si rieseguono
+    assert len(FakeSandbox.jobs) == n_problems
     ref = execution_ref(cell)
     assert not (
         facade.store.root / ref.path.parent / "_partial" / f"{ref.path.stem}.jsonl"
@@ -228,6 +334,11 @@ def test_resume_after_interruption(facade: BenchmarkFacade) -> None:
 
 
 def test_sandbox_failure_is_a_status_not_an_exception(facade: BenchmarkFacade) -> None:
+    """Checks that a failure of the sandbox gives ``SANDBOX_ERROR`` rows, not an exception.
+
+    Args:
+        facade: Facade with the baseline.
+    """
     FakeSandbox.broken = True
     cell = Cell(source="canonical", level="L1", language="java")
     facade.run_stage("execute", cells=[cell])
@@ -240,6 +351,14 @@ def test_sandbox_failure_is_a_status_not_an_exception(facade: BenchmarkFacade) -
 def test_canonical_java_really_passes(
     facade: BenchmarkFacade, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Checks that the Java canonical solutions really pass in the local sandbox.
+
+    The test is skipped when ``javac`` is not available.
+
+    Args:
+        facade: Facade with the baseline.
+        monkeypatch: Pytest fixture used to install the local sandbox.
+    """
     monkeypatch.setattr(sb, "make_sandbox", lambda config: sb.LocalSandbox())
     cell = Cell(source="canonical", level="L1", language="java")
     facade.run_stage("execute", cells=[cell])
@@ -250,6 +369,11 @@ def test_canonical_java_really_passes(
 
 
 def test_check_program_used_for_canonical(facade: BenchmarkFacade) -> None:
+    """Checks that the canonical Java programs are built with ``harness.check_program``.
+
+    Args:
+        facade: Facade with the baseline.
+    """
     cell = Cell(source="canonical", level="L1", language="java")
     facade.run_stage("execute", cells=[cell])
     rows = {r["task_id"]: r for r in _jsonl("humanevalpack.jsonl") if r["dir"] == "java"}
@@ -266,6 +390,15 @@ def test_check_program_used_for_canonical(facade: BenchmarkFacade) -> None:
 def test_timeouts_are_retried_alone_once(
     facade: BenchmarkFacade, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Checks that timeouts are retried once, alone, and wrong answers are not retried.
+
+    Each retry runs alone in its own invocation, only for the ``TIMEOUT`` samples; the
+    manifest counts the retries and the timeouts recovered to ``PASSED``.
+
+    Args:
+        facade: Facade with the baseline.
+        monkeypatch: Pytest fixture used to add markers to the canonical solutions.
+    """
     from bench.execution.executors import HumanEvalPackExecutor
 
     markers = {"humaneval/0": "SLOW RECOVER", "humaneval/1": "SLOW", "humaneval/2": "FAIL"}
@@ -287,9 +420,8 @@ def test_timeouts_are_retried_alone_once(
         assert (
             still["first_attempt_status"] == still["retry_status"] == still["status"] == "TIMEOUT"
         )
-        wrong = table.loc[("humaneval/2", rep)]  # risposte sbagliate: niente ripetizione
+        wrong = table.loc[("humaneval/2", rep)]
         assert wrong["status"] == "FAILED" and wrong["retry_status"] is None
-    # Le ripetizioni girano una per invocazione (da sole), solo per i TIMEOUT.
     alone = [j for j in FakeSandbox.jobs if len(j["samples"]) == 1]
     assert len(alone) == 2 * repeats
     manifest = facade.store.read_manifest(execution_ref(cell))
@@ -302,12 +434,21 @@ def test_timeouts_are_retried_alone_once(
 def test_workers_follow_the_job_cpus(
     cfg: ExperimentConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Checks that the number of workers follows the CPUs of the SLURM job.
+
+    Python uses half of them (ADR-007), at least one. Without SLURM, the CPUs are those
+    available to the process, where the platform reports them.
+
+    Args:
+        cfg: Real configuration.
+        monkeypatch: Pytest fixture used to set ``SLURM_CPUS_PER_TASK``.
+    """
     from bench.pipeline.stages.execute import job_cpus, max_workers
 
     monkeypatch.setenv("SLURM_CPUS_PER_TASK", "16")
     assert job_cpus(cfg) == 16
     assert max_workers(cfg, "java") == 16
-    assert max_workers(cfg, "python") == 8  # metà per Python (ADR-007)
+    assert max_workers(cfg, "python") == 8
     monkeypatch.setenv("SLURM_CPUS_PER_TASK", "1")
     assert max_workers(cfg, "python") == 1
     monkeypatch.delenv("SLURM_CPUS_PER_TASK")

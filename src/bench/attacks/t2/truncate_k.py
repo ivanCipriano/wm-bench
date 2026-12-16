@@ -1,17 +1,23 @@
-"""T2.4 in k funzioni (SPEC §12; ADR-014 §2.3; TODO 32; decisioni dell'utente del 26 e 30 ottobre
-2026).
+"""T2.4 in k functions (SPEC §12; ADR-014 §2.3).
 
-Si applica al codice a livello di file con **almeno 2 funzioni**: le classi di ClassEval (L3) e i
-programmi CodeNet di L2 test. Le funzioni sono quelle più esterne del file (in ClassEval i metodi
-della classe), ``main`` e ``__init__`` comprese come tutte le altre. Si tengono ``k`` funzioni
-estratte con l'RNG dell'attacco (``sample_rng``, SPEC §18) e si tolgono le altre, con i loro
-decoratori (Python), la dichiarazione ``template`` (C++) o la dichiarazione ``const f = ...``
-(JavaScript); tutto il resto del file resta. In ClassEval resta così la classe con i soli k metodi.
+Item 32 of the project TODO list; decisions of the user of 26 and 30 October 2026.
 
-Griglia ``k ∈ {1, …, 10}`` (10 = massimo di funzioni di una classe di ClassEval): la curva in k va
-da 1 al totale; con ``k ≥ n`` il campione resta com'è (``UNCHANGED``). Un file con meno di 2
-funzioni, o con codice vuoto, è ``NOT_APPLICABLE`` (motivo nel dettaglio). Il dettaglio registra
-``n``, ``k``, ``kept`` (nomi tenuti), ``removed`` e se il risultato si analizza ancora.
+It applies to file-level code with **at least 2 functions**: the ClassEval classes (L3) and the
+CodeNet programs of L2 test. The functions are the outermost ones of the file (in ClassEval the
+methods of the class), ``main`` and ``__init__`` included like all the others. ``k`` functions
+drawn with the RNG of the attack (``sample_rng``, SPEC §18) are kept and the others removed,
+with their decorators (Python), the ``template`` declaration (C++) or the ``const f = ...``
+declaration (JavaScript); all the rest of the file stays. In ClassEval the class thus stays
+with only k methods.
+
+Grid ``k ∈ {1, …, 10}`` (10 = maximum number of functions of a ClassEval class): the curve in k
+goes from 1 to the total; with ``k ≥ n`` the sample stays as it is (``UNCHANGED``). A file with
+fewer than 2 functions, or with empty code, is ``NOT_APPLICABLE`` (reason in the detail). The
+detail records ``n``, ``k``, ``kept`` (kept names), ``removed`` and whether the result still
+parses.
+
+Attributes:
+    MIN_FUNCTIONS: Minimum number of functions for the attack to apply.
 """
 
 from __future__ import annotations
@@ -31,7 +37,18 @@ MIN_FUNCTIONS = 2
 
 
 def removal_anchor(fn: Node, lang: Language) -> Node:
-    """Nodo da togliere insieme alla funzione (decoratori, ``template``, ``const f = ...``)."""
+    """Returns the node to remove together with the function.
+
+    That is the decorated definition (Python), the ``template`` declaration (C++) or the
+    ``const f = ...`` declaration (JavaScript), otherwise the function itself.
+
+    Args:
+        fn: Function node.
+        lang: Language.
+
+    Returns:
+        The node.
+    """
     node = fn
     parent = node.parent
     if lang is Language.PYTHON and parent is not None and parent.type == "decorated_definition":
@@ -46,7 +63,16 @@ def removal_anchor(fn: Node, lang: Language) -> Node:
 
 
 def _line_span(src: bytes, start: int, end: int) -> tuple[int, int]:
-    """Estende il tratto alle righe intere se prima e dopo ci sono solo spazi."""
+    """Extends a span to whole lines where only spaces precede or follow it.
+
+    Args:
+        src: Source bytes.
+        start: Start offset.
+        end: End offset.
+
+    Returns:
+        The extended span.
+    """
     line_start = src.rfind(b"\n", 0, start) + 1
     if not src[line_start:start].strip():
         start = line_start
@@ -59,23 +85,42 @@ def _line_span(src: bytes, start: int, end: int) -> tuple[int, int]:
 
 @ATTACKS.register("T2.4k")
 class TruncateKAttack(Attack):
-    """T2.4 in k: tiene k funzioni del file, tolte le altre."""
+    """T2.4 in k: keeps k functions of the file and removes the others."""
 
     attack_id: ClassVar[str] = "T2.4k"
     group: ClassVar[str] = "T2"
 
     def __init__(self, params: dict[str, Any]) -> None:
+        """Initializes the attack and checks the parameters.
+
+        Args:
+            params: ``k``.
+
+        Raises:
+            ConfigError: If ``k`` is not a positive integer.
+        """
         super().__init__(params)
         k = self.params.get("k")
         if not isinstance(k, int) or isinstance(k, bool) or k < 1:
             raise ConfigError(f"T2.4k: k must be a positive integer, not {k!r}")
 
     def safe_apply(self, code: str, language: Language, ctx: AttackContext) -> AttackOutcome:
+        """Gives ``NOT_APPLICABLE`` (reason ``extraction_failed``) for empty code."""
         if self.supports(language) and not code.strip():
             return AttackOutcome(code, AttackStatus.NOT_APPLICABLE, {"reason": "extraction_failed"})
         return super().safe_apply(code, language, ctx)
 
     def apply(self, code: str, language: Language, ctx: AttackContext) -> AttackOutcome:
+        """Keeps ``k`` functions of a sample, drawn with the seed of the attack.
+
+        Args:
+            code: Code of the sample.
+            language: Language.
+            ctx: Context of the attack.
+
+        Returns:
+            The outcome; ``NOT_APPLICABLE`` with fewer than 2 functions.
+        """
         lang = Language(language)
         tree = ctx.parsers.parse(code, lang)
         functions = outermost_functions(tree.root_node, lang)

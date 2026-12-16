@@ -1,16 +1,21 @@
-"""Segna come superate le celle di un attacco calcolate con una versione precedente del catalogo
-di un linguaggio (``catalog_version``; decisione dell'utente del 27 ottobre 2026, T2.1 C++).
+"""Marks as superseded the attack cells computed with an older catalog version of a language.
 
-Uso (con bench-core, nodo di login, nessun job):
+The version is ``catalog_version``; decision of the user of 27 October 2026, T2.1 C++.
+
+Usage (with bench-core, login node, no job):
     python scripts/supersede_attack_cells.py METHOD ATTACK --language cpp --old-version 1 \\
         --reason "..." [--apply]
 
-Per ogni punto della griglia e ogni cella congelata del metodo in ``--language`` calcola l'hash
-della versione ``--old-version`` e quello corrente; gli artefatti della versione vecchia (attack,
-execute, detect, metrics) **restano dove sono**, con dati e hash invariati: nel manifest si
-aggiunge ``extra.superseded`` con l'hash corrente, la versione e il motivo. I report
-(``check_attacks.py``) leggono solo le celle con l'hash corrente. Senza ``--apply`` stampa solo
-cosa farebbe.
+For each point of the grid and each frozen cell of the method in ``--language`` it computes the
+hash of the version ``--old-version`` and the current one; the artifacts of the old version
+(attack, execute, detect, metrics) **stay where they are**, with data and hash unchanged: the
+manifest gets ``extra.superseded`` with the current hash, the version and the reason. The reports
+(``check_attacks.py``) read only the cells with the current hash. Without ``--apply`` it only
+prints what it would do.
+
+Attributes:
+    LEVEL: Level of the frozen cells.
+    SPLIT: Split of the frozen cells.
 """
 
 from __future__ import annotations
@@ -34,6 +39,11 @@ LEVEL, SPLIT = "L1", "test"
 
 
 def main() -> int:
+    """Marks (or lists) the artifacts of the old version.
+
+    Returns:
+        0 on success, 1 if the method is not frozen or the catalog version did not change.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("method")
     parser.add_argument("attack")

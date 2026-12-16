@@ -1,25 +1,35 @@
-"""Pilota di Tests4Py (Livello 4) con la misura dei criteri di fattibilità (cluster_info §8.7).
+"""Pilot of Tests4Py (Level 4) with the measure of the feasibility criteria (cluster_info §8.7).
 
-Uso (nodo di login, serve la rete; vedi scripts/tests4py_pilot.sh, che prepara l'ambiente):
-    python scripts/tests4py_pilot.py run      # riprendibile: rifà solo i passi mancanti
-    python scripts/tests4py_pilot.py report   # tabella e verdetto dei tre criteri
+Usage (login node, the network is needed; see scripts/tests4py_pilot.sh, which prepares the env):
+    python scripts/tests4py_pilot.py run      # resumable: redoes only the missing steps
+    python scripts/tests4py_pilot.py report   # table and verdict of the three criteria
 
-Decisioni dell'utente (29 e 30 ottobre 2026): 5 progetti, **i più piccoli**, scelti dallo script e
-riportati nel log; ci si ferma al pilota documentato. Procedura, con ``t4p`` (Tests4Py):
+Decisions of the user (29 and 30 October 2026): 5 projects, **the smallest ones**, chosen by the
+script and reported in the log; the work stops at the documented pilot. Procedure, with ``t4p``
+(Tests4Py):
 
-1. per ognuno dei progetti di ``t4p info`` si fa il checkout del bug 1 (``t4p checkout -p P -i 1
-   -w DIR``) e se ne misurano spazio (byte) e righe Python del sorgente; si scelgono i 5 più
-   piccoli per righe Python (a parità, per spazio);
-2. per i 5: ``t4p build -w DIR`` (ambiente con la versione di Python del progetto, via pyenv) e
-   ``t4p test -w DIR -a`` (tutta la suite) con un limite di 9 h, il limite di ``defq``;
-3. si registrano per passo durata, esito e spazio totale (``$HOME`` di Tests4Py, cache comprese).
+1. for each project of ``t4p info``, bug 1 is checked out (``t4p checkout -p P -i 1 -w DIR``) and
+   its space (bytes) and Python lines of the source are measured; the 5 smallest by Python lines
+   are chosen (ties broken by space);
+2. for the 5: ``t4p build -w DIR`` (environment with the Python version of the project, through
+   pyenv) and ``t4p test -w DIR -a`` (the whole suite) with a limit of 9 h, the limit of ``defq``;
+3. for each step the duration, the outcome and the total space (``$HOME`` of Tests4Py, caches
+   included) are recorded.
 
-Criteri (fissati prima del pilota, cluster_info §8.7): L4 è **non fattibile** se la preparazione dei
-5 ambienti richiede più di una giornata di lavoro (qui: più di 8 h di durata complessiva di
-checkout e build), se lo spazio supera la quota (``--quota-gb``, da ``lfs quota`` o
-dall'amministratore), o se la suite di un progetto non sta nei limiti dei job SLURM (oltre 9 h, o
-interrotta al limite).
-Stato in ``$WMB/tests4py/pilot.json``; log dei comandi in ``$WMB/tests4py/logs/``.
+Criteria (set before the pilot, cluster_info §8.7): L4 is **not feasible** if preparing the 5
+environments takes more than one working day (here: more than 8 h of total checkout and build
+time), if the space goes over the quota (``--quota-gb``, from ``lfs quota`` or from the
+administrator), or if the suite of a project does not fit the limits of the SLURM jobs (over 9 h,
+or stopped at the limit).
+State in ``$WMB/tests4py/pilot.json``; command logs in ``$WMB/tests4py/logs/``.
+
+Attributes:
+    N_PROJECTS: Projects of the pilot.
+    WORKDAY_S: One working day, in seconds.
+    SLURM_LIMIT_S: Time limit of ``defq`` (cluster_info §4), in seconds.
+    INFO_TIMEOUT_S: Timeout of ``t4p info``, in seconds.
+    CHECKOUT_TIMEOUT_S: Timeout of a checkout, in seconds.
+    BUILD_TIMEOUT_S: Timeout of a build, in seconds.
 """
 
 from __future__ import annotations
@@ -36,18 +46,28 @@ from typing import Any
 
 N_PROJECTS = 5
 WORKDAY_S = 8 * 3600
-SLURM_LIMIT_S = 9 * 3600  # defq (cluster_info §4)
+SLURM_LIMIT_S = 9 * 3600
 INFO_TIMEOUT_S, CHECKOUT_TIMEOUT_S, BUILD_TIMEOUT_S = 600, 3600, 3 * 3600
 
 
 def root() -> Path:
+    """Returns the Tests4Py folder under ``$WMB``."""
     return (
         Path(os.environ.get("WMB", "/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench")) / "tests4py"
     )
 
 
 def run_cmd(name: str, cmd: list[str], timeout: int) -> dict[str, Any]:
-    """Esegue un comando, ne salva l'output in ``logs/<name>.log``, misura la durata."""
+    """Runs a command, saves its output in ``logs/<name>.log`` and measures the duration.
+
+    Args:
+        name: Name of the log.
+        cmd: Command and arguments.
+        timeout: Timeout, in seconds.
+
+    Returns:
+        The command, the return code (``None`` on timeout), the seconds and the tail of the output.
+    """
     logs = root() / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     start = time.perf_counter()
@@ -66,6 +86,14 @@ def run_cmd(name: str, cmd: list[str], timeout: int) -> dict[str, Any]:
 
 
 def du(path: Path) -> int:
+    """Returns the size in bytes of the files under a folder, without symbolic links.
+
+    Args:
+        path: Folder.
+
+    Returns:
+        The bytes.
+    """
     total = 0
     for dirpath, _, files in os.walk(path):
         for f in files:
@@ -76,6 +104,14 @@ def du(path: Path) -> int:
 
 
 def py_lines(path: Path) -> int:
+    """Counts the non-empty Python lines under a folder, outside ``tests4py`` folders.
+
+    Args:
+        path: Folder.
+
+    Returns:
+        The lines.
+    """
     lines = 0
     for p in path.rglob("*.py"):
         if "tests4py" not in p.parts:
@@ -84,6 +120,12 @@ def py_lines(path: Path) -> int:
 
 
 def projects() -> list[str]:
+    """Returns the Tests4Py projects found by ``t4p info``.
+
+    Returns:
+        The known projects found in the output, or the list of the repository if the output of
+        ``t4p info`` cannot be read.
+    """
     info = run_cmd("info", ["t4p", "info"], INFO_TIMEOUT_S)
     names = sorted(
         set(
@@ -116,24 +158,31 @@ def projects() -> list[str]:
         "youtubedl",
     ]
     found = [n for n in names if n in known]
-    return found or known  # elenco del repository se l'uscita di `t4p info` non si legge
+    return found or known
 
 
 def load() -> dict[str, Any]:
+    """Reads the state of the pilot, or an empty state."""
     path = root() / "pilot.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"projects": {}}
 
 
 def save(state: dict[str, Any]) -> None:
+    """Writes the state of the pilot.
+
+    Args:
+        state: State of the pilot.
+    """
     path = root() / "pilot.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(state, indent=1), encoding="utf-8")
 
 
 def run() -> None:
+    """Runs the missing steps: checkout and measure of each project, then build and tests."""
     state = load()
     work = root() / "work"
-    for name in projects():  # 1) misura
+    for name in projects():
         entry = state["projects"].setdefault(name, {})
         if "checkout" in entry:
             continue
@@ -157,7 +206,7 @@ def run() -> None:
     ]
     state["selected"] = [k for _, _, k in sorted(measured)[:N_PROJECTS]]
     save(state)
-    for name in state["selected"]:  # 2) ambienti e suite
+    for name in state["selected"]:
         entry = state["projects"][name]
         if "build" not in entry:
             entry["build"] = run_cmd(
@@ -174,6 +223,11 @@ def run() -> None:
 
 
 def report(quota_gb: float | None) -> None:
+    """Prints the table of the projects and the verdict of the three criteria.
+
+    Args:
+        quota_gb: Space quota in GB, or ``None`` if not known.
+    """
     state = load()
     w = sys.stdout.write
     w("##### Tests4Py pilot (L4), criteria of cluster_info §8.7\n")
@@ -221,6 +275,14 @@ def report(quota_gb: float | None) -> None:
 
 
 def _res(r: dict[str, Any]) -> str:
+    """Formats the outcome of a step, such as ``rc 0 120s`` or ``TIMEOUT 32400s``.
+
+    Args:
+        r: Result of ``run_cmd``, or empty.
+
+    Returns:
+        The text, or ``-`` if the step did not run.
+    """
     if not r:
         return "-"
     code = "TIMEOUT" if r.get("returncode") is None else f"rc {r['returncode']}"
@@ -228,6 +290,11 @@ def _res(r: dict[str, Any]) -> str:
 
 
 def main() -> int:
+    """Runs the requested mode.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("mode", choices=["run", "report"])
     parser.add_argument("--quota-gb", type=float, default=None)

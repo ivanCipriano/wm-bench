@@ -1,21 +1,21 @@
-"""Shim di SWEET (SPEC §9.1; audit ``docs/audit/sweet.md``). Compatibile con Python 3.9.
+"""Shim of SWEET (SPEC §9.1; audit ``docs/audit/sweet.md``). Compatible with Python 3.9.
 
-Gira nell'ambiente ``sweet`` con ``PYTHONPATH`` = ``shims/`` + ``build/patched/sweet``.
-Importa **solo** ``sweet.py`` e ``watermark.py`` del repository: ``lm_eval`` tira dentro
-dipendenze inutili (Cython, ``fcntl``, ``mosestokenizer``) e ``evaluator.py`` contiene
+It runs in the ``sweet`` environment with ``PYTHONPATH`` = ``shims/`` + ``build/patched/sweet``.
+It imports **only** ``sweet.py`` and ``watermark.py`` of the repository: ``lm_eval`` pulls in
+useless dependencies (Cython, ``fcntl``, ``mosestokenizer``) and ``evaluator.py`` contains
 ``pdb.set_trace()``.
 
-- **embed**: ``SweetLogitsProcessor`` costruito come in ``lm_eval/generation.py:74-78``
-  (``vocab = list(tokenizer.get_vocab().values())``) e passato a ``model.generate`` con il
-  prompt chat del framework, il decoding neutro del request, il seme del problema e
+- **embed**: ``SweetLogitsProcessor`` built as in ``lm_eval/generation.py:74-78``
+  (``vocab = list(tokenizer.get_vocab().values())``) and passed to ``model.generate`` with the
+  chat prompt of the framework, the neutral decoding of the request, the seed of the problem and
   ``num_return_sequences = n``;
-- **detect**: i passi di ``lm_eval/evaluator.py:130-170``: entropia per token con un forward
-  del modello (``calculate_entropy``), spostata di una posizione (``[0] + entropy[:-1]``),
-  poi ``SweetDetector.detect`` con ``prefix_len`` = lunghezza del contesto.
+- **detect**: the steps of ``lm_eval/evaluator.py:130-170``: per-token entropy with a forward
+  pass of the model (``calculate_entropy``), shifted by one position (``[0] + entropy[:-1]``),
+  then ``SweetDetector.detect`` with ``prefix_len`` = length of the context.
 
-Contesto della rilevazione (SPEC §9.1): gli id del prompt chat (``item.prompt_messages``,
-gli stessi della generazione), oppure ``item.context_prompt`` come testo, oppure vuoto (D3).
-Il codice valutato è quello estratto (D4).
+Context of the detection (SPEC §9.1): the ids of the chat prompt (``item.prompt_messages``, the
+same as in generation), or ``item.context_prompt`` as text, or empty (D3). The code scored is
+the extracted one (D4).
 """
 
 from __future__ import annotations
@@ -37,7 +37,17 @@ from bench_shims._common.runner import main
 
 
 def calculate_entropy(model: Any, tokenized_text: Any) -> List[float]:
-    """Copia di ``lm_eval/utils.py::calculate_entropy`` (il modulo non si importa: vedi sopra)."""
+    """Computes the per-token entropy; copy of ``lm_eval/utils.py::calculate_entropy``.
+
+    The original module is not imported (see the module docstring).
+
+    Args:
+        model: Language model.
+        tokenized_text: Token ids of the text (one dimension).
+
+    Returns:
+        The entropy of the next-token distribution at each position.
+    """
     import torch
 
     with torch.no_grad():
@@ -48,11 +58,28 @@ def calculate_entropy(model: Any, tokenized_text: Any) -> List[float]:
 
 
 class SweetShim(ShimBase):
-    """Inserimento e rilevazione con l'implementazione ufficiale di SWEET."""
+    """Embedding and detection with the official implementation of SWEET.
+
+    Attributes:
+        method: Name of the method (``sweet``).
+        request: Request of the worker.
+        hp: Hyperparameters of the request.
+        device: Device of the model.
+        tokenizer: Tokenizer of the generator.
+        model: Generator; it is loaded for detection too, because the entropy needs a forward
+            pass (audit §2).
+        vocab: Token ids of the vocabulary of the tokenizer.
+        generation_config: Generation configuration (embed only; ``None`` for detect).
+    """
 
     method = "sweet"
 
     def setup(self, request: WorkerRequest) -> None:
+        """Loads the tokenizer, the model and, for embed, the generation configuration.
+
+        Args:
+            request: Request of the worker.
+        """
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         self.request = request
@@ -61,7 +88,6 @@ class SweetShim(ShimBase):
         self.tokenizer = AutoTokenizer.from_pretrained(
             request.tokenizer_path, local_files_only=True
         )
-        # Il modello serve anche in rilevazione: l'entropia richiede un forward (audit §2).
         self.model = AutoModelForCausalLM.from_pretrained(
             request.model_path, torch_dtype=torch_dtype(request.decoding), local_files_only=True
         ).to(self.device)
@@ -75,6 +101,12 @@ class SweetShim(ShimBase):
         self._logged_config = False
 
     def _common(self) -> Dict[str, Any]:
+        """Returns the arguments shared by the logits processor and the detector.
+
+        Returns:
+            Vocabulary, gamma, delta, seeding scheme, key, green-token selection and entropy
+            threshold.
+        """
         return {
             "vocab": self.vocab,
             "gamma": float(self.hp["gamma"]),
@@ -86,13 +118,23 @@ class SweetShim(ShimBase):
         }
 
     def processor(self) -> Any:
-        """``SweetLogitsProcessor`` nuovo (il generatore casuale si crea alla prima chiamata)."""
+        """Builds a new ``SweetLogitsProcessor``.
+
+        Its random generator is created at the first call.
+
+        Returns:
+            The logits processor.
+        """
         from sweet import SweetLogitsProcessor
 
         return SweetLogitsProcessor(**self._common())
 
     def detector(self) -> Any:
-        """``SweetDetector`` come in ``lm_eval/evaluator.py:247-251`` (chiave del framework)."""
+        """Builds a ``SweetDetector`` as in ``lm_eval/evaluator.py:247-251`` (framework key).
+
+        Returns:
+            The detector.
+        """
         from sweet import SweetDetector
 
         return SweetDetector(
@@ -100,6 +142,17 @@ class SweetShim(ShimBase):
         )
 
     def embed(self, item: WorkerItem) -> List[WorkerResult]:
+        """Generates ``n`` watermarked samples for a prompt.
+
+        The first result of the first item of the worker also records the effective
+        generation configuration.
+
+        Args:
+            item: Item with the prompt.
+
+        Returns:
+            ``n`` results with the raw outputs.
+        """
         import torch
         from transformers import LogitsProcessorList
 
@@ -126,7 +179,15 @@ class SweetShim(ShimBase):
         ]
 
     def context_ids(self, item: WorkerItem) -> List[int]:
-        """Id del contesto: prompt chat (come in generazione), testo libero o vuoto (D3)."""
+        """Returns the ids of the detection context (D3).
+
+        Args:
+            item: Item to score.
+
+        Returns:
+            The ids of the chat prompt (as in generation), else of ``context_prompt`` as text,
+            else an empty list.
+        """
         if item.prompt_messages:
             return list(
                 self.tokenizer.apply_chat_template(item.prompt_messages, add_generation_prompt=True)
@@ -136,6 +197,20 @@ class SweetShim(ShimBase):
         return []
 
     def detect(self, item: WorkerItem) -> WorkerResult:
+        """Scores a code with the SWEET detector.
+
+        The entropy is shifted as in ``evaluator.py``: ``entropy[i]`` is the entropy that
+        generated token ``i``. The result is ``FAILED`` when the code has no tokens, when the
+        detector finds no generated tokens to score, or when no token is above the entropy
+        threshold (the repository then returns -100, audit §10; the raw z-score is kept in
+        ``extra``).
+
+        Args:
+            item: Item with the code and its context.
+
+        Returns:
+            The result, with the z-score as score.
+        """
         import torch
 
         prefix = self.context_ids(item)
@@ -149,7 +224,7 @@ class SweetShim(ShimBase):
         entropy = calculate_entropy(self.model, tokenized_text.to(self.device))
         entropy = [0] + entropy[
             :-1
-        ]  # come evaluator.py: entropy[i] = entropia che ha generato il token i
+        ]
         result = self.detector().detect(
             tokenized_text=tokenized_text, tokenized_prefix=tokenized_prefix, entropy=entropy
         )
@@ -165,7 +240,6 @@ class SweetShim(ShimBase):
             )
         z = float(result["z_score"])
         if result.get("num_tokens_scored") == 0:
-            # Nessun token sopra la soglia di entropia: il repository restituisce -100 (audit §10).
             extra["z_score_raw"] = z
             return self.result(
                 item, DetectStatus.FAILED, error="no token above the entropy threshold", extra=extra

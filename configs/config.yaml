@@ -27,6 +27,14 @@ defaults:
   # `methods` di default (lì restano i cinque, per non cambiare i lanci di Simone).
   - method@methods_catalog.mcss: mcss
   - method@methods_catalog.multimark: multimark
+  # P8 (ADR-020): MultiMark con messaggi di 4–24 bit, un metodo per lunghezza (copia separata
+  # build/patched/multimark_p8). Solo nel catalogo: `methods` di default non cambia.
+  - method@methods_catalog.multimark_m4: multimark_m4
+  - method@methods_catalog.multimark_m8: multimark_m8
+  - method@methods_catalog.multimark_m12: multimark_m12
+  - method@methods_catalog.multimark_m16: multimark_m16
+  - method@methods_catalog.multimark_m20: multimark_m20
+  - method@methods_catalog.multimark_m24: multimark_m24
   - dataset@datasets.humanevalplus: humanevalplus
   - dataset@datasets.mbppplus: mbppplus
   - dataset@datasets.mbpp_original: mbpp_original

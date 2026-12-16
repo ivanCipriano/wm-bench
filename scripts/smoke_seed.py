@@ -1,24 +1,31 @@
-"""Preparazione della cartella dello smoke test (fase 2 della chiusura, M13_M14_plan.md).
+"""Preparation of the folder of the smoke test (phase 2 of the closing, M13_M14_plan.md).
 
-Uso (con bench-core, nodo di login, nessun job; pochi minuti):
-    python scripts/smoke_seed.py            # crea $WMB/smoke/artifacts (si ferma se esiste già)
+Usage (with bench-core, login node, no job; a few minutes):
+    python scripts/smoke_seed.py            # creates $WMB/smoke/artifacts (stops if it exists)
 
-Scrive **solo** sotto ``$WMB/smoke`` (``WMB_WRITE_ROOT``; ogni copia controlla la destinazione) e
-legge gli artefatti veri senza modificarli. Nessun dato di **test** entra nello smoke test
-(condizione dell'utente del 30 ottobre 2026 per il congelamento finto di SWEET):
+It writes **only** under ``$WMB/smoke`` (``WMB_WRITE_ROOT``; each copy checks the destination) and
+reads the real artifacts without changing them. No **test** data enter the smoke test (condition
+of the user of 30 October 2026 for the fake freeze of SWEET):
 
-- L1 e L2: per dataset e linguaggio due problemi di **sviluppo**, uno resta ``dev`` e l'altro è
-  rietichettato ``test`` (in L2 di preferenza un programma con almeno 2 funzioni, per T2.4k), con i
-  loro negativi nativi; tre negativi di integrazione per parte (quelli di test presi da sviluppo);
-- L3 (solo test nel benchmark): problemi costruiti da fonti fuori dal test: una classe di ClassEval
-  **esclusa** (oracle di MCGMark, D21), una funzione di CodeSearchNet **validation** per linguaggio,
-  una funzione C++ del bucket ``dev`` di The Stack; i negativi sono le loro canoniche;
-- copie identiche (stesso sha256) di: ground truth di EvalPlus, raccolte degli attacchi, liste di
-  frequenza di PromptMark, congelamenti e soglie L1+L2 dei metodi congelati;
-- **congelamento finto di SWEET**: scelta e soglie definitive su L1+L2 della M9 copiate, record
-  ``freeze/sweet.json`` scritto solo nello smoke test (estensione D31 non compresa).
+- L1 and L2: per dataset and language two **development** problems, one stays ``dev`` and the
+  other is relabelled ``test`` (in L2 preferably a program with at least 2 functions, for T2.4k),
+  with their native negatives; three integration negatives per split (the test ones taken from
+  development);
+- L3 (only test in the benchmark): problems built from sources outside the test: an **excluded**
+  ClassEval class (MCGMark oracle, D21), a CodeSearchNet **validation** function per language, a
+  C++ function of the ``dev`` bucket of The Stack; the negatives are their canonical solutions;
+- identical copies (same sha256) of: EvalPlus ground truth, attack pools, PromptMark frequency
+  lists, freezes and L1+L2 thresholds of the frozen methods;
+- **fake freeze of SWEET**: final selection and thresholds on L1+L2 of M9 copied, record
+  ``freeze/sweet.json`` written only in the smoke test (D31 extension not included).
 
-Le baseline non si copiano: le generano i passi ``base/*`` delle catene nello smoke test.
+The baselines are not copied: the ``base/*`` steps of the chains generate them in the smoke test.
+
+Attributes:
+    MODELS: Models of the benchmark.
+    FROZEN: Methods already frozen in the real store.
+    ALL_LANGS: Languages of the benchmark.
+    SWEET_LANGS: Languages of SWEET, as strings.
 """
 
 from __future__ import annotations
@@ -72,17 +79,49 @@ SWEET_LANGS = [str(x) for x in ALL_LANGS]
 
 
 class Seeder:
+    """Copies and reduces the real artifacts into the smoke store.
+
+    Attributes:
+        real: Store of the real artifacts (read only).
+        smoke: Store of the smoke test.
+        root: Folder outside which nothing is written.
+        parsers: Parser service.
+        log: Lines of the final report.
+    """
+
     def __init__(self, real: ArtifactStore, smoke: ArtifactStore, root: Path) -> None:
+        """Initializes the seeder.
+
+        Args:
+            real: Store of the real artifacts.
+            smoke: Store of the smoke test.
+            root: Folder outside which nothing is written.
+        """
         self.real, self.smoke, self.root = real, smoke, root.resolve()
         self.parsers = default_parsers()
         self.log: list[str] = []
 
     def _guard(self, path: Path) -> None:
+        """Stops the program if a path is outside the root.
+
+        Args:
+            path: Destination to check.
+
+        Raises:
+            SystemExit: If the path is outside ``root``.
+        """
         if not path.resolve().is_relative_to(self.root):
             raise SystemExit(f"refusing to write {path}: outside {self.root}")
 
     def copy(self, ref: ArtifactRef) -> bool:
-        """Copia identica di dati e manifest (stesso sha256)."""
+        """Copies data and manifest of an artifact unchanged (same sha256).
+
+        Args:
+            ref: Reference of the artifact.
+
+        Returns:
+            True if copied, False if missing in the real store.
+        """
         if not self.real.exists(ref):
             self.log.append(f"missing in the real store: {ref.path}")
             return False
@@ -97,7 +136,14 @@ class Seeder:
         return True
 
     def write(self, ref: ArtifactRef, table: pd.DataFrame, origin: ArtifactRef | None) -> None:
-        """Tabella ridotta con il manifest dell'originale (``extra.smoke_seed``)."""
+        """Writes a reduced table with the manifest of the original (``extra.smoke_seed``).
+
+        Args:
+            ref: Reference of the table in the smoke store.
+            table: Reduced table.
+            origin: Real artifact whose manifest is reused, or ``None`` for that of the L1
+                Python problems.
+        """
         self._guard(self.smoke.path_of(ref))
         manifest = self.real.read_manifest(origin) if origin is not None else None
         if manifest is None:
@@ -115,15 +161,23 @@ class Seeder:
         self.smoke.write_table(ref, table.reset_index(drop=True), manifest)
         self.log.append(f"wrote {ref.path} ({len(table)} rows)")
 
-    # ----------------------------------------------------------------- L1 e L2
     def level(self, level: str, lang: Language) -> None:
+        """Writes the reduced problems, native negatives and integration negatives of a level.
+
+        In L2 the programs with at least ``MIN_FUNCTIONS`` functions come first (for T2.4k). The
+        L1 test integration negatives are taken from development.
+
+        Args:
+            level: ``L1`` or ``L2``.
+            lang: Language.
+        """
         ref = problems_ref(lang, level)
         problems = self.real.read_table(ref)
         dev = problems[problems["split"] == "dev"].sort_values("problem_key")
         chosen: dict[str, str] = {}
         for _, group in dev.groupby("dataset"):
             keys = list(group["problem_key"])
-            if level == "L2":  # di preferenza un programma con almeno 2 funzioni (T2.4k)
+            if level == "L2":
                 multi = [
                     k
                     for k, code in zip(
@@ -150,7 +204,7 @@ class Seeder:
                     part == "dev" or self.real.exists(iref)
                 ):
                     rows = self.real.read_table(integration_ref(lang, "dev")).head(3).copy()
-                    rows["split"] = part  # quelli di test presi dallo sviluppo
+                    rows["split"] = part
                     self.write(iref, rows, integration_ref(lang, "dev"))
         else:
             pref = pooled_integration_ref(lang)
@@ -158,13 +212,28 @@ class Seeder:
                 self.write(pref, self.real.read_table(pref).head(3), pref)
 
     def functions(self, code: str, lang: Language) -> int:
+        """Counts the outermost functions of a code.
+
+        Args:
+            code: Source code.
+            lang: Language.
+
+        Returns:
+            The number of functions.
+        """
         return len(outermost_functions(self.parsers.parse(code, lang).root_node, lang))
 
-    # ----------------------------------------------------------------- L3
     def level3(self, cfg: Any) -> None:
+        """Builds the L3 problems from sources outside the test; writes them with their negatives.
+
+        The ClassEval class is the first excluded one (oracle class, outside the benchmark).
+
+        Args:
+            cfg: Configuration of the experiment.
+        """
         problems: dict[Language, list[Problem]] = {lang: [] for lang in ALL_LANGS}
         loader = ClassEvalLoader(cfg.datasets["classeval"])
-        excluded = sorted(loader.excluded)[0]  # classe dell'oracle, fuori dal benchmark
+        excluded = sorted(loader.excluded)[0]
         row = next(r for r in loader.all_rows if classeval_key(r["task_id"]) == excluded)
         problems[Language.PYTHON].append(
             Problem(
@@ -246,8 +315,8 @@ class Seeder:
             )
             self.write(native_ref(lang, "L3"), df, native_ref(lang, "L3"))
 
-    # ----------------------------------------------------------------- riferimenti e SWEET
     def references(self) -> None:
+        """Copies the reference artifacts and the freezes and L1+L2 thresholds of frozen methods."""
         self.copy(groundtruth_ref())
         self.copy(promptmark_freq_ref("python"))
         for lang in ALL_LANGS:
@@ -267,6 +336,7 @@ class Seeder:
                     )
 
     def fake_sweet_freeze(self) -> None:
+        """Copies the M9 selections and thresholds of SWEET and writes a fake freeze record."""
         cells = []
         for model in MODELS:
             for lang in SWEET_LANGS:
@@ -311,12 +381,25 @@ class Seeder:
 
 
 def _cand(p: Problem) -> Any:
+    """Wraps the canonical solution of a problem in a ``Candidate``.
+
+    Args:
+        p: Problem.
+
+    Returns:
+        The candidate.
+    """
     from bench.data.sources import Candidate
 
     return Candidate(p.problem_key, p.canonical_solution or "", 1, "")
 
 
 def main() -> int:
+    """Seeds the smoke folder and prints the log.
+
+    Returns:
+        0 on success, 1 if the smoke folder already exists.
+    """
     cfg = load_experiment(["paths=cluster", "stage=selftest"])
     root = Path(cfg.paths.wmb) / "smoke"
     artifacts = root / "artifacts"

@@ -1,12 +1,19 @@
-"""Fase ``generate_baseline`` (SPEC §10.5, §15.2; ADR-006).
+"""Stage ``generate_baseline`` (SPEC §10.5, §15.2; ADR-006).
 
-Una cella = (modello, livello, linguaggio, parte). Output:
-``baseline/<modello>/<livello>_<linguaggio>_<parte>.parquet`` con N = 6 campioni per problema.
+One cell = (model, level, language, split). Output:
+``baseline/<model>/<level>_<language>_<split>.parquet`` with N = 6 samples per problem.
 
-**Ripresa obbligatoria** (cluster_info §1): dopo ogni problema i campioni vanno in un file
-parziale JSONL (``baseline/<modello>/_partial/<cella>.jsonl``) con ``fsync``. Un job
-interrotto (timeout SLURM) si rilancia e riparte dai problemi mancanti. Il file parziale
-inizia con un'impronta della configurazione: se la configurazione cambia, si riparte da zero.
+**Mandatory resumption** (cluster_info §1): after each problem the samples go to a partial
+JSONL file (``baseline/<model>/_partial/<cell>.jsonl``) with ``fsync``. An interrupted job
+(SLURM timeout) is relaunched and restarts from the missing problems. The partial file starts
+with a fingerprint of the configuration: if the configuration changes, it starts over.
+
+Attributes:
+    logger: Logger of the module.
+    BackendFactory: Factory of the generation backend.
+    BACKEND_FACTORY: Backend factory in use; replaceable in the tests (no GPU).
+    DATASET_DECODING: Datasets with their own decoding (outside L1): ClassEval with 2,048 new
+        tokens (D40).
 """
 
 from __future__ import annotations
@@ -37,23 +44,22 @@ from bench.store.refs import ArtifactRef
 
 logger = logging.getLogger(__name__)
 
-# Fabbrica del backend: sostituibile nei test (nessuna GPU).
 BackendFactory = Callable[[ModelSpec, DecodingConfig], TextGenerator]
 BACKEND_FACTORY: BackendFactory = HFTextGenerator
 
 
 def problems_ref(level: str, language: str) -> ArtifactRef:
-    """Problemi di un livello e linguaggio (prodotti da ``prepare_data``)."""
+    """Returns the reference of the problems of a level and language (from ``prepare_data``)."""
     return ArtifactRef.of("problems", f"data/problems/{level}_{language}.parquet")
 
 
 def baseline_ref(model_id: str, level: str, language: str, split: str) -> ArtifactRef:
-    """Campioni della baseline di una cella."""
+    """Returns the reference of the baseline samples of a cell."""
     return ArtifactRef.of("baseline", f"baseline/{model_id}/{level}_{language}_{split}.parquet")
 
 
 def release_backend() -> None:
-    """Libera la memoria della GPU fra due backend della stessa cella (nessun effetto senza)."""
+    """Frees the GPU memory between two backends of the same cell (no effect without GPU)."""
     gc.collect()
     try:
         import torch
@@ -63,17 +69,24 @@ def release_backend() -> None:
         torch.cuda.empty_cache()
 
 
-# Dataset con un decoding proprio (fuori da L1): ClassEval con 2.048 token nuovi (D40).
 DATASET_DECODING: dict[str, str] = {"classeval": "classeval"}
 
 
 def decoding_for(cfg: ExperimentConfig, level: str, dataset: str | None = None) -> DecodingConfig:
-    """Decoding del livello: ``level1`` per L1, ``level234`` per gli altri (SPEC §2.1).
+    """Returns the decoding of a level: ``level1`` for L1, ``level234`` otherwise (SPEC §2.1).
 
-    Con ``dataset``, i dataset di ``DATASET_DECODING`` hanno il loro (D40: ClassEval).
+    With ``dataset``, the datasets of ``DATASET_DECODING`` have their own (D40: ClassEval).
+
+    Args:
+        cfg: Validated configuration.
+        level: Level.
+        dataset: Dataset of the problem, if any.
+
+    Returns:
+        The decoding.
 
     Raises:
-        ConfigError: se il decoding del dataset non è configurato.
+        ConfigError: If the decoding of the dataset is not configured.
     """
     if Level(level) is not Level.L1 and dataset in DATASET_DECODING:
         key = DATASET_DECODING[str(dataset)]
@@ -86,7 +99,16 @@ def decoding_for(cfg: ExperimentConfig, level: str, dataset: str | None = None) 
 def decoding_overrides(
     cfg: ExperimentConfig, level: str, problems: Sequence[Problem]
 ) -> dict[str, DecodingConfig]:
-    """Dataset dei problemi con un decoding diverso da quello del livello (D40)."""
+    """Returns the datasets of the problems with a decoding other than the level's (D40).
+
+    Args:
+        cfg: Validated configuration.
+        level: Level.
+        problems: Problems.
+
+    Returns:
+        Dataset → decoding, sorted by dataset.
+    """
     default = decoding_for(cfg, level)
     found = {p.dataset: decoding_for(cfg, level, p.dataset) for p in problems}
     return {d: dec for d, dec in sorted(found.items()) if dec != default}
@@ -94,7 +116,11 @@ def decoding_overrides(
 
 @STAGES.register("generate_baseline")
 class GenerateBaselineStage(Stage):
-    """Baseline senza watermark, 6 campioni per problema."""
+    """Baseline without watermark, 6 samples per problem.
+
+    Attributes:
+        config: Validated configuration, if given.
+    """
 
     name: ClassVar[str] = "generate_baseline"
     resources: ClassVar[ResourceClass] = ResourceClass.GPU_NVIDIA
@@ -102,19 +128,35 @@ class GenerateBaselineStage(Stage):
     cell_axes: ClassVar[tuple[str, ...]] = ("model_id", "level", "language", "split")
 
     def __init__(self, config: ExperimentConfig | None = None) -> None:
+        """Initializes the stage.
+
+        Args:
+            config: Validated configuration; required by ``run``.
+        """
         self.config = config
 
     @classmethod
     def create(cls, config: ExperimentConfig) -> Stage:
+        """Creates the stage with the configuration."""
         return cls(config)
 
     def _cfg(self) -> ExperimentConfig:
+        """Returns the configuration.
+
+        Raises:
+            ConfigError: If the stage has no configuration.
+        """
         if self.config is None:
             raise ConfigError("generate_baseline needs the experiment configuration")
         return self.config
 
     @staticmethod
     def _require(cell: Cell) -> tuple[str, str, str, str]:
+        """Returns model, level, language and split of the cell.
+
+        Raises:
+            ConfigError: If one of them is missing.
+        """
         if not (cell.model_id and cell.level and cell.language and cell.split):
             raise ConfigError(
                 f"generate_baseline needs model_id, level, language, split: {cell.key()}"
@@ -122,14 +164,26 @@ class GenerateBaselineStage(Stage):
         return cell.model_id, cell.level, cell.language, cell.split
 
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the problems of the level and language of the cell."""
         _, level, language, _ = self._require(cell)
         return [problems_ref(level, language)]
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the baseline samples of the cell."""
         return [baseline_ref(*self._require(cell))]
 
-    # ------------------------------------------------------------------ esecuzione
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Generates the missing problems of the cell, resuming from the partial file.
+
+        The fingerprint includes the decoding by dataset only with datasets that have their own
+        decoding (D40), so the fingerprints of L1/L2 do not change. There is one backend per
+        decoding (D40: ClassEval with 2,048 tokens in the L3 Python cell); the model of the
+        previous group leaves the GPU before the next one is loaded.
+
+        Args:
+            cell: Cell.
+            ctx: Stage context.
+        """
         cfg = self._cfg()
         model_id, level, language, split = self._require(cell)
         model = cfg.models_catalog[model_id]
@@ -149,7 +203,6 @@ class GenerateBaselineStage(Stage):
                 "decoding": decoding.model_dump(mode="json"),
                 "prompts": prompts.prompt_hashes(),
                 "global_seed": cfg.global_seed,
-                # solo con dataset dal decoding proprio (D40): le impronte di L1/L2 non cambiano
                 **({"decoding_by_dataset": by_dataset} if by_dataset else {}),
             }
         )
@@ -170,13 +223,12 @@ class GenerateBaselineStage(Stage):
             len(todo),
         )
 
-        # Un backend per decoding (D40: ClassEval con 2.048 token nella cella L3 Python).
         groups: dict[str | None, list[Problem]] = {}
         for problem in todo:
             groups.setdefault(problem.dataset if problem.dataset in overrides else None, [])
             groups[problem.dataset if problem.dataset in overrides else None].append(problem)
         for dataset, group in sorted(groups.items(), key=lambda kv: kv[0] or ""):
-            release_backend()  # il modello del gruppo precedente esce dalla GPU
+            release_backend()
             group_decoding = decoding if dataset is None else overrides[dataset]
             backend = BACKEND_FACTORY(model, group_decoding)
             generator = HFBaselineGenerator(
@@ -202,9 +254,16 @@ class GenerateBaselineStage(Stage):
     def _load_partial(
         path: Path, fingerprint: str
     ) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
-        """Problemi già generati e ultima diagnostica del backend.
+        """Loads the problems already generated and the last diagnostics of the backend.
 
-        Crea il file con l'impronta se manca o se l'impronta non coincide.
+        It creates the file with the fingerprint if it is missing or the fingerprint differs.
+
+        Args:
+            path: Partial file.
+            fingerprint: Fingerprint of the configuration.
+
+        Returns:
+            The records by problem key and the last backend info.
         """
         done: dict[str, dict[str, Any]] = {}
         info: dict[str, Any] = {}
@@ -235,6 +294,19 @@ class GenerateBaselineStage(Stage):
         partial: Path,
         decoding_by_dataset: dict[str, Any] | None = None,
     ) -> None:
+        """Writes the baseline table with its manifest and removes the partial file.
+
+        Args:
+            ctx: Stage context.
+            cell: Cell.
+            problems: Problems of the cell.
+            done: Records by problem key.
+            decoding: Decoding of the level.
+            prompts: Prompt builder.
+            info: Diagnostics of the backend.
+            partial: Partial file.
+            decoding_by_dataset: Decoding of the datasets that have their own, if any.
+        """
         samples = [
             CodeSample.model_validate(s) for p in problems for s in done[p.problem_key]["samples"]
         ]

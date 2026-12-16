@@ -1,19 +1,25 @@
-"""Lunghezza in token delle risposte di ClassEval (diagnosi del troncamento del pilota, M13).
+"""Length in tokens of the ClassEval answers (diagnosis of the truncation in the pilot, M13).
 
-Uso (bench-core, nodo di login, nessun job; solo i tokenizer, niente GPU):
+Usage (bench-core, login node, no job; only the tokenizers, no GPU):
     python scripts/diag_classeval_length.py | tee docs/milestone_logs/M13_classeval_length.txt
-    (file nuovo: non riscrivere un log già committato; se esiste, usare un altro nome)
+    (new file: do not overwrite a log already committed; if it exists, use another name)
 
-Per ciascun modello e per le 94 classi di L3, con il tokenizer del modello:
+For each model and for the 94 L3 classes, with the tokenizer of the model:
 
-- ``skeleton``: token dello scheletro (docstring comprese), cioè quanto costa ripeterlo;
-- ``solution``: token della canonica (solo codice, senza docstring);
-- ``full``: token della risposta ideale con le docstring, stimata come scheletro + righe della
-  canonica che non sono già nello scheletro, dentro il blocco recintato;
+- ``skeleton``: tokens of the skeleton (docstrings included), that is, the cost of repeating it;
+- ``solution``: tokens of the canonical solution (code only, without docstrings);
+- ``full``: tokens of the ideal answer with the docstrings, estimated as skeleton + lines of the
+  canonical solution that are not already in the skeleton, inside the fenced block;
 
-e quante classi superano 1.024, 1.536 e 2.048 token. Poi, dal pilota
-(``$WMB/tmp/classeval_pilot/generate.json``), per i campioni non troncati quanti ripetono le
-docstring dello scheletro e, per i troncati, la fine dell'output (ripetizioni o classe lunga).
+and how many classes exceed 1,024, 1,536 and 2,048 tokens. Then, from the pilot
+(``$WMB/tmp/classeval_pilot/generate.json``), for the samples not truncated, how many repeat the
+docstrings of the skeleton and, for the truncated ones, the end of the output (repetitions or a
+long class).
+
+Attributes:
+    MODELS: Models of the diagnosis.
+    LIMITS: Token limits counted.
+    TAIL_CHARS: Characters printed from the end of a truncated output.
 """
 
 from __future__ import annotations
@@ -33,13 +39,26 @@ TAIL_CHARS = 300
 
 
 def full_answer(skeleton: str, solution: str) -> str:
-    """Risposta ideale: scheletro + righe della canonica non già presenti nello scheletro."""
+    """Builds the ideal answer: skeleton + lines of the canonical solution not in the skeleton.
+
+    Args:
+        skeleton: Skeleton of the class, with its docstrings.
+        solution: Canonical solution.
+
+    Returns:
+        The answer in a fenced Python block.
+    """
     present = {line.strip() for line in skeleton.split("\n") if line.strip()}
     extra = [line for line in solution.split("\n") if line.strip() and line.strip() not in present]
     return "```python\n" + skeleton.rstrip() + "\n" + "\n".join(extra) + "\n```"
 
 
 def main() -> int:
+    """Prints the token lengths of each model, then the analysis of the pilot if present.
+
+    Returns:
+        Always 0.
+    """
     from transformers import AutoTokenizer
 
     cfg = load_experiment(["paths=cluster", "stage=generate_baseline"])
@@ -50,6 +69,7 @@ def main() -> int:
         tok = AutoTokenizer.from_pretrained(str(spec.tokenizer_path), local_files_only=True)
 
         def n(text: str, tok: Any = tok) -> int:
+            """Counts the tokens of a text, without special tokens."""
             return len(tok(text, add_special_tokens=False)["input_ids"])
 
         rows = [

@@ -1,15 +1,21 @@
-"""Stato dello sweep dell'HPO di un metodo (Milestone 8 e 9): celle complete per passo.
+"""State of the HPO sweep of a method (Milestones 8 and 9): complete cells per step.
 
-Uso (con bench-core, nodo di login, nessun job):
+Usage (with bench-core, on the login node, no job):
     python scripts/check_hpo.py METHOD [--level L1|L2] [--missing]
 
-Per ogni passo (gemella di MCGMark e traiettorie di PromptMark su L2, watermark, execute, detect,
-calibrate, tune) conta gli artefatti **completi** (manifest con ``status: complete``), una cella per
-configurazione della griglia, modello e linguaggio. Con ``--level L2`` (``submit_hpo_l2.sh``):
-passi su L2 dev, ``detect`` con l'integrazione combinata L1+L2 e ``calibrate``/``tune``
-**definitivi** su L1+L2. Un job sparito da ``squeue`` ha davvero finito solo se il suo
-passo risulta ``COMPLETE`` qui; altrimenti si rilancia lo stesso comando (riprende dalle celle
-fatte). ``--missing`` elenca le celle mancanti.
+For each step (MCGMark twin and PromptMark trajectories on L2, watermark, execute, detect,
+calibrate, tune) it counts the **complete** artifacts (manifest with ``status: complete``), one
+cell per grid configuration, model and language. With ``--level L2`` (``submit_hpo_l2.sh``): steps
+on L2 dev, ``detect`` with the pooled L1+L2 integration, and **final** ``calibrate``/``tune`` on
+L1+L2. A job gone from ``squeue`` has really finished only if its step is ``COMPLETE`` here;
+otherwise the same command is launched again (it resumes from the cells done). ``--missing`` lists
+the missing cells.
+
+Attributes:
+    MODELS: Models of the sweep.
+    LANGS: Languages of each method.
+    SUBJECTS: Detection subjects of every method.
+    SHOW: Maximum number of missing cells listed.
 """
 
 from __future__ import annotations
@@ -38,10 +44,21 @@ LANGS = {
     "acw": ["python"],
 }
 SUBJECTS = ("positives", "neg_human", "neg_llm")
-SHOW = 50  # celle mancanti elencate al massimo
+SHOW = 50
 
 
 def main() -> int:
+    """Prints, for each step of the sweep, how many cells are complete.
+
+    The thresholds and the selection are provisional (L1 only) or final (L1+L2, with the L2
+    steps). The steps are listed in the order in which they are launched, so the first
+    ``INCOMPLETE`` one is the next to launch; steps that the method does not have (twin,
+    trajectories) are not shown. The twin is executed in the ``execute`` step, and the
+    ``local`` points (D31) count only in their cells.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("method", choices=sorted(LANGS))
     parser.add_argument("--level", default="L1", choices=["L1", "L2"])
@@ -55,7 +72,6 @@ def main() -> int:
     candidates = [adapter.config_hash(p.hparams) for p in grid.candidates()]
     n_local = sum(p.cells is not None for p in grid.candidates())
     trajectories = [adapter.config_hash(p.hparams) for p in grid.trajectories()]
-    # Soglie e scelta: provvisorie (solo L1) o definitive (L1+L2, con i passi di L2).
     levels = ["L1", "L2"] if level == "L2" else ["L1"]
     twin = bool(getattr(adapter, "twin_baseline", False))
     subjects = [*SUBJECTS, *(["neg_llm_twin"] if twin else [])]
@@ -63,7 +79,6 @@ def main() -> int:
         subjects.append("neg_integration")
     default_hash = adapter.config_hash(adapter.default_hparams())
 
-    # Passi nell'ordine in cui si lanciano (il primo INCOMPLETE è il prossimo da lanciare).
     order = ("twin", "trajectories", "watermark", "execute", "detect", "calibrate", "tune")
     steps: dict[str, list[tuple[str, Any]]] = {step: [] for step in order}
     for model in MODELS:
@@ -73,13 +88,12 @@ def main() -> int:
                 ref = baseline_twin_ref(method, model, default_hash, level, lang, split)
                 steps.setdefault("twin", []).append((f"{model} {lang}", ref))
                 twin_cell = replace(base, source="baseline_twin")
-                steps["execute"].append(  # la gemella si esegue nel passo execute
+                steps["execute"].append(
                     (f"{model} {lang} twin", execution_ref(twin_cell, default_hash))
                 )
             for h in trajectories:
                 ref = watermarked_ref(method, model, h, level, lang, split)
                 steps.setdefault("trajectories", []).append((f"{model} {lang} {h}", ref))
-            # I punti di ``local`` (D31) contano solo nelle loro celle.
             for h in [adapter.config_hash(p.hparams) for p in grid.candidates(model, lang)]:
                 name = f"{model} {lang} {h}"
                 steps.setdefault("watermark", []).append(
@@ -105,7 +119,7 @@ def main() -> int:
     )
     for step, refs in steps.items():
         if not refs:
-            continue  # passo che il metodo non ha (gemella, traiettorie)
+            continue
         done = [name for name, ref in refs if store.exists(ref)]
         missing = [name for name, ref in refs if not store.exists(ref)]
         state = "COMPLETE" if not missing else "INCOMPLETE"

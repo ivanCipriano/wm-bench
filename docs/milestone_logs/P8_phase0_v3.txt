@@ -1,0 +1,227 @@
+# P8 phase 0 v3 (ADR-020), 2026-12-10T15:35:11+01:00, lnode01; HEAD 6289131 = origin/posthoc-multimark; code before P8 = b0ecb03; nothing submitted
+# supersedes v1 (area p8_message_length/phase0, logs/P8_phase0_6289131.txt.tmp, phase0/diag_golden: failed on the golden) and v2 (area p8_message_length/phase0_v2, logs/P8_phase0_v2_6289131.txt.tmp: interrupted by hand in section 2); both left as they are
+## 0. guards passed: branch posthoc-multimark, tracked files clean, no jobs, gitlink and checkout of third_party/multimark at b2b6c18
+   b0ecb03 ancestor of HEAD and parent of ed9a6be; commits b0ecb03..HEAD:
+     6289131 [P8] doctor: copia multimark_p8 non bloccante se P8 non è richiesto
+     49f4324 [P8] docs: ADR-020, voce P8 in deviations.md e modifiche_ramo.md
+     5eb4848 [P8] scripts: controllo a 24 bit e snapshot delle celle pianificate
+     5694685 [P8] freeze: ramo di P8 della fase freeze e scripts/p8_freeze.py
+     9b03f13 [P8] methods: multimark_m4 … multimark_m24, un metodo per lunghezza del messaggio
+     ed9a6be [P8] patches: copia multimark_p8 (b2b6c18 + 15 patch fino a 3ffc8ff)
+## 1. P6 copy before
+fingerprint    f204ef4b29b88f30a3a46967d9317469bd2eaecca7bdb37816546eb90d63de9b
+source_commit  b2b6c18ea5303ab134f84f11d8b1de1c2bb5ec5a
+patches.sha256 0 bytes
+## 2. planned cells with the code BEFORE P8 (b0ecb03, git archive in /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase0_v3/before_b0ecb03)
+   P8 methods in the extracted catalog: 0 (expected 0)
+     acw.patches.sha256
+     acw.source_commit
+     mcgmark.patches.sha256
+     mcgmark.source_commit
+     multimark.patches.sha256
+     multimark.source_commit
+     promptmark.patches.sha256
+     promptmark.source_commit
+     stone.patches.sha256
+     stone.source_commit
+     sweet.patches.sha256
+     sweet.source_commit
+srun: job 836054 queued and waiting for resources
+srun: job 836054 has been allocated resources
+default                      cells     887  stages with errors  0
+posthoc_dev                  cells     107  stages with errors  0
+posthoc_test                 cells     191  stages with errors  0
+method=acw                   cells     495  stages with errors  0
+method=mcgmark               cells     399  stages with errors  0
+method=mcss                  cells     135  stages with errors  9
+method=multimark             cells     135  stages with errors  9
+method=promptmark            cells     399  stages with errors  0
+method=stone                 cells     399  stages with errors  0
+method=sweet                 cells     399  stages with errors  0
+[OK] /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase0_v3/plan_before.json (bench /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase0_v3/before_b0ecb03/src/bench/__init__.py, repo /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase0_v3/before_b0ecb03)
+   bench /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase0_v3/before_b0ecb03/src/bench/__init__.py
+   repo  /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase0_v3/before_b0ecb03
+## 3. P8 copy: bash scripts/apply_patches.sh multimark_p8
+   build/patched/multimark_p8 exists (made by v1): rebuilt
+[apply_patches] multimark_p8: applied 0001-P3-pipeline-v1.3.14.patch
+[apply_patches] multimark_p8: applied 0002-docs-PIPELINE_metodo-v1.3.15-P4-P5-chiuse-configuraz.patch
+[apply_patches] multimark_p8: applied 0003-docs-PIPELINE_metodo-v1.3.16-decisioni-P6-congelamen.patch
+[apply_patches] multimark_p8: applied 0004-docs-PIPELINE_metodo-v1.3.17-esito-di-P6-test-comple.patch
+[apply_patches] multimark_p8: applied 0005-docs-PIPELINE_metodo-v1.3.18-P7-ridotta-a-cinque-pun.patch
+[apply_patches] multimark_p8: applied 0006-P7-cli-dimostratore-multimark.cli.demo-mark-verify-s.patch
+[apply_patches] multimark_p8: applied 0007-P7-cli-pagina-web-Streamlit-del-dimostratore-e-lettu.patch
+[apply_patches] multimark_p8: applied 0008-P7-cli-attacchi-dimostrativi-nella-pagina-web-determ.patch
+[apply_patches] multimark_p8: applied 0009-docs-PIPELINE_metodo-v1.3.19.patch
+[apply_patches] multimark_p8: applied 0010-P7-cli-demo-in-inglese.patch
+[apply_patches] multimark_p8: applied 0011-P8-test-valori-di-riferimento-prima-del-parametro-pa.patch
+[apply_patches] multimark_p8: applied 0012-P8-lib-numero-di-bit-di-controllo-libero-parity_bits.patch
+[apply_patches] multimark_p8: applied 0013-docs-P8-report-di-esempi-parity_bits-matrice-maxdist.patch
+[apply_patches] multimark_p8: applied 0014-P8-lib-codec_check.analyse-con-B-9.patch
+[apply_patches] multimark_p8: applied 0015-docs-P8-limite-di-analyse-corretto.patch
+[OK] multimark_p8 -> build/patched/multimark_p8 (b2b6c18ea5303ab134f84f11d8b1de1c2bb5ec5a, 15 patch(es))
+[OK] build/patched/multimark_p8 identical to patches/multimark_p8/tree_3ffc8ff.txt (86 files)
+## P6 copy after apply_patches.sh
+fingerprint    f204ef4b29b88f30a3a46967d9317469bd2eaecca7bdb37816546eb90d63de9b
+source_commit  b2b6c18ea5303ab134f84f11d8b1de1c2bb5ec5a
+patches.sha256 0 bytes
+## 4. library tests from build/patched/multimark_p8 with /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/miniforge3/envs/posthoc/bin/python
+   test_golden_embed_detect.py excluded from pytest; golden compared by /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase0_v3/golden_compare.py (sha256 3f597c418ac328e5)
+srun: job 836055 queued and waiting for resources
+srun: job 836055 has been allocated resources
+multimark 0.0.1 /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/build/patched/multimark_p8/multimark/__init__.py
+libcst - /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/miniforge3/envs/posthoc/lib/python3.11/site-packages/libcst/__init__.py
+numpy 1.26.4 /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/miniforge3/envs/posthoc/lib/python3.11/site-packages/numpy/__init__.py
+tree_sitter - /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/miniforge3/envs/posthoc/lib/python3.11/site-packages/tree_sitter/__init__.py
+pytest 9.1.1 /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/bench-core/lib/python3.11/site-packages/pytest/__init__.py
+hypothesis 6.168.3 /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/bench-core/lib/python3.11/site-packages/hypothesis/__init__.py
+python 3.11.18 /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/miniforge3/envs/posthoc/bin/python
+### parity_bits
+...........................                                              [100%]
+27 passed in 13.52s
+### golden with tolerance on the floats (rel_tol 1e-12, abs_tol 0), compute() and GOLDEN of the P8 copy
+multimark       /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/build/patched/multimark_p8/multimark/__init__.py
+golden          /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/build/patched/multimark_p8/tests/fixtures/golden_embed_detect.json
+cases           30 in the golden, 30 computed
+matrix digests  7 in the golden, 7 computed
+library_version excluded by compute() as in the test; keys left: golden 0, computed 0
+floats          268 compared, 1 different, max relative difference 1.365e-15 (rel_tol 1e-12, abs_tol 0), 0 beyond tolerance
+  within ["cases"]["mcss|codenet/p02911/python/s079035776"]["detect_original"]["score"]: golden 0.16272729749769965, computed 0.16272729749769987, relative difference 1.365e-15
+non-float differences 0
+other tests of the file: golden covers OK, FAILED and no_sites True; MATRICES ('random', 'dmin4') True
+result: GOLDEN MATCH (non-float values identical, floats within tolerance)
+### all library tests except the demo and test_golden_embed_detect.py
+........................................................................ [  8%]
+........................................................................ [ 17%]
+........................................................................ [ 25%]
+........................................................................ [ 34%]
+........................................................................ [ 43%]
+........................................................................ [ 51%]
+.........................................s.............................. [ 60%]
+........................................................................ [ 69%]
+........................................................................ [ 77%]
+........................................................................ [ 86%]
+........................................................................ [ 94%]
+..........................................                               [100%]
+=========================== short test summary info ============================
+SKIPPED [1] ../../mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/build/patched/multimark_p8/tests/test_names_neural.py:317: MULTIMARK_NEURAL_MODEL not set
+833 passed, 1 skipped in 119.43s (0:01:59)
+### demo tests (multimark/cli, Streamlit), reported apart: they do not change the exit code
+E         - APPLIED
+E         + UNCHANGED
+
+/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/build/patched/multimark_p8/tests/test_cli_demo_attacks.py:82: AssertionError
+___________________ test_t1_2_ruff_removes_the_unused_import ___________________
+
+    @needs_tools
+    def test_t1_2_ruff_removes_the_unused_import() -> None:
+        r = da.apply_attack("T1.2", EXAMPLE, {})
+>       assert "import math" not in r.code and "MAX_VALUE = 10" in r.code
+E       assert ('import math' not in '"""Esempio ...turn count\n'
+E         
+E         'import math' is contained here:
+E           """Esempio per gli attacchi."""
+E           import math
+E           
+E           MAX_VALUE = 10
+E           ...
+E         
+E         ...Full output truncated (21 lines hidden), use '-vv' to show)
+
+/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/build/patched/multimark_p8/tests/test_cli_demo_attacks.py:270: AssertionError
+=========================== short test summary info ============================
+SKIPPED [1] ../../mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/build/patched/multimark_p8/tests/test_cli_demo_web.py:17: could not import 'streamlit': No module named 'streamlit'
+2 failed, 81 passed, 1 skipped in 5.29s
+[OK] build/patched/multimark_p8 identical to patches/multimark_p8/tree_3ffc8ff.txt (86 files)
+## 5. wm-bench checks
+srun: job 836057 queued and waiting for resources
+srun: job 836057 has been allocated resources
+### ruff check (P8 files)
+All checks passed!
+### ruff format --check (P8 files)
+29 files already formatted
+### mypy (pyproject)
+Success: no issues found in 135 source files
+### P8 tests, none may be skipped
+...............................                                          [100%]
+31 passed in 89.86s (0:01:29)
+### pytest tests/unit (known pre-existing failure deselected: tests/unit/test_attack_tools.py::test_external_tools[T1.2-javascript-eslint])
+........................................................................ [  6%]
+........................................................................ [ 12%]
+........................................................................ [ 19%]
+........................................................................ [ 25%]
+........................................................................ [ 32%]
+....s................................................................... [ 38%]
+........................................................................ [ 45%]
+........................................................................ [ 51%]
+........................................................................ [ 58%]
+........................................................................ [ 64%]
+........................................................................ [ 71%]
+........................................................................ [ 77%]
+........................................................................ [ 84%]
+........................................................................ [ 90%]
+........................................................................ [ 97%]
+................................                                         [100%]
+=============================== warnings summary ===============================
+tests/unit/test_human_code_experiment.py::test_l3_only_classeval
+tests/unit/test_human_code_experiment.py::test_l3_only_classeval
+  /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/scripts/human_code_experiment.py:200: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+    order = table.assign(_i=table["sample_index"].fillna(0).astype(int))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] tests/unit/test_codenet_exclusions.py:41: L2 problems not prepared yet (Milestone 9)
+1111 passed, 1 skipped, 1 deselected, 2 warnings in 2395.72s (0:39:55)
+### known failure, reported only
+
+tests/unit/test_attack_tools.py:130: AssertionError
+=========================== short test summary info ============================
+FAILED tests/unit/test_attack_tools.py::test_external_tools[T1.2-javascript-eslint]
+1 failed in 21.26s
+## 6. planned cells with the code AFTER (6289131, repository)
+srun: job 836083 queued and waiting for resources
+srun: job 836083 has been allocated resources
+default                      cells     887  stages with errors  0
+posthoc_dev                  cells     107  stages with errors  0
+posthoc_test                 cells     191  stages with errors  0
+method=acw                   cells     495  stages with errors  0
+method=mcgmark               cells     399  stages with errors  0
+method=mcss                  cells     135  stages with errors  9
+method=multimark             cells     135  stages with errors  9
+method=promptmark            cells     399  stages with errors  0
+method=stone                 cells     399  stages with errors  0
+method=sweet                 cells     399  stages with errors  0
+[OK] /mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p8_message_length/phase0_v3/plan_after.json (bench /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/src/bench/__init__.py, repo /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench)
+   bench /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/src/bench/__init__.py
+   repo  /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench
+default                      cells     887  sha256 a08a716e32625a3b  IDENTICAL
+method=acw                   cells     495  sha256 1a3ab5d7419d97ce  IDENTICAL
+method=mcgmark               cells     399  sha256 d3e3be815dbfe958  IDENTICAL
+method=mcss                  cells     135  sha256 39b8d0726bc33a1a  IDENTICAL
+method=multimark             cells     135  sha256 1d3e986be723a88f  IDENTICAL
+method=promptmark            cells     399  sha256 0525468c5644fb96  IDENTICAL
+method=stone                 cells     399  sha256 e899f20b6ced3115  IDENTICAL
+method=sweet                 cells     399  sha256 fbe4c253919be02b  IDENTICAL
+posthoc_dev                  cells     107  sha256 0bee4ee3caf72e92  IDENTICAL
+posthoc_test                 cells     191  sha256 d0bb098ca1cb2945  IDENTICAL
+## result: planned cells of the existing methods IDENTICAL
+## 7. dry runs of P8 (watermark)
+  1 SLURM job(s) for 4 cell(s) planned (dry run)   <- stage=watermark languages=[python] hpo.use_selected=false methods=[multimark_m24] levels=[L1] splits=[test] hpo.grid=multimark_m24 hpo.points=['e52b040770df','3fed1f1c1e24']
+  1 SLURM job(s) for 16 cell(s) planned (dry run)   <- stage=watermark languages=[python] hpo.use_selected=false methods=[multimark_m4] levels=[L1,L2] splits=[dev] hpo.grid=multimark_m4
+  1 SLURM job(s) for 16 cell(s) planned (dry run)   <- stage=watermark languages=[python] hpo.use_selected=false methods=[multimark_m8] levels=[L1,L2] splits=[dev] hpo.grid=multimark_m8
+  1 SLURM job(s) for 16 cell(s) planned (dry run)   <- stage=watermark languages=[python] hpo.use_selected=false methods=[multimark_m12] levels=[L1,L2] splits=[dev] hpo.grid=multimark_m12
+  1 SLURM job(s) for 16 cell(s) planned (dry run)   <- stage=watermark languages=[python] hpo.use_selected=false methods=[multimark_m16] levels=[L1,L2] splits=[dev] hpo.grid=multimark_m16
+  1 SLURM job(s) for 16 cell(s) planned (dry run)   <- stage=watermark languages=[python] hpo.use_selected=false methods=[multimark_m20] levels=[L1,L2] splits=[dev] hpo.grid=multimark_m20
+  1 SLURM job(s) for 8 cell(s) planned (dry run)   <- stage=watermark languages=[python] hpo.use_selected=false methods=[multimark_m24] levels=[L1,L2] splits=[dev] hpo.grid=multimark_m24 hpo.points=['ebeb5a0753cd','21aaf172f06d']
+  P8 total: 4 cells for phase 1, 88 cells on dev
+## 8. P6 guard on the test split of multimark (as before)
+  OK refused: multimark with hpo.grid
+     bench submit: multimark on the test split (P6 freeze check):
+       - hpo.grid=multimark is not allowed on the test split
+       - hpo.use_selected=false is not allowed on the test split
+  OK refused: multimark with an unregistered hash
+     bench submit: multimark on the test split (P6 freeze check):
+       - hpo.points is not allowed on the test split
+  multimark test planning with the frozen configurations: 1 SLURM job(s) for 4 cell(s) planned (dry run)
+## P6 copy at the end
+   unchanged
+## result: PHASE 0 v3 PASSED

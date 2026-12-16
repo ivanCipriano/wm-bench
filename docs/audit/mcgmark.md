@@ -123,7 +123,7 @@
 | lunghezza L | `TOKEN_LENGTH` = 400: solo il passo dell'estrazione interna, nessun effetto sull'inserimento | L = 400 token | invariato; generazione con il `max_new_tokens` neutro (512) |
 | chiave | `hash_key` = 666 | — | `derive_seed(global_seed, "wm-key", "mcgmark", key_id) % 2**31` (SPEC §9.6) |
 
-- **Casi della regola delle discrepanze** (`CLAUDE.md`):
+- **Casi della regola delle discrepanze** (`docs/decisions/method-integration-rules.md`):
   - γ dinamico: **codice incoerente con sé stesso** (il rilevatore usa γ = 0,5 e non può sapere quale γ è stato usato
     a ogni passo) → si segue il paper con la patch minima 0001, D18, effetto misurato dall'oracle (§9).
   - Bias = scarto dei logit e outlier non usati: **codice coerente con sé stesso ma diverso dal paper** (bias) o con
@@ -179,7 +179,7 @@ ridistribuzione dei token molto probabili, mentre §3.1 dice che non ci sono ipe
   incompleto e non coerente con il paper per il bit 0. Attivarlo richiede una patch nuova, non configurazione.
 - **Decisione dell'utente (21 ottobre 2026), presa per principio e non sui risultati:** il protocollo elenca la
   soglia di ridistribuzione degli outlier fra gli iperparametri di MCGMark, quindi il metodo valutato include il
-  meccanismo. Terza regola delle discrepanze (`CLAUDE.md`): patch **0004** dall'Algoritmo 1 del paper, dietro
+  meccanismo. Terza regola delle discrepanze (`docs/decisions/method-integration-rules.md`): patch **0004** dall'Algoritmo 1 del paper, dietro
   l'opzione `outlier_scale` (spenta di default), con i valori del codice (Q1 = 25° e Q3 = 75° percentile,
   S = 1,5). Dettagli e scelte dove il paper non è esplicito in `patches/mcgmark/README.md`.
   - **Outlier sui logit, differenza dichiarata dal testo del paper** (decisione dell'utente del 22 ottobre

@@ -1,0 +1,1472 @@
+srun: job 832475 queued and waiting for resources
+srun: job 832475 has been allocated resources
+# P7.c(1) inspect 2026-12-03T16:05:32+01:00 tnode03 HEAD 6d8051454a47 dirty=0
+## pytest tests/unit/test_p7c_flip_rate.py
+...........                                                              [100%]
+=============================== warnings summary ===============================
+tests/unit/test_p7c_flip_rate.py::test_tables_and_heatmap
+  /mnt/beegfs/did_tesi_nlp_330/icipriano/repo_wm_bench/scripts/p7c_flip_rate.py:658: PendingDeprecationWarning: The set_bad function will be deprecated in a future version. Use cmap.with_extremes(bad=...) or Colormap(bad=...) instead.
+    cmap.set_bad("#e6e6e6")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+11 passed, 1 warning in 19.59s
+## pytest exit 0
+## scripts/p7c_flip_rate.py --inspect
+# P7.c(1) inspection of 3b-3d: rank shift vs votes changed on the same construct
+  aligned = same number of sites of the channel in the function on both sides (same rank is very likely the same construct; a removal plus an addition would still look aligned); shifted = different number (ranks after the change move). module = fid ('', 0).
+
+# 3b: T1.4 {'name_kind': 'natural', 'ratio': 1.0} on ['names', 'names_b1'], levels ['L1', 'L2', 'L3']
+
+## mcss/main qwen25_coder_7b L1
+  all: flip aligned 0.497 (1968/3962)  shifted 0.493 (1518/3078)  | module - (0/0)  function 0.495 (3486/7040)  | groups aligned 2883 shifted 2511  | share of flips in shifted groups 0.44
+    sample 001c4d0bbc9c (marked e3612856a6f5): aligned 0/0 shifted 2/4
+      find_closest_elements/1 names [shifted 4->5] flipped ranks [1, 2]
+        clean    [(0, 1, 0), (1, 2, 1), (2, 2, 1), (3, 1, 0)]
+        attacked [(0, None, None), (1, 0, 0), (2, 0, 0), (3, None, None), (4, None, None)]
+      find_closest_elements/1 names_b1 [shifted 4->2] flipped ranks []
+        clean    [(0, 1, 1), (1, 2, 0), (2, 2, 0), (3, 1, 1)]
+        attacked [(1, 0, 0), (2, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -4 +4 @@
+      | -def find_closest_elements(numbersVal: List[float]) -> Tuple[float, float]:
+      | +def find_closest_elements(readline: List[float]) -> Tuple[float, float]:
+      | @@ -12,3 +12,3 @@
+      | -    numbersVal.sort()
+      | -    ClosestPair = (numbersVal[0], numbersVal[1])
+      | -    MinDiff = abs(numbersVal[1] - numbersVal[0])
+      | +    readline.sort()
+      | +    init_weights = (readline[0], readline[1])
+      | +    delta_t = abs(readline[1] - readline[0])
+      | @@ -16,5 +16,5 @@
+      | -    for i in range(1, len(numbersVal) - 1):
+      | -        diffVal = abs(numbersVal[1 + i] - numbersVal[i])
+      | -        if diffVal < MinDiff:
+      | -            MinDiff = diffVal
+      | -            ClosestPair = (numbersVal[i], numbersVal[i + 1])
+      | +    for uncertainties in range(1, len(readline) - 1):
+      | +        neighbors = abs(readline[1 + uncertainties] - readline[uncertainties])
+      | +        if neighbors < delta_t:
+      | +            delta_t = neighbors
+      | +            init_weights = (readline[uncertainties], readline[uncertainties + 1])
+      | @@ -22 +22 @@
+      | -    return ClosestPair
+      | +    return init_weights
+    sample 0142f009563c (marked 1396da2eb122): aligned 0/1 shifted 1/1
+      add_tuple/2 names_b1 [shifted 2->1] flipped ranks [1]
+        clean    [(0, 3, 1), (1, 1, 1)]
+        attacked [(1, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -1 +1 @@
+      | -def add_tuple(TEST_LIST, testTup):
+      | +def add_tuple(failure, clean_lines):
+      | @@ -3,2 +3,2 @@
+      | -    TEST_LIST.extend(testTup)
+      | -    return TEST_LIST
+      | +    failure.extend(clean_lines)
+      | +    return failure
+    sample 0018c599fdec (marked 789c6abd1d2a): aligned 2/2 shifted 0/0
+      split/1 names [aligned] flipped ranks [0]
+        clean    [(0, 3, 1)]
+        attacked [(0, 0, 0)]
+      split/1 names_b1 [aligned] flipped ranks [0]
+        clean    [(0, 3, 1)]
+        attacked [(0, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -1 +1 @@
+      | -def split(STRING_VAL):
+      | +def split(df_out):
+      | @@ -3 +3 @@
+      | -    return list(STRING_VAL)
+      | +    return list(df_out)
+
+## mcss/main qwen25_coder_7b L2
+  all: flip aligned 0.135 (565/4185)  shifted 0.485 (1354/2793)  | module 0.000 (0/3120)  function 0.497 (1919/3858)  | groups aligned 1301 shifted 1082  | share of flips in shifted groups 0.71
+    sample 00946382572f (marked 411f45bfe449): aligned 3/5 shifted 20/31
+      bfs/3 names [shifted 15->14] flipped ranks [2, 7, 9, 10, 12]
+        clean    [(0, 1, 0), (1, 0, 0), (2, 3, 1), (3, 1, 0), (4, 3, 1), (5, 1, 0), (6, 1, 0), (7, 3, 1), (8, 1, 0), (9, 3, 1), (10, 3, 1), (11, 2, 1), (12, 2, 1), (13, 1, 0), (14, 2, 1)]
+        attacked [(0, 0, 0), (1, None, None), (2, 0, 0), (3, None, None), (4, None, None), (5, None, None), (6, 0, 0), (7, 0, 0), (8, None, None), (9, 0, 0), (10, 1, 0), (11, None, None), (12, 0, 0), (13, 0, 0)]
+      bfs/3 names_b1 [shifted 15->8] flipped ranks [0, 2, 6, 7, 9, 13]
+        clean    [(0, 1, 1), (1, 0, 0), (2, 3, 1), (3, 1, 1), (4, 3, 1), (5, 1, 1), (6, 1, 1), (7, 3, 1), (8, 1, 1), (9, 3, 1), (10, 3, 1), (11, 2, 0), (12, 2, 0), (13, 1, 1), (14, 2, 0)]
+        attacked [(0, 0, 0), (2, 0, 0), (6, 0, 0), (7, 0, 0), (9, 0, 0), (10, 1, 1), (12, 0, 0), (13, 0, 0)]
+      main/0 names [shifted 6->10] flipped ranks [1]
+        clean    [(0, 1, 0), (1, 3, 1), (2, 1, 0), (3, 3, 1), (4, 0, 0), (5, 1, 0)]
+        attacked [(0, 0, 0), (1, 0, 0), (2, 0, 0), (3, None, None), (4, 0, 0), (5, 0, 0), (6, 0, 0), (7, 0, 0), (8, 0, 0), (9, None, None)]
+      main/0 names_b1 [shifted 6->8] flipped ranks [0, 1, 2, 5]
+        clean    [(0, 1, 1), (1, 3, 1), (2, 1, 1), (3, 3, 1), (4, 0, 0), (5, 1, 1)]
+        attacked [(0, 0, 0), (1, 0, 0), (2, 0, 0), (4, 0, 0), (5, 0, 0), (6, 0, 0), (7, 0, 0), (8, 0, 0)]
+      min_magic_moves/3 names [aligned] flipped ranks [1, 2, 4]
+        clean    [(0, 1, 0), (1, 3, 1), (2, 3, 1), (3, 0, 0), (4, 3, 1), (5, 2, 1)]
+        attacked [(0, 0, 0), (1, 0, 0), (2, 0, 0), (3, 0, 0), (4, 0, 0), (5, None, None)]
+      min_magic_moves/3 names_b1 [shifted 6->5] flipped ranks [0, 1, 2, 4]
+        clean    [(0, 1, 1), (1, 3, 1), (2, 3, 1), (3, 0, 0), (4, 3, 1), (5, 2, 0)]
+        attacked [(0, 0, 0), (1, 0, 0), (2, 0, 0), (3, 0, 0), (4, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -4,5 +4,5 @@
+      | -def bfs(mazeVal, start_val, END_VAL):
+      | -    hVal, W_VAL = len(mazeVal), len(mazeVal[0])
+      | -    directionsList = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+      | -    queueVal = deque([(start_val, 0)])
+      | -    VISITED_VAL = set([start_val])
+      | +def bfs(copy_dict, curr, allow_redirects):
+      | +    s1z, campaign = len(copy_dict), len(copy_dict[0])
+      | +    rp = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+      | +    more = deque([(curr, 0)])
+      | +    lib_path = set([curr])
+      | @@ -10,9 +10,9 @@
+      | -    while queueVal:
+      | -        (xVal, Y_VAL), MOVES_VAL = queueVal.popleft()
+      | -        if (xVal, Y_VAL) == END_VAL:
+      | -            return MOVES_VAL
+      | -        for DxVal, DyVal in directionsList:
+      | -            nxVal, NyVal = xVal + DxVal, Y_VAL + DyVal
+      | -            if 0 <= nxVal < hVal and 0 <= NyVal < W_VAL and mazeVal[nxVal][NyVal] == '.' and (nxVal, NyVal) not in VISITED_VAL:
+      | -                VISITED_VAL.add((nxVal, NyVal))
+      | -                queueVal.append(((nxVal, NyVal), MOVES_VAL + 1))
+      | +    while more:
+      | +        (key_length, dmag), handler_f = more.popleft()
+      | +        if (key_length, dmag) == allow_redirects:
+      | +            return handler_f
+      | +        for outPrefix, ftype in rp:
+      | +            mgmt_ip, list_ids = key_length + outPrefix, dmag + ftype
+      | +            if 0 <= mgmt_ip < s1z and 0 <= list_ids < campaign and copy_dict[mgmt_ip][list_ids] == '.' and (mgmt_ip, list_ids) not in lib_path:
+      | +                lib_path.add((mgmt_ip, list_ids))
+      | +                more.append(((mgmt_ip, list_ids), handler_f + 1))
+      | @@ -21,4 +21,4 @@
+      | -def min_magic_moves(mazeVal, START_VAL, END_VAL):
+      | -    h_val, W_VAL = len(mazeVal), len(mazeVal[0])
+      | -    CenterVal = (h_val // 2, W_VAL // 2)
+      | -    if abs(START_VAL[0] - CenterVal[0]) + abs(START_VAL[1] - CenterVal[1]) <= 2:
+      | +def min_magic_moves(source_dir, proc_id, custom_file):
+      | +    term_id, text_content = len(source_dir), len(source_dir[0])
+      | +    m0 = (term_id // 2, text_content // 2)
+      | ... (42 more diff lines)
+    sample 00a713cb160b (marked 8c76817beb41): aligned 0/9 shifted 1/1
+      min_difference/2 names_b1 [shifted 4->1] flipped ranks [3]
+        clean    [(0, 3, 1), (1, 2, 0), (2, 2, 0), (3, 1, 1)]
+        attacked [(3, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -3,2 +3,2 @@
+      | -def min_difference(N_VAL, KVal):
+      | -    if 0 == N_VAL % KVal:
+      | +def min_difference(clr, n0):
+      | +    if 0 == clr % n0:
+      | @@ -7,2 +7,2 @@
+      | -        QVal, rVal = divmod(N_VAL, KVal)
+      | -        return min(QVal, 1 + QVal) - max(QVal, QVal + 1) + rVal
+      | +        xscale, s_min = divmod(clr, n0)
+      | +        return min(xscale, 1 + xscale) - max(xscale, xscale + 1) + s_min
+    sample 014863c0e60e (marked 61e9f60cfda0): aligned 1/2 shifted 2/2
+      main/0 names [aligned] flipped ranks [1]
+        clean    [(0, 0, 0), (1, 3, 1), (2, 2, 1), (3, 3, 1), (4, 1, 0), (5, 0, 0), (6, 3, 1), (7, 0, 0)]
+        attacked [(0, None, None), (1, 0, 0), (2, None, None), (3, None, None), (4, 0, 0), (5, None, None), (6, None, None), (7, None, None)]
+      main/0 names_b1 [shifted 8->2] flipped ranks [1, 4]
+        clean    [(0, 0, 0), (1, 3, 1), (2, 2, 0), (3, 3, 1), (4, 1, 1), (5, 0, 0), (6, 3, 1), (7, 0, 0)]
+        attacked [(1, 0, 0), (4, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -4,4 +4,4 @@
+      | -    n_count = int(stdin.readline())
+      | -    A_LIST = list(map(int, stdin.readline().split()))
+      | -    BList = list(map(int, stdin.readline().split()))
+      | -    C_LIST = list(map(int, stdin.readline().split()))
+      | +    switches = int(stdin.readline())
+      | +    kv_padding = list(map(int, stdin.readline().split()))
+      | +    disks = list(map(int, stdin.readline().split()))
+      | +    coverage = list(map(int, stdin.readline().split()))
+      | @@ -9,3 +9,3 @@
+      | -    A_LIST.sort()
+      | -    BList.sort()
+      | -    C_LIST.sort()
+      | +    kv_padding.sort()
+      | +    disks.sort()
+      | +    coverage.sort()
+      | @@ -13,4 +13,4 @@
+      | -    countCount = 0
+      | -    i_count = 0
+      | -    J_COUNT = 0
+      | -    k_count = 0
+      | +    return_scores = 0
+      | +    frag = 0
+      | +    subtrees = 0
+      | +    symmetrize = 0
+      | @@ -18,6 +18,6 @@
+      | -    while n_count > i_count and n_count > J_COUNT and k_count < n_count:
+      | -        if BList[J_COUNT] > A_LIST[i_count] and BList[J_COUNT] < C_LIST[k_count]:
+      | -            countCount += (n_count - k_count)
+      | -            i_count = i_count + 1
+      | -        elif BList[J_COUNT] > A_LIST[i_count]:
+      | -            J_COUNT += 1
+      | +    while switches > frag and switches > subtrees and symmetrize < switches:
+      | +        if disks[subtrees] > kv_padding[frag] and disks[subtrees] < coverage[symmetrize]:
+      | +            return_scores += (switches - symmetrize)
+      | +            frag = frag + 1
+      | +        elif disks[subtrees] > kv_padding[frag]:
+      | +            subtrees += 1
+      | ... (6 more diff lines)
+
+## mcss/main qwen25_coder_7b L3
+  all: flip aligned 0.484 (1362/2816)  shifted 0.497 (1137/2290)  | module - (0/0)  function 0.489 (2499/5106)  | groups aligned 2124 shifted 2111  | share of flips in shifted groups 0.45
+    sample 003ec78a8bab (marked 34831f0e42d1): aligned 5/12 shifted 1/4
+      __init__/2 names [shifted 0->1] flipped ranks []
+        clean    []
+        attacked [(0, None, None)]
+      _select/5 names [aligned] flipped ranks [3]
+        clean    [(0, 0, 0), (1, 1, 0), (2, 0, 0), (3, 2, 1)]
+        attacked [(0, 0, 0), (1, None, None), (2, None, None), (3, 0, 0)]
+      _select/5 names_b1 [shifted 4->2] flipped ranks []
+        clean    [(0, 0, 0), (1, 1, 1), (2, 0, 0), (3, 2, 0)]
+        attacked [(0, 0, 0), (3, 0, 0)]
+      count/2 names [aligned] flipped ranks [0, 1]
+        clean    [(0, 2, 1), (1, 2, 1)]
+        attacked [(0, 0, 0), (1, 0, 0)]
+      count_all/1 names_b1 [shifted 2->1] flipped ranks [0]
+        clean    [(0, 1, 1), (1, 2, 0)]
+        attacked [(0, 0, 0)]
+      select/2 names [aligned] flipped ranks [0]
+        clean    [(0, 2, 1), (1, 0, 0)]
+        attacked [(0, 0, 0), (1, 1, 0)]
+      select/2 names_b1 [aligned] flipped ranks [1]
+        clean    [(0, 2, 0), (1, 0, 0)]
+        attacked [(0, 0, 0), (1, 1, 1)]
+      select_all/1 names [shifted 1->2] flipped ranks []
+        clean    [(0, 0, 0)]
+        attacked [(0, 0, 0), (1, None, None)]
+      | --- marked
+      | +++ attacked
+      | @@ -9 +9 @@
+      | -    def __init__(self, datas: List[str]):
+      | +    def __init__(self, corrected: List[str]):
+      | @@ -13 +13 @@
+      | -        self.datas = datas
+      | +        self.datas = corrected
+      | @@ -16 +16 @@
+      | -    def count(NVal: int, MVal: int) -> int:
+      | +    def count(qubit_order: int, time_step: int) -> int:
+      | @@ -25 +25 @@
+      | -        return math.comb(NVal, MVal)
+      | +        return math.comb(qubit_order, time_step)
+      | @@ -28 +28 @@
+      | -    def count_all(nVal: int) -> int:
+      | +    def count_all(request_schema: int) -> int:
+      | @@ -36,2 +36,2 @@
+      | -        TotalCombinations = sum(math.comb(nVal, m) for m in range(1, nVal + 1))
+      | -        return TotalCombinations if 2**63 - 1 >= TotalCombinations else float("inf")
+      | +        p0 = sum(math.comb(request_schema, m) for m in range(1, request_schema + 1))
+      | +        return p0 if 2**63 - 1 >= p0 else float("inf")
+      | @@ -39 +39 @@
+      | -    def select(self, MVal: int) -> List[List[str]]:
+      | +    def select(self, event_details: int) -> List[List[str]]:
+      | @@ -48,3 +48,3 @@
+      | -        result_list = []
+      | -        self._select(0, [None] * MVal, 0, result_list)
+      | -        return result_list
+      | +        ndarrayFlags = []
+      | +        self._select(0, [None] * event_details, 0, ndarrayFlags)
+      | +        return ndarrayFlags
+      | @@ -60,4 +60,4 @@
+      | -        result_list = list()
+      | -        for i in range(1, len(self.datas) + 1):
+      | -            result_list.extend(self.select(i))
+      | -        return result_list
+      | +        new_schedule = list()
+      | +        for freshness in range(1, len(self.datas) + 1):
+      | +            new_schedule.extend(self.select(freshness))
+      | ... (19 more diff lines)
+    sample 00b3f982b446 (marked 38a5c69e6ad4): aligned 1/1 shifted 1/1
+      mean/2 names_b1 [shifted 1->0] flipped ranks []
+        clean    [(0, 1, 1)]
+        attacked []
+      median/2 names [aligned] flipped ranks [0]
+        clean    [(0, 1, 0), (1, 2, 1), (2, 0, 0), (3, 1, 0)]
+        attacked [(0, 2, 1), (1, None, None), (2, None, None), (3, None, None)]
+      median/2 names_b1 [shifted 4->1] flipped ranks [0]
+        clean    [(0, 1, 1), (1, 2, 0), (2, 0, 0), (3, 1, 1)]
+        attacked [(0, 2, 0)]
+      mode/2 names_b1 [shifted 4->0] flipped ranks []
+        clean    [(0, 2, 0), (1, 1, 1), (2, 1, 1), (3, 1, 1)]
+        attacked []
+      | --- marked
+      | +++ attacked
+      | @@ -8 +8 @@
+      | -    def mean(self, dataVal):
+      | +    def mean(self, payments):
+      | @@ -17 +17 @@
+      | -        if not dataVal:
+      | +        if not payments:
+      | @@ -19 +19 @@
+      | -        return round(sum(dataVal) / len(dataVal), 2)
+      | +        return round(sum(payments) / len(payments), 2)
+      | @@ -21 +21 @@
+      | -    def median(self, dataVal):
+      | +    def median(self, ErSampRec):
+      | @@ -30 +30 @@
+      | -        if not dataVal:
+      | +        if not ErSampRec:
+      | @@ -32,5 +32,5 @@
+      | -        SortedData = sorted(dataVal)
+      | -        n_val = len(SortedData)
+      | -        midVal = n_val // 2
+      | -        if 0 == n_val % 2:
+      | -            return round((SortedData[midVal - 1] + SortedData[midVal]) / 2, 2)
+      | +        quantize = sorted(ErSampRec)
+      | +        tracks = len(quantize)
+      | +        saturated = tracks // 2
+      | +        if 0 == tracks % 2:
+      | +            return round((quantize[saturated - 1] + quantize[saturated]) / 2, 2)
+      | @@ -38 +38 @@
+      | -            return round(SortedData[midVal], 2)
+      | +            return round(quantize[saturated], 2)
+      | @@ -40 +40 @@
+      | -    def mode(self, DataVal):
+      | +    def mode(self, Np):
+      | @@ -49 +49 @@
+      | -        if not DataVal:
+      | +        if not Np:
+      | @@ -51,4 +51,4 @@
+      | -        countVal = Counter(DataVal)
+      | -        maxCount = max(countVal.values())
+      | ... (6 more diff lines)
+    sample 009e7b3aad3b (marked 358c1795b80f): aligned 2/5 shifted 0/3
+      get_pos_tag/2 names [aligned] flipped ranks [1]
+        clean    [(0, 1, 0), (1, 2, 1), (2, 2, 1)]
+        attacked [(0, None, None), (1, 0, 0), (2, None, None)]
+      get_pos_tag/2 names_b1 [shifted 3->1] flipped ranks []
+        clean    [(0, 1, 1), (1, 2, 0), (2, 2, 0)]
+        attacked [(1, 0, 0)]
+      get_wordnet_pos/2 names_b1 [shifted 1->0] flipped ranks []
+        clean    [(0, 3, 1)]
+        attacked []
+      lemmatize_sentence/2 names [aligned] flipped ranks [0]
+        clean    [(0, 2, 1), (1, 3, 1), (2, 0, 0), (3, 2, 1)]
+        attacked [(0, 0, 0), (1, None, None), (2, 0, 0), (3, None, None)]
+      lemmatize_sentence/2 names_b1 [shifted 4->2] flipped ranks []
+        clean    [(0, 2, 0), (1, 3, 1), (2, 0, 0), (3, 2, 0)]
+        attacked [(0, 0, 0), (2, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -23 +23 @@
+      | -    def lemmatize_sentence(self, SentenceVal):
+      | +    def lemmatize_sentence(self, url_args):
+      | @@ -33,5 +33,5 @@
+      | -        SentenceVal = self.remove_punctuation(SentenceVal)
+      | -        TOKENS_VAL = word_tokenize(SentenceVal)
+      | -        pos_tags = pos_tag(TOKENS_VAL)
+      | -        LemmatizedWords = [self.lemmatizer.lemmatize(word, pos=self.get_wordnet_pos(pos)) for word, pos in pos_tags]
+      | -        return LemmatizedWords
+      | +        url_args = self.remove_punctuation(url_args)
+      | +        bools = word_tokenize(url_args)
+      | +        return_value = pos_tag(bools)
+      | +        exclusive = [self.lemmatizer.lemmatize(word, pos=self.get_wordnet_pos(pos)) for word, pos in return_value]
+      | +        return exclusive
+      | @@ -39 +39 @@
+      | -    def get_pos_tag(self, sentenceVal):
+      | +    def get_pos_tag(self, doy):
+      | @@ -48,4 +48,4 @@
+      | -        sentenceVal = self.remove_punctuation(sentenceVal)
+      | -        TokensVal = word_tokenize(sentenceVal)
+      | -        PosTags = pos_tag(TokensVal)
+      | -        return [pos for word, pos in PosTags]
+      | +        doy = self.remove_punctuation(doy)
+      | +        learning_rate = word_tokenize(doy)
+      | +        Ci = pos_tag(learning_rate)
+      | +        return [pos for word, pos in Ci]
+      | @@ -53 +53 @@
+      | -    def remove_punctuation(self, sentenceVal):
+      | +    def remove_punctuation(self, sigmaR1):
+      | @@ -62 +62 @@
+      | -        return sentenceVal.translate(str.maketrans('', '', string.punctuation))
+      | +        return sigmaR1.translate(str.maketrans('', '', string.punctuation))
+      | @@ -64 +64 @@
+      | -    def get_wordnet_pos(self, POS_TAG):
+      | +    def get_wordnet_pos(self, nameblock):
+      | @@ -70 +70 @@
+      | -        if POS_TAG.startswith('J'):
+      | +        if nameblock.startswith('J'):
+      | ... (9 more diff lines)
+
+## mcss/main deepseek_coder_6p7b L1
+  all: flip aligned 0.497 (1807/3634)  shifted 0.503 (1254/2494)  | module - (0/0)  function 0.500 (3061/6128)  | groups aligned 3043 shifted 2379  | share of flips in shifted groups 0.41
+
+## mcss/main deepseek_coder_6p7b L2
+  all: flip aligned 0.210 (399/1901)  shifted 0.514 (836/1627)  | module 0.000 (0/1102)  function 0.509 (1235/2426)  | groups aligned 885 shifted 771  | share of flips in shifted groups 0.68
+
+## mcss/main deepseek_coder_6p7b L3
+  all: flip aligned 0.517 (1375/2658)  shifted 0.509 (967/1898)  | module - (0/0)  function 0.514 (2342/4556)  | groups aligned 2130 shifted 2045  | share of flips in shifted groups 0.41
+
+## multimark/prudent qwen25_coder_7b L1
+  all: flip aligned 0.499 (2002/4010)  shifted 0.494 (754/1526)  | module - (0/0)  function 0.498 (2756/5536)  | groups aligned 2216 shifted 1184  | share of flips in shifted groups 0.27
+    sample 01d5b8c50fec (marked da1e8f7fe53b): aligned 0/0 shifted 4/8
+      select_words/2 names [shifted 5->4] flipped ranks [0, 1]
+        clean    [(0, 3, 1), (1, 2, 1), (2, 1, 0), (3, 1, 0), (4, 0, 0)]
+        attacked [(0, 1, 0), (1, 1, 0), (2, 1, 0), (3, 0, 0)]
+      select_words/2 names_b1 [shifted 5->4] flipped ranks [1, 3]
+        clean    [(0, 3, 1), (1, 2, 0), (2, 1, 1), (3, 1, 1), (4, 0, 0)]
+        attacked [(0, 1, 1), (1, 1, 1), (2, 1, 1), (3, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -1 +1 @@
+      | -def select_words(s, n):
+      | +def select_words(i_filename, msg_data):
+      | @@ -14 +14 @@
+      | -    if not s:
+      | +    if not i_filename:
+      | @@ -18,3 +18,3 @@
+      | -        words_res = s.split()
+      | -        consonants = "bcdfghjklmnpqrstvwxyzBCDFGHJKLMNPQRSTVWXYZ"
+      | -        output = []
+      | +        cntxt = i_filename.split()
+      | +        var_c = "bcdfghjklmnpqrstvwxyzBCDFGHJKLMNPQRSTVWXYZ"
+      | +        argument = []
+      | @@ -22,4 +22,4 @@
+      | -        for term in words_res:
+      | -            tally = sum(1 for char in term if char in consonants)
+      | -            if tally == n:
+      | -                output.append(term)
+      | +        for resource_dict in cntxt:
+      | +            _a = sum(1 for char in resource_dict if char in var_c)
+      | +            if _a == msg_data:
+      | +                argument.append(resource_dict)
+      | @@ -27 +27 @@
+      | -        return output
+      | +        return argument
+    sample 02d3ceed56d7 (marked fa07c7c375aa): aligned 0/0 shifted 5/8
+      sort_third/1 names [shifted 4->5] flipped ranks [1, 3]
+        clean    [(0, 3, 1), (1, 0, 0), (2, 0, 0), (3, 2, 1)]
+        attacked [(0, 2, 1), (1, 3, 1), (2, 0, 0), (3, 1, 0), (4, 0, 0)]
+      sort_third/1 names_b1 [shifted 4->5] flipped ranks [0, 1, 3]
+        clean    [(0, 3, 1), (1, 0, 0), (2, 0, 0), (3, 2, 0)]
+        attacked [(0, 2, 0), (1, 3, 1), (2, 0, 0), (3, 1, 1), (4, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -1 +1 @@
+      | -def sort_third(l: list):
+      | +def sort_third(string1: list):
+      | @@ -10,6 +10,6 @@
+      | -    sorted_indices_val = sorted(range(0, len(l)), key=lambda x: x % 3)
+      | -    sorted_values_val = sorted(l[i] for i in sorted_indices_val)
+      | -    result = l[:]
+      | -    for i, quantity in zip(sorted_indices_val, sorted_values_val):
+      | -        result[i] = quantity
+      | -    return result
+      | +    doc_string = sorted(range(0, len(string1)), key=lambda ypos: ypos % 3)
+      | +    x_seeds = sorted(string1[i] for i in doc_string)
+      | +    out_mat = string1[:]
+      | +    for ol, index1 in zip(doc_string, x_seeds):
+      | +        out_mat[ol] = index1
+      | +    return out_mat
+    sample 0022b5576ecc (marked 6537a926af1b): aligned 1/2 shifted 0/0
+      extract_nth_element/2 names [aligned] flipped ranks [0]
+        clean    [(0, 2, 1)]
+        attacked [(0, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -1 +1 @@
+      | -def extract_nth_element(test_list, N):
+      | +def extract_nth_element(current_base_nt_vec, foreign_key):
+      | @@ -3,2 +3,2 @@
+      | -    res = [sub[N] for sub in test_list]
+      | -    return res
+      | +    span = [sub[foreign_key] for sub in current_base_nt_vec]
+      | +    return span
+
+## multimark/prudent qwen25_coder_7b L2
+  all: flip aligned 0.155 (366/2356)  shifted 0.495 (1466/2962)  | module 0.000 (0/1618)  function 0.495 (1832/3700)  | groups aligned 870 shifted 1128  | share of flips in shifted groups 0.80
+    sample 007958cbd2e8 (marked cb2e79abe3d4): aligned 0/0 shifted 11/20
+      find_mst/2 names [shifted 4->6] flipped ranks [0, 1]
+        clean    [(0, 3, 1), (1, 3, 1), (2, 3, 1), (3, 2, 1)]
+        attacked [(0, 0, 0), (1, 0, 0), (2, 3, 1), (3, 2, 1), (4, 0, 0), (5, 3, 1)]
+      find_mst/2 names_b1 [shifted 4->6] flipped ranks [0, 1]
+        clean    [(0, 3, 1), (1, 3, 1), (2, 3, 1), (3, 2, 0)]
+        attacked [(0, 0, 0), (1, 0, 0), (2, 3, 1), (3, 2, 0), (4, 0, 0), (5, 3, 1)]
+      main/0 names [shifted 6->9] flipped ranks [0, 4, 5]
+        clean    [(0, 1, 0), (1, 3, 1), (2, 3, 1), (3, 3, 1), (4, 1, 0), (5, 0, 0)]
+        attacked [(0, 2, 1), (1, 2, 1), (2, 2, 1), (3, 3, 1), (4, 3, 1), (5, 3, 1), (6, 1, 0), (7, 3, 1), (8, 2, 1)]
+      main/0 names_b1 [shifted 6->9] flipped ranks [0, 1, 2, 5]
+        clean    [(0, 1, 1), (1, 3, 1), (2, 3, 1), (3, 3, 1), (4, 1, 1), (5, 0, 0)]
+        attacked [(0, 2, 0), (1, 2, 0), (2, 2, 0), (3, 3, 1), (4, 3, 1), (5, 3, 1), (6, 1, 1), (7, 3, 1), (8, 2, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -4,5 +4,5 @@
+      | -def find_mst(n, adj_matrix):
+      | -    min_heap_item = []
+      | -    explored = [False] * n
+      | -    total_weight = 0
+      | -    heapq.heappush(min_heap_item, (0, 0))  # (weight, vertex)
+      | +def find_mst(handle_units, binary_im):
+      | +    rs_status = []
+      | +    node_uri = [False] * handle_units
+      | +    b58_address = 0
+      | +    heapq.heappush(rs_status, (0, 0))  # (weight, vertex)
+      | @@ -10,3 +10,3 @@
+      | -    while min_heap_item:
+      | -        weight_item, u = heapq.heappop(min_heap_item)
+      | -        if explored[u]:
+      | +    while rs_status:
+      | +        is_train, shape_list = heapq.heappop(rs_status)
+      | +        if node_uri[shape_list]:
+      | @@ -15,2 +15,2 @@
+      | -            explored[u] = True
+      | -            total_weight += weight_item
+      | +            node_uri[shape_list] = True
+      | +            b58_address += is_train
+      | @@ -18,3 +18,3 @@
+      | -            for v in range(n):
+      | -                if not explored[v] and adj_matrix[u][v] != -1:
+      | -                    heapq.heappush(min_heap_item, (adj_matrix[u][v], v))
+      | +            for shifted in range(handle_units):
+      | +                if not node_uri[shifted] and binary_im[shape_list][shifted] != -1:
+      | +                    heapq.heappush(rs_status, (binary_im[shape_list][shifted], shifted))
+      | @@ -22 +22 @@
+      | -    return total_weight
+      | +    return b58_address
+      | @@ -25,2 +25,2 @@
+      | -    input_item = sys.stdin.read
+      | -    cur_data = input_item().split()
+      | +    ncpus = sys.stdin.read
+      | +    cidr_ip = ncpus().split()
+      | ... (24 more diff lines)
+    sample 013cc6f9e95b (marked 0c05606ce40b): aligned 0/6 shifted 1/2
+      min_operations_to_equalize/3 names [shifted 1->3] flipped ranks [0]
+        clean    [(0, 0, 0)]
+        attacked [(0, 2, 1), (1, 1, 0), (2, 1, 0)]
+      min_operations_to_equalize/3 names_b1 [shifted 1->3] flipped ranks []
+        clean    [(0, 0, 0)]
+        attacked [(0, 2, 0), (1, 1, 1), (2, 1, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -3,7 +3,7 @@
+      | -def min_operations_to_equalize(A, B, C):
+      | -    N = len(A)
+      | -    operations_value = 0
+      | -    for i in range(N):
+      | -        if A[i] != B[i] or B[i] != C[i]:
+      | -            operations_value += 1
+      | -    return operations_value
+      | +def min_operations_to_equalize(model_server_workers, member, decode_payload):
+      | +    review_collection = len(model_server_workers)
+      | +    dec_col = 0
+      | +    for stopping in range(review_collection):
+      | +        if model_server_workers[stopping] != member[stopping] or member[stopping] != decode_payload[stopping]:
+      | +            dec_col += 1
+      | +    return dec_col
+    sample 01bb19c1f264 (marked c9715ed8b162): aligned 1/6 shifted 0/0
+      earliest_time_to_reach_nest/1 names_b1 [aligned] flipped ranks [1]
+        clean    [(0, 3, 1), (1, 3, 1)]
+        attacked [(0, 3, 1), (1, 2, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -3,7 +3,7 @@
+      | -def earliest_time_to_reach_nest(X):
+      | -    time = 0
+      | -    current_position_list = 0
+      | -    while current_position_list < X:
+      | -        time += 1
+      | -        current_position_list += time
+      | -    return time
+      | +def earliest_time_to_reach_nest(vPfuncNow):
+      | +    last_line = 0
+      | +    Te = 0
+      | +    while Te < vPfuncNow:
+      | +        last_line += 1
+      | +        Te += last_line
+      | +    return last_line
+
+## multimark/prudent qwen25_coder_7b L3
+  all: flip aligned 0.499 (1443/2892)  shifted 0.495 (755/1526)  | module - (0/0)  function 0.498 (2198/4418)  | groups aligned 1292 shifted 654  | share of flips in shifted groups 0.34
+    sample 007f63741b41 (marked 22afee718a1e): aligned 0/0 shifted 7/14
+      palindromic_string/1 names [shifted 7->9] flipped ranks [0, 1, 2, 3, 4]
+        clean    [(0, 0, 0), (1, 2, 1), (2, 0, 0), (3, 0, 0), (4, 0, 0), (5, 2, 1), (6, 3, 1)]
+        attacked [(0, 2, 1), (1, 0, 0), (2, 2, 1), (3, 2, 1), (4, 2, 1), (5, 3, 1), (6, 2, 1), (7, 2, 1), (8, 1, 0)]
+      palindromic_string/1 names_b1 [shifted 7->9] flipped ranks [5, 6]
+        clean    [(0, 0, 0), (1, 2, 0), (2, 0, 0), (3, 0, 0), (4, 0, 0), (5, 2, 0), (6, 3, 1)]
+        attacked [(0, 2, 0), (1, 0, 0), (2, 2, 0), (3, 2, 0), (4, 2, 0), (5, 3, 1), (6, 2, 0), (7, 2, 0), (8, 1, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -6 +6 @@
+      | -    def __init__(self, input_string) -> None:
+      | +    def __init__(self, topleft) -> None:
+      | @@ -11 +11 @@
+      | -        self.input_string = input_string
+      | +        self.input_string = topleft
+      | @@ -13 +13 @@
+      | -    def palindromic_length(self, center, diff, string):
+      | +    def palindromic_length(self, copy, cert_path, gz):
+      | @@ -21,3 +21,3 @@
+      | -        while center - diff >= 0 and center + diff < len(string) and string[center - diff] == string[center + diff]:
+      | -            diff = diff + 1
+      | -        return diff - 1
+      | +        while copy - cert_path >= 0 and copy + cert_path < len(gz) and gz[copy - cert_path] == gz[copy + cert_path]:
+      | +            cert_path = cert_path + 1
+      | +        return cert_path - 1
+      | @@ -30,5 +30,5 @@
+      | -        transformed_string = '#' + '#'.join(self.input_string) + '#'
+      | -        p = [0] * len(transformed_string)
+      | -        center = right = 0
+      | -        best_len = 0
+      | -        max_center_value = 0
+      | +        supported_definition_values = '#' + '#'.join(self.input_string) + '#'
+      | +        ingestion_properties = [0] * len(supported_definition_values)
+      | +        worker_memory_limit = cur_time = 0
+      | +        minv = 0
+      | +        expression_data = 0
+      | @@ -36,4 +36,4 @@
+      | -        for i in range(1, len(transformed_string) - 1):
+      | -            mirror_item = center * 2 - i
+      | -            if i < right:
+      | -                p[i] = min(right - i, p[mirror_item])
+      | +        for hms in range(1, len(supported_definition_values) - 1):
+      | +            clock = worker_memory_limit * 2 - hms
+      | +            if hms < cur_time:
+      | +                ingestion_properties[hms] = min(cur_time - hms, ingestion_properties[clock])
+      | @@ -41 +41 @@
+      | -            p[i] = self.palindromic_length(i, p[i], transformed_string)
+      | ... (20 more diff lines)
+    sample 045e9560a7a3 (marked 42c3f2a1a942): aligned 0/0 shifted 7/12
+      create_table/4 names [shifted 1->2] flipped ranks []
+        clean    [(0, 2, 1)]
+        attacked [(0, 3, 1), (1, 1, 0)]
+      create_table/4 names_b1 [shifted 1->2] flipped ranks [0]
+        clean    [(0, 2, 0)]
+        attacked [(0, 3, 1), (1, 1, 1)]
+      delete_from_database/3 names [shifted 1->2] flipped ranks []
+        clean    [(0, 3, 1)]
+        attacked [(0, 2, 1), (1, 3, 1)]
+      delete_from_database/3 names_b1 [shifted 1->2] flipped ranks [0]
+        clean    [(0, 3, 1)]
+        attacked [(0, 2, 0), (1, 3, 1)]
+      insert_into_database/3 names [shifted 2->3] flipped ranks [0]
+        clean    [(0, 3, 1), (1, 1, 0)]
+        attacked [(0, 1, 0), (1, 1, 0), (2, 2, 1)]
+      insert_into_database/3 names_b1 [shifted 2->3] flipped ranks []
+        clean    [(0, 3, 1), (1, 1, 1)]
+        attacked [(0, 1, 1), (1, 1, 1), (2, 2, 0)]
+      search_database/3 names [shifted 2->3] flipped ranks [0, 1]
+        clean    [(0, 0, 0), (1, 3, 1)]
+        attacked [(0, 3, 1), (1, 0, 0), (2, 1, 0)]
+      search_database/3 names_b1 [shifted 2->3] flipped ranks [0, 1]
+        clean    [(0, 0, 0), (1, 3, 1)]
+        attacked [(0, 3, 1), (1, 0, 0), (2, 1, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -10 +10 @@
+      | -    def __init__(self, database_name):
+      | +    def __init__(self, group_version_key):
+      | @@ -14 +14 @@
+      | -        self.database_name = database_name
+      | +        self.database_name = group_version_key
+      | @@ -17 +17 @@
+      | -    def create_table(self, table_name, key1, key2):
+      | +    def create_table(self, ebins, from_node, folderpath):
+      | @@ -26,4 +26,4 @@
+      | -        conn_item = sqlite3.connect(self.database_name)
+      | -        cursor = conn_item.cursor()
+      | -        cursor.execute(f'''
+      | -            CREATE TABLE IF NOT EXISTS {table_name} (
+      | +        old_tags = sqlite3.connect(self.database_name)
+      | +        shell = old_tags.cursor()
+      | +        shell.execute(f'''
+      | +            CREATE TABLE IF NOT EXISTS {ebins} (
+      | @@ -31,2 +31,2 @@
+      | -                {key1} TEXT,
+      | -                {key2} INTEGER
+      | +                {from_node} TEXT,
+      | +                {folderpath} INTEGER
+      | @@ -35,2 +35,2 @@
+      | -        conn_item.commit()
+      | -        conn_item.close()
+      | +        old_tags.commit()
+      | +        old_tags.close()
+      | @@ -39 +39 @@
+      | -    def insert_into_database(self, table_name, data):
+      | +    def insert_into_database(self, rsum, subject_location):
+      | @@ -49,5 +49,5 @@
+      | -        conn_val = sqlite3.connect(self.database_name)
+      | -        cursor = conn_val.cursor()
+      | -        for row_list in data:
+      | -            cursor.execute(f'''
+      | -                INSERT INTO {table_name} ({key1}, {key2})
+      | +        seasonal_key = sqlite3.connect(self.database_name)
+      | ... (49 more diff lines)
+    sample 026632f6b723 (marked 35bc25866980): aligned 6/8 shifted 0/0
+      get_available_slots/2 names [aligned] flipped ranks [0, 1]
+        clean    [(0, 3, 1), (1, 0, 0)]
+        attacked [(0, 0, 0), (1, 3, 1)]
+      get_available_slots/2 names_b1 [aligned] flipped ranks [0, 1]
+        clean    [(0, 3, 1), (1, 0, 0)]
+        attacked [(0, 0, 0), (1, 3, 1)]
+      get_upcoming_events/3 names_b1 [aligned] flipped ranks [0]
+        clean    [(0, 1, 1)]
+        attacked [(0, 0, 0)]
+      is_available/3 names_b1 [aligned] flipped ranks [0]
+        clean    [(0, 0, 0)]
+        attacked [(0, 1, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -14 +14 @@
+      | -    def add_event(self, event):
+      | +    def add_event(self, result_id):
+      | @@ -19 +19 @@
+      | -        self.events.append(event)
+      | +        self.events.append(result_id)
+      | @@ -21 +21 @@
+      | -    def remove_event(self, event):
+      | +    def remove_event(self, include_files):
+      | @@ -26 +26 @@
+      | -        self.events.remove(event)
+      | +        self.events.remove(include_files)
+      | @@ -28 +28 @@
+      | -    def get_events(self, date):
+      | +    def get_events(self, access_token_secret):
+      | @@ -34 +34 @@
+      | -        return [event for event in self.events if date == event['date']]
+      | +        return [event for event in self.events if access_token_secret == event['date']]
+      | @@ -36 +36 @@
+      | -    def is_available(self, start_time, end_time):
+      | +    def is_available(self, version_num, plot_kwargs):
+      | @@ -43,2 +43,2 @@
+      | -        for event in self.events:
+      | -            if start_time < event['end_time'] and event['start_time'] < end_time:
+      | +        for init in self.events:
+      | +            if version_num < init['end_time'] and init['start_time'] < plot_kwargs:
+      | @@ -48 +48 @@
+      | -    def get_available_slots(self, date):
+      | +    def get_available_slots(self, metric_id):
+      | @@ -54,7 +54,7 @@
+      | -        slots = []
+      | -        current_time_val = date
+      | -        while date + timedelta(days=1) > current_time_val:
+      | -            if self.is_available(current_time_val, current_time_val + timedelta(hours=1)):
+      | -                slots.append((current_time_val, current_time_val + timedelta(hours=1)))
+      | -            current_time_val += timedelta(minutes=30)
+      | -        return slots
+      | +        int_col = []
+      | ... (14 more diff lines)
+
+## multimark/high_capacity qwen25_coder_7b L1
+  all: flip aligned 0.502 (5111/10174)  shifted 0.498 (1589/3188)  | module - (0/0)  function 0.501 (6700/13362)  | groups aligned 4304 shifted 1116  | share of flips in shifted groups 0.24
+    sample 001c1a516e29 (marked d2f07cd24589): aligned 0/0 shifted 1/2
+      largest_divisor/1 names [shifted 1->2] flipped ranks [0]
+        clean    [(0, 1, 0)]
+        attacked [(0, 3, 1), (1, 0, 0)]
+      largest_divisor/1 names_b1 [shifted 1->2] flipped ranks []
+        clean    [(0, 1, 1)]
+        attacked [(0, 3, 1), (1, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -1 +1 @@
+      | -def largest_divisor(num: int) -> int:
+      | +def largest_divisor(internal: int) -> int:
+      | @@ -6,3 +6,3 @@
+      | -    for i in range(num - 1, 0, -1):
+      | -        if 0 == num % i:
+      | -            return i
+      | +    for p4 in range(internal - 1, 0, -1):
+      | +        if 0 == internal % p4:
+      | +            return p4
+    sample 005a7d2f719a (marked b564ac097553): aligned 0/0 shifted 4/6
+      odd_length_sum/1 names [shifted 3->4] flipped ranks [0, 1]
+        clean    [(0, 3, 1), (1, 0, 0), (2, 2, 1)]
+        attacked [(0, 0, 0), (1, 2, 1), (2, 3, 1), (3, 0, 0)]
+      odd_length_sum/1 names_b1 [shifted 3->4] flipped ranks [0, 2]
+        clean    [(0, 3, 1), (1, 0, 0), (2, 2, 0)]
+        attacked [(0, 0, 0), (1, 2, 0), (2, 3, 1), (3, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -1,4 +1,4 @@
+      | -def odd_length_sum(arr_item):
+      | -    total_sum = 0
+      | -    n = len(arr_item)
+      | -    for i in range(0, n):
+      | +def odd_length_sum(inst_name):
+      | +    lib_dir = 0
+      | +    dquad = len(inst_name)
+      | +    for is_training in range(0, dquad):
+      | @@ -6,2 +6,2 @@
+      | -        total_sum += ((1 + i) * (n - i) + 1) // 2 * arr_item[i]
+      | -    return total_sum
+      | +        lib_dir += ((1 + is_training) * (dquad - is_training) + 1) // 2 * inst_name[is_training]
+      | +    return lib_dir
+    sample 001a1698ab32 (marked 678a99443042): aligned 2/4 shifted 0/0
+      start_withp/1 names [aligned] flipped ranks [0]
+        clean    [(0, 3, 1), (1, 2, 1)]
+        attacked [(0, 1, 0), (1, 3, 1)]
+      start_withp/1 names_b1 [aligned] flipped ranks [1]
+        clean    [(0, 3, 1), (1, 2, 0)]
+        attacked [(0, 1, 1), (1, 3, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -1 +1 @@
+      | -def start_withp(word_list_value):
+      | +def start_withp(trafo):
+      | @@ -3 +3 @@
+      | -    p_words = [word for word in word_list_value if word[0] == 'p']
+      | +    field_class = [word for word in trafo if word[0] == 'p']
+      | @@ -5 +5 @@
+      | -    return p_words[0], p_words[1]
+      | +    return field_class[0], field_class[1]
+
+## multimark/high_capacity qwen25_coder_7b L2
+  all: flip aligned 0.253 (1634/6468)  shifted 0.500 (2083/4168)  | module 0.000 (0/3162)  function 0.497 (3717/7474)  | groups aligned 1582 shifted 808  | share of flips in shifted groups 0.56
+    sample 019a1f4a4d9d (marked 3e826edf7b45): aligned 0/16 shifted 2/10
+      kth_largest_divisor/3 names [shifted 5->6] flipped ranks []
+        clean    [(0, 3, 1), (1, 0, 0), (2, 3, 1), (3, 3, 1), (4, 0, 0)]
+        attacked [(0, 3, 1), (1, 1, 0), (2, 2, 1), (3, 3, 1), (4, 0, 0), (5, 0, 0)]
+      kth_largest_divisor/3 names_b1 [shifted 5->6] flipped ranks [1, 2]
+        clean    [(0, 3, 1), (1, 0, 0), (2, 3, 1), (3, 3, 1), (4, 0, 0)]
+        attacked [(0, 3, 1), (1, 1, 1), (2, 2, 0), (3, 3, 1), (4, 0, 0), (5, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -3,4 +3,4 @@
+      | -def gcd(a_item, b_tmp):
+      | -    while b_tmp:
+      | -        a_item, b_tmp = b_tmp, a_item % b_tmp
+      | -    return a_item
+      | +def gcd(west, accepts):
+      | +    while accepts:
+      | +        west, accepts = accepts, west % accepts
+      | +    return west
+      | @@ -8,7 +8,7 @@
+      | -def kth_largest_divisor(a_item, b, key):
+      | -    divisors = set()
+      | -    for i in range(1, min(a_item, b) + 1):
+      | -        if a_item % i == 0 and 0 == b % i:
+      | -            divisors.add(i)
+      | -    sorted_divisors_item = sorted(divisors, reverse=True)
+      | -    return sorted_divisors_item[key-1]
+      | +def kth_largest_divisor(directive, input_array, positive):
+      | +    vector_datasource = set()
+      | +    for totals in range(1, min(directive, input_array) + 1):
+      | +        if directive % totals == 0 and 0 == input_array % totals:
+      | +            vector_datasource.add(totals)
+      | +    lut = sorted(vector_datasource, reverse=True)
+      | +    return lut[positive-1]
+    sample 01c0f0ba9f15 (marked 49f8d1bdafd7): aligned 0/0 shifted 6/12
+      main/0 names [shifted 6->11] flipped ranks [1, 2, 4]
+        clean    [(0, 0, 0), (1, 3, 1), (2, 3, 1), (3, 1, 0), (4, 1, 0), (5, 1, 0)]
+        attacked [(0, 0, 0), (1, 0, 0), (2, 0, 0), (3, 0, 0), (4, 3, 1), (5, 1, 0), (6, 3, 1), (7, 3, 1), (8, 0, 0), (9, 2, 1), (10, 0, 0)]
+      main/0 names_b1 [shifted 6->11] flipped ranks [1, 2, 3]
+        clean    [(0, 0, 0), (1, 3, 1), (2, 3, 1), (3, 1, 1), (4, 1, 1), (5, 1, 1)]
+        attacked [(0, 0, 0), (1, 0, 0), (2, 0, 0), (3, 0, 0), (4, 3, 1), (5, 1, 1), (6, 3, 1), (7, 3, 1), (8, 0, 0), (9, 2, 0), (10, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -5,2 +5,2 @@
+      | -    input_val = sys.stdin.read
+      | -    cur_data = input_val().split()
+      | +    html = sys.stdin.read
+      | +    ivar = html().split()
+      | @@ -8,2 +8,2 @@
+      | -    total = int(cur_data[0])
+      | -    names_item = cur_data[1:]
+      | +    creator_id = int(ivar[0])
+      | +    branches = ivar[1:]
+      | @@ -11 +11 @@
+      | -    count = Counter(name[0] for name in names_item if name[0] in 'MARCH')
+      | +    default_profile = Counter(name[0] for name in branches if name[0] in 'MARCH')
+      | @@ -13,8 +13,8 @@
+      | -    output = 0
+      | -    for m in range(0, count['M'] + 1):
+      | -        for a in range(0, count['A'] + 1):
+      | -            for r in range(1 + count['R']):
+      | -                for c in range(1 + count['C']):
+      | -                    for h in range(0, 1 + count['H']):
+      | -                        if m + a + r + c + h == 3:
+      | -                            output += m * a * r * c * h
+      | +    pkg_params = 0
+      | +    for goal in range(0, default_profile['M'] + 1):
+      | +        for correlation_id in range(0, default_profile['A'] + 1):
+      | +            for cluster_info in range(1 + default_profile['R']):
+      | +                for foundMatch in range(1 + default_profile['C']):
+      | +                    for response_headers in range(0, 1 + default_profile['H']):
+      | +                        if goal + correlation_id + cluster_info + foundMatch + response_headers == 3:
+      | +                            pkg_params += goal * correlation_id * cluster_info * foundMatch * response_headers
+      | @@ -22 +22 @@
+      | -    print(output)
+      | +    print(pkg_params)
+    sample 00bf049cde24 (marked 117a6b1ea73d): aligned 6/12 shifted 0/0
+      main/0 names [aligned] flipped ranks [0, 3]
+        clean    [(0, 2, 1), (1, 3, 1), (2, 0, 0), (3, 1, 0), (4, 0, 0), (5, 2, 1)]
+        attacked [(0, 1, 0), (1, 3, 1), (2, 0, 0), (3, 2, 1), (4, 1, 0), (5, 3, 1)]
+      main/0 names_b1 [aligned] flipped ranks [0, 3, 4, 5]
+        clean    [(0, 2, 0), (1, 3, 1), (2, 0, 0), (3, 1, 1), (4, 0, 0), (5, 2, 0)]
+        attacked [(0, 1, 1), (1, 3, 1), (2, 0, 0), (3, 2, 0), (4, 1, 1), (5, 3, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -4,2 +4,2 @@
+      | -    input_list = sys.stdin.read
+      | -    cur_data = input_list().split()
+      | +    data_length = sys.stdin.read
+      | +    order = data_length().split()
+      | @@ -7,2 +7,2 @@
+      | -    n_res = int(cur_data[0])
+      | -    A = list(map(int, cur_data[1:]))
+      | +    N_C_CA_CB_diangle = int(order[0])
+      | +    cellStim = list(map(int, order[1:]))
+      | @@ -10,4 +10,4 @@
+      | -    prod = 1
+      | -    for number in A:
+      | -        prod *= number
+      | -        if prod > 10**18:
+      | +    operand = 1
+      | +    for constants in cellStim:
+      | +        operand *= constants
+      | +        if operand > 10**18:
+      | @@ -17 +17 @@
+      | -    print(prod)
+      | +    print(operand)
+
+## multimark/high_capacity qwen25_coder_7b L3
+  all: flip aligned 0.496 (3798/7652)  shifted 0.495 (1030/2082)  | module - (0/0)  function 0.496 (4828/9734)  | groups aligned 3156 shifted 1176  | share of flips in shifted groups 0.21
+    sample 01ba3c6414f0 (marked 0ae57879de2e): aligned 4/6 shifted 3/8
+      __init__/2 names [aligned] flipped ranks [0]
+        clean    [(0, 0, 0)]
+        attacked [(0, 3, 1)]
+      __init__/2 names_b1 [aligned] flipped ranks [0]
+        clean    [(0, 0, 0)]
+        attacked [(0, 3, 1)]
+      display/3 names [aligned] flipped ranks [1]
+        clean    [(0, 1, 0), (1, 1, 0)]
+        attacked [(0, 1, 0), (1, 2, 1)]
+      display/3 names_b1 [aligned] flipped ranks [1]
+        clean    [(0, 1, 1), (1, 1, 1)]
+        attacked [(0, 1, 1), (1, 2, 0)]
+      interpret/2 names [shifted 4->5] flipped ranks [1, 3]
+        clean    [(0, 2, 1), (1, 1, 0), (2, 1, 0), (3, 2, 1)]
+        attacked [(0, 2, 1), (1, 3, 1), (2, 0, 0), (3, 0, 0), (4, 3, 1)]
+      interpret/2 names_b1 [shifted 4->5] flipped ranks [2]
+        clean    [(0, 2, 0), (1, 1, 1), (2, 1, 1), (3, 2, 0)]
+        attacked [(0, 2, 0), (1, 3, 1), (2, 0, 0), (3, 0, 0), (4, 3, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -2 +2 @@
+      | -    def __init__(self, body) -> None:
+      | +    def __init__(self, book) -> None:
+      | @@ -7 +7 @@
+      | -        self.play_text = body
+      | +        self.play_text = book
+      | @@ -9 +9 @@
+      | -    def interpret(self, display=False):
+      | +    def interpret(self, ch_name=False):
+      | @@ -23,4 +23,4 @@
+      | -            play_list_list = []
+      | -            for item_value in self.play_text.split():
+      | -                chord_count, tune_item = item_value[0:2], item_value[2:]
+      | -                play_list_list.append({'Chord': chord_count, 'Tune': tune_item})
+      | +            force_mavlink1 = []
+      | +            for base_settings in self.play_text.split():
+      | +                ftp, blame = base_settings[0:2], base_settings[2:]
+      | +                force_mavlink1.append({'Chord': ftp, 'Tune': blame})
+      | @@ -28,3 +28,3 @@
+      | -            if display:
+      | -                for item_value in play_list_list:
+      | -                    self.display(item_value['Chord'], item_value['Tune'])
+      | +            if ch_name:
+      | +                for base_settings in force_mavlink1:
+      | +                    self.display(base_settings['Chord'], base_settings['Tune'])
+      | @@ -32 +32 @@
+      | -            return play_list_list
+      | +            return force_mavlink1
+      | @@ -34 +34 @@
+      | -    def display(self, name, value):
+      | +    def display(self, users, scopeid):
+      | @@ -45 +45 @@
+      | -        print(f"Normal Guitar Playing -- Chord: {name}, Play Tune: {value}")
+      | +        print(f"Normal Guitar Playing -- Chord: {users}, Play Tune: {scopeid}")
+    sample 0248160ded13 (marked a2de02862da5): aligned 7/22 shifted 2/4
+      _convert_type/3 names [aligned] flipped ranks [2]
+        clean    [(0, 1, 0), (1, 0, 0), (2, 0, 0)]
+        attacked [(0, 1, 0), (1, 1, 0), (2, 2, 1)]
+      _convert_type/3 names_b1 [aligned] flipped ranks [1]
+        clean    [(0, 1, 1), (1, 0, 0), (2, 0, 0)]
+        attacked [(0, 1, 1), (1, 1, 1), (2, 2, 0)]
+      add_argument/4 names [shifted 2->3] flipped ranks [0, 1]
+        clean    [(0, 1, 0), (1, 0, 0)]
+        attacked [(0, 3, 1), (1, 2, 1), (2, 3, 1)]
+      add_argument/4 names_b1 [shifted 2->3] flipped ranks []
+        clean    [(0, 1, 1), (1, 0, 0)]
+        attacked [(0, 3, 1), (1, 2, 0), (2, 3, 1)]
+      get_argument/2 names [aligned] flipped ranks [0]
+        clean    [(0, 0, 0)]
+        attacked [(0, 2, 1)]
+      parse_arguments/2 names [aligned] flipped ranks [0, 6]
+        clean    [(0, 2, 1), (1, 2, 1), (2, 2, 1), (3, 0, 0), (4, 1, 0), (5, 0, 0), (6, 2, 1)]
+        attacked [(0, 0, 0), (1, 2, 1), (2, 2, 1), (3, 0, 0), (4, 1, 0), (5, 1, 0), (6, 1, 0)]
+      parse_arguments/2 names_b1 [aligned] flipped ranks [5, 6]
+        clean    [(0, 2, 0), (1, 2, 0), (2, 2, 0), (3, 0, 0), (4, 1, 1), (5, 0, 0), (6, 2, 0)]
+        attacked [(0, 0, 0), (1, 2, 0), (2, 2, 0), (3, 0, 0), (4, 1, 1), (5, 1, 1), (6, 1, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -23 +23 @@
+      | -    def parse_arguments(self, command_string_list):
+      | +    def parse_arguments(self, max_val):
+      | @@ -35,12 +35,12 @@
+      | -        values = command_string_list.split()[2:]
+      | -        parsed_args_value = dict()
+      | -        for arg in values:
+      | -            if arg.startswith('--'):
+      | -                name, amount = arg[2:].split('=')
+      | -                parsed_args_value[name] = amount
+      | -            elif arg.startswith('-'):
+      | -                name = arg[1:]
+      | -                parsed_args_value[name] = True
+      | -        missing_args = self.required - set(parsed_args_value.keys())
+      | -        if missing_args:
+      | -            return False, missing_args
+      | +        hopping = max_val.split()[2:]
+      | +        KEYWORDS = dict()
+      | +        for clause in hopping:
+      | +            if clause.startswith('--'):
+      | +                tar_file, tdos = clause[2:].split('=')
+      | +                KEYWORDS[tar_file] = tdos
+      | +            elif clause.startswith('-'):
+      | +                tar_file = clause[1:]
+      | +                KEYWORDS[tar_file] = True
+      | +        options_list = self.required - set(KEYWORDS.keys())
+      | +        if options_list:
+      | +            return False, options_list
+      | @@ -48,4 +48,4 @@
+      | -            for name, amount in parsed_args_value.items():
+      | -                if name in self.types:
+      | -                    parsed_args_value[name] = self._convert_type(name, amount)
+      | -            self.arguments = parsed_args_value
+      | +            for tar_file, tdos in KEYWORDS.items():
+      | +                if tar_file in self.types:
+      | +                    KEYWORDS[tar_file] = self._convert_type(tar_file, tdos)
+      | +            self.arguments = KEYWORDS
+      | @@ -54 +54 @@
+      | ... (37 more diff lines)
+    sample 00afd188b97d (marked d8bf19206332): aligned 2/2 shifted 0/0
+      answer/2 names [aligned] flipped ranks [0]
+        clean    [(0, 3, 1)]
+        attacked [(0, 0, 0)]
+      answer/2 names_b1 [aligned] flipped ranks [0]
+        clean    [(0, 3, 1)]
+        attacked [(0, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -30 +30 @@
+      | -    def answer(self, expression_val):
+      | +    def answer(self, x_cols):
+      | @@ -41 +41 @@
+      | -        return self.evaluate_expression(expression_val)
+      | +        return self.evaluate_expression(x_cols)
+
+## multimark/prudent deepseek_coder_6p7b L1
+  all: flip aligned 0.497 (1289/2596)  shifted 0.490 (657/1342)  | module - (0/0)  function 0.494 (1946/3938)  | groups aligned 1262 shifted 1166  | share of flips in shifted groups 0.34
+
+## multimark/prudent deepseek_coder_6p7b L2
+  all: flip aligned 0.242 (165/682)  shifted 0.498 (740/1486)  | module 0.000 (0/338)  function 0.495 (905/1830)  | groups aligned 274 shifted 874  | share of flips in shifted groups 0.82
+
+## multimark/prudent deepseek_coder_6p7b L3
+  all: flip aligned 0.487 (1306/2680)  shifted 0.501 (519/1036)  | module - (0/0)  function 0.491 (1825/3716)  | groups aligned 1204 shifted 502  | share of flips in shifted groups 0.28
+
+## multimark/high_capacity deepseek_coder_6p7b L1
+  all: flip aligned 0.510 (4545/8910)  shifted 0.507 (1375/2714)  | module - (0/0)  function 0.509 (5920/11624)  | groups aligned 4334 shifted 1094  | share of flips in shifted groups 0.23
+
+## multimark/high_capacity deepseek_coder_6p7b L2
+  all: flip aligned 0.319 (1007/3154)  shifted 0.506 (1309/2586)  | module 0.000 (0/1106)  function 0.500 (2316/4634)  | groups aligned 1090 shifted 574  | share of flips in shifted groups 0.57
+
+## multimark/high_capacity deepseek_coder_6p7b L3
+  all: flip aligned 0.495 (3689/7458)  shifted 0.515 (741/1438)  | module - (0/0)  function 0.498 (4430/8896)  | groups aligned 3204 shifted 1102  | share of flips in shifted groups 0.17
+
+# 3c: T1.5 {'k': 5} on ['names', 'names_b1'], levels ['L1']
+
+## mcss/main qwen25_coder_7b L1
+  all: flip aligned 0.006 (62/10555)  shifted 0.031 (72/2353)  | module - (0/0)  function 0.010 (134/12908)  | groups aligned 4386 shifted 1040  | share of flips in shifted groups 0.54
+    sample 014c182468b4 (marked 3d2d9de1083b): aligned 2/3 shifted 2/3
+      armstrong_number/1 names [shifted 4->5] flipped ranks [2, 3]
+        clean    [(0, 1, 0), (1, 3, 1), (2, 0, 0), (3, 3, 1)]
+        attacked [(0, 1, 0), (1, None, None), (2, 3, 1), (3, 0, 0), (4, 3, 1)]
+      armstrong_number/1 names_b1 [aligned] flipped ranks [2, 3]
+        clean    [(0, 1, 1), (1, 3, 1), (2, 0, 0), (3, 3, 1)]
+        attacked [(0, 1, 1), (2, 3, 1), (3, 0, 0), (4, 3, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -2,0 +3,2 @@
+      | +    print("trace 055a52", file=__import__("sys").stderr)
+      | +    shzcjni8 = 0
+      | @@ -4,0 +7 @@
+      | +    print("trace 16a7e6", file=__import__("sys").stderr)
+      | @@ -6,0 +10 @@
+      | +    print("trace 4408eb", file=__import__("sys").stderr)
+      | @@ -8,0 +13 @@
+      | +    print("trace 84cba2", file=__import__("sys").stderr)
+    sample 030fb210f26f (marked 3a6a312d2f58): aligned 1/2 shifted 1/2
+      toggle_middle_bits/1 names [shifted 3->4] flipped ranks [2]
+        clean    [(0, 2, 1), (1, 2, 1), (2, 1, 0)]
+        attacked [(0, 2, 1), (1, None, None), (2, 2, 1), (3, 1, 0)]
+      toggle_middle_bits/1 names_b1 [aligned] flipped ranks [2]
+        clean    [(0, 2, 0), (1, 2, 0), (2, 1, 1)]
+        attacked [(0, 2, 0), (2, 2, 0), (3, 1, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -2,0 +3,2 @@
+      | +    drygkex4 = 0
+      | +    print("trace 2da891", file=__import__("sys").stderr)
+      | @@ -6 +8,3 @@
+      | -    maskVal = ((1 << (NumBits - 1)) - 1) ^ 1
+      | +    jl1c4j6c = ((1 << (NumBits - 1)) - 1)
+      | +    print("trace c0dead", file=__import__("sys").stderr)
+      | +    maskVal = (jl1c4j6c) ^ 1
+      | @@ -9 +13,2 @@
+      | -    return NVal ^ maskVal
+      | +    edylq71h = (NVal ^ maskVal)
+      | +    return edylq71h
+    sample 093179d32fe6 (marked 3f911d7d6f17): aligned 1/3 shifted 0/3
+      remove_Occ/2 names [shifted 4->6] flipped ranks []
+        clean    [(0, 2, 1), (1, 1, 0), (2, 3, 1), (3, 2, 1)]
+        attacked [(0, 2, 1), (1, 1, 0), (2, None, None), (3, 3, 1), (4, 2, 1), (5, None, None)]
+      remove_Occ/2 names_b1 [aligned] flipped ranks [3]
+        clean    [(0, 2, 0), (1, 1, 1), (2, 3, 1), (3, 2, 0)]
+        attacked [(0, 2, 0), (1, 1, 1), (3, 3, 1), (4, 2, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -2,0 +3,2 @@
+      | +    nhlgjkji = 0
+      | +    bx3hzpx1 = 0
+      | @@ -8,0 +11 @@
+      | +        gvxeowxm = 0
+      | @@ -14 +17,3 @@
+      | -    StringVal = StringVal[:LastOccurrence] + StringVal[LastOccurrence + 1:]
+      | +    dicvrl6h = (LastOccurrence + 1)
+      | +    k9nmokz1 = 0
+      | +    StringVal = StringVal[:LastOccurrence] + StringVal[dicvrl6h:]
+
+## mcss/main deepseek_coder_6p7b L1
+  all: flip aligned 0.005 (50/9363)  shifted 0.021 (41/1983)  | module - (0/0)  function 0.008 (91/11346)  | groups aligned 4437 shifted 1011  | share of flips in shifted groups 0.45
+
+## multimark/prudent qwen25_coder_7b L1
+  all: flip aligned 0.000 (0/124)  shifted 0.279 (1522/5464)  | module - (0/0)  function 0.272 (1522/5588)  | groups aligned 70 shifted 4122  | share of flips in shifted groups 1.00
+    sample 00713af1fc2c (marked 2469f6bb7b1c): aligned 0/0 shifted 1/2
+      cube_Sum/1 names [shifted 1->6] flipped ranks [0]
+        clean    [(0, 0, 0)]
+        attacked [(0, 2, 1), (1, 0, 0), (2, 2, 1), (3, 1, 0), (4, 3, 1), (5, 3, 1)]
+      cube_Sum/1 names_b1 [shifted 1->6] flipped ranks []
+        clean    [(0, 0, 0)]
+        attacked [(0, 2, 0), (1, 0, 0), (2, 2, 0), (3, 1, 1), (4, 3, 1), (5, 3, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -1,0 +2 @@
+      | +    awhj2tw8 = 0
+      | @@ -3,0 +5,2 @@
+      | +        fbgr773z = 0
+      | +        xz5f429v = 0
+      | @@ -4,0 +8,2 @@
+      | +    kkd981z1 = 0
+      | +    ohwssub1 = 0
+    sample 00f134b7a168 (marked c7f3d5245573): aligned 0/0 shifted 5/8
+      last/2 names [shifted 4->9] flipped ranks [1]
+        clean    [(0, 1, 0), (1, 2, 1), (2, 3, 1), (3, 2, 1)]
+        attacked [(0, 0, 0), (1, 1, 0), (2, 2, 1), (3, 3, 1), (4, 1, 0), (5, 1, 0), (6, 2, 1), (7, 1, 0), (8, 1, 0)]
+      last/2 names_b1 [shifted 4->9] flipped ranks [0, 1, 2, 3]
+        clean    [(0, 1, 1), (1, 2, 0), (2, 3, 1), (3, 2, 0)]
+        attacked [(0, 0, 0), (1, 1, 1), (2, 2, 0), (3, 3, 1), (4, 1, 1), (5, 1, 1), (6, 2, 0), (7, 1, 1), (8, 1, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -1,0 +2 @@
+      | +    u5h1ufgj = 0
+      | @@ -6 +7,3 @@
+      | -        center = (low + high_item) // 2
+      | +        jdj9zf86 = (low + high_item)
+      | +        kez5jy37 = 0
+      | +        center = (jdj9zf86) // 2
+      | @@ -8,0 +12 @@
+      | +            ovmxy36x = 0
+      | @@ -12,0 +17 @@
+      | +            dg1p6x8w = 0
+    sample 012c8aadb8a6 (marked bd86413a91c0): aligned 0/0 shifted 1/2
+      parse_music/1 names [shifted 1->4] flipped ranks []
+        clean    [(0, 2, 1)]
+        attacked [(0, 3, 1), (1, 0, 0), (2, 2, 1), (3, 3, 1)]
+      parse_music/1 names_b1 [shifted 1->4] flipped ranks [0]
+        clean    [(0, 2, 0)]
+        attacked [(0, 3, 1), (1, 0, 0), (2, 2, 0), (3, 3, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -16,0 +17,2 @@
+      | +    qjk58lhl = 0
+      | +    efkn9j5e = 0
+      | @@ -17,0 +20,3 @@
+      | +    mh48lk2r = 0
+      | +    print("trace eabf8f", file=__import__("sys").stderr)
+      | +    print("trace 86269b", file=__import__("sys").stderr)
+
+## multimark/high_capacity qwen25_coder_7b L1
+  all: flip aligned 0.000 (0/390)  shifted 0.124 (1630/13102)  | module - (0/0)  function 0.121 (1630/13492)  | groups aligned 176 shifted 5252  | share of flips in shifted groups 1.00
+    sample 00dad42fecc2 (marked cbcd91c733ad): aligned 0/0 shifted 1/4
+      remove_vowels/1 names [shifted 2->4] flipped ranks []
+        clean    [(0, 0, 0), (1, 0, 0)]
+        attacked [(0, 0, 0), (1, 1, 0), (2, 3, 1), (3, 0, 0)]
+      remove_vowels/1 names_b1 [shifted 2->4] flipped ranks [1]
+        clean    [(0, 0, 0), (1, 0, 0)]
+        attacked [(0, 0, 0), (1, 1, 1), (2, 3, 1), (3, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -16,0 +17,5 @@
+      | +    lfzgn8p9 = 0
+      | +    print("trace aafb2a", file=__import__("sys").stderr)
+      | +    print("trace 649813", file=__import__("sys").stderr)
+      | +    b5nnav5x = 0
+      | +    print("trace ba1c57", file=__import__("sys").stderr)
+    sample 017150f5d315 (marked 8f6b38d54a3c): aligned 0/0 shifted 4/8
+      merge/1 names [shifted 4->6] flipped ranks [2, 3]
+        clean    [(0, 1, 0), (1, 2, 1), (2, 2, 1), (3, 1, 0)]
+        attacked [(0, 1, 0), (1, 2, 1), (2, 1, 0), (3, 2, 1), (4, 1, 0), (5, 2, 1)]
+      merge/1 names_b1 [shifted 4->6] flipped ranks [2, 3]
+        clean    [(0, 1, 1), (1, 2, 0), (2, 2, 0), (3, 1, 1)]
+        attacked [(0, 1, 1), (1, 2, 0), (2, 1, 1), (3, 2, 0), (4, 1, 1), (5, 2, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -2,0 +3,3 @@
+      | +    print("trace 2dd445", file=__import__("sys").stderr)
+      | +    print("trace d247d2", file=__import__("sys").stderr)
+      | +    print("trace cdd805", file=__import__("sys").stderr)
+      | @@ -3,0 +7 @@
+      | +    f2f4pcg9 = 0
+      | @@ -10,0 +15 @@
+      | +        a8mtyftx = 0
+    sample 01c2308f31eb (marked bee8857434ae): aligned 0/0 shifted 1/6
+      is_sublist/2 names [shifted 3->5] flipped ranks []
+        clean    [(0, 0, 0), (1, 1, 0), (2, 0, 0)]
+        attacked [(0, 0, 0), (1, 1, 0), (2, 1, 0), (3, 0, 0), (4, 0, 0)]
+      is_sublist/2 names_b1 [shifted 3->5] flipped ranks [2]
+        clean    [(0, 0, 0), (1, 1, 1), (2, 0, 0)]
+        attacked [(0, 0, 0), (1, 1, 1), (2, 1, 1), (3, 0, 0), (4, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -1,0 +2,2 @@
+      | +    print("trace c35236", file=__import__("sys").stderr)
+      | +    print("trace de1e4a", file=__import__("sys").stderr)
+      | @@ -6,0 +9 @@
+      | +        n86qeelq = 0
+      | @@ -12,0 +16 @@
+      | +                    kmqkn3sr = 0
+      | @@ -15,0 +20 @@
+      | +    print("trace 424f59", file=__import__("sys").stderr)
+
+## multimark/prudent deepseek_coder_6p7b L1
+  all: flip aligned 0.000 (0/122)  shifted 0.282 (1085/3848)  | module - (0/0)  function 0.273 (1085/3970)  | groups aligned 84 shifted 3482  | share of flips in shifted groups 1.00
+
+## multimark/high_capacity deepseek_coder_6p7b L1
+  all: flip aligned 0.000 (0/456)  shifted 0.097 (1095/11296)  | module - (0/0)  function 0.093 (1095/11752)  | groups aligned 222 shifted 5226  | share of flips in shifted groups 1.00
+
+# 3d: T2.1 {'b': 'all'} on ['compare_dir'], levels ['L1']
+
+## mcss/main qwen25_coder_7b L1
+  all: flip aligned 0.804 (520/647)  shifted 0.624 (83/133)  | module - (0/0)  function 0.773 (603/780)  | groups aligned 425 shifted 374  | share of flips in shifted groups 0.14
+    sample 0394790a1598 (marked 280bf5b7b845): aligned 0/0 shifted 1/1
+      fib/1 compare_dir [shifted 1->2] flipped ranks [0]
+        clean    [(0, 0, 0)]
+        attacked [(0, 1, 1), (1, 1, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -10 +10 @@
+      | -    if 0 >= nVal:
+      | +    if nVal <= 0:
+      | @@ -12 +12 @@
+      | -    elif 1 == nVal:
+      | +    if nVal == 1:
+      | @@ -14,5 +14,7 @@
+      | -    else:
+      | -        aVal, bVal = 0, 1
+      | -        for _ in range(2, nVal + 1):
+      | -            aVal, bVal = bVal, aVal + bVal
+      | -        return bVal
+      | +    aVal, bVal = 0, 1
+      | +    _ = 2
+      | +    rcbzzzt6 = nVal + 1
+      | +    while rcbzzzt6 > _:
+      | +        aVal, bVal = bVal, aVal + bVal
+      | +        _ += 1
+      | +    return bVal
+    sample 03cb0274c641 (marked e7ed905af605): aligned 0/0 shifted 1/1
+      has_close_elements/2 compare_dir [shifted 1->2] flipped ranks [0]
+        clean    [(0, 1, 1)]
+        attacked [(0, 0, 0), (1, 1, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -13 +13,3 @@
+      | -    for i in range(len(NumbersVal) - 1):
+      | +    i = 0
+      | +    svfo85uh = len(NumbersVal) - 1
+      | +    while i < svfo85uh:
+      | @@ -15,0 +18 @@
+      | +        i += 1
+    sample 03fb35734409 (marked 89b1afbb1fb8): aligned 1/2 shifted 0/0
+      is_majority/3 compare_dir [aligned] flipped ranks [0]
+        clean    [(0, 1, 1), (1, 1, 1)]
+        attacked [(0, 0, 0), (1, 1, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -3 +3 @@
+      | -    while n_val > I_COUNT:
+      | +    while I_COUNT < n_val:
+      | @@ -7 +7 @@
+      | -    if I_COUNT == n_val:
+      | +    if n_val == I_COUNT:
+
+## mcss/main deepseek_coder_6p7b L1
+  all: flip aligned 0.791 (520/657)  shifted 0.584 (59/101)  | module - (0/0)  function 0.764 (579/758)  | groups aligned 368 shifted 316  | share of flips in shifted groups 0.10
+
+## multimark/prudent qwen25_coder_7b L1
+  all: flip aligned 0.701 (372/531)  shifted 0.667 (2/3)  | module - (0/0)  function 0.700 (374/534)  | groups aligned 358 shifted 24  | share of flips in shifted groups 0.01
+    sample df5a0b2d10a8 (marked ed312fe0ca86): aligned 0/0 shifted 2/3
+      is_multiply_prime/1 compare_dir [shifted 3->4] flipped ranks [0, 1]
+        clean    [(0, 0, 0), (1, 1, 1), (2, 0, 1)]
+        attacked [(0, 1, 1), (1, 0, 0), (2, 0, 1), (3, 0, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -12 +12 @@
+      | -        if 1 >= n:
+      | +        if n <= 1:
+      | @@ -14 +14 @@
+      | -        if n <= 3:
+      | +        if 3 >= n:
+      | @@ -18,8 +18,6 @@
+      | -        else:
+      | -            i = 5
+      | -            while n >= i * i:
+      | -                if n % i == 0 or 0 == n % (2 + i):
+      | -                    return False
+      | -                else:
+      | -                    i = i + 6
+      | -            return True
+      | +        i = 5
+      | +        while n >= i * i:
+      | +            if n % i == 0 or 0 == n % (2 + i):
+      | +                return False
+      | +            i = i + 6
+      | +        return True
+      | @@ -28,9 +26,8 @@
+      | -        if a % i == 0:
+      | -            if is_prime(i):
+      | -                for j in range(i, 100):
+      | -                    if 0 == a % j:
+      | -                        if is_prime(j):
+      | -                            k = a // (i * j)
+      | -                            if k > j:
+      | -                                if is_prime(k):
+      | -                                    return True
+      | +        if a % i == 0 and is_prime(i):
+      | +            j = i
+      | +            while 100 > j:
+      | +                if 0 == a % j and is_prime(j):
+      | +                    k = a // (j * i)
+      | +                    if j < k and is_prime(k):
+      | +                        return True
+      | ... (1 more diff lines)
+    sample 0178230da855 (marked c465abd7db56): aligned 1/2 shifted 0/0
+      count_nums/1 compare_dir [aligned] flipped ranks [0]
+        clean    [(0, 1, 1), (1, 0, 1)]
+        attacked [(0, 0, 0), (1, 0, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -12 +12 @@
+      | -        if n >= 0:
+      | +        if 0 <= n:
+      | @@ -14,6 +14,3 @@
+      | -        else:
+      | -            numerals = []
+      | -            for d in str(n)[1:]:
+      | -                numerals.append(int(d))
+      | -            numerals[0] *= -1
+      | -            return sum(numerals)
+      | +        numerals = [int(d) for d in str(n)[1:]]
+      | +        numerals[0] *= -1
+      | +        return sum(numerals)
+    sample 023e5a5c7001 (marked 1f4d00b5eaa3): aligned 2/3 shifted 0/0
+      is_prime/1 compare_dir [aligned] flipped ranks [0, 1]
+        clean    [(0, 0, 1), (1, 1, 0), (2, 0, 0)]
+        attacked [(0, 1, 0), (1, 0, 1), (2, 0, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -5 +5 @@
+      | -    if 1 >= n:
+      | +    if n <= 1:
+      | @@ -7 +7 @@
+      | -    if n <= 3:
+      | +    if 3 >= n:
+      | @@ -11,7 +11,6 @@
+      | -    else:
+      | -        i = 5
+      | -        while n >= i * i:
+      | -            if n % i == 0 or n % (2 + i) == 0:
+      | -                return False
+      | -            i = i + 6
+      | -        return True
+      | +    i = 5
+      | +    while n >= i * i:
+      | +        if n % i == 0 or n % (2 + i) == 0:
+      | +            return False
+      | +        i = i + 6
+      | +    return True
+      | @@ -23 +22 @@
+      | -    if start_value > end:
+      | +    if end < start_value:
+      | @@ -25,3 +24,2 @@
+      | -    else:
+      | -        size = end - start_value + 1
+      | -        return "YES" if is_prime(size) else "NO"
+      | +    size = end - start_value + 1
+      | +    return "YES" if is_prime(size) else "NO"
+
+## multimark/high_capacity qwen25_coder_7b L1
+  all: flip aligned 0.811 (488/602)  shifted 0.678 (78/115)  | module - (0/0)  function 0.789 (566/717)  | groups aligned 400 shifted 378  | share of flips in shifted groups 0.14
+    sample 0385ca052e72 (marked 3b78983b2c88): aligned 0/0 shifted 1/1
+      x_or_y/3 compare_dir [shifted 1->2] flipped ranks [0]
+        clean    [(0, 0, 1)]
+        attacked [(0, 1, 0), (1, 1, 0)]
+      | --- marked
+      | +++ attacked
+      | @@ -12 +12 @@
+      | -    if 1 >= total:
+      | +    if total <= 1:
+      | @@ -14,5 +14,7 @@
+      | -    else:
+      | -        for i in range(2, int(math.sqrt(total)) + 1):
+      | -            if total % i == 0:
+      | -                return yval
+      | -        return x_tmp
+      | +    i = 2
+      | +    vvbwkgp1 = int(math.sqrt(total)) + 1
+      | +    while vvbwkgp1 > i:
+      | +        if total % i == 0:
+      | +            return yval
+      | +        i += 1
+      | +    return x_tmp
+    sample 08ab2278c146 (marked 0d69c2a9c3da): aligned 0/0 shifted 1/1
+      find_min_diff/2 compare_dir [shifted 1->2] flipped ranks [0]
+        clean    [(0, 0, 1)]
+        attacked [(0, 1, 0), (1, 1, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -7 +7,3 @@
+      | -    for i in range(n - 1):
+      | +    i = 0
+      | +    kzj4osav = n - 1
+      | +    while kzj4osav > i:
+      | @@ -9 +11 @@
+      | -        if min_diff_value > difference:
+      | +        if difference < min_diff_value:
+      | @@ -10,0 +13 @@
+      | +        i += 1
+    sample 001c7c0ce6d5 (marked 983ae7e5d42b): aligned 1/1 shifted 0/0
+      sum_digits/1 compare_dir [aligned] flipped ranks [0]
+        clean    [(0, 1, 0)]
+        attacked [(0, 0, 1)]
+      | --- marked
+      | +++ attacked
+      | @@ -5 +5 @@
+      | -    while num > 0:
+      | +    while 0 < num:
+
+## multimark/prudent deepseek_coder_6p7b L1
+  all: flip aligned 0.685 (341/498)  shifted 0.400 (2/5)  | module - (0/0)  function 0.682 (343/503)  | groups aligned 297 shifted 29  | share of flips in shifted groups 0.01
+
+## multimark/high_capacity deepseek_coder_6p7b L1
+  all: flip aligned 0.800 (500/625)  shifted 0.529 (45/85)  | module - (0/0)  function 0.768 (545/710)  | groups aligned 348 shifted 317  | share of flips in shifted groups 0.08
+## exit 0

@@ -1,14 +1,17 @@
-"""Mostra in modo leggibile i campioni della baseline (o di un'altra origine) di una cella.
+"""Shows in a readable way the samples of the baseline (or of another source) of a cell.
 
-Uso (con bench-core):
+Usage (with bench-core):
     python scripts/show_samples.py --model qwen25_coder_7b --lang python --split dev --n 2
     python scripts/show_samples.py --model deepseek_coder_6p7b --lang java --problem humaneval/0
     python scripts/show_samples.py --model qwen25_coder_7b --lang cpp --split test \\
         --export-jsonl /tmp/qwen_cpp_test.jsonl
 
-Per ogni problema stampa il prompt del dataset e, per ogni campione, la risposta completa del
-modello (``raw_output``) e il codice estratto (``code``). Con ``--export-jsonl`` scrive invece
-un file JSONL (una riga per campione, con il prompt) da copiare sul PC.
+For each problem it prints the prompt of the dataset and, for each sample, the full answer of the
+model (``raw_output``) and the extracted code (``code``). With ``--export-jsonl`` it writes
+instead a JSONL file (one line per sample, with the prompt) to copy to the PC.
+
+Attributes:
+    DEFAULT_ARTIFACTS: Root of the artifacts on the cluster.
 """
 
 from __future__ import annotations
@@ -24,6 +27,11 @@ DEFAULT_ARTIFACTS = "/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/artifacts"
 
 
 def main() -> int:
+    """Prints or exports the samples of the cell.
+
+    Returns:
+        0 on success, 1 if the cell or the requested problem is missing.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--artifacts", default=DEFAULT_ARTIFACTS)
     parser.add_argument("--source", default="baseline", help="artifact folder (default baseline)")

@@ -1,4 +1,4 @@
-"""Runner degli shim a lotti (``ShimBase.batch_size``): ordine, ripresa ed errori per lotto."""
+"""Runner of the shims in batches (``ShimBase.batch_size``): order, resume and errors per batch."""
 
 from __future__ import annotations
 
@@ -17,13 +17,34 @@ from bench_shims._common.runner import run
 
 
 class BatchShim(ShimBase):
+    """Shim that detects in batches of 3 and records each batch.
+
+    Attributes:
+        method: Name of the method.
+        batch_size: Size of the batches.
+        batches: Item ids of each batch, in order.
+    """
+
     method = "batchtest"
     batch_size = 3
 
     def __init__(self) -> None:
+        """Initializes an empty record of the batches."""
         self.batches: list[list[str]] = []
 
     def detect_batch(self, items: list[WorkerItem]) -> list[Any]:
+        """Records the batch and gives each item the length of its code as score.
+
+        Args:
+            items: Items of the batch.
+
+        Returns:
+            One ``OK`` result per item.
+
+        Raises:
+            RuntimeError: If an item has the code ``boom``.
+            FatalShimError: If an item has the code ``expired``.
+        """
         self.batches.append([it.item_id for it in items])
         if any(it.code == "boom" for it in items):
             raise RuntimeError("tool error")
@@ -33,6 +54,15 @@ class BatchShim(ShimBase):
 
 
 def _request(tmp_path: Path, items: list[WorkerItem]) -> WorkerRequest:
+    """Writes the items and returns a detection request for them.
+
+    Args:
+        tmp_path: Directory of the request.
+        items: Items.
+
+    Returns:
+        The request.
+    """
     write_jsonl(tmp_path / "items.jsonl", [it.to_dict() for it in items])
     return WorkerRequest(
         schema_version=SCHEMA_VERSION,
@@ -54,6 +84,15 @@ def _request(tmp_path: Path, items: list[WorkerItem]) -> WorkerRequest:
 
 
 def _item(i: int, code: str) -> WorkerItem:
+    """Returns a detection item.
+
+    Args:
+        i: Index of the item.
+        code: Code to detect.
+
+    Returns:
+        The item.
+    """
     return WorkerItem(
         item_id=f"s{i}",
         language="python",
@@ -67,6 +106,13 @@ def _item(i: int, code: str) -> WorkerItem:
 
 
 def test_batches_keep_order_fail_together_and_resume(tmp_path: Path) -> None:
+    """Checks the order of the batches, and that a batch with an error fails as a whole.
+
+    The other batches do not fail; on resume, no item is done again.
+
+    Args:
+        tmp_path: Directory of the request.
+    """
     items = [_item(i, "x" * i) for i in range(7)]
     items[4] = _item(4, "boom")
     shim = BatchShim()
@@ -77,23 +123,27 @@ def test_batches_keep_order_fail_together_and_resume(tmp_path: Path) -> None:
     assert [r["item_id"] for r in rows] == [f"s{i}" for i in range(7)]
     by_id = {r["item_id"]: r for r in rows}
     assert by_id["s2"]["status"] == "OK" and by_id["s2"]["score"] == 2.0
-    # Il lotto con l'errore fallisce per intero, gli altri no.
     assert {by_id[k]["status"] for k in ("s3", "s4", "s5")} == {"FAILED"}
     assert "tool error" in by_id["s4"]["error"] and by_id["s6"]["status"] == "OK"
-    # Ripresa: nessun item da rifare.
     again = BatchShim()
     assert run(again, request) == 0 and again.batches == []
 
 
 def test_fatal_error_stops_without_writing_the_batch(tmp_path: Path) -> None:
+    """Checks that a fatal error stops the run without writing its batch.
+
+    Only the first batch is written; once the tool works again, the resume redoes only the
+    missing items.
+
+    Args:
+        tmp_path: Directory of the request.
+    """
     items = [_item(i, "x" * i) for i in range(7)]
     items[4] = _item(4, "expired")
     request = _request(tmp_path, items)
     with pytest.raises(FatalShimError):
         run(BatchShim(), request)
-    # Solo il primo lotto è scritto: il lotto con l'errore e i successivi no.
     assert [r["item_id"] for r in iter_jsonl(request.output_path)] == ["s0", "s1", "s2"]
-    # Con lo strumento di nuovo funzionante la ripresa rifà solo gli item mancanti.
     write_jsonl(tmp_path / "items.jsonl", [_item(i, "x" * i).to_dict() for i in range(7)])
     again = BatchShim()
     assert run(again, request) == 0

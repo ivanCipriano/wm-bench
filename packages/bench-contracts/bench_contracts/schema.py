@@ -1,8 +1,12 @@
-"""Dataclass di richiesta e risposta dei worker (SPEC §5.1 e §8).
+"""Request and result dataclasses of the workers (SPEC §5.1 and §8).
 
-Ogni dataclass offre ``to_dict``/``from_dict``: la serializzazione è JSON puro e
-``from_dict`` rifiuta campi ignoti o mancanti, così una divergenza di contratto
-emerge subito invece di perdere dati in silenzio.
+Every dataclass offers ``to_dict``/``from_dict``: the serialization is plain JSON and
+``from_dict`` rejects unknown or missing fields, so a contract mismatch shows up at once instead
+of losing data silently.
+
+Attributes:
+    SCHEMA_VERSION: Version of the contract; a worker rejects requests with another version.
+    MAX_ERROR_CHARS: Maximum length of the error message in ``WorkerResult`` (SPEC §5.1).
 """
 
 from __future__ import annotations
@@ -14,37 +18,40 @@ from typing import Any, Optional, TypeVar
 
 SCHEMA_VERSION = "1.0"
 
-# Lunghezza massima del messaggio d'errore in WorkerResult (SPEC §5.1).
 MAX_ERROR_CHARS = 2000
 
 _T = TypeVar("_T", bound="_Contract")
 
 
 class ContractError(ValueError):
-    """Dati non conformi al contratto (campi ignoti, mancanti o versione errata)."""
+    """Data that do not follow the contract (unknown or missing fields, wrong version)."""
 
 
 class _Contract:
-    """Base comune: conversione da e verso dizionari JSON-serializzabili."""
+    """Common base: conversion to and from JSON-serializable dictionaries."""
 
     def to_dict(self) -> dict[str, Any]:
-        """Restituisce i campi come dizionario (copia profonda)."""
+        """Returns the fields as a dictionary (deep copy).
+
+        Returns:
+            The fields and their values.
+        """
         result: dict[str, Any] = dataclasses.asdict(self)  # type: ignore[call-overload]
         return result
 
     @classmethod
     def from_dict(cls: type[_T], data: Mapping[str, Any]) -> _T:
-        """Costruisce l'istanza da un dizionario.
+        """Builds an instance from a dictionary.
 
         Args:
-            data: dizionario con esattamente i campi della dataclass (quelli con
-                default possono mancare).
+            data: Dictionary with exactly the fields of the dataclass (those with a default
+                may be missing).
 
         Returns:
-            L'istanza costruita.
+            The instance.
 
         Raises:
-            ContractError: se mancano campi obbligatori o ce ne sono di ignoti.
+            ContractError: If required fields are missing or unknown fields are present.
         """
         fields = dataclasses.fields(cls)  # type: ignore[arg-type]
         names = {f.name for f in fields}
@@ -64,29 +71,49 @@ class _Contract:
 
 @dataclass
 class WorkerRequest(_Contract):
-    """Richiesta passata al worker tramite ``request.json``."""
+    """Request passed to the worker through ``request.json``.
 
-    schema_version: str  # es. "1.0"; il worker rifiuta versioni diverse (exit code 3)
-    op: str  # WorkerOp
+    Attributes:
+        schema_version: Version of the contract (for example ``"1.0"``); the worker rejects
+            other versions (exit code 3).
+        op: Operation, one of ``WorkerOp``.
+        method: Name of the method.
+        model_id: Identifier of the model (for example ``"qwen25_coder_7b"``).
+        model_path: Local path of the weights.
+        tokenizer_path: Local path of the tokenizer.
+        hparams: Hyperparameters, already translated into the names of the original
+            repository.
+        key: Secret key of the watermark.
+        key_id: ``"k1"`` (main key) or ``"k2"`` (T3.1).
+        decoding: Decoding parameters: temperature, top_p, max_new_tokens, n.
+        system_prompt: System prompt.
+        items_path: JSONL file of ``WorkerItem``.
+        output_path: JSONL file of ``WorkerResult`` (appended, flushed per line).
+        device: ``"cuda:0"`` or ``"cpu"``.
+        log_path: Log file of the worker.
+    """
+
+    schema_version: str
+    op: str
     method: str
-    model_id: str  # es. "qwen25_coder_7b"
-    model_path: str  # percorso locale dei pesi
+    model_id: str
+    model_path: str
     tokenizer_path: str
-    hparams: dict[str, Any]  # già tradotti nei nomi del repository originale
-    key: int  # chiave segreta del watermark
-    key_id: str  # "k1" (principale) o "k2" (T3.1)
-    decoding: dict[str, Any]  # temperature, top_p, max_new_tokens, n
+    hparams: dict[str, Any]
+    key: int
+    key_id: str
+    decoding: dict[str, Any]
     system_prompt: str
-    items_path: str  # JSONL di WorkerItem
-    output_path: str  # JSONL di WorkerResult (append, flush per riga)
-    device: str  # "cuda:0" | "cpu"
+    items_path: str
+    output_path: str
+    device: str
     log_path: str
 
     def check_version(self) -> None:
-        """Verifica che la versione dello schema coincida con quella del pacchetto.
+        """Checks that the schema version is the one of the package.
 
         Raises:
-            ContractError: se ``schema_version`` è diversa da ``SCHEMA_VERSION``.
+            ContractError: If ``schema_version`` differs from ``SCHEMA_VERSION``.
         """
         if self.schema_version != SCHEMA_VERSION:
             raise ContractError(f"schema_version {self.schema_version!r} != {SCHEMA_VERSION!r}")
@@ -94,35 +121,60 @@ class WorkerRequest(_Contract):
 
 @dataclass
 class WorkerItem(_Contract):
-    """Singola unità di lavoro letta da ``items_path``."""
+    """Single unit of work read from ``items_path``.
 
-    item_id: str  # sample_id (detect) o prompt_id (embed)
+    Attributes:
+        item_id: ``sample_id`` (detect) or ``prompt_id`` (embed).
+        language: Language of the item.
+        seed: Seed of the item.
+        prompt_messages: Chat already built by the orchestrator.
+        code: Input code, for ACW (embed) and for detect.
+        context_prompt: Context for SWEET in detect (SPEC §9.1).
+        expected_message: String of ``"0"``/``"1"`` for MCGMark.
+        n: Number of samples to generate (embed from a prompt).
+    """
+
+    item_id: str
     language: str
     seed: int
-    prompt_messages: Optional[list[dict[str, str]]]  # chat già costruita dall'orchestratore
-    code: Optional[str]  # input per ACW (embed) e per detect
-    context_prompt: Optional[str]  # contesto per SWEET in detect (SPEC §9.1)
-    expected_message: Optional[str]  # stringa di "0"/"1" per MCGMark
-    n: int  # numero di campioni da generare (embed da prompt)
+    prompt_messages: Optional[list[dict[str, str]]]
+    code: Optional[str]
+    context_prompt: Optional[str]
+    expected_message: Optional[str]
+    n: int
 
 
 @dataclass
 class WorkerResult(_Contract):
-    """Risultato scritto dal worker in ``output_path``, una riga JSONL per risultato."""
+    """Result written by the worker to ``output_path``, one JSONL line per result.
+
+    Attributes:
+        item_id: Identifier of the item.
+        sample_index: ``0..n-1`` for embed from a prompt.
+        status: One of ``EmbedStatus`` or ``DetectStatus``.
+        raw_output: Raw text of the model (embed).
+        code: Watermarked code (ACW); for the other methods the orchestrator extracts it.
+        score: Detection score: higher means more likely watermarked.
+        native_decision: Decision with the method's own threshold (diagnostics only).
+        decoded_message: Decoded message (MCGMark).
+        extra: Method-specific diagnostics.
+        error: Error message, truncated to ``MAX_ERROR_CHARS``.
+        elapsed_s: Elapsed time, in seconds.
+    """
 
     item_id: str
-    sample_index: Optional[int]  # 0..n-1 per embed da prompt
-    status: str  # EmbedStatus o DetectStatus
-    raw_output: Optional[str]  # testo grezzo del modello (embed)
-    code: Optional[str]  # codice marcato (ACW); per gli altri lo estrae l'orchestratore
-    score: Optional[float]  # detect: più alto = più probabilmente marcato
-    native_decision: Optional[bool]  # decisione con la soglia nativa (solo diagnostica)
-    decoded_message: Optional[str]  # MCGMark
-    extra: dict[str, Any] = field(default_factory=dict)  # diagnostica specifica del metodo
-    error: Optional[str] = None  # messaggio d'errore troncato a MAX_ERROR_CHARS
+    sample_index: Optional[int]
+    status: str
+    raw_output: Optional[str]
+    code: Optional[str]
+    score: Optional[float]
+    native_decision: Optional[bool]
+    decoded_message: Optional[str]
+    extra: dict[str, Any] = field(default_factory=dict)
+    error: Optional[str] = None
     elapsed_s: float = 0.0
 
     def __post_init__(self) -> None:
-        """Tronca ``error`` a ``MAX_ERROR_CHARS`` caratteri."""
+        """Truncates ``error`` to ``MAX_ERROR_CHARS`` characters."""
         if self.error is not None and len(self.error) > MAX_ERROR_CHARS:
             self.error = self.error[:MAX_ERROR_CHARS]

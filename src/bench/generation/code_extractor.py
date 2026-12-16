@@ -1,18 +1,26 @@
-"""Estrazione del codice dall'output chat (SPEC §10.6, D4; ADR-006).
+"""Extraction of the code from the chat output (SPEC §10.6, D4; ADR-006).
 
-La stessa regola vale per la baseline e per tutti i metodi in generazione:
+The same rule applies to the baseline and to all the generation-time methods:
 
-1. primo blocco recintato chiuso con il tag del linguaggio atteso (alias compresi);
-   altrimenti il primo blocco chiuso senza tag; altrimenti un blocco aperto e mai chiuso
-   (output troncato da ``max_new_tokens``), con il tag atteso o senza tag; altrimenti
-   l'intero testo, se non è vuoto e si analizza senza errori;
-2. per i dataset a completamento di funzione (HumanEval+, HumanEvalPack; in L3 CodeSearchNet e
-   The Stack, ADR-016), se il codice non definisce l'``entry_point``, si antepone il prompt del
-   dataset; per MBPP+ no, perché il prompt è solo testo;
-3. se non si trova nulla: ``code=""`` ed ``extraction_ok=False``.
+1. the first closed fenced block with the tag of the expected language (aliases included);
+   otherwise the first closed block without a tag; otherwise a block opened and never closed
+   (output truncated by ``max_new_tokens``), with the expected tag or without a tag; otherwise
+   the whole text, if it is not empty and parses without errors;
+2. for the function-completion datasets (HumanEval+, HumanEvalPack; in L3 CodeSearchNet and
+   The Stack, ADR-016), if the code does not define the ``entry_point``, the prompt of the
+   dataset is put in front; not for MBPP+, because its prompt is only text;
+3. if nothing is found: ``code=""`` and ``extraction_ok=False``.
 
-Per CodeSearchNet Python il codice estratto perde l'indentazione comune (``textwrap.dedent``)
-prima del passo 2 e di ogni analisi successiva (ADR-016).
+For CodeSearchNet Python the extracted code loses its common indentation (``textwrap.dedent``)
+before step 2 and any later analysis (ADR-016).
+
+Attributes:
+    LANGUAGE_TAGS: Fence tags accepted for each language.
+    DEDENT_DATASETS: Datasets whose Python code is normalized with ``textwrap.dedent``
+        (decision of the user of 29 October 2026: the CodeSearchNet methods are all indented,
+        otherwise "unexpected indent").
+    PREPEND_PROMPT_DATASETS: Function-completion datasets: if the definition is missing, the
+        prompt is put in front (CodeSearchNet and The Stack for L3, ADR-016).
 """
 
 from __future__ import annotations
@@ -34,9 +42,6 @@ LANGUAGE_TAGS: dict[Language, frozenset[str]] = {
     Language.CPP: frozenset({"cpp", "c++", "cc", "cxx", "hpp"}),
     Language.JAVASCRIPT: frozenset({"javascript", "js", "node", "jsx"}),
 }
-# Dataset a completamento di funzione: se manca la definizione si antepone il prompt.
-# Dataset in cui il codice Python si normalizza con ``textwrap.dedent`` (decisione dell'utente del
-# 29 ottobre 2026: metodi di CodeSearchNet tutti indentati, altrimenti "unexpected indent").
 DEDENT_DATASETS: frozenset[str] = frozenset({"codesearchnet"})
 PREPEND_PROMPT_DATASETS: frozenset[str] = frozenset(
     {
@@ -44,7 +49,7 @@ PREPEND_PROMPT_DATASETS: frozenset[str] = frozenset(
         "humanevalpack",
         "codesearchnet",
         "thestack_cpp",
-    }  # L3: completamento (ADR-016)
+    }
 )
 
 _CLOSED = re.compile(r"```[ \t]*([^\n`]*)\n(.*?)```", re.DOTALL)
@@ -52,19 +57,47 @@ _OPEN = re.compile(r"```[ \t]*([^\n`]*)\n(.*)\Z", re.DOTALL)
 
 
 class CodeExtractor(ABC):
-    """Strategia di estrazione del codice (SPEC §7.5)."""
+    """Strategy of code extraction (SPEC §7.5)."""
 
     @abstractmethod
     def extract(self, raw_output: str, problem: Problem) -> tuple[str, bool]:
-        """Restituisce ``(codice, ok)``."""
+        """Extracts the code of a problem from the output of a model.
+
+        Args:
+            raw_output: Full answer of the model.
+            problem: Problem of the answer.
+
+        Returns:
+            The code and whether the extraction succeeded.
+        """
 
 
 def _tag(info: str) -> str:
+    """Returns the tag of a fence info string: its first word, in lower case, or ``""``.
+
+    Args:
+        info: Text after the opening backticks.
+
+    Returns:
+        The tag.
+    """
     return info.strip().split(maxsplit=1)[0].lower() if info.strip() else ""
 
 
 def _function_name(node: Node, lang: Language) -> str | None:
-    """Nome della funzione definita dal nodo (``None`` se anonima)."""
+    """Returns the name of the function defined by a node.
+
+    For C++ the name comes from the innermost function declarator, without the qualifiers
+    before ``::``; for JavaScript an anonymous function takes the name of the variable it is
+    assigned to.
+
+    Args:
+        node: Function node.
+        lang: Language of the code.
+
+    Returns:
+        The name, or ``None`` if the function is anonymous.
+    """
     name = node.child_by_field_name("name")
     if name is not None and name.text is not None:
         return name.text.decode("utf-8", errors="replace")
@@ -87,7 +120,17 @@ def _function_name(node: Node, lang: Language) -> str | None:
 def defines(
     code: str, lang: Language, entry_point: str, parsers: ParserService | None = None
 ) -> bool:
-    """``True`` se il codice definisce una funzione o un metodo chiamato ``entry_point``."""
+    """Tells whether the code defines a function or a method called ``entry_point``.
+
+    Args:
+        code: Source code.
+        lang: Language of the code.
+        entry_point: Name to look for.
+        parsers: Parser service; ``None`` uses the default one.
+
+    Returns:
+        ``True`` if such a definition exists anywhere in the code.
+    """
     root = (parsers or default_parsers()).parse(code, lang).root_node
     types = FUNCTION_TYPES[Language(lang)]
     stack = [root]
@@ -100,24 +143,39 @@ def defines(
 
 
 class FencedCodeExtractor(CodeExtractor):
-    """Regola unica di estrazione (D4).
+    """The single extraction rule (D4).
 
-    Args:
-        parsers: servizio di parsing.
+    Attributes:
+        parsers: Parser service.
     """
 
     def __init__(self, parsers: ParserService | None = None) -> None:
+        """Initializes the extractor.
+
+        Args:
+            parsers: Parser service; ``None`` uses the default one.
+        """
         self.parsers = parsers or default_parsers()
 
     def select(self, raw_output: str, lang: Language) -> str | None:
-        """Passo 1: il testo del codice scelto, oppure ``None``."""
+        """Applies step 1 of the rule: chooses the code in the output.
+
+        An odd number of fences means that the last one opens a block never closed (truncated
+        output).
+
+        Args:
+            raw_output: Full answer of the model.
+            lang: Expected language.
+
+        Returns:
+            The text of the chosen code, or ``None``.
+        """
         tags = LANGUAGE_TAGS[Language(lang)]
         closed = [(_tag(m.group(1)), m.group(2)) for m in _CLOSED.finditer(raw_output)]
         for wanted in (lambda t: t in tags, lambda t: t == ""):
             for tag, body in closed:
                 if wanted(tag) and body.strip():
                     return body
-        # Numero dispari di recinzioni: l'ultima apre un blocco mai chiuso (output troncato).
         if raw_output.count("```") % 2 == 1:
             opened = _OPEN.match(raw_output[raw_output.rfind("```") :])
             tag_ok = opened is not None and _tag(opened.group(1)) in (tags | {""})
@@ -129,13 +187,22 @@ class FencedCodeExtractor(CodeExtractor):
         return None
 
     def extract(self, raw_output: str, problem: Problem) -> tuple[str, bool]:
-        """Codice estratto per il problema (SPEC §10.6)."""
+        """Extracts the code of a problem from the output of a model (SPEC §10.6).
+
+        Args:
+            raw_output: Full answer of the model.
+            problem: Problem of the answer.
+
+        Returns:
+            The code (possibly dedented and with the prompt in front) and ``True``, or ``""``
+            and ``False`` if nothing was found.
+        """
         lang = Language(problem.language)
         code = self.select(raw_output or "", lang)
         if code is None:
             return "", False
         if problem.dataset in DEDENT_DATASETS and lang is Language.PYTHON:
-            code = textwrap.dedent(code)  # metodi tutti indentati (ADR-016)
+            code = textwrap.dedent(code)
         if (
             problem.dataset in PREPEND_PROMPT_DATASETS
             and problem.entry_point
