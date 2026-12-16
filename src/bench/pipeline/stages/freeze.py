@@ -225,25 +225,9 @@ class FreezeStage(Stage):
             files_sha256=config_files_sha256(method),
             aggregated_sha256=aggregated,
         )
-        ref = freeze_ref(method)
-        ctx.store.write_model(
-            ref,
-            record,
-            ctx.make_manifest(
-                ref,
-                inputs=refs,
-                n_rows_in=None,
-                n_rows_out=len(cells),
-                n_rows_expected=len(cells),
-                extra={
-                    "levels": list(FINAL_LEVELS),
-                    "n_cells": len(cells),
-                    "posthoc": True,
-                    "labels": labels,
-                },  # fmt: skip
-            ),
+        self._write_posthoc_record(
+            ctx, method, record, refs, labels, "posthoc", "%s frozen (post-hoc registry): %d cells"
         )
-        logger.info("%s frozen (post-hoc registry): %d cells", method, len(cells))
 
     def _run_p8(self, ctx: StageContext, method: str) -> None:
         """Congelamento delle configurazioni della campagna di un metodo di P8 (ADR-020)."""
@@ -288,6 +272,23 @@ class FreezeStage(Stage):
             library_patches_sha256=patches,
             files_sha256={name: file_sha256(base / name) or "missing" for name in files},
         )
+        self._write_posthoc_record(
+            ctx, method, record, refs, labels, "p8", "%s frozen (P8): %d cells"
+        )
+
+    def _write_posthoc_record(
+        self,
+        ctx: StageContext,
+        method: str,
+        record: FreezeRecord,
+        refs: list[ArtifactRef],
+        labels: dict[str, str],
+        flag: str,
+        message: str,
+    ) -> None:
+        """Scrive il record e il manifest di un congelamento post-hoc (P6) o di P8 (stesso
+        formato; ``flag`` è la chiave ``posthoc``/``p8`` del manifest) e registra ``message``."""
+        cells = record.cells
         ref = freeze_ref(method)
         ctx.store.write_model(
             ref,
@@ -301,12 +302,12 @@ class FreezeStage(Stage):
                 extra={
                     "levels": list(FINAL_LEVELS),
                     "n_cells": len(cells),
-                    "p8": True,
+                    flag: True,
                     "labels": labels,
                 },  # fmt: skip
             ),
         )
-        logger.info("%s frozen (P8): %d cells", method, len(cells))
+        logger.info(message, method, len(cells))
 
     def _posthoc_cell(
         self,
