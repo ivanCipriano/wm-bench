@@ -98,15 +98,14 @@ def _python_spans(
 def python_candidates(code: str, entry_point: str | None) -> list[Candidate]:
     """Returns the renamable groups of the function scopes of Python code.
 
+    Code that does not parse makes ``ast.parse`` raise ``SyntaxError``.
+
     Args:
         code: Python code.
         entry_point: Name never to rename.
 
     Returns:
         The candidates, in order of first occurrence.
-
-    Raises:
-        SyntaxError: If the code does not parse.
     """
     import libcst as cst
     from libcst.metadata import FunctionScope, MetadataWrapper, PositionProvider, ScopeProvider

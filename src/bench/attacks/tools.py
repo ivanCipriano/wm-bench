@@ -318,6 +318,8 @@ class ToolRunner:
     ) -> list[ToolResult]:
         """Applies a tool to a list of sources, in batches.
 
+        An unknown tool makes ``_spec`` raise ``ValueError``.
+
         Args:
             tool: Name of the tool.
             codes: Sources.
@@ -326,9 +328,6 @@ class ToolRunner:
 
         Returns:
             One result per source, in order.
-
-        Raises:
-            ValueError: If the tool is unknown.
         """
         spec = self._spec(tool)
         if extra_args:
