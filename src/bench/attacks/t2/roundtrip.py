@@ -83,6 +83,52 @@ def _status_detail(
     }
 
 
+def _forward_failure(
+    code: str,
+    language: Language,
+    ctx: AttackContext,
+    detail: dict[str, Any],
+    *,
+    truncated: bool,
+    pivot: Language,
+) -> AttackOutcome:
+    """Outcome of a sample whose forward translation gave no code (``step`` ``forward``).
+
+    Adds the translation state to ``detail`` and keeps the original code (I1).
+    """
+    detail.update(
+        _status_detail(
+            code,
+            language,
+            None,
+            ctx,
+            truncated=truncated,
+            intermediate=None,
+            pivot=pivot,
+            forward_failed=True,
+        )
+    )
+    return tool_error(code, "forward extraction failed", {**detail, "step": "forward"})
+
+
+def _backward_outcome(
+    code: str,
+    completion: Completion,
+    ctx: AttackContext,
+    language: Language,
+    extractor: FencedCodeExtractor,
+    detail: dict[str, Any],
+) -> AttackOutcome:
+    """Outcome built from the backward answer with rule D4.
+
+    A failed extraction gives ``TOOL_ERROR`` with ``step`` ``backward``.
+    """
+    result = final_outcome(code, completion, ctx, language, extractor, detail)
+    if result.status is AttackStatus.TOOL_ERROR:
+        result.detail["step"] = "backward"
+    return result
+
+
 @ATTACKS.register("T2.3")
 class RoundTripAttack(Attack):
     """T2.3: una cella; parametri in ``configs/attack/t2_3_roundtrip.yaml``."""
@@ -180,20 +226,8 @@ class RoundTripAttack(Attack):
             detail = {"pivot": str(pivot), **completion_detail("forward_", completion)}
             intermediate = self.extractor.select(completion.text, pivot)
             if intermediate is None:
-                detail.update(
-                    _status_detail(
-                        codes[i],
-                        language,
-                        None,
-                        ctxs[i],
-                        truncated=completion.truncated,
-                        intermediate=None,
-                        pivot=pivot,
-                        forward_failed=True,
-                    )  # fmt: skip
-                )
-                out[i] = tool_error(
-                    codes[i], "forward extraction failed", {**detail, "step": "forward"}
+                out[i] = _forward_failure(
+                    codes[i], language, ctxs[i], detail, truncated=completion.truncated, pivot=pivot
                 )
             else:
                 back_todo.append((i, intermediate, {**detail, "intermediate": intermediate}))
@@ -210,10 +244,9 @@ class RoundTripAttack(Attack):
                     intermediate=mid, pivot=pivot, forward_failed=False,
                 ),
             }  # fmt: skip
-            result = final_outcome(codes[i], completion, ctxs[i], language, self.extractor, detail)
-            if result.status is AttackStatus.TOOL_ERROR:
-                result.detail["step"] = "backward"
-            out[i] = result
+            out[i] = _backward_outcome(
+                codes[i], completion, ctxs[i], language, self.extractor, detail
+            )
 
     def _apply_contract(self, codes, language, ctxs, todo, out, llm) -> None:  # type: ignore[no-untyped-def]
         """Contratto di traduzione: stesso descrittore (dell'originale) all'andata e al ritorno."""
@@ -231,20 +264,8 @@ class RoundTripAttack(Attack):
         for i, leg in zip(todo, forward, strict=True):
             detail = {"pivot": str(pivot), "contract": self.contract, **leg.detail("forward_")}
             if leg.code is None:
-                detail.update(
-                    _status_detail(
-                        codes[i],
-                        language,
-                        None,
-                        ctxs[i],
-                        truncated=leg.truncated,
-                        intermediate=None,
-                        pivot=pivot,
-                        forward_failed=True,
-                    )  # fmt: skip
-                )
-                out[i] = tool_error(
-                    codes[i], "forward extraction failed", {**detail, "step": "forward"}
+                out[i] = _forward_failure(
+                    codes[i], language, ctxs[i], detail, truncated=leg.truncated, pivot=pivot
                 )
             else:
                 back_todo.append((i, leg.code, {**detail, "intermediate": leg.code}))
@@ -266,7 +287,6 @@ class RoundTripAttack(Attack):
                 ),
             }  # fmt: skip
             completion = Completion(leg.text, leg.new_tokens, leg.truncated)
-            result = final_outcome(codes[i], completion, ctxs[i], language, self.extractor, detail)
-            if result.status is AttackStatus.TOOL_ERROR:
-                result.detail["step"] = "backward"
-            out[i] = result
+            out[i] = _backward_outcome(
+                codes[i], completion, ctxs[i], language, self.extractor, detail
+            )
