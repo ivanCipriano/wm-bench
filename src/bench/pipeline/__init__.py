@@ -1,1 +1,1 @@
-"""Fasi componibili, pipeline, osservatori e facade (SPEC §7.10)."""
+"""Composable stages, pipeline, observers and facade (SPEC §7.10)."""

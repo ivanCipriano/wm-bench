@@ -1,4 +1,8 @@
-"""Esecuzione delle fasi sulle celle, con salto degli output già validi (SPEC §7.10)."""
+"""Execution of the stages on the cells, skipping outputs already valid (SPEC §7.10).
+
+Attributes:
+    logger: Logger of the module.
+"""
 
 from __future__ import annotations
 
@@ -19,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 
 def producers_from_registry() -> dict[str, str]:
-    """Mappa ``kind`` → nome della fase registrata che lo produce."""
+    """Maps each artifact ``kind`` to the name of the registered stage that produces it."""
     result: dict[str, str] = {}
     for name in STAGES.names():
         for kind in STAGES.get(name).output_kinds:
@@ -29,36 +33,40 @@ def producers_from_registry() -> dict[str, str]:
 
 @dataclass
 class PipelineReport:
-    """Esiti di un lancio della pipeline."""
+    """Outcomes of a run of the pipeline.
+
+    Attributes:
+        runs: Outcomes of the (stage, cell) pairs.
+    """
 
     runs: list[StageRun] = field(default_factory=list)
 
     @property
     def ran(self) -> int:
-        """Numero di coppie (fase, cella) eseguite."""
+        """Number of (stage, cell) pairs run."""
         return sum(r.status == "RAN" for r in self.runs)
 
     @property
     def skipped(self) -> int:
-        """Numero di coppie (fase, cella) saltate."""
+        """Number of (stage, cell) pairs skipped."""
         return sum(r.status == "SKIPPED" for r in self.runs)
 
     def summary(self) -> str:
-        """Riepilogo su una riga per ogni coppia (fase, cella)."""
+        """Returns a summary with one line per (stage, cell) pair and a total."""
         lines = [f"{r.status:<8} {r.stage} [{r.cell}] {r.duration_s:.2f}s" for r in self.runs]
         lines.append(f"total: {self.ran} ran, {self.skipped} skipped")
         return "\n".join(lines)
 
 
 class Pipeline:
-    """Catena di fasi (Chain of Responsibility, SPEC §6).
+    """Chain of stages (Chain of Responsibility, SPEC §6).
 
-    Args:
-        stages: fasi, nell'ordine di esecuzione.
-        store: repository degli artefatti.
-        observers: osservatori notificati per ogni coppia (fase, cella).
-        config: configurazione validata, passata ai contesti delle fasi.
-        provenance: raccoglitore della provenienza per i manifest.
+    Attributes:
+        stages: Stages, in order of execution.
+        store: Artifact repository.
+        observers: Observers notified for each (stage, cell) pair.
+        config: Validated configuration.
+        provenance: Provenance collector for the manifests.
     """
 
     def __init__(
@@ -70,6 +78,15 @@ class Pipeline:
         config: ExperimentConfig,
         provenance: ProvenanceCollector,
     ) -> None:
+        """Initializes the pipeline.
+
+        Args:
+            stages: Stages, in order of execution.
+            store: Artifact repository.
+            observers: Observers notified for each (stage, cell) pair.
+            config: Validated configuration, passed to the contexts of the stages.
+            provenance: Provenance collector for the manifests.
+        """
         self.stages = list(stages)
         self.store = store
         self.observers = list(observers)
@@ -77,15 +94,18 @@ class Pipeline:
         self.provenance = provenance
 
     def run(self, cells: Sequence[Cell], force: bool = False) -> PipelineReport:
-        """Esegue ogni fase su ogni cella.
+        """Runs each stage on each cell.
 
-        Se tutti gli output esistono e sono validi e ``force=False`` la coppia viene
-        saltata. Gli errori di fase interrompono il lancio (i fallimenti dei singoli
-        campioni sono stati, non eccezioni).
+        If all the outputs exist and are valid and ``force=False`` the pair is skipped. Stage
+        errors stop the run (failures of single samples are statuses, not exceptions): see
+        ``_run_one`` for ``MissingInputError`` and ``InvariantViolation``.
 
-        Raises:
-            MissingInputError: se manca un input; il messaggio indica la fase da lanciare.
-            InvariantViolation: se la fase non scrive i suoi output o viola I1.
+        Args:
+            cells: Cells.
+            force: Whether to rerun pairs whose outputs are already valid.
+
+        Returns:
+            The report.
         """
         report = PipelineReport()
         for stage in self.stages:
@@ -94,6 +114,21 @@ class Pipeline:
         return report
 
     def _run_one(self, stage: Stage, cell: Cell, force: bool) -> StageRun:
+        """Runs one stage on one cell, notifying the observers.
+
+        Args:
+            stage: Stage.
+            cell: Cell.
+            force: Whether to rerun valid outputs.
+
+        Returns:
+            The outcome of the pair.
+
+        Raises:
+            MissingInputError: If an input is missing; the message names the stage to run.
+            InvariantViolation: If the stage does not write its outputs (the observers can
+                raise it too, for I1).
+        """
         outputs = stage.outputs(cell)
         if not force and outputs and all(self.store.exists(ref) for ref in outputs):
             for obs in self.observers:

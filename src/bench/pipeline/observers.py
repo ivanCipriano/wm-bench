@@ -1,4 +1,8 @@
-"""Osservatori della pipeline: log, tempi, invarianti (Observer, SPEC §17)."""
+"""Observers of the pipeline: logs, timings, invariants (Observer, SPEC §17).
+
+Attributes:
+    logger: Logger of the module.
+"""
 
 from __future__ import annotations
 
@@ -19,7 +23,14 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class StageRun:
-    """Esito di una coppia (fase, cella)."""
+    """Outcome of a (stage, cell) pair.
+
+    Attributes:
+        stage: Stage name.
+        cell: Cell key.
+        status: ``RAN`` or ``SKIPPED``.
+        duration_s: Duration in seconds (0 when skipped).
+    """
 
     stage: str
     cell: str
@@ -28,35 +39,64 @@ class StageRun:
 
 
 class StageObserver:
-    """Osservatore base: tutti gli hook sono no-op."""
+    """Base observer: all the hooks are no-ops."""
 
     def on_start(self, stage: Stage, cell: Cell) -> None:
-        """Prima di eseguire la fase sulla cella."""
+        """Called before running the stage on the cell.
+
+        Args:
+            stage: Stage.
+            cell: Cell.
+        """
 
     def on_end(self, stage: Stage, cell: Cell, run: StageRun) -> None:
-        """Dopo un'esecuzione riuscita."""
+        """Called after a successful run.
+
+        Args:
+            stage: Stage.
+            cell: Cell.
+            run: Outcome of the run.
+        """
 
     def on_skip(self, stage: Stage, cell: Cell) -> None:
-        """Quando gli output sono già validi e la fase viene saltata."""
+        """Called when the outputs are already valid and the stage is skipped.
+
+        Args:
+            stage: Stage.
+            cell: Cell.
+        """
 
     def on_error(self, stage: Stage, cell: Cell, exc: BaseException) -> None:
-        """Quando la fase solleva un'eccezione."""
+        """Called when the stage raises an exception.
+
+        Args:
+            stage: Stage.
+            cell: Cell.
+            exc: The exception.
+        """
 
 
 class LoggingObserver(StageObserver):
-    """Un file di log per fase e cella in ``<artifacts>/_logs/<fase>/<cella>.log``.
+    """One log file per stage and cell in ``<artifacts>/_logs/<stage>/<cell>.log``.
 
-    Args:
-        artifacts_root: radice degli artefatti.
-        level: livello di logging (``INFO``, ``DEBUG``, ...).
+    Attributes:
+        root: Folder of the logs.
+        level: Numeric logging level.
     """
 
     def __init__(self, artifacts_root: Path, level: str = "INFO") -> None:
+        """Initializes the observer.
+
+        Args:
+            artifacts_root: Root of the artifacts.
+            level: Logging level (``INFO``, ``DEBUG``, ...).
+        """
         self.root = artifacts_root / "_logs"
         self.level = logging.getLevelName(level)
         self._handler: logging.Handler | None = None
 
     def on_start(self, stage: Stage, cell: Cell) -> None:
+        """Attaches a file handler for the cell to the ``bench`` logger."""
         path = self.root / stage.name / f"{cell.slug()}.log"
         path.parent.mkdir(parents=True, exist_ok=True)
         handler = logging.FileHandler(path, encoding="utf-8")
@@ -70,35 +110,46 @@ class LoggingObserver(StageObserver):
         logger.info("stage %s cell %s: start", stage.name, cell.key())
 
     def _close(self) -> None:
+        """Detaches and closes the file handler, if any."""
         if self._handler is not None:
             logging.getLogger("bench").removeHandler(self._handler)
             self._handler.close()
             self._handler = None
 
     def on_end(self, stage: Stage, cell: Cell, run: StageRun) -> None:
+        """Logs the duration and closes the file."""
         logger.info("stage %s cell %s: done in %.2fs", stage.name, cell.key(), run.duration_s)
         self._close()
 
     def on_skip(self, stage: Stage, cell: Cell) -> None:
+        """Logs that the stage was skipped."""
         logger.info("stage %s cell %s: SKIPPED (outputs already complete)", stage.name, cell.key())
 
     def on_error(self, stage: Stage, cell: Cell, exc: BaseException) -> None:
+        """Logs the error and closes the file."""
         logger.error("stage %s cell %s: failed: %s", stage.name, cell.key(), exc)
         self._close()
 
 
 class TimingObserver(StageObserver):
-    """Registra i tempi per fase e cella (SPEC §13.7), in memoria e in JSONL.
+    """Records the timings per stage and cell (SPEC §13.7), in memory and in JSONL.
 
-    Args:
-        artifacts_root: radice degli artefatti (``None`` = solo in memoria).
+    Attributes:
+        path: JSONL file, or ``None`` for memory only.
+        runs: Recorded runs.
     """
 
     def __init__(self, artifacts_root: Path | None = None) -> None:
+        """Initializes the observer.
+
+        Args:
+            artifacts_root: Root of the artifacts (``None`` = memory only).
+        """
         self.path = artifacts_root / "_timing" / "timings.jsonl" if artifacts_root else None
         self.runs: list[StageRun] = []
 
     def on_end(self, stage: Stage, cell: Cell, run: StageRun) -> None:
+        """Records the run in memory and, if there is a file, in JSONL."""
         self.runs.append(run)
         if self.path is not None:
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -114,19 +165,35 @@ class TimingObserver(StageObserver):
 
 
 class InvariantObserver(StageObserver):
-    """Controlla l'invariante I1 dopo ogni fase e solleva ``InvariantViolation``.
+    """Checks invariant I1 after each stage and raises ``InvariantViolation``.
 
-    Per ogni output il manifest deve dichiarare ``n_rows_out`` uguale a
-    ``n_rows_expected``; per le tabelle Parquet si confronta anche il numero reale di righe.
+    For each output the manifest must declare ``n_rows_out`` equal to ``n_rows_expected``; for
+    Parquet tables the actual number of rows is compared too.
 
-    Args:
-        store: repository degli artefatti.
+    Attributes:
+        store: Artifact repository.
     """
 
     def __init__(self, store: ArtifactStore) -> None:
+        """Initializes the observer.
+
+        Args:
+            store: Artifact repository.
+        """
         self.store = store
 
     def on_end(self, stage: Stage, cell: Cell, run: StageRun) -> None:
+        """Checks I1 on every output of the stage for the cell.
+
+        Args:
+            stage: Stage.
+            cell: Cell.
+            run: Outcome of the run.
+
+        Raises:
+            InvariantViolation: If a manifest is missing, declares only one of the two counts,
+                or the counts differ from each other or from the actual rows.
+        """
         for ref in stage.outputs(cell):
             manifest = self.store.read_manifest(ref)
             if manifest is None:
