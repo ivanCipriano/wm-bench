@@ -1,17 +1,27 @@
-"""Capacità per fascia di siti e di lunghezza del problema (PIPELINE di multimark §5.6).
+"""Capacity per band of sites and of problem length (multimark PIPELINE §5.6).
 
-Funzioni comuni a ``scripts/report_capacity.py`` (controlli su dev, da riga di comando) e al
-report (``bench.report``, opzione ``capacity``: curva capacità–lunghezza di MCGMark sul test).
-Prima del 28 novembre 2026 stavano nello script; il comportamento è lo stesso.
+Functions shared by ``scripts/report_capacity.py`` (checks on dev, from the command line) and by
+the report (``bench.report``, option ``capacity``: capacity-length curve of MCGMark on test).
+Before 28 November 2026 they were in the script; the behaviour is the same.
 
-Per una cella (senza attacco o con attacco già rilevato) :func:`cell_table` unisce, per campione,
-la rilevazione, ``n_sites`` del campione marcato (per gli attaccati quello del genitore; per
-MCGMark sono le posizioni marcate), l'esito dell'esecuzione e ``loc_to_generate`` del problema.
-:func:`band_rows` raggruppa i campioni per fascia di una colonna e calcola per fascia ``n``,
-``tpr_at_fpr`` (soglia della cella), ``message_accuracy`` (tutti i bit giusti; rilevazione non
-``OK`` = 0 bit, come la fase ``metrics``), ``bit_accuracy`` e ``pass_at_1``: proporzioni con l'IC
-di Wilson, ``bit_accuracy`` con il bootstrap per problema della fase ``metrics``. I campioni con
-valore 0, mancante o fuori dalle fasce vanno in una riga a parte (``<colonna>=0/none``).
+For one cell (without attack, or with an attack already detected) :func:`cell_table` joins, per
+sample, the detection, ``n_sites`` of the watermarked sample (for attacked samples the one of the
+parent; for MCGMark the watermarked positions), the outcome of the execution and
+``loc_to_generate`` of the problem. :func:`band_rows` groups the samples by band of one column
+and computes per band ``n``, ``tpr_at_fpr`` (threshold of the cell), ``message_accuracy`` (all
+bits right; a detection that is not ``OK`` counts 0 bits, as in the ``metrics`` stage),
+``bit_accuracy`` and ``pass_at_1``: proportions with the Wilson interval, ``bit_accuracy`` with
+the per-problem bootstrap of the ``metrics`` stage. Samples with value 0, missing or outside the
+bands go to a separate row (``<column>=0/none``).
+
+Attributes:
+    Band: A closed band ``(low, high)``; ``high`` is ``None`` for an open band.
+    SITE_BANDS: Site bands of §3.10.3 and the D32 band of MCSS (post-hoc methods, checks on dev).
+    MCGMARK_SITE_BANDS: MCGMark bands, in rounds of 24 positions (12 of information and 12 of
+        correction). Below 24 positions there is no complete round and the message cannot be read
+        (decision of the user of 28 November 2026).
+    LOC_BANDS: Bands of ``loc_to_generate`` of the inventory.
+    N_RESAMPLES: Bootstrap resamples of the ``bit_accuracy`` interval.
 """
 
 from __future__ import annotations
@@ -27,24 +37,29 @@ from bench.metrics.stats import ratio_interval, wilson
 
 Band = tuple[int, int | None]
 
-# Fasce di siti di §3.10.3 e della fascia D32 di MCSS (metodi post-hoc, controlli su dev).
 SITE_BANDS: tuple[Band, ...] = ((1, 7), (8, 12), (13, 19), (20, 31), (32, 55), (56, None))
-# MCGMark: fasce a giri di 24 posizioni (12 d'informazione + 12 di correzione); sotto le 24
-# posizioni non c'è un giro completo e il messaggio non si legge (decisione dell'utente del 28
-# novembre 2026).
 MCGMARK_SITE_BANDS: tuple[Band, ...] = ((1, 23), (24, 47), (48, 95), (96, None))
-# Fasce di ``loc_to_generate`` dell'inventario.
 LOC_BANDS: tuple[Band, ...] = ((1, 5), (6, 10), (11, 20), (21, 40), (41, None))
 N_RESAMPLES = 1000
 
 
 def band_label(band: Band) -> str:
+    """Returns the label of a band: ``"low-high"``, or ``"low+"`` for an open band."""
     low, high = band
     return f"{low}+" if high is None else f"{low}-{high}"
 
 
 def band_of(value: Any, bands: Sequence[Band]) -> str | None:
-    """Etichetta della fascia chiusa che contiene ``value`` (``None`` per 0, mancante o fuori)."""
+    """Returns the label of the band that contains a value.
+
+    Args:
+        value: Value to place; ``None`` and NaN have no band.
+        bands: Bands to search, in order.
+
+    Returns:
+        The label of the first band that contains ``int(value)``, or ``None`` for a missing value
+        or a value outside all the bands (such as 0).
+    """
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return None
     v = int(value)
@@ -62,8 +77,20 @@ def band_rows(
     tau: float,
     seed: int,
 ) -> list[dict[str, Any]]:
-    """Righe della tabella per fascia di ``column`` (vedi la docstring del modulo); l'ultima è
-    quella dei campioni fuori dalle fasce."""
+    """Computes the rows of the capacity table per band of a column (see the module docstring).
+
+    Args:
+        table: Samples of the cell, as returned by :func:`cell_table`.
+        column: Column whose bands group the samples (for example ``n_sites``).
+        bands: Bands of ``column``.
+        message_bits: Number of bits of the message.
+        tau: Detection threshold of the cell.
+        seed: Seed of the bootstrap of ``bit_accuracy``.
+
+    Returns:
+        One row per band, in the order of ``bands``, then the row of the samples outside the
+        bands; each row has ``band``, ``n`` and the four measures with their intervals.
+    """
     t = table.copy()
     t["band"] = [band_of(v, bands) for v in t[column]]
     t["hit"] = [
@@ -93,10 +120,20 @@ def band_rows(
 
 
 def cell_table(store: Any, info: dict[str, Any]) -> pd.DataFrame:
-    """Rilevazioni della cella con ``n_sites``, esito dell'esecuzione e ``loc_to_generate``.
+    """Returns the detections of a cell with ``n_sites``, execution outcome and ``loc_to_generate``.
 
-    ``info``: ``method``, ``model_id``, ``config_hash``, ``level``, ``language``, ``split`` e, per
-    una cella con attacco, ``attack_id`` e ``attack_params_hash``."""
+    Detections with status ``NOT_APPLICABLE`` are dropped.
+
+    Args:
+        store: Artifact store to read from.
+        info: Cell description with ``method``, ``model_id``, ``config_hash``, ``level``,
+            ``language``, ``split`` and, for a cell with an attack, ``attack_id`` and
+            ``attack_params_hash``.
+
+    Returns:
+        The detection table with the columns ``n_sites``, ``exec_status`` and
+        ``loc_to_generate`` added.
+    """
     from bench.pipeline.stage import Cell
     from bench.pipeline.stages.attack import attacked_ref, attacked_subject
     from bench.pipeline.stages.detect import detection_ref
