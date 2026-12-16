@@ -1,9 +1,9 @@
-"""Divisione dev/test per problema (SPEC §7.4, §10.4; invariante I4; D7).
+"""Dev/test split by problem (SPEC §7.4, §10.4; invariant I4; D7).
 
-Regola: per ogni famiglia si ordinano i ``problem_key`` per
-``derive_seed(global_seed, "split", problem_key)`` (a parità di seme, per chiave) e i primi
-``dev`` vanno in sviluppo. L'assegnazione dipende solo dalla chiave, non dal linguaggio, dal
-dataset o dall'ordine di ingresso: lo stesso problema ha la stessa parte ovunque.
+Rule: for each family the ``problem_key`` values are sorted by
+``derive_seed(global_seed, "split", problem_key)`` (ties by key) and the first ``dev`` go to
+development. The assignment depends only on the key, not on the language, the dataset or the
+input order: the same problem has the same split everywhere.
 """
 
 from __future__ import annotations
@@ -19,35 +19,72 @@ from bench.domain.models import CodeSample, Problem
 
 
 def family_of(key: str) -> str:
-    """Famiglia di un ``problem_key`` (la parte prima di ``/``)."""
+    """Returns the family of a ``problem_key`` (the part before ``/``).
+
+    Args:
+        key: Key of the problem.
+
+    Returns:
+        The family.
+    """
     return key.split("/", 1)[0]
 
 
 class ProblemSplitter:
-    """Assegna ``problem_key`` → ``Split``.
+    """Assigns ``problem_key`` → ``Split``.
 
-    Args:
-        cfg: regole di divisione (famiglie con ``dev``/``total``, regola per gli extra MBPP).
-        seed: seme globale.
+    Attributes:
+        cfg: Split rules (families with ``dev``/``total``, rule for the MBPP extras).
+        seed: Global seed.
     """
 
     def __init__(self, cfg: SplitConfig, seed: int) -> None:
+        """Initializes the splitter.
+
+        Args:
+            cfg: Split rules (families with ``dev``/``total``, rule for the MBPP extras).
+            seed: Global seed.
+        """
         self.cfg = cfg
         self.seed = seed
 
     def rank(self, key: str) -> tuple[int, str]:
-        """Chiave di ordinamento: seme derivato, poi la chiave stessa."""
+        """Returns the sort key of a problem: the derived seed, then the key itself.
+
+        Args:
+            key: Key of the problem.
+
+        Returns:
+            The sort key.
+        """
         return derive_seed(self.seed, "split", key), key
 
     def _first_k_dev(self, keys: Iterable[str], k: int) -> dict[str, Split]:
+        """Puts the first ``k`` keys in the order of ``rank`` in dev, the others in test.
+
+        Args:
+            keys: Keys (repetitions count once).
+            k: Number of dev keys.
+
+        Returns:
+            The split of each key.
+        """
         ordered = sorted(set(keys), key=self.rank)
         return {key: Split.DEV if i < k else Split.TEST for i, key in enumerate(ordered)}
 
     def assign(self, problems: Sequence[Problem]) -> dict[str, Split]:
-        """Divisione dei problemi con prompt; le chiavi ripetute (più linguaggi) contano una volta.
+        """Splits the problems with a prompt.
+
+        Repeated keys (several languages) count once.
+
+        Args:
+            problems: Problems.
+
+        Returns:
+            The split of each key.
 
         Raises:
-            DataError: se una famiglia non ha regola o il numero di problemi non è quello atteso.
+            DataError: If a family has no rule or its number of problems is not the expected one.
         """
         by_family: dict[str, set[str]] = {}
         for problem in problems:
@@ -63,31 +100,50 @@ class ProblemSplitter:
         return result
 
     def extra_dev_count(self, n_extra: int) -> int:
-        """Quanti extra MBPP vanno in sviluppo secondo la regola configurata (D7)."""
+        """Returns how many MBPP extras go to development under the configured rule (D7).
+
+        With the proportional rule, the count is rounded to the nearest integer, halves up
+        (596 × 72 / 378 → 114).
+
+        Args:
+            n_extra: Number of extras.
+
+        Returns:
+            The number of dev extras.
+        """
         if self.cfg.mbpp_extra_assignment == "dev":
             return n_extra
         if self.cfg.mbpp_extra_assignment == "test":
             return 0
         ref = self.cfg.families[self.cfg.mbpp_extra_reference]
-        # Arrotondamento all'intero più vicino (metà per eccesso): 596 * 72 / 378 -> 114.
         return math.floor(n_extra * ref.dev / ref.total + 0.5)
 
     def assign_extra(self, keys: Iterable[str], assigned: Mapping[str, Split]) -> dict[str, Split]:
-        """Divisione delle chiavi che hanno solo negativi (soluzioni MBPP senza MBPP+, D7).
+        """Splits the keys that have only negatives (MBPP solutions without MBPP+, D7).
 
         Args:
-            keys: chiavi dei negativi; quelle già in ``assigned`` vengono ignorate.
-            assigned: divisione dei problemi con prompt.
+            keys: Keys of the negatives; those already in ``assigned`` are ignored.
+            assigned: Split of the problems with a prompt.
+
+        Returns:
+            The split of the extra keys.
         """
         extra = sorted(set(keys) - set(assigned))
         return self._first_k_dev(extra, self.extra_dev_count(len(extra)))
 
 
 def apply_split(problems: Sequence[Problem], split: Mapping[str, Split]) -> list[Problem]:
-    """Copia dei problemi con la parte assegnata.
+    """Returns a copy of the problems with their assigned split.
+
+    Args:
+        problems: Problems.
+        split: Split of each key.
+
+    Returns:
+        The copies.
 
     Raises:
-        DataError: se un problema non ha una parte.
+        DataError: If a problem has no split.
     """
     missing = sorted({p.problem_key for p in problems} - set(split))
     if missing:
@@ -98,10 +154,17 @@ def apply_split(problems: Sequence[Problem], split: Mapping[str, Split]) -> list
 def apply_split_samples(
     samples: Sequence[CodeSample], split: Mapping[str, Split]
 ) -> list[CodeSample]:
-    """Copia dei campioni con la parte del loro problema (I4).
+    """Returns a copy of the samples with the split of their problem (I4).
+
+    Args:
+        samples: Samples.
+        split: Split of each key.
+
+    Returns:
+        The copies.
 
     Raises:
-        DataError: se un campione non ha una parte.
+        DataError: If a sample has no split.
     """
     missing = sorted({s.problem_key for s in samples} - set(split))
     if missing:

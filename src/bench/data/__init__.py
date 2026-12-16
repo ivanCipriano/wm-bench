@@ -1,1 +1,1 @@
-"""Dati: loader dei dataset, sorgenti dei negativi, divisione dev/test."""
+"""Data: dataset loaders, sources of the negatives, dev/test split."""
