@@ -1,31 +1,40 @@
-"""Diff fra marcati e attaccati di un metodo congelato su L1 test, con le modifiche classificate.
+"""Shows the diffs between marked and attacked code of a frozen method on L1 test, classified.
 
-Uso (con bench-core, nodo di login, nessun job):
+Usage (with bench-core, on the login node, no job):
     python scripts/show_attack_diffs.py METHOD ATTACK --params variant=conservative \\
         --language cpp [--n 5] [--regressions]
 
-Per ogni modello conta i campioni ``APPLIED`` per tipo di modifica (decisione dell'utente del 26
-ottobre 2026, prima di aggiungere a D33 il fenomeno di STONE C++ in T2.2(a)):
+For each model it counts the ``APPLIED`` samples by kind of change (decided on 26 October 2026,
+before the behaviour of STONE in C++ under T2.2(a) was added to deviation D33 of
+``docs/deviations.md``):
 
-- ``preamble_only``: cambiano solo righe di contorno (``#include``, ``using``, ``import``,
-  ``package``), righe vuote o commenti;
-- ``preamble_signature``: come sopra più l'intestazione della funzione del problema;
-- ``cosmetic_body``: nel corpo cambiano solo spazi o la qualificazione ``std::`` (le righe tolte e
-  aggiunte coincidono dopo la normalizzazione);
-- ``body``: altre modifiche al corpo.
+- ``preamble_only``: only surrounding lines change (``#include``, ``using``, ``import``,
+  ``package``), empty lines or comments;
+- ``preamble_signature``: as above plus the header of the function of the problem;
+- ``cosmetic_body``: in the body only spaces or the ``std::`` qualifier change (the removed and
+  added lines are the same after normalization);
+- ``body``: other changes to the body.
 
-Poi stampa ``--n`` diff completi, scelti in ordine ``derive_seed(global_seed, "attack-diffs",
-sample_id)`` fra tutti i campioni ``APPLIED`` (non selezionati a mano).
+Then it prints ``--n`` complete diffs, chosen in the order of ``derive_seed(global_seed,
+"attack-diffs", sample_id)`` among all the ``APPLIED`` samples (not picked by hand).
 
-Con ``--regressions`` conta e mostra solo i campioni ``APPLIED`` il cui esito d'esecuzione cambia
-rispetto al marcato (es. ``PASSED`` → ``COMPILE_ERROR``), con il dettaglio dell'attacco (tipi
-applicati) e la coda dello stderr: serve per T2.1, che deve preservare la semantica.
+With ``--regressions`` it counts and shows only the ``APPLIED`` samples whose execution outcome
+changes with respect to the marked code (for example ``PASSED`` → ``COMPILE_ERROR``), with the
+detail of the attack (kinds applied) and the tail of stderr: this is for T2.1, which must
+preserve the semantics.
 
-**T2.3** (traduzione): il confronto riga per riga non serve (cambiano tutte le righe, tutto
-sarebbe ``body``). Le categorie sono gli stati di ``bench.attacks.translation_status``,
-**ricalcolati dal codice** marcato e attaccato (valgono anche per le celle prodotte prima del
-contratto di traduzione): ``interface_ok``, ``entry_wrapped`` (funzione chiusa in una classe),
-``entry_renamed``, ``entry_missing``, ``syntax_error``, ``stray_toplevel`` e gli altri.
+**T2.3** (translation): a line-by-line comparison is useless (every line changes, everything
+would be ``body``). The categories are the states of ``bench.attacks.translation_status``,
+**recomputed from the code** marked and attacked (they also hold for the cells produced before
+the translation contract): ``interface_ok``, ``entry_wrapped`` (function closed in a class),
+``entry_renamed``, ``entry_missing``, ``syntax_error``, ``stray_toplevel`` and the others.
+
+Attributes:
+    LEVEL: Level of the samples (L1).
+    SPLIT: Split of the samples (test).
+    PREAMBLE: Prefixes of the surrounding lines.
+    COMMENT: Prefixes of the comment lines.
+    CATEGORIES: Kinds of change, in the order they are printed (attacks other than T2.3).
 """
 
 from __future__ import annotations
@@ -59,7 +68,15 @@ CATEGORIES = ("preamble_only", "preamble_signature", "cosmetic_body", "body")
 
 
 def _kind(line: str, entry: str) -> str:
-    """Tipo di una riga cambiata: preamble, comment (anche vuota), signature o body."""
+    """Returns the kind of a changed line: preamble, comment (also empty), signature or body.
+
+    Args:
+        line: Changed line, without the diff marker.
+        entry: Name of the entry function of the problem.
+
+    Returns:
+        ``"preamble"``, ``"comment"``, ``"signature"`` or ``"body"``.
+    """
     text = line.strip()
     if text.startswith(PREAMBLE):
         return "preamble"
@@ -71,11 +88,21 @@ def _kind(line: str, entry: str) -> str:
 
 
 def _norm(line: str) -> str:
+    """Returns a body line without whitespace and without ``std::``."""
     return re.sub(r"\s+", "", line.replace("std::", ""))
 
 
 def classify(original: str, attacked: str, entry: str) -> str:
-    """Categoria della modifica di un campione (vedi la docstring del modulo)."""
+    """Returns the category of the change of a sample (see the module docstring).
+
+    Args:
+        original: Marked code.
+        attacked: Attacked code.
+        entry: Name of the entry function of the problem.
+
+    Returns:
+        One of ``CATEGORIES``.
+    """
     removed: list[str] = []
     added: list[str] = []
     kinds: set[str] = set()
@@ -94,9 +121,19 @@ def classify(original: str, attacked: str, entry: str) -> str:
 
 
 def classify_translation(original: str, row: dict[str, Any], entry: str, language: str) -> str:
-    """T2.3: stato della traduzione, ricalcolato dal codice (``bench.attacks.translation_status``).
+    """Returns the translation state of a T2.3 sample, recomputed from the code.
 
-    Il codice attaccato è quello dopo D4 (il prompt anteposto, se c'è, resta: lo stato lo vede).
+    The attacked code is the one after rule D4 (extraction of the code from the answer, SPEC
+    §10.6): the prepended prompt, if any, stays and the state sees it.
+
+    Args:
+        original: Marked code.
+        row: Row of the attacked table (``code`` and ``attack_detail``).
+        entry: Name of the entry function of the problem, or an empty string.
+        language: Language of the cell.
+
+    Returns:
+        One of the states of ``bench.attacks.translation_status``.
     """
     raw = row.get("attack_detail")
     detail = json.loads(raw) if isinstance(raw, str) and raw else (raw or {})
@@ -112,6 +149,14 @@ def classify_translation(original: str, row: dict[str, Any], entry: str, languag
 
 
 def main() -> int:
+    """Prints the counts by category of each model of the cell and ``--n`` diffs.
+
+    The attacked artifacts are found with the ``params_hash`` of the current catalog version.
+
+    Returns:
+        0 on success, 1 if the method is not frozen or the parameter filter does not select
+        exactly one grid point.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("method")
     parser.add_argument("attack")
@@ -147,7 +192,7 @@ def main() -> int:
     for cell in record.cells:
         if cell.language != args.language or cell.not_applicable or cell.config_hash is None:
             continue
-        params_hash = attack.params_hash(cell.language)  # versione corrente del catalogo
+        params_hash = attack.params_hash(cell.language)
         ref = attacked_ref(
             args.attack, params_hash, args.method, cell.model_id, cell.config_hash, LEVEL,
             args.language, SPLIT,
@@ -202,6 +247,7 @@ def main() -> int:
 
 
 def _write_regression(shown: dict[str, Any]) -> None:
+    """Prints the change of execution outcome, the attack detail and the tail of stderr."""
     sys.stdout.write(
         f"exec {shown['exec_marked']} -> {shown['exec_attacked']}\n"
         f"attack_detail {shown['attack_detail']}\n"
@@ -217,7 +263,20 @@ def _regressions(
     cell: Any,
     rows: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Campioni ``APPLIED`` con esito d'esecuzione diverso da quello del marcato (padre)."""
+    """Returns the ``APPLIED`` samples whose execution outcome differs from the marked parent.
+
+    Args:
+        store: Artifact store.
+        method: Watermarking method.
+        attack_id: Attack.
+        params_hash: Hash of the attack parameters.
+        cell: Frozen cell (model, language, ``config_hash``).
+        rows: ``APPLIED`` rows of the attacked table.
+
+    Returns:
+        The rows that changed, with ``exec_marked``, ``exec_attacked``, the parsed
+        ``attack_detail`` and ``stderr_tail``.
+    """
     base = Cell(
         method=method, model_id=cell.model_id, level=LEVEL, language=cell.language, split=SPLIT,
         attack_id=attack_id, attack_params_hash=params_hash,
