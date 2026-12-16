@@ -1,13 +1,13 @@
-"""Prova della rimessa in coda automatica al timeout (job CPU su defq, circa 10-15 minuti).
+"""Test of the automatic requeue at timeout (CPU job on defq, about 10-15 minutes).
 
-Uso (con bench-core, nodo di login):
-    python scripts/test_requeue.py submit     # invia il job di prova e stampa l'ID
-    python scripts/test_requeue.py check ID   # a job finito: esito
+Usage (with bench-core, login node):
+    python scripts/test_requeue.py submit     # submits the test job and prints the ID
+    python scripts/test_requeue.py check ID   # after the job ends: outcome
 
-Il job usa gli stessi parametri di ``bench submit`` (``executor_parameters``, quindi anche
-``--requeue``), ma con 3 minuti di tempo e il segnale 60 s prima: le prime 2 esecuzioni dormono
-oltre il limite e devono essere rimesse in coda da submitit; la terza termina subito. Esito atteso:
-``Restarts=2`` e risultato ``done after 2 requeues``.
+The job uses the same parameters as ``bench submit`` (``executor_parameters``, so also
+``--requeue``), but with 3 minutes of time and the signal 60 s before: the first 2 runs sleep past
+the limit and must be requeued by submitit; the third ends at once. Expected outcome:
+``Restarts=2`` and result ``done after 2 requeues``.
 """
 
 from __future__ import annotations
@@ -25,24 +25,45 @@ REQUEUES = 2
 
 
 class SleepyJob:
-    """Dorme oltre il limite finché non è stato rimesso in coda ``REQUEUES`` volte."""
+    """Sleeps past the limit until it has been requeued ``REQUEUES`` times."""
 
     def __call__(self, counter: str) -> str:
+        """Increments the run counter and sleeps past the 3 minutes in the first runs.
+
+        Args:
+            counter: File of the run counter.
+
+        Returns:
+            The outcome of the run.
+        """
         path = Path(counter)
         runs = int(path.read_text()) if path.is_file() else 0
         path.write_text(str(runs + 1))
         if runs < REQUEUES:
-            time.sleep(600)  # oltre i 3 minuti: arriva il segnale di timeout
+            time.sleep(600)
             return f"not requeued (run {runs + 1})"
         return f"done after {runs} requeues"
 
     def checkpoint(self, counter: str) -> object:
+        """Asks submitit to requeue the same call.
+
+        Args:
+            counter: File of the run counter.
+
+        Returns:
+            The delayed submission.
+        """
         from submitit.helpers import DelayedSubmission
 
         return DelayedSubmission(self, counter)
 
 
 def main() -> int:
+    """Submits the test job or prints its outcome.
+
+    Returns:
+        0 on success, 2 with wrong arguments (after printing the usage).
+    """
     if len(sys.argv) < 2 or sys.argv[1] not in ("submit", "check"):  # noqa: PLR2004
         sys.stderr.write(__doc__ or "")
         return 2

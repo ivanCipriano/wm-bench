@@ -1,11 +1,14 @@
-"""LLM locale degli attacchi T2.2 e T2.3 (SPEC §12): ``Llama-3.1-8B-Instruct`` dalla snapshot.
+"""Local LLM of the attacks T2.2 and T2.3 (SPEC §12): ``Llama-3.1-8B-Instruct`` from the snapshot.
 
-Decodifica greedy (temperatura 0) a lotti, con padding a sinistra; il testo si ricostruisce con
-``clean_up_tokenization_spaces=False``: il tokenizer di Llama 3.1 lo ha a ``True`` in tutti gli
-ambienti e toglierebbe lo spazio prima di ``!``, ``?``, ``,``, ``.`` anche nel codice e nelle
-stringhe (``a != b`` → ``a!= b``; controllo del 24 ottobre 2026,
-``M11_check_tokenizer_cleanup.txt``). Il risultato dipende dalla composizione dei lotti, che è
-deterministica (ordine dei campioni della cella).
+Greedy decoding (temperature 0) in batches, with left padding; the text is rebuilt with
+``clean_up_tokenization_spaces=False``: the tokenizer of Llama 3.1 has it ``True`` in all the
+environments and would remove the space before ``!``, ``?``, ``,``, ``.`` also in the code and
+in the strings (``a != b`` → ``a!= b``; check of 24 October 2026,
+``M11_check_tokenizer_cleanup.txt``). The result depends on the composition of the batches, which
+is deterministic (order of the samples of the cell).
+
+Attributes:
+    logger: Logger of the module.
 """
 
 from __future__ import annotations
@@ -23,7 +26,13 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Completion:
-    """Testo generato per un prompt e numero di token nuovi (troncato se = ``max_new_tokens``)."""
+    """Text generated for a prompt.
+
+    Attributes:
+        text: Generated text.
+        new_tokens: Number of new tokens.
+        truncated: Whether ``new_tokens`` reached ``max_new_tokens``.
+    """
 
     text: str
     new_tokens: int
@@ -31,18 +40,26 @@ class Completion:
 
 
 class LocalLLM:
-    """Modello e tokenizer locali (offline), caricati alla prima generazione.
+    """Local model and tokenizer (offline), loaded at the first generation.
 
-    Args:
-        spec: modello (``path`` = snapshot della cache HF).
-        max_new_tokens: limite dei token generati per prompt.
-        batch_size: prompt per chiamata a ``generate``.
-        device: dispositivo (default: ``cuda``).
+    Attributes:
+        spec: Model.
+        max_new_tokens: Limit of the generated tokens per prompt.
+        batch_size: Prompts per call to ``generate``.
+        device: Device.
     """
 
     def __init__(
         self, spec: ModelSpec, max_new_tokens: int, batch_size: int, device: str = "cuda"
     ) -> None:
+        """Initializes the LLM without loading it.
+
+        Args:
+            spec: Model (``path`` = snapshot of the HF cache).
+            max_new_tokens: Limit of the generated tokens per prompt.
+            batch_size: Prompts per call to ``generate``.
+            device: Device (default: ``cuda``).
+        """
         self.spec = spec
         self.max_new_tokens = max_new_tokens
         self.batch_size = batch_size
@@ -52,6 +69,11 @@ class LocalLLM:
         self._generation_config: Any = None
 
     def _load(self) -> None:
+        """Loads tokenizer (left padding) and model, with a greedy generation configuration.
+
+        The configuration (temperature 0: greedy decoding) replaces that of the model, so that
+        none of its defaults apply.
+        """
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer, GenerationConfig
 
@@ -69,19 +91,26 @@ class LocalLLM:
         ).to(self.device)
         model.eval()
         self._generation_config = GenerationConfig(
-            do_sample=False,  # temperatura 0: decodifica greedy
+            do_sample=False,
             num_beams=1,
             max_new_tokens=self.max_new_tokens,
             repetition_penalty=1.0,
             eos_token_id=model.generation_config.eos_token_id,
             pad_token_id=tokenizer.pad_token_id,
         )
-        model.generation_config = self._generation_config  # niente default del modello
+        model.generation_config = self._generation_config
         self._model, self._tokenizer = model, tokenizer
         logger.info("attacker %s loaded on %s", self.spec.model_id, self.device)
 
     def generate(self, conversations: Sequence[list[dict[str, str]]]) -> list[Completion]:
-        """Una risposta per conversazione, nell'ordine dato."""
+        """Generates one answer per conversation, in the given order.
+
+        Args:
+            conversations: Chat conversations.
+
+        Returns:
+            The completions.
+        """
         import torch
 
         if self._model is None:
@@ -108,7 +137,7 @@ class LocalLLM:
         return out
 
     def info(self) -> dict[str, Any]:
-        """Modello, snapshot e decoding (per il manifest)."""
+        """Returns model, snapshot and decoding, for the manifest (GPU too, once loaded)."""
         import transformers
 
         info: dict[str, Any] = {

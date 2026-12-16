@@ -1,23 +1,30 @@
-"""Controllo ridotto di T3.1 senza watermark (decisione dell'utente del 28 ottobre 2026; ADR-014
-§3.5): quanta parte delle rinomine della funzione d'ingresso si deve al watermark.
+"""Reduced control of T3.1 without watermark: how many entry-function renames are due to it.
 
-Uso (con bench-core):
-    python scripts/t3_1_nowm_control.py --estimate        # nodo di login: costo, nessun job
-    LOG=<file nuovo> bash scripts/t3_1_nowm_control.sh    # job GPU (STONE, DeepSeek)
+Decision of the user of 28 October 2026; ADR-014 §3.5.
 
-Stessa riscrittura di T3.1 (``RemarkAttack``: system prompt e ``conservative.txt``, decoding di
-generazione di L1, seme del campione di T3.1, regola D4) con il generatore del metodo e la
-configurazione congelata, ma **δ = 0**: il processor di STONE non sposta i logit, quindi il
-campionamento è quello del modello senza watermark (la chiave non conta). Default: STONE,
-DeepSeek, Java e C++, ``--n 200`` campioni marcati per linguaggio, i primi nell'ordine
-``derive_seed(global_seed, "t3_1-nowm-control", sample_id)``.
+Usage (with bench-core):
+    python scripts/t3_1_nowm_control.py --estimate        # login node: cost, no job
+    LOG=<new file> bash scripts/t3_1_nowm_control.sh      # GPU job (STONE, DeepSeek)
 
-Per linguaggio, sugli stessi campioni: funzione d'ingresso rinominata o mancante
-(``bench.attacks.interface``) senza watermark e in T3.1 (k2), sui campioni riscritti (``APPLIED``)
-e sul totale, con intervallo di Clopper-Pearson al 95%; coppie in cui solo uno dei due rinomina.
-Con ``--estimate`` stampa solo il costo atteso: somma di ``elapsed_s`` di T3.1 sugli stessi
-campioni (δ = 0 non cambia il costo della generazione). Tutto in ``$WMB/tmp/t3_1_nowm_control``,
-niente negli artefatti del benchmark.
+Same rewrite as T3.1 (``RemarkAttack``: system prompt and ``conservative.txt``, L1 generation
+decoding, seed of the T3.1 sample, rule D4) with the generator of the method and the frozen
+configuration, but **δ = 0**: the STONE processor does not move the logits, so the sampling is
+that of the model without watermark (the key does not matter). Default: STONE, DeepSeek, Java and
+C++, ``--n 200`` watermarked samples per language, the first ones in the order
+``derive_seed(global_seed, "t3_1-nowm-control", sample_id)``. As in the attack stage, the
+samples are read without the embedding columns.
+
+Per language, on the same samples: entry function renamed or missing (``bench.attacks.interface``)
+without watermark and in T3.1 (k2), on the rewritten samples (``APPLIED``) and on the total, with
+the 95% Clopper-Pearson interval; pairs where only one of the two renames. With ``--estimate`` it
+prints only the expected cost: sum of ``elapsed_s`` of T3.1 on the same samples (δ = 0 does not
+change the cost of the generation). Everything goes into ``$WMB/tmp/t3_1_nowm_control``, nothing
+into the artifacts of the benchmark.
+
+Attributes:
+    LEVEL: Level of the control.
+    SPLIT: Split of the control.
+    ATTACK: Attack compared.
 """
 
 from __future__ import annotations
@@ -50,6 +57,14 @@ LEVEL, SPLIT, ATTACK = "L1", "test", "T3.1"
 
 
 def clean(row: dict[Any, Any]) -> dict[str, Any]:
+    """Turns the keys into strings and the missing pandas values into ``None``.
+
+    Args:
+        row: Table row.
+
+    Returns:
+        The cleaned row.
+    """
     out: dict[str, Any] = {}
     for key, value in row.items():
         try:
@@ -61,16 +76,44 @@ def clean(row: dict[Any, Any]) -> dict[str, Any]:
 
 
 def rate(k: int, n: int) -> str:
+    """Formats a rate with its Clopper-Pearson interval.
+
+    Args:
+        k: Count.
+        n: Total.
+
+    Returns:
+        The text, such as ``3/10 = 0.300 [0.067; 0.652]``.
+    """
     lo, hi = clopper_pearson(k, n)
     return f"{k}/{n} = {k / max(1, n):.3f} [{lo:.3f}; {hi:.3f}]"
 
 
 def lost(code: str, status: str, problem: Problem, original: str) -> bool:
+    """Tells whether a rewritten sample lost (renamed or removed) the entry function.
+
+    Args:
+        code: Rewritten code.
+        status: Attack status.
+        problem: Problem of the sample.
+        original: Watermarked code.
+
+    Returns:
+        True if the status is ``APPLIED`` and the entry function is not kept.
+    """
     return status == "APPLIED" and entry_status(code, problem, original).status != KEPT
 
 
 def t31_seconds(results: Path, ids: set[str]) -> float:
-    """Somma di ``elapsed_s`` dei risultati di T3.1 per gli item scelti (id = campione marcato)."""
+    """Sums the ``elapsed_s`` of the T3.1 results of the chosen items.
+
+    Args:
+        results: ``results.jsonl`` of the T3.1 worker.
+        ids: Chosen items (ids of the watermarked samples).
+
+    Returns:
+        The sum.
+    """
     secs = 0.0
     with results.open(encoding="utf-8") as handle:
         for line in handle:
@@ -84,7 +127,14 @@ def t31_seconds(results: Path, ids: set[str]) -> float:
 def compare(
     parents: list[CodeSample], outcomes: list[Any], t31: Any, problems: dict[str, Problem]
 ) -> None:
-    """Funzione persa senza watermark e in T3.1 sugli stessi campioni."""
+    """Prints the entry function lost without watermark and in T3.1, on the same samples.
+
+    Args:
+        parents: Watermarked samples.
+        outcomes: Rewrites without watermark, in the order of ``parents``.
+        t31: T3.1 attacked samples indexed by ``parent_id``.
+        problems: Problems by key.
+    """
     nowm_lost = t31_lost = nowm_applied = t31_applied = only_nowm = only_t31 = 0
     for p, out in zip(parents, outcomes, strict=True):
         problem = problems[p.problem_key]
@@ -108,6 +158,11 @@ def compare(
 
 
 def main() -> int:
+    """Runs the control (or only the estimate) for each language.
+
+    Returns:
+        0 on success, 1 if the method is not frozen.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--method", default="stone")
     parser.add_argument("--model", default="deepseek_coder_6p7b")
@@ -136,7 +191,7 @@ def main() -> int:
         table = store.read_table(watermarked_ref(args.method, args.model, h, LEVEL, lang, SPLIT))
         columns = list(
             CodeSample.model_fields
-        )  # come la fase attack: senza le colonne d'inserimento
+        )
         rows = [clean(r) for r in table[columns].to_dict(orient="records")]
         rows.sort(key=lambda r: derive_seed(cfg.global_seed, "t3_1-nowm-control", r["sample_id"]))
         parents = [CodeSample.model_validate(r) for r in rows[: args.n]]
@@ -159,7 +214,7 @@ def main() -> int:
         hp, _, _ = resolve(cfg, adapter, h)
         setup = MethodSetup(
             adapter,
-            {**hp, "delta": 0.0},  # watermark spento: il processor non sposta i logit
+            {**hp, "delta": 0.0},
             model,
             {**neutral_settings(decoding_for(cfg, LEVEL)), "torch_dtype": model.dtype},
             problems,
@@ -169,7 +224,7 @@ def main() -> int:
         parsers = default_parsers()
         ctxs = [
             AttackContext(
-                rng=sample_rng(cfg.global_seed, ATTACK, ph, p.sample_id),  # seme di T3.1
+                rng=sample_rng(cfg.global_seed, ATTACK, ph, p.sample_id),
                 problem=problems.get(p.problem_key),
                 parsers=parsers,
                 sample_id=p.sample_id,

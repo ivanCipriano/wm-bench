@@ -1,12 +1,12 @@
-"""Controlli della Milestone 7 su L1 dev.
+"""Checks of Milestone 7 on L1 dev.
 
-Uso (con bench-core):
+Usage (with bench-core):
     python scripts/check_m7.py [--artifacts DIR]
 
-1. Celle mancanti: per ogni metodo, modello e linguaggio previsto dice quali artefatti delle fasi
-   watermark, execute, detect, calibrate e metrics esistono e sono completi.
-2. MCGMark: stati di esecuzione dei campioni marcati e della baseline gemella (per spiegare il
-   calo di Pass@1), con il numero di siti marcati per stato d'inserimento.
+1. Missing cells: for each expected method, model and language, it says which artifacts of the
+   watermark, execute, detect, calibrate and metrics stages exist and are complete.
+2. MCGMark: execution statuses of the watermarked samples and of the twin baseline (to explain the
+   drop of Pass@1), with the number of watermarked sites per embedding status.
 """
 
 from __future__ import annotations
@@ -31,6 +31,14 @@ TWIN = {"mcgmark"}
 
 
 def _status(path: Path) -> str:
+    """Returns the status of an artifact from its manifest.
+
+    Args:
+        path: Path of the artifact.
+
+    Returns:
+        The status in the manifest, ``MISSING`` without manifest, ``?`` without status.
+    """
     manifest = Path(f"{path}.manifest.json")
     if not manifest.is_file():
         return "MISSING"
@@ -41,10 +49,16 @@ _DEFAULTS: dict[str, str] = {}
 
 
 def _default_hash(method: str) -> str:
-    """Hash della configurazione di default del metodo (quella della M7).
+    """Returns the hash of the default configuration of the method (the one of M7).
 
-    Dalla M8 ``watermarked/<metodo>/<modello>/`` contiene anche le configurazioni della griglia
-    dell'HPO: la M7 riguarda solo il default.
+    From M8 on, ``watermarked/<method>/<model>/`` also holds the configurations of the HPO grid:
+    M7 is only about the default. The hashes of all methods are computed once and cached.
+
+    Args:
+        method: Name of the method.
+
+    Returns:
+        The configuration hash.
     """
     if method not in _DEFAULTS:
         from bench.config.builder import load_experiment
@@ -58,12 +72,26 @@ def _default_hash(method: str) -> str:
 
 
 def _cfg(root: Path, method: str, model: str) -> str | None:
-    """Configurazione di default, se i suoi campioni marcati esistono."""
+    """Returns the default configuration of the method, if its watermarked samples exist.
+
+    Args:
+        root: Root of the artifacts.
+        method: Name of the method.
+        model: Model identifier.
+
+    Returns:
+        The configuration hash, or ``None`` if its folder is missing.
+    """
     cfg_hash = _default_hash(method)
     return cfg_hash if (root / "watermarked" / method / model / cfg_hash).is_dir() else None
 
 
 def cells(root: Path) -> None:
+    """Prints, for each cell, the artifacts that are missing or not complete.
+
+    Args:
+        root: Root of the artifacts.
+    """
     sys.stdout.write("##### artefatti per cella (L1 dev)\n")
     for method, langs in LANGS.items():
         for model in MODELS:
@@ -96,6 +124,11 @@ def cells(root: Path) -> None:
 
 
 def mcgmark(root: Path) -> None:
+    """Prints the execution statuses of MCGMark, crossed with the embedding status.
+
+    Args:
+        root: Root of the artifacts.
+    """
     sys.stdout.write("\n##### MCGMark: stati di esecuzione (marcati e gemella)\n")
     for model in MODELS:
         cfg = _cfg(root, "mcgmark", model)
@@ -122,6 +155,7 @@ def mcgmark(root: Path) -> None:
 
 
 def main() -> None:
+    """Runs the checks on the cells and on MCGMark."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifacts", default=DEFAULT_ARTIFACTS)
     args = parser.parse_args()

@@ -1,10 +1,13 @@
-"""Configurazione di decoding neutra e identica per tutti (SPEC §2.1; ADR-006).
+"""Neutral decoding configuration, identical for everyone (SPEC §2.1; ADR-006).
 
-Decisione dell'utente: oltre a temperature, top_p, max_new_tokens e N (SPEC §2.1) tutto è
-disattivato (top_k = 0, repetition_penalty = 1.0, no_repeat_ngram_size = 0, campionamento
-attivo) e i ``generation_config.json`` dei modelli si ignorano: dal modello si prendono
-solo i token di fine sequenza e di padding. Gli shim dei metodi (M5, M6) devono usare la
-stessa configurazione.
+Decision of the user: besides temperature, top_p, max_new_tokens and N (SPEC §2.1) everything is
+disabled (top_k = 0, repetition_penalty = 1.0, no_repeat_ngram_size = 0, sampling on) and the
+``generation_config.json`` of the models are ignored: only the end-of-sequence and padding tokens
+are taken from the model. The shims of the methods (M5, M6) must use the same configuration.
+
+Attributes:
+    NEUTRAL_OVERRIDES: Parameters not set by SPEC §2.1, with neutral values (no effect on the
+        distribution).
 """
 
 from __future__ import annotations
@@ -14,7 +17,6 @@ from typing import Any
 
 from bench.config.schema import DecodingConfig
 
-# Parametri non fissati da SPEC §2.1: valori neutri (nessun effetto sulla distribuzione).
 NEUTRAL_OVERRIDES: dict[str, Any] = {
     "do_sample": True,
     "num_beams": 1,
@@ -38,7 +40,15 @@ NEUTRAL_OVERRIDES: dict[str, Any] = {
 
 
 def neutral_settings(decoding: DecodingConfig) -> dict[str, Any]:
-    """Tutti i parametri di generazione, esclusi i token speciali."""
+    """Returns all the generation parameters, except the special tokens.
+
+    Args:
+        decoding: Decoding configuration.
+
+    Returns:
+        ``NEUTRAL_OVERRIDES`` plus temperature, top_p, max_new_tokens and
+        ``num_return_sequences``.
+    """
     return {
         **NEUTRAL_OVERRIDES,
         "temperature": decoding.temperature,
@@ -49,6 +59,14 @@ def neutral_settings(decoding: DecodingConfig) -> dict[str, Any]:
 
 
 def _ids(value: int | Iterable[int] | None) -> list[int]:
+    """Turns a token id, some ids or ``None`` into a list of ids.
+
+    Args:
+        value: Token id, ids or ``None``.
+
+    Returns:
+        The ids.
+    """
     if value is None:
         return []
     if isinstance(value, int):
@@ -61,10 +79,19 @@ def special_token_ids(
     tokenizer_pad: int | None,
     model_eos: int | Iterable[int] | None,
 ) -> tuple[list[int], int]:
-    """Token di fine sequenza (unione di tokenizer e modello) e di padding.
+    """Returns the end-of-sequence tokens (union of tokenizer and model) and the padding token.
+
+    Args:
+        tokenizer_eos: End-of-sequence token of the tokenizer.
+        tokenizer_pad: Padding token of the tokenizer.
+        model_eos: End-of-sequence token(s) of the model.
+
+    Returns:
+        The sorted end-of-sequence ids, and the padding id (the first end-of-sequence id if the
+        tokenizer has none).
 
     Raises:
-        ValueError: se non c'è alcun token di fine sequenza.
+        ValueError: If there is no end-of-sequence token.
     """
     eos = sorted(set(_ids(tokenizer_eos)) | set(_ids(model_eos)))
     if not eos:
@@ -76,7 +103,16 @@ def special_token_ids(
 def neutral_generation_config(
     decoding: DecodingConfig, eos_token_id: list[int], pad_token_id: int
 ) -> Any:
-    """``transformers.GenerationConfig`` costruita da zero con i valori neutri."""
+    """Builds a ``transformers.GenerationConfig`` from scratch with the neutral values.
+
+    Args:
+        decoding: Decoding configuration.
+        eos_token_id: End-of-sequence ids.
+        pad_token_id: Padding id.
+
+    Returns:
+        The generation configuration.
+    """
     from transformers import GenerationConfig
 
     return GenerationConfig(
@@ -87,7 +123,14 @@ def neutral_generation_config(
 
 
 def effective_config(generation_config: Any) -> dict[str, Any]:
-    """Configurazione effettiva in forma JSON (per il manifest)."""
+    """Returns the effective configuration in JSON form, for the manifest.
+
+    Args:
+        generation_config: Generation configuration.
+
+    Returns:
+        Its fields sorted by name, without ``transformers_version``.
+    """
     data: dict[str, Any] = generation_config.to_dict()
     data.pop("transformers_version", None)
     return {k: data[k] for k in sorted(data)}

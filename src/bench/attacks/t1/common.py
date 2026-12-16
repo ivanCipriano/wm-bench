@@ -1,11 +1,17 @@
-"""Strumenti comuni degli attacchi T1: punti fra istruzioni, nomi riservati, nomi nuovi.
+"""Common tools of the T1 attacks: points between statements, reserved names, new names.
 
-**Punti fra istruzioni** (T1.3(b), T1.5): un punto è l'inizio di un'istruzione figlia diretta di
-un blocco dentro una funzione (``block`` di Python e Java, ``constructor_body``,
-``compound_statement`` di C++, ``statement_block`` di JavaScript), quando l'istruzione apre la
-sua riga (prima ci sono solo spazi). Lì si inserisce una riga nuova con la stessa indentazione:
-mai dentro una stringa su più righe, mai dentro un'espressione, mai fra ``case`` di uno
-``switch`` senza graffe (non sono blocchi).
+**Points between statements** (T1.3(b), T1.5): a point is the start of a statement that is a
+direct child of a block inside a function (``block`` of Python and Java, ``constructor_body``,
+``compound_statement`` of C++, ``statement_block`` of JavaScript), when the statement opens its
+line (only spaces before it). A new line with the same indentation is inserted there: never
+inside a multi-line string, never inside an expression, never between the ``case`` of a
+``switch`` without braces (they are not blocks).
+
+Attributes:
+    BLOCK_TYPES: Block node types by language.
+    FUNCTION_LIKE: Functions and lambdas by language: the blocks inside these nodes are
+        "inside a function".
+    LINE_COMMENT: Line comment marker by language.
 """
 
 from __future__ import annotations
@@ -30,7 +36,6 @@ BLOCK_TYPES: dict[Language, frozenset[str]] = {
     Language.CPP: frozenset({"compound_statement"}),
     Language.JAVASCRIPT: frozenset({"statement_block"}),
 }
-# Funzioni e lambda: i blocchi dentro questi nodi sono "dentro una funzione".
 FUNCTION_LIKE: dict[Language, frozenset[str]] = {
     Language.PYTHON: FUNCTION_TYPES[Language.PYTHON] | {"lambda"},
     Language.JAVA: FUNCTION_TYPES[Language.JAVA] | {"lambda_expression"},
@@ -45,7 +50,6 @@ LINE_COMMENT: dict[Language, str] = {
 }
 _IDENT = re.compile(r"[A-Za-z_$][\w$]*")
 
-# ---------------------------------------------------------------------- nomi riservati
 _JAVA_RESERVED = frozenset(
     """abstract assert boolean break byte case catch char class const continue default do double
     else enum extends final finally float for goto if implements import instanceof int interface
@@ -81,7 +85,14 @@ _JS_RESERVED = frozenset(
 
 @cache
 def reserved_names(language: Language) -> frozenset[str]:
-    """Parole chiave, builtin e nomi globali comuni da non usare come nomi nuovi."""
+    """Returns the keywords, builtins and common global names not to use as new names.
+
+    Args:
+        language: Language.
+
+    Returns:
+        The names.
+    """
     lang = Language(language)
     if lang is Language.PYTHON:
         return frozenset(keyword.kwlist) | frozenset(keyword.softkwlist) | frozenset(dir(builtins))
@@ -93,19 +104,27 @@ def reserved_names(language: Language) -> frozenset[str]:
 
 
 def identifiers_in(code: str) -> set[str]:
-    """Tutte le parole che potrebbero essere identificatori (anche in stringhe e commenti:
-    insieme volutamente largo per evitare collisioni)."""
+    """Returns all the words that could be identifiers.
+
+    Also in strings and comments: a deliberately wide set, to avoid collisions.
+
+    Args:
+        code: Code.
+
+    Returns:
+        The words.
+    """
     return set(_IDENT.findall(code))
 
 
 class NameFactory:
-    """Nomi nuovi senza collisioni con parole riservate, nomi del file e nomi già dati.
+    """New names without collisions with reserved words, names of the file and names given.
 
-    Args:
-        rng: generatore del campione.
-        language: linguaggio (parole riservate).
-        taken: nomi già presenti nel codice.
-        pool: nomi naturali (per ``natural``); vuoto = solo nomi casuali.
+    Attributes:
+        rng: Generator of the sample.
+        blocked: Names that cannot be used.
+        pool: Natural names.
+        fallbacks: Times ``natural`` fell back to a random name.
     """
 
     def __init__(
@@ -115,16 +134,25 @@ class NameFactory:
         taken: set[str],
         pool: tuple[str, ...] = (),
     ) -> None:
+        """Initializes the factory.
+
+        Args:
+            rng: Generator of the sample.
+            language: Language (reserved words).
+            taken: Names already in the code.
+            pool: Natural names (for ``natural``); empty means random names only.
+        """
         self.rng = rng
         self.blocked = set(taken) | reserved_names(language)
         self.pool = pool
         self.fallbacks = 0
 
     def _free(self, name: str) -> bool:
+        """Tells whether a name is not blocked and is not a dunder."""
         return name not in self.blocked and not (name.startswith("__") and name.endswith("__"))
 
     def random(self) -> str:
-        """Lettera minuscola più 7 caratteri alfanumerici minuscoli."""
+        """Returns a new random name: a lower-case letter plus 7 lower-case alphanumerics."""
         alphabet = string.ascii_lowercase + string.digits
         while True:
             name = self.rng.choice(string.ascii_lowercase) + "".join(
@@ -135,7 +163,14 @@ class NameFactory:
                 return name
 
     def natural(self, tries: int = 50) -> str:
-        """Un nome del pool non ancora usato; dopo ``tries`` tentativi, un nome casuale."""
+        """Returns a name of the pool not yet used; after ``tries`` attempts, a random name.
+
+        Args:
+            tries: Attempts on the pool.
+
+        Returns:
+            The name.
+        """
         for _ in range(tries if self.pool else 0):
             name = self.rng.choice(self.pool)
             if self._free(name):
@@ -145,24 +180,40 @@ class NameFactory:
         return self.random()
 
     def new(self, kind: str) -> str:
+        """Returns a ``natural`` name if ``kind`` is ``natural``, otherwise a random one."""
         return self.natural() if kind == "natural" else self.random()
 
 
-# ---------------------------------------------------------------------- punti fra istruzioni
 @dataclass(frozen=True)
 class Site:
-    """Punto prima di un'istruzione: offset (in caratteri) di inizio riga e indentazione."""
+    """Point before a statement.
+
+    Attributes:
+        line_start: Offset (in characters) of the start of the line.
+        indent: Indentation of the statement.
+        statement: Statement node.
+        block: Block node.
+        function_body: Whether the block is the body of a function (not a nested block).
+        first: Whether the statement is the first of the block.
+    """
 
     line_start: int
     indent: str
     statement: Node
     block: Node
-    function_body: bool  # il blocco è il corpo di una funzione (non un blocco annidato)
-    first: bool  # prima istruzione del blocco
+    function_body: bool
+    first: bool
 
 
 def byte_to_char(code: str) -> list[int]:
-    """Tabella offset in byte UTF-8 → offset in caratteri (lunghezza ``len(bytes) + 1``)."""
+    """Builds the table UTF-8 byte offset → character offset.
+
+    Args:
+        code: Code.
+
+    Returns:
+        The table, of length ``len(bytes) + 1``.
+    """
     table: list[int] = []
     for i, ch in enumerate(code):
         table.extend([i] * len(ch.encode("utf-8")))
@@ -171,6 +222,15 @@ def byte_to_char(code: str) -> list[int]:
 
 
 def _inside_function(node: Node, language: Language) -> bool:
+    """Tells whether a node has a function or lambda among its ancestors.
+
+    Args:
+        node: Node.
+        language: Language.
+
+    Returns:
+        ``True`` if it is inside a function.
+    """
     kinds = FUNCTION_LIKE[language]
     cur = node.parent
     while cur is not None:
@@ -181,7 +241,18 @@ def _inside_function(node: Node, language: Language) -> bool:
 
 
 def statement_sites(code: str, language: Language, parsers: ParserService) -> list[Site]:
-    """Punti prima delle istruzioni dei blocchi dentro funzioni, in ordine di posizione."""
+    """Returns the points before the statements of the blocks inside functions.
+
+    A statement that does not open its line is skipped.
+
+    Args:
+        code: Code.
+        language: Language.
+        parsers: Parser service.
+
+    Returns:
+        The points, in order of position.
+    """
     lang = Language(language)
     root = parsers.parse(code, lang).root_node
     to_char = byte_to_char(code)
@@ -204,11 +275,20 @@ def statement_sites(code: str, language: Language, parsers: ParserService) -> li
             line_start = code.rfind("\n", 0, start) + 1
             prefix = code[line_start:start]
             if prefix.strip():
-                continue  # l'istruzione non apre la riga
+                continue
             sites.append(Site(line_start, prefix, stmt, node, is_body, i == 0))
     return sorted(sites, key=lambda s: s.line_start)
 
 
 def insert_line(code: str, site: Site, text: str) -> str:
-    """Inserisce ``text`` su una riga nuova prima dell'istruzione del punto."""
+    """Inserts ``text`` on a new line before the statement of a point.
+
+    Args:
+        code: Code.
+        site: Point.
+        text: Line to insert, without indentation.
+
+    Returns:
+        The new code.
+    """
     return code[: site.line_start] + site.indent + text + "\n" + code[site.line_start :]

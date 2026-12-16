@@ -1,25 +1,31 @@
-"""Gerarchia delle eccezioni dell'orchestratore (SPEC §17)."""
+"""Hierarchy of the exceptions of the orchestrator (SPEC §17)."""
 
 from __future__ import annotations
 
 
 class BenchError(Exception):
-    """Radice di tutte le eccezioni del framework."""
+    """Root of all the exceptions of the framework."""
 
 
 class ConfigError(BenchError):
-    """Configurazione non valida o incoerente."""
+    """Invalid or inconsistent configuration."""
 
 
 class MissingInputError(BenchError):
-    """Un input richiesto da una fase non esiste (o non ha un manifest completo).
+    """An input required by a stage does not exist (or has no complete manifest).
 
-    Args:
-        missing: descrizione dell'artefatto mancante (di norma il percorso).
-        producer: nome della fase da lanciare per produrlo, se noto.
+    Attributes:
+        missing: Description of the missing artifact (usually its path).
+        producer: Name of the stage to run to produce it, if known.
     """
 
     def __init__(self, missing: str, producer: str | None = None) -> None:
+        """Initializes the error; the message suggests the stage to run first, if known.
+
+        Args:
+            missing: Description of the missing artifact (usually its path).
+            producer: Name of the stage to run to produce it, if known.
+        """
         self.missing = missing
         self.producer = producer
         hint = f"; run stage '{producer}' first" if producer else ""
@@ -27,24 +33,24 @@ class MissingInputError(BenchError):
 
 
 class WorkerError(BenchError):
-    """Il processo worker di un metodo è fallito in modo non recuperabile."""
+    """The worker process of a method failed in a way that cannot be recovered."""
 
 
 class SandboxError(BenchError):
-    """Errore della sandbox Apptainer (non del codice eseguito)."""
+    """Error of the Apptainer sandbox (not of the code it runs)."""
 
 
 class ToolError(BenchError):
-    """Errore di uno strumento esterno usato dagli attacchi."""
+    """Error of an external tool used by the attacks."""
 
 
 class InvariantViolation(BenchError):
-    """Violazione di un invariante del protocollo (SPEC §3.2): errore fatale."""
+    """Violation of an invariant of the protocol (SPEC §3.2): a fatal error."""
 
 
 class ContractVersionError(BenchError):
-    """Versione dello schema dei contratti diversa da quella attesa."""
+    """Version of the contract schema different from the expected one."""
 
 
 class DataError(BenchError):
-    """Dati di ingresso non conformi alle attese (schema, conteggi, identificativi)."""
+    """Input data that do not match the expectations (schema, counts, identifiers)."""

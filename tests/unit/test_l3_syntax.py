@@ -1,4 +1,8 @@
-"""L3 senza test (ADR-016): ``dedent`` del codice Python e validità sintattica con tree-sitter."""
+"""L3 without tests (ADR-016): ``dedent`` of Python code and syntax validity with tree-sitter.
+
+Attributes:
+    METHOD: Indented Python method, as CodeSearchNet gives it.
+"""
 
 from __future__ import annotations
 
@@ -19,6 +23,17 @@ METHOD = '    def area(self):\n        """Area."""\n        return self.w * self
 
 
 def _problem(dataset: str, lang: Language, prompt: str = "", entry: str = "area") -> Problem:
+    """Builds a minimal L3 test problem.
+
+    Args:
+        dataset: Dataset of the problem.
+        lang: Language of the problem.
+        prompt: Prompt text.
+        entry: Entry point.
+
+    Returns:
+        The problem.
+    """
     return Problem(
         problem_key=f"{dataset}/x", dataset=dataset, level=Level.L3, language=lang,
         split=Split.TEST, prompt_text=prompt, entry_point=entry,
@@ -28,14 +43,18 @@ def _problem(dataset: str, lang: Language, prompt: str = "", entry: str = "area"
 
 
 def test_indented_python_method_is_valid_after_dedent() -> None:
+    """Checks that an indented Python method compiles only after ``dedent``.
+
+    ``dedent`` applies only to Python. Isolated Java methods are valid inside the wrappers (in a
+    class); broken code and blank code are not valid.
+    """
     parsers = default_parsers()
-    with pytest.raises(IndentationError, match="unexpected indent"):  # py_compile senza dedent
+    with pytest.raises(IndentationError, match="unexpected indent"):
         compile(METHOD, "method.py", "exec")
     assert dedent_python(METHOD, Language.PYTHON).startswith("def area(self):\n")
     compile(dedent_python(METHOD, Language.PYTHON), "method.py", "exec")
     assert tree_sitter_valid(METHOD, Language.PYTHON, parsers)
-    assert dedent_python("  int f() {}", Language.CPP) == "  int f() {}"  # solo Python
-    # Metodi Java isolati: validi negli involucri (in una classe); codice rotto: non valido.
+    assert dedent_python("  int f() {}", Language.CPP) == "  int f() {}"
     java = "public int f(int x) {\n    return x;\n}"
     assert tree_sitter_valid(java, Language.JAVA, parsers)
     assert not tree_sitter_valid("public int f(int x) {\n    return x\n", Language.JAVA, parsers)
@@ -43,22 +62,32 @@ def test_indented_python_method_is_valid_after_dedent() -> None:
 
 
 def test_extraction_dedents_codesearchnet_python_only() -> None:
+    """Checks that the extraction dedents only CodeSearchNet Python code."""
     extractor = FencedCodeExtractor()
     raw = f"```python\n{METHOD}```"
     code, ok = extractor.extract(raw, _problem("codesearchnet", Language.PYTHON))
     assert ok and code == dedent_python(METHOD, Language.PYTHON)
     other, _ = extractor.extract(raw, _problem("classeval", Language.PYTHON, entry="Shape"))
-    assert other == METHOD  # gli altri dataset non cambiano
+    assert other == METHOD
 
 
 def test_syntax_executor_uses_tree_sitter_as_reference(
     cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
+    """Checks that the syntax executor uses tree-sitter as the reference.
+
+    Valid code goes on to compilation, broken code is a ``SYNTAX_ERROR``; the source is
+    dedented, and the canonical solution is used as it is, not prompt plus solution.
+
+    Args:
+        cfg: Real configuration.
+        tmp_path: Temporary directory of the test.
+    """
     executor = SyntaxExecutor(cfg, LocalSandbox(), Language.PYTHON, tmp_path)
-    assert executor.precheck(SampleToRun("a", "p", 0, METHOD)) is None  # valido: si compila
+    assert executor.precheck(SampleToRun("a", "p", 0, METHOD)) is None
     broken = executor.precheck(SampleToRun("b", "p", 0, "def f(:\n    pass\n"))
     assert broken is not None and broken.status is ExecStatus.SYNTAX_ERROR
     assert broken.stderr_tail == "tree-sitter: ERROR node"
     assert executor.source(METHOD) == dedent_python(METHOD, Language.PYTHON)
     problem = _problem("codesearchnet", Language.PYTHON, prompt="def area(self):\n")
-    assert executor.canonical(problem) == problem.canonical_solution  # non prompt + soluzione
+    assert executor.canonical(problem) == problem.canonical_solution

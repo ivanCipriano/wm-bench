@@ -1,14 +1,17 @@
-"""Project CodeNet: i 250 problemi del Livello 2 nei 4 linguaggi (cluster_info §8.6, ADR-011).
+"""Project CodeNet: the 250 problems of Level 2 in the 4 languages (cluster_info §8.6, ADR-011).
 
-I problemi e le sottomissioni vengono da ``configs/dataset/codenet_selected.yaml``, generato da
-``scripts/codenet_select.py`` (criteri in D28). Per ogni problema e linguaggio:
+The problems and the submissions come from ``configs/dataset/codenet_selected.yaml``, generated
+by ``scripts/codenet_select.py`` (criteria in D28). For each problem and language:
 
-- il prompt è la descrizione convertita da HTML a testo (``bench.data.codenet.describe``);
-- la soluzione canonica è la prima sottomissione scelta; ``loc_to_generate`` sono le sue righe
-  di codice (SPEC §10.3, tutto il programma: su CodeNet si genera il programma intero);
-- i negativi umani sono le altre 5 sottomissioni (utenti distinti), con ``sample_index`` 0-4.
+- the prompt is the description converted from HTML to text (``bench.data.codenet.describe``);
+- the canonical solution is the first chosen submission; ``loc_to_generate`` are its code lines
+  (SPEC §10.3, the whole program: on CodeNet the whole program is generated);
+- the human negatives are the other 5 submissions (distinct users), with ``sample_index`` 0-4.
 
-``problem_key`` = ``codenet/<pid>``: lo stesso problema ha la stessa parte nei 4 linguaggi (I4).
+``problem_key`` = ``codenet/<pid>``: the same problem has the same split in the 4 languages (I4).
+
+Attributes:
+    N_SELECTED: Default of ``expected_rows.problems`` (SPEC §10.2).
 """
 
 from __future__ import annotations
@@ -27,12 +30,12 @@ from bench.domain.models import CodeSample, Problem
 from bench.lang.line_counter import count_code_lines
 from bench.registry import LOADERS
 
-N_SELECTED = 250  # default di ``expected_rows.problems`` (SPEC §10.2)
+N_SELECTED = 250
 
 
 @LOADERS.register("codenet")
 class CodeNetLoader(DatasetLoader):
-    """Legge la selezione versionata, le descrizioni e le sottomissioni estratte."""
+    """Reads the versioned selection, the descriptions and the extracted submissions."""
 
     name: ClassVar[str] = "codenet"
     levels: ClassVar[frozenset[Level]] = frozenset({Level.L2})
@@ -41,11 +44,11 @@ class CodeNetLoader(DatasetLoader):
 
     @cached_property
     def selection(self) -> dict[str, Any]:
-        """Contenuto di ``codenet_selected.yaml``.
+        """Content of ``codenet_selected.yaml``.
 
         Raises:
-            DataError: se il file manca o non contiene ``expected_rows.problems`` (250) problemi
-                distinti.
+            DataError: If the file is missing or does not contain ``expected_rows.problems``
+                (250) distinct problems.
         """
         path = self.spec.file("selected")
         if not path.is_file():
@@ -58,14 +61,35 @@ class CodeNetLoader(DatasetLoader):
         return dict(data)
 
     def funnel(self) -> list[dict[str, Any]]:
-        """Problemi rimasti dopo ogni criterio della selezione (per il manifest)."""
+        """Returns the problems left after each criterion of the selection (for the manifest)."""
         return list(self.selection.get("funnel", []))
 
     @staticmethod
     def pid(problem_key: str) -> str:
+        """Returns the CodeNet problem id of a key (``codenet/p00001`` → ``p00001``).
+
+        Args:
+            problem_key: Key of the problem.
+
+        Returns:
+            The problem id.
+        """
         return problem_key.split("/", 1)[1]
 
     def _code(self, pid: str, lang: Language, sub: dict[str, Any]) -> str:
+        """Reads an extracted submission, with Unix line endings.
+
+        Args:
+            pid: Problem id.
+            lang: Language.
+            sub: Submission (``submission_id`` and ``ext``).
+
+        Returns:
+            The code.
+
+        Raises:
+            DataError: If the submission has not been extracted.
+        """
         path = Path(self.spec.dirs["data"]) / pid / LANG_NAMES[lang]
         path = path / f"{sub['submission_id']}.{sub['ext']}"
         if not path.is_file():
@@ -73,12 +97,24 @@ class CodeNetLoader(DatasetLoader):
         return normalize_newlines(path.read_text(encoding="utf-8", errors="replace"))
 
     def _description(self, pid: str) -> str:
+        """Reads the HTML description of a problem and converts it to text.
+
+        Args:
+            pid: Problem id.
+
+        Returns:
+            The text.
+
+        Raises:
+            DataError: If the description is not found.
+        """
         path = Path(self.spec.dirs["problem_descriptions"]) / f"{pid}.html"
         if not path.is_file():
             raise DataError(f"CodeNet description not found: {path}")
         return describe(path.read_text(encoding="utf-8", errors="replace")).text
 
     def load_problems(self, language: Language) -> list[Problem]:
+        """Loads the selected problems, with the description as prompt; see the module."""
         lang = self._check_language(language)
         problems = []
         for entry in self.selection["problems"]:
@@ -104,6 +140,7 @@ class CodeNetLoader(DatasetLoader):
         return problems
 
     def load_human_negatives(self, language: Language) -> list[CodeSample]:
+        """Loads the 5 negative submissions of each problem, with ``sample_index`` 0-4."""
         lang = self._check_language(language)
         samples = []
         for entry in self.selection["problems"]:

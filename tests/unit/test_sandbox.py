@@ -1,4 +1,4 @@
-"""Comando di ``ApptainerSandbox`` (SPEC §11.2), estrazione locale dell'immagine, controlli."""
+"""Command of ``ApptainerSandbox`` (SPEC §11.2), local extraction of the image, and checks."""
 
 from __future__ import annotations
 
@@ -17,10 +17,25 @@ from bench.execution import sandbox as sb
 
 
 def _execution(cfg: ExperimentConfig, **update: Any) -> ExecutionConfig:
+    """Returns a copy of the execution configuration with some fields changed.
+
+    Args:
+        cfg: Real configuration.
+        **update: Fields to change.
+
+    Returns:
+        The changed execution configuration.
+    """
     return cfg.execution.model_copy(update=update)
 
 
 def _fake_image(cfg: ExperimentConfig, content: bytes = b"fake image") -> None:
+    """Writes a fake SIF image and its ``.sha256`` file.
+
+    Args:
+        cfg: Real configuration.
+        content: Content of the image.
+    """
     sif = cfg.execution.image_sif
     sif.parent.mkdir(parents=True, exist_ok=True)
     sif.write_bytes(content)
@@ -28,6 +43,12 @@ def _fake_image(cfg: ExperimentConfig, content: bytes = b"fake image") -> None:
 
 
 def test_command_matches_the_spec(cfg: ExperimentConfig, tmp_path: Path) -> None:
+    """Checks the ``apptainer`` command of the SPEC, with ``prlimit`` only for a memory limit.
+
+    Args:
+        cfg: Real configuration.
+        tmp_path: Working directory of the command.
+    """
     box = sb.ApptainerSandbox(cfg.execution)
     cmd = box.command(["python3", "/opt/wmb/wmb_runner.py", "/work/job.json"], tmp_path, 120)
     assert cmd[:9] == [
@@ -53,6 +74,12 @@ def test_command_matches_the_spec(cfg: ExperimentConfig, tmp_path: Path) -> None
 def test_check_explains_what_is_missing(
     cfg: ExperimentConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Checks that ``check`` explains what is missing: apptainer, the hash, the image.
+
+    Args:
+        cfg: Real configuration.
+        monkeypatch: Pytest fixture used to fake the lookup of ``apptainer``.
+    """
     box = sb.ApptainerSandbox(_execution(cfg, node_local=False))
     monkeypatch.setattr(sb.shutil, "which", lambda name: None)
     with pytest.raises(SandboxError, match="module load apptainer/apptainer.module"):
@@ -75,6 +102,13 @@ def test_check_explains_what_is_missing(
 def test_image_is_extracted_once_on_the_node_disk(
     cfg: ExperimentConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Checks that the image is extracted once on the disk of the node, then reused.
+
+    Args:
+        cfg: Real configuration.
+        tmp_path: Temporary directory of the test.
+        monkeypatch: Pytest fixture used to set the node directory and fake ``apptainer``.
+    """
     node = tmp_path / "node_tmp"
     monkeypatch.setenv("WMB_NODE_TMP", str(node))
     monkeypatch.setattr(sb.shutil, "which", lambda name: "/usr/bin/apptainer")
@@ -82,6 +116,7 @@ def test_image_is_extracted_once_on_the_node_disk(
     calls: list[list[str]] = []
 
     def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        """Records an ``apptainer build --sandbox`` command and creates the runner."""
         calls.append(cmd)
         assert cmd[:3] == ["apptainer", "build", "--sandbox"]
         target = Path(cmd[3])
@@ -96,13 +131,20 @@ def test_image_is_extracted_once_on_the_node_disk(
     assert (box.image_dir / sb.READY_MARKER).read_text(encoding="utf-8").strip() == box.image_hash
     assert box.workdir_root(Path("unused")).parent == node
     assert str(box.image_dir) in box.command(["true"], tmp_path, 1)
-    sb.ApptainerSandbox(cfg.execution).check()  # seconda volta: riusa l'estrazione
+    sb.ApptainerSandbox(cfg.execution).check()
     assert len(calls) == 1
 
 
 def test_extraction_refuses_a_modified_sif(
     cfg: ExperimentConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Checks that a SIF image that does not match its hash is not extracted.
+
+    Args:
+        cfg: Real configuration.
+        tmp_path: Temporary directory of the test.
+        monkeypatch: Pytest fixture used to set the node directory and fake ``apptainer``.
+    """
     monkeypatch.setenv("WMB_NODE_TMP", str(tmp_path / "node_tmp"))
     monkeypatch.setattr(sb.shutil, "which", lambda name: "/usr/bin/apptainer")
     _fake_image(cfg)
@@ -112,6 +154,11 @@ def test_extraction_refuses_a_modified_sif(
 
 
 def test_local_sandbox_runs_the_runner(tmp_path: Path) -> None:
+    """Checks that the local sandbox runs the runner on the host.
+
+    Args:
+        tmp_path: Directory of the job.
+    """
     box = sb.LocalSandbox()
     job = {
         "mode": "samples",

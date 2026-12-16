@@ -1,1 +1,1 @@
-"""Accesso agli artefatti su disco con manifest e scrittura atomica (SPEC §7.11)."""
+"""Access to the artifacts on disk, with manifests and atomic writes (SPEC §7.11)."""

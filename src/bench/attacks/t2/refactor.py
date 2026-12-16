@@ -1,67 +1,91 @@
-"""T2.1 refactoring a regole (SPEC §12; ADR-014, D35).
+"""T2.1 rule-based refactoring (SPEC §12; ADR-014, D35).
 
-Griglia ``b ∈ {1, 2, 3, all}`` (decisione dell'utente del 26 ottobre 2026): con l'RNG
-dell'attacco si estraggono ``b`` **tipi di regola** fra quelli applicabili al campione e ognuno si
-applica in **tutti** i punti in cui vale; ``all`` = tutti i tipi applicabili. Se i tipi
-applicabili sono meno di ``b`` si applicano tutti; se nessuno è applicabile il campione è
-``UNCHANGED`` (resta nelle metriche). Il dettaglio registra tipi e punti effettivamente
-trasformati.
+Grid ``b ∈ {1, 2, 3, all}`` (decision of the user of 26 October 2026): with the RNG of the
+attack, ``b`` **rule types** are drawn among those applicable to the sample and each one is
+applied at **all** the points where it holds; ``all`` = all the applicable types. If fewer than
+``b`` types are applicable, all of them are applied; if none is applicable the sample is
+``UNCHANGED`` (it stays in the metrics). The detail records the types and points actually
+transformed.
 
-**Catalogo AST** (tree-sitter, riscrittura del testo; le occorrenze annidate dello stesso tipo si
-trasformano insieme). Restrizioni, tutte per non cambiare la semantica:
+**AST catalog** (tree-sitter, rewriting of the text; nested occurrences of the same type are
+transformed together). Restrictions, all of them so as not to change the semantics:
 
 - ``for_to_while`` (Java, C++, JavaScript): ``for (init; cond; upd) body`` →
-  ``{ init while (cond) { body upd; } }``. Esclusi: cicli con un ``continue`` che li riguarda
-  (salterebbe l'aggiornamento), ``for (; c; )`` senza inizializzazione né aggiornamento (sono già
-  ``while``), cicli con etichetta, condizioni-dichiarazione (C++), in Java i
-  corpi che finiscono con ``return``/``break``/``throw`` (aggiornamento irraggiungibile), e in
-  JavaScript i cicli con ``let``/``const`` nell'inizializzazione e funzioni nel corpo (ogni
-  iterazione ha il suo legame della variabile, che le chiusure vedono);
-- ``for_to_while`` (Python): solo ``for v in range(...)`` con passo letterale non nullo →
-  ``v = start`` / ``while v < stop:`` / ``v += step``. Esclusi: ``else`` del ciclo, ``continue``
-  che lo riguarda, ``v`` riassegnata nel corpo o nominata altrove nella funzione (dopo il ciclo
-  ``v`` avrebbe un altro valore), corpo sulla stessa riga; ``stop`` si valuta una volta (in una
-  temporanea, se non è un letterale o un nome mai riassegnato nel corpo);
-- ``while_to_for`` (Java, C++, JavaScript): ``while (c) body`` → ``for (; c; ) body``. Escluse le
-  condizioni-dichiarazione (C++);
-- ``if_else_inversion``: ``if c A else B`` → ``if !(c) B else A`` (Python ``not (c)``). Escluse le
-  catene ``else if``/``elif``, ``if constexpr`` e ``if`` con inizializzazione (C++); i rami senza
-  graffe si racchiudono fra graffe (``else`` pendente); in Python i due blocchi devono avere la
-  stessa indentazione e stare su righe proprie;
-- ``compound_assignment``: ``x op= e`` → ``x = x op (e)`` con ``x`` identificatore semplice.
-  Python: ``/=``, ``//=``, ``%=``, ``**=``, ``<<=``, ``>>=`` sempre; ``+=`` e ``-=`` solo con
-  ``e`` letterale numerico (su liste e insiemi la forma composta modifica l'oggetto, quella
-  espansa ne crea uno nuovo: ``l *= 2`` vale anche per le liste); mai ``*=``, ``|=``, ``&=``,
-  ``^=``, ``@=``. Java (cast implicito della forma composta): solo variabili locali o parametri
-  con tipo ``double`` (+ - * / %), ``String`` (+=), ``int``/``long`` con ``e`` letterale intero,
-  ``boolean`` (& | ^). JavaScript: mai ``&&=``, ``||=``, ``??=`` (assegnano solo a volte). C++
-  (catalogo versione 2, decisione dell'utente del 27 ottobre 2026): solo variabili locali o
-  parametri con tipo dichiarato aritmetico (``primitive_type`` o ``sized_type_specifier``: ``int``,
-  ``long long``, ``double``, ``char``, ``size_t``, …), senza puntatori, riferimenti o array; niente
-  ``string``, ``auto`` o tipi non trovati (``s += 'a' + k`` su ``std::string`` usa la conversione
-  implicita di ``operator+=(char)``, mentre ``s = s + ('a' + k)`` non compila: humaneval/89 e
-  humaneval/11 di STONE in L1 test). Solo come istruzione o aggiornamento di un ``for``;
-- ``commutative_swap``: ``a * b``, ``a == b``, ``a != b`` (e ``===``, ``!==``) → operandi scambiati,
-  solo con operandi identificatori o letterali numerici (nessun effetto collaterale, nessun ordine
-  di valutazione da conservare) e almeno un identificatore;
-- ``comparison_flip``: ``a < b`` → ``b > a`` (e ``<=``/``>=``), stesse condizioni sugli operandi.
+  ``{ init while (cond) { body upd; } }``. Excluded: loops with a ``continue`` that targets
+  them (it would skip the update), ``for (; c; )`` without initialization or update (they are
+  already ``while``), labelled loops, declaration conditions (C++), in Java the bodies that end
+  with ``return``/``break``/``throw`` (unreachable update), and in JavaScript the loops with
+  ``let``/``const`` in the initialization and functions in the body (each iteration has its own
+  binding of the variable, which the closures see);
+- ``for_to_while`` (Python): only ``for v in range(...)`` with a non-zero literal step →
+  ``v = start`` / ``while v < stop:`` / ``v += step``. Excluded: ``else`` of the loop,
+  ``continue`` that targets it, ``v`` reassigned in the body or named elsewhere in the function
+  (after the loop ``v`` would have another value), body on the same line; ``stop`` is evaluated
+  once (in a temporary, if it is not a literal or a name never reassigned in the body);
+- ``while_to_for`` (Java, C++, JavaScript): ``while (c) body`` → ``for (; c; ) body``.
+  Declaration conditions (C++) are excluded;
+- ``if_else_inversion``: ``if c A else B`` → ``if !(c) B else A`` (Python ``not (c)``).
+  Excluded: ``else if``/``elif`` chains, ``if constexpr`` and ``if`` with initialization (C++);
+  branches without braces are wrapped in braces (dangling ``else``); in Python the two blocks
+  must have the same indentation and stand on their own lines;
+- ``compound_assignment``: ``x op= e`` → ``x = x op (e)`` with ``x`` a simple identifier.
+  Python: ``/=``, ``//=``, ``%=``, ``**=``, ``<<=``, ``>>=`` always; ``+=`` and ``-=`` only with
+  ``e`` a numeric literal (on lists and sets the compound form modifies the object, the expanded
+  one creates a new one: ``l *= 2`` also works on lists); never ``*=``, ``|=``, ``&=``, ``^=``,
+  ``@=``. Java (implicit cast of the compound form): only local variables or parameters of type
+  ``double`` (+ - * / %), ``String`` (+=), ``int``/``long`` with ``e`` an integer literal,
+  ``boolean`` (& | ^). JavaScript: never ``&&=``, ``||=``, ``??=`` (they assign only
+  sometimes). C++ (catalog version 2, decision of the user of 27 October 2026): only local
+  variables or parameters with a declared arithmetic type (``primitive_type`` or
+  ``sized_type_specifier``: ``int``, ``long long``, ``double``, ``char``, ``size_t``, …),
+  without pointers, references or arrays; no ``string``, ``auto`` or types not found
+  (``s += 'a' + k`` on ``std::string`` uses the implicit conversion of ``operator+=(char)``,
+  while ``s = s + ('a' + k)`` does not compile: humaneval/89 and humaneval/11 of STONE in L1
+  test). Only as a statement or as the update of a ``for``;
+- ``commutative_swap``: ``a * b``, ``a == b``, ``a != b`` (and ``===``, ``!==``) → swapped
+  operands, only with identifier or numeric literal operands (no side effect, no evaluation
+  order to keep) and at least one identifier;
+- ``comparison_flip``: ``a < b`` → ``b > a`` (and ``<=``/``>=``), same conditions on the
+  operands.
 
-Ogni tipo si scarta (``rejected``) se il codice trasformato non si analizza più (tree-sitter; in
-Python anche ``compile``) mentre l'originale sì.
+Each type is discarded (``rejected``) if the transformed code no longer parses (tree-sitter; in
+Python also ``compile``) while the original did.
 
-**Python, regole Ruff** (D35: lo SPEC parla di "regole Ruff estese usate da ACW", ma ACW usa
-Sourcery): le regole di Ruff equivalenti alle regole Sourcery che ACW usa, con la versione di Ruff
-fissata (``ruff_version``) e la lista fissata in ``configs/attack/t2_1_refactor.yaml``
-(``ruff_rules``: tipo, codici, regole ACW corrispondenti; tabella completa in
-``docs/attacks/t2_1_ruff_sourcery.md``). Un tipo Ruff è applicabile se ``ruff check`` trova
-violazioni correggibili; si applica con ``ruff check --fix --unsafe-fixes --preview`` sui soli
-codici dei tipi estratti (molte correzioni equivalenti a Sourcery sono "unsafe" o in preview nella
+**Python, Ruff rules** (D35: the SPEC speaks of "extended Ruff rules used by ACW", but ACW uses
+Sourcery): the Ruff rules equivalent to the Sourcery rules that ACW uses, with the pinned Ruff
+version (``ruff_version``) and the list fixed in ``configs/attack/t2_1_refactor.yaml``
+(``ruff_rules``: type, codes, corresponding ACW rules; full table in
+``docs/attacks/t2_1_ruff_sourcery.md``). A Ruff type is applicable if ``ruff check`` finds
+fixable violations; it is applied with ``ruff check --fix --unsafe-fixes --preview`` on the
+codes of the drawn types only (many fixes equivalent to Sourcery are "unsafe" or in preview in
 0.7.4).
 
-**Sovrapposizione con ACW**: ``acw_equivalent_rules`` elenca le regole di inserimento di ACW
-equivalenti ai tipi applicati (Ruff: dalla tabella; ``commutative_swap`` con ``*`` → 37;
-``comparison_flip`` con ``<``/``>`` → 38, con ``<=``/``>=`` → 39), per riportare quanto l'attacco
-è mirato su ACW.
+**Overlap with ACW**: ``acw_equivalent_rules`` lists the ACW insertion rules equivalent to the
+applied types (Ruff: from the table; ``commutative_swap`` with ``*`` → 37; ``comparison_flip``
+with ``<``/``>`` → 38, with ``<=``/``>=`` → 39), to report how targeted on ACW the attack is.
+
+Attributes:
+    PY: Python.
+    JAVA: Java.
+    CPP: C++.
+    JS: JavaScript.
+    C_LIKE: Languages with C-like syntax.
+    ALL: All the languages.
+    RUFF_FLAGS: Extra flags of the Ruff fixes.
+    UNIT: Indentation unit of the generated code.
+    BLOCKS: Block node types.
+    LOOPS: Loop node types.
+    FUNCTIONS: Function and class node types (scope boundaries).
+    NUMBERS: Numeric literal node types.
+    INT_LITERALS: Integer literal node types.
+    FLIP: Comparison operator → flipped operator.
+    MAX_RANGE_ARGS: Maximum number of arguments of ``range(start, stop, step)``.
+    JUMPS: Jump statement node types.
+    CPP_TYPED_COMPOUND: C++ catalog version from which compound operators apply only to
+        variables of arithmetic type.
+    CATALOG: AST types in fixed order of application, with the rule class by language;
+        ``while_to_for`` comes before ``for_to_while``, which skips the ``for (; c; )`` created
+        by ``while_to_for``.
 """
 
 from __future__ import annotations
@@ -107,36 +131,49 @@ INT_LITERALS = frozenset({
     "binary_integer_literal",
 })  # fmt: skip
 FLIP = {b"<": b">", b">": b"<", b"<=": b">=", b">=": b"<="}
-MAX_RANGE_ARGS = 3  # range(start, stop, step)
+MAX_RANGE_ARGS = 3
 
 
-# ---------------------------------------------------------------------- strumenti comuni
 def _field(node: Node, name: str) -> Node | None:
+    """Returns the child of a node in the field ``name``, or ``None``."""
     return node.child_by_field_name(name)
 
 
 def _fields(node: Node, name: str) -> list[Node]:
+    """Returns all the children of a node in the field ``name``."""
     return [c for i, c in enumerate(node.children) if node.field_name_for_child(i) == name]
 
 
 def _text(src: bytes, node: Node) -> bytes:
+    """Returns the bytes of a node."""
     return src[node.start_byte : node.end_byte]
 
 
 def _indent(src: bytes, offset: int) -> bytes:
-    """Spazi iniziali della riga che contiene ``offset``."""
+    """Returns the leading whitespace of the line that contains ``offset``."""
     start = src.rfind(b"\n", 0, offset) + 1
     line = src[start:]
     return line[: len(line) - len(line.lstrip(b" \t"))]
 
 
 def _is_atom(node: Node) -> bool:
+    """Tells whether a node is an identifier or a numeric literal."""
     return node.type == "identifier" or node.type in NUMBERS
 
 
 def _atoms_ok(left: Node | None, right: Node | None) -> bool:
-    """Operandi senza effetti collaterali (identificatori e numeri), almeno un identificatore,
-    non uguali (lo scambio non cambierebbe nulla)."""
+    """Tells whether two operands can be swapped.
+
+    They must be without side effects (identifiers and numbers), with at least one identifier,
+    and not equal (the swap would change nothing).
+
+    Args:
+        left: Left operand.
+        right: Right operand.
+
+    Returns:
+        ``True`` if they can be swapped.
+    """
     if left is None or right is None or not (_is_atom(left) and _is_atom(right)):
         return False
     if "identifier" not in (left.type, right.type):
@@ -145,6 +182,7 @@ def _atoms_ok(left: Node | None, right: Node | None) -> bool:
 
 
 def _operator(node: Node) -> bytes:
+    """Returns the operator of a node: its operator field, or its first anonymous token."""
     op = _field(node, "operator") or _field(node, "operators")
     if op is not None and op.text is not None:
         return op.text
@@ -153,7 +191,7 @@ def _operator(node: Node) -> bytes:
 
 
 def _targets_this(continue_node: Node, loop: Node) -> bool:
-    """Il ``continue`` riguarda ``loop`` (nessun ciclo o funzione in mezzo)."""
+    """Tells whether a ``continue`` targets ``loop`` (no loop or function in between)."""
     cur = continue_node.parent
     while cur is not None and cur != loop:
         if cur.type in LOOPS or cur.type in FUNCTIONS:
@@ -163,6 +201,7 @@ def _targets_this(continue_node: Node, loop: Node) -> bool:
 
 
 def _has_own_continue(loop: Node, body: Node) -> bool:
+    """Tells whether the body of a loop has a ``continue`` that targets the loop."""
     return any(n.type == "continue_statement" and _targets_this(n, loop) for n in iter_nodes(body))
 
 
@@ -178,7 +217,7 @@ JUMPS = frozenset(
 
 
 def _ends_with_jump(body: Node) -> bool:
-    """L'ultima istruzione del corpo (o il corpo stesso) è un salto."""
+    """Tells whether the last statement of the body (or the body itself) is a jump."""
     if body.type in BLOCKS:
         statements = [c for c in body.named_children if "comment" not in c.type]
         return bool(statements) and statements[-1].type in JUMPS
@@ -186,38 +225,92 @@ def _ends_with_jump(body: Node) -> bool:
 
 
 def _labeled(node: Node) -> bool:
+    """Tells whether a statement has a label."""
     return node.parent is not None and node.parent.type == "labeled_statement"
 
 
 class Rule:
-    """Tipo di regola del catalogo AST: ``match`` sceglie i nodi, ``build`` il testo nuovo."""
+    """Rule type of the AST catalog: ``match`` chooses the nodes, ``build`` the new text.
+
+    Attributes:
+        name: Name of the type.
+        languages: Languages of the rule.
+        lang: Language of the code.
+        names: Factory of new names, if the rule needs temporaries.
+        version: Catalog version of the language (``catalog_version``).
+        ops: Operators actually rewritten.
+    """
 
     name: ClassVar[str]
     languages: ClassVar[frozenset[Language]] = ALL
 
     def __init__(self, lang: Language, names: NameFactory | None = None, version: int = 1) -> None:
+        """Initializes the rule.
+
+        Args:
+            lang: Language of the code.
+            names: Factory of new names, if the rule needs temporaries.
+            version: Catalog version of the language (``catalog_version``).
+        """
         self.lang = lang
         self.names = names
-        self.version = version  # versione del catalogo del linguaggio (catalog_version)
+        self.version = version
         self.ops: set[str] = set()
 
     def match(self, node: Node, src: bytes) -> bool:
+        """Tells whether the rule applies to a node.
+
+        Args:
+            node: Node.
+            src: Source bytes.
+
+        Returns:
+            ``True`` if the node is to be rewritten.
+
+        Raises:
+            NotImplementedError: Always; subclasses override it.
+        """
         raise NotImplementedError
 
     def build(self, node: Node, src: bytes, text_of: Callable[[Node], bytes]) -> bytes:
+        """Builds the new text of a matching node.
+
+        Args:
+            node: Node.
+            src: Source bytes.
+            text_of: Text of a child node, already rewritten.
+
+        Returns:
+            The new text.
+
+        Raises:
+            NotImplementedError: Always; subclasses override it.
+        """
         raise NotImplementedError
 
     def acw_rules(self) -> set[int]:
-        """Regole di inserimento di ACW equivalenti a quanto applicato (vuoto se nessuna)."""
+        """Returns the ACW insertion rules equivalent to what was applied (empty if none)."""
         return set()
 
 
 def rewrite(src: bytes, root: Node, rule: Rule) -> tuple[bytes, int]:
-    """Riscrive ``src`` applicando ``rule`` in ogni nodo che la soddisfa (anche annidati: il
-    testo di un nodo trasformato usa il testo già trasformato dei figli)."""
+    """Rewrites ``src`` applying ``rule`` at every node that matches it.
+
+    Nested nodes too: the text of a transformed node uses the already transformed text of its
+    children.
+
+    Args:
+        src: Source bytes.
+        root: Root node.
+        rule: Rule.
+
+    Returns:
+        The new source and the number of rewritten nodes.
+    """
     count = 0
 
     def text_of(node: Node) -> bytes:
+        """Returns the rewritten text of a node."""
         nonlocal count
         if rule.match(node, src):
             count += 1
@@ -238,15 +331,23 @@ def rewrite(src: bytes, root: Node, rule: Rule) -> tuple[bytes, int]:
 
 
 def count_matches(src: bytes, root: Node, rule: Rule) -> int:
+    """Counts the nodes that match a rule."""
     return sum(1 for n in iter_nodes(root) if rule.match(n, src))
 
 
-# ---------------------------------------------------------------------- for → while
 class ForToWhileC(Rule):
+    """``for_to_while`` for Java, C++ and JavaScript."""
+
     name = "for_to_while"
     languages = C_LIKE
 
     def match(self, node: Node, src: bytes) -> bool:
+        """Tells whether a ``for`` can become a ``while``.
+
+        A ``for (; c; )`` without initialization or update is already a ``while``: transforming
+        it would undo ``while_to_for``. In Java an update after ``return``/``break``/``throw``
+        would be unreachable (javac rejects it).
+        """
         if node.type != "for_statement" or _labeled(node):
             return False
         body = _field(node, "body")
@@ -263,8 +364,6 @@ class ForToWhileC(Rule):
                 and any(n.type in FUNCTIONS for n in iter_nodes(body))
             ):
                 return False
-        # for (; c; ) senza inizializzazione né aggiornamento è già un while: trasformarlo
-        # annullerebbe while_to_for.
         init_fields = ("init", "initializer")
         update_fields = ("update", "increment")
         has_init = any(
@@ -272,12 +371,12 @@ class ForToWhileC(Rule):
         )
         if not has_init and not any(_fields(node, name) for name in update_fields):
             return False
-        # Java: un aggiornamento dopo return/break/throw sarebbe irraggiungibile (javac lo rifiuta).
         return not (self.lang is JAVA and _ends_with_jump(body) and _fields(node, "update"))
 
     def _parts(
         self, node: Node, text_of: Callable[[Node], bytes]
     ) -> tuple[bytes | None, bytes, list[bytes]]:
+        """Returns initialization (or ``None``), condition (``true`` if missing) and updates."""
         if self.lang is JAVA:
             inits = _fields(node, "init")
             if len(inits) == 1 and inits[0].type == "local_variable_declaration":
@@ -315,6 +414,7 @@ class ForToWhileC(Rule):
         return init, cond, updates
 
     def build(self, node: Node, src: bytes, text_of: Callable[[Node], bytes]) -> bytes:
+        """Builds ``{ init while (cond) { body upd; } }``."""
         init, cond, updates = self._parts(node, text_of)
         body_node = _field(node, "body")
         assert body_node is not None
@@ -332,6 +432,7 @@ class ForToWhileC(Rule):
 
 
 def _scope(node: Node) -> Node:
+    """Returns the enclosing Python function or lambda, or the root."""
     cur = node.parent
     while cur is not None:
         if cur.type in ("function_definition", "lambda"):
@@ -356,7 +457,7 @@ _PY_BINDERS = {
 
 
 def _bound_names(root: Node) -> set[bytes]:
-    """Nomi assegnati (o dichiarati) dentro ``root``, Python."""
+    """Returns the names assigned (or declared) inside ``root``, Python."""
     out: set[bytes] = set()
     for node in iter_nodes(root):
         if node.type not in _PY_BINDERS:
@@ -370,11 +471,14 @@ def _bound_names(root: Node) -> set[bytes]:
 
 
 class ForToWhilePython(Rule):
+    """``for_to_while`` for Python: ``for v in range(...)``."""
+
     name = "for_to_while"
     languages = frozenset({PY})
 
     @staticmethod
     def _range_args(node: Node) -> list[Node] | None:
+        """Returns the positional arguments of ``range`` in a ``for``, or ``None``."""
         right = _field(node, "right")
         if right is None or right.type != "call":
             return None
@@ -391,6 +495,7 @@ class ForToWhilePython(Rule):
 
     @staticmethod
     def _step(values: list[Node]) -> int | None:
+        """Returns the step of ``range`` (1 if missing), or ``None`` if not a non-zero literal."""
         if len(values) < MAX_RANGE_ARGS:
             return 1
         step = values[2]
@@ -401,6 +506,10 @@ class ForToWhilePython(Rule):
         return value or None
 
     def match(self, node: Node, src: bytes) -> bool:
+        """Tells whether a ``for ... in range(...)`` can become a ``while``.
+
+        Also excluded: the body on the line of the ``for``.
+        """
         if node.type != "for_statement" or _field(node, "alternative") is not None:
             return False
         var, body = _field(node, "left"), _field(node, "body")
@@ -410,7 +519,7 @@ class ForToWhilePython(Rule):
         name = var.text
         if (
             self._step(values) is None
-            or body.start_point.row == node.start_point.row  # corpo sulla riga del for
+            or body.start_point.row == node.start_point.row
             or _has_own_continue(node, body)
             or name in _bound_names(body)
             or any(n.type == "identifier" and n.text == name for v in values for n in iter_nodes(v))
@@ -425,6 +534,7 @@ class ForToWhilePython(Rule):
         )
 
     def build(self, node: Node, src: bytes, text_of: Callable[[Node], bytes]) -> bytes:
+        """Builds ``v = start`` / ``while v < stop:`` / ``v += step``, with a temporary stop."""
         var, body = _field(node, "left"), _field(node, "body")
         values = self._range_args(node)
         assert var is not None and body is not None and values is not None
@@ -451,10 +561,15 @@ class ForToWhilePython(Rule):
         )  # fmt: skip
 
 
-# ---------------------------------------------------------------------- while → for
 def _c_condition(node: Node) -> Node | None:
-    """Espressione della condizione di ``if``/``while`` (``None`` se è una dichiarazione o ha
-    un'inizializzazione, C++)."""
+    """Returns the expression of the condition of an ``if``/``while``.
+
+    Args:
+        node: ``if`` or ``while`` node.
+
+    Returns:
+        The expression, or ``None`` if it is a declaration or has an initialization (C++).
+    """
     cond = _field(node, "condition")
     if cond is None:
         return None
@@ -470,13 +585,17 @@ def _c_condition(node: Node) -> Node | None:
 
 
 class WhileToFor(Rule):
+    """``while_to_for`` for Java, C++ and JavaScript."""
+
     name = "while_to_for"
     languages = C_LIKE
 
     def match(self, node: Node, src: bytes) -> bool:
+        """Tells whether a node is a ``while`` with an expression condition."""
         return node.type == "while_statement" and _c_condition(node) is not None
 
     def build(self, node: Node, src: bytes, text_of: Callable[[Node], bytes]) -> bytes:
+        """Builds ``for (; c; ) body``."""
         inner, cond, body = _c_condition(node), _field(node, "condition"), _field(node, "body")
         assert inner is not None and cond is not None and body is not None
         return (
@@ -485,11 +604,17 @@ class WhileToFor(Rule):
         )  # fmt: skip
 
 
-# ---------------------------------------------------------------------- inversione if/else
 class IfElseInversion(Rule):
+    """``if_else_inversion`` for all the languages."""
+
     name = "if_else_inversion"
 
     def _c_parts(self, node: Node) -> tuple[Node, Node, Node] | None:
+        """Returns condition, consequence and alternative of a C-like ``if``, or ``None``.
+
+        ``None`` for ``if constexpr``, conditions with declaration or initialization, a missing
+        ``else`` and ``else if`` chains.
+        """
         if node.type != "if_statement" or any(c.type == "constexpr" for c in node.children):
             return None
         inner, cons, alt = (
@@ -505,10 +630,15 @@ class IfElseInversion(Rule):
                 return None
             alt = named[0]
         if alt.type == "if_statement":
-            return None  # catena else if
+            return None
         return inner, cons, alt
 
     def _py_parts(self, node: Node) -> tuple[Node, Node, Node] | None:
+        """Returns condition, consequence and ``else`` body of a Python ``if``, or ``None``.
+
+        ``None`` for ``elif`` chains, blocks on the line of their header and blocks with
+        different indentation.
+        """
         if node.type != "if_statement":
             return None
         cond, cons = _field(node, "condition"), _field(node, "consequence")
@@ -528,10 +658,12 @@ class IfElseInversion(Rule):
         return cond, cons, body
 
     def match(self, node: Node, src: bytes) -> bool:
+        """Tells whether an ``if`` with an ``else`` can be inverted."""
         parts = self._py_parts(node) if self.lang is PY else self._c_parts(node)
         return parts is not None
 
     def build(self, node: Node, src: bytes, text_of: Callable[[Node], bytes]) -> bytes:
+        """Builds ``if !(c) B else A`` (Python ``not (c)``), with braces around bare branches."""
         if self.lang is PY:
             parts = self._py_parts(node)
             assert parts is not None
@@ -548,6 +680,7 @@ class IfElseInversion(Rule):
         assert cond_node is not None
 
         def wrap(n: Node) -> bytes:
+            """Returns the text of a branch, wrapped in braces if it is not a block."""
             text = text_of(n)
             return text if n.type in BLOCKS else b"{ " + text + b" }"
 
@@ -558,16 +691,13 @@ class IfElseInversion(Rule):
         )  # fmt: skip
 
 
-# ---------------------------------------------------------------------- assegnazioni composte
 _PY_ALWAYS = frozenset({b"/=", b"//=", b"%=", b"**=", b"<<=", b">>="})
 _PY_LITERAL_ONLY = frozenset({b"+=", b"-="})
 _JS_NEVER = frozenset({b"&&=", b"||=", b"??="})
 _JAVA_INT_OPS = frozenset(
     {b"+=", b"-=", b"*=", b"/=", b"%=", b"<<=", b">>=", b">>>=", b"&=", b"|=", b"^="}
 )
-# C++: dalla versione 2 del catalogo, operatori composti solo su variabili di tipo aritmetico.
 CPP_TYPED_COMPOUND = 2
-# Java: operatori ammessi per tipo della variabile (int e long solo con un letterale intero).
 _JAVA_OPS = {
     b"double": frozenset({b"+=", b"-=", b"*=", b"/=", b"%="}),
     b"String": frozenset({b"+="}),
@@ -578,8 +708,19 @@ _JAVA_OPS = {
 
 
 def _cpp_arithmetic_local(node: Node, name: bytes) -> bool:
-    """C++: ``name`` è una variabile locale o un parametro della funzione (o lambda) con un solo
-    tipo dichiarato, aritmetico, e dichiaratore semplice (niente puntatori, riferimenti, array)."""
+    """Tells whether a C++ name is a local of arithmetic type.
+
+    ``name`` must be a local variable or a parameter of the function (or lambda) with a single
+    declared type, arithmetic, and a simple declarator (no pointers, references, arrays, also
+    under the same name).
+
+    Args:
+        node: Node inside the function.
+        name: Variable name.
+
+    Returns:
+        ``True`` if it is such a variable.
+    """
     fn = node.parent
     while fn is not None and fn.type not in ("function_definition", "lambda_expression"):
         fn = fn.parent
@@ -596,11 +737,12 @@ def _cpp_arithmetic_local(node: Node, name: bytes) -> bool:
             if target is not None and target.type == "identifier" and target.text == name:
                 kinds.add(t is not None and t.type in ("primitive_type", "sized_type_specifier"))
             elif target is not None and (target.text or b"").lstrip(b"*&").strip() == name:
-                kinds.add(False)  # puntatore, riferimento o array con lo stesso nome
+                kinds.add(False)
     return kinds == {True}
 
 
 def _numeric_literal(node: Node | None) -> bool:
+    """Tells whether a node is a numeric literal, possibly negated."""
     if node is None:
         return False
     if node.type == "unary_operator" and node.named_children:
@@ -609,8 +751,15 @@ def _numeric_literal(node: Node | None) -> bool:
 
 
 def _java_local_type(node: Node, name: bytes) -> bytes | None:
-    """Tipo della variabile locale o del parametro ``name`` nel metodo (``None`` se non è unico,
-    è ``var``, è un array o non è locale)."""
+    """Returns the type of the Java local variable or parameter ``name`` in the method.
+
+    Args:
+        node: Node inside the method.
+        name: Variable name.
+
+    Returns:
+        The type, or ``None`` if it is not unique, is ``var``, is an array or is not local.
+    """
     method = node.parent
     while method is not None and method.type not in (
         "method_declaration", "constructor_declaration", "lambda_expression",
@@ -642,9 +791,20 @@ def _java_local_type(node: Node, name: bytes) -> bytes | None:
 
 
 class CompoundAssignment(Rule):
+    """``compound_assignment`` for all the languages.
+
+    In Java the allowed operators depend on the type of the variable (``int`` and ``long`` only
+    with an integer literal).
+    """
+
     name = "compound_assignment"
 
     def _parts(self, node: Node) -> tuple[Node, bytes, Node] | None:
+        """Returns target, operator and value of a compound assignment, or ``None``.
+
+        The target must be an identifier; outside Python the assignment must be a statement or
+        the update of a ``for``.
+        """
         kinds = {PY: "augmented_assignment", JAVA: "assignment_expression",
                  CPP: "assignment_expression", JS: "augmented_assignment_expression"}  # fmt: skip
         if node.type != kinds[self.lang]:
@@ -667,6 +827,7 @@ class CompoundAssignment(Rule):
         return left, op, right
 
     def match(self, node: Node, src: bytes) -> bool:
+        """Tells whether a compound assignment can be expanded in the language."""
         parts = self._parts(node)
         if parts is None:
             return False
@@ -682,6 +843,7 @@ class CompoundAssignment(Rule):
         return self.version < CPP_TYPED_COMPOUND or _cpp_arithmetic_local(node, left.text or b"")
 
     def build(self, node: Node, src: bytes, text_of: Callable[[Node], bytes]) -> bytes:
+        """Builds ``x = x op (e)``."""
         parts = self._parts(node)
         assert parts is not None
         left, op, right = parts
@@ -689,8 +851,18 @@ class CompoundAssignment(Rule):
         return name + b" = " + name + b" " + op[:-1] + b" (" + text_of(right) + b")"
 
 
-# ---------------------------------------------------------------------- scambi di operandi
 def _binary_parts(node: Node, lang: Language) -> tuple[Node, bytes, Node] | None:
+    """Returns left operand, operator and right operand of a binary node, or ``None``.
+
+    Python comparisons count only with two operands and one operator.
+
+    Args:
+        node: Node.
+        lang: Language.
+
+    Returns:
+        The parts, or ``None``.
+    """
     if lang is PY:
         if node.type == "binary_operator":
             left, right = _field(node, "left"), _field(node, "right")
@@ -711,14 +883,22 @@ def _binary_parts(node: Node, lang: Language) -> tuple[Node, bytes, Node] | None
 
 
 class CommutativeSwap(Rule):
+    """``commutative_swap`` for all the languages.
+
+    Attributes:
+        OPS: Commutative operators.
+    """
+
     name = "commutative_swap"
     OPS: ClassVar[frozenset[bytes]] = frozenset({b"*", b"==", b"!=", b"===", b"!=="})
 
     def match(self, node: Node, src: bytes) -> bool:
+        """Tells whether a binary node has a commutative operator and swappable operands."""
         parts = _binary_parts(node, self.lang)
         return parts is not None and parts[1] in self.OPS and _atoms_ok(parts[0], parts[2])
 
     def build(self, node: Node, src: bytes, text_of: Callable[[Node], bytes]) -> bytes:
+        """Builds the node with swapped operands."""
         parts = _binary_parts(node, self.lang)
         assert parts is not None
         left, op, right = parts
@@ -726,17 +906,22 @@ class CommutativeSwap(Rule):
         return text_of(right) + src[left.end_byte : right.start_byte] + text_of(left)
 
     def acw_rules(self) -> set[int]:
+        """Returns ACW rule 37 if ``*`` was swapped."""
         return {37} if "*" in self.ops else set()
 
 
 class ComparisonFlip(Rule):
+    """``comparison_flip`` for all the languages."""
+
     name = "comparison_flip"
 
     def match(self, node: Node, src: bytes) -> bool:
+        """Tells whether a binary node is an order comparison with swappable operands."""
         parts = _binary_parts(node, self.lang)
         return parts is not None and parts[1] in FLIP and _atoms_ok(parts[0], parts[2])
 
     def build(self, node: Node, src: bytes, text_of: Callable[[Node], bytes]) -> bytes:
+        """Builds the node with swapped operands and flipped operator."""
         parts = _binary_parts(node, self.lang)
         assert parts is not None
         left, op, right = parts
@@ -745,6 +930,7 @@ class ComparisonFlip(Rule):
         return text_of(right) + middle + text_of(left)
 
     def acw_rules(self) -> set[int]:
+        """Returns ACW rule 38 if ``<``/``>`` were flipped, 39 if ``<=``/``>=`` were."""
         out = set()
         if self.ops & {"<", ">"}:
             out.add(38)
@@ -753,9 +939,7 @@ class ComparisonFlip(Rule):
         return out
 
 
-# Ordine fisso di applicazione dei tipi AST.
 CATALOG: dict[str, dict[Language, type[Rule]]] = {
-    # while_to_for prima di for_to_while (che salta i for (; c; ) creati da while_to_for).
     "while_to_for": {JAVA: WhileToFor, CPP: WhileToFor, JS: WhileToFor},
     "for_to_while": {PY: ForToWhilePython, JAVA: ForToWhileC, CPP: ForToWhileC, JS: ForToWhileC},
     "if_else_inversion": dict.fromkeys(ALL, IfElseInversion),
@@ -766,11 +950,12 @@ CATALOG: dict[str, dict[Language, type[Rule]]] = {
 
 
 def ast_types(language: Language) -> list[str]:
-    """Tipi AST del catalogo per un linguaggio, nell'ordine di applicazione."""
+    """Returns the AST types of the catalog for a language, in order of application."""
     return [t for t, by_lang in CATALOG.items() if Language(language) in by_lang]
 
 
 def _compiles(code: str) -> bool:
+    """Tells whether Python code parses with ``ast.parse``, warnings silenced."""
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -788,9 +973,20 @@ def apply_ast_type(
     names: NameFactory | None,
     version: int = 1,
 ) -> tuple[str, int, set[int]] | None:
-    """Applica un tipo AST in tutti i suoi punti: (codice, punti, regole ACW equivalenti);
-    ``None`` se il risultato non si analizza più mentre l'originale sì. ``version``: versione
-    del catalogo del linguaggio."""
+    """Applies an AST type at all its points.
+
+    Args:
+        code: Code.
+        lang: Language.
+        type_name: AST type.
+        parsers: Parser service.
+        names: Factory of new names.
+        version: Catalog version of the language.
+
+    Returns:
+        The new code, the number of points and the equivalent ACW rules; ``None`` if the result
+        no longer parses while the original did.
+    """
     rule = CATALOG[type_name][lang](lang, names, version)
     src = code.encode("utf-8")
     tree = parsers.parse(code, lang)
@@ -808,7 +1004,17 @@ def apply_ast_type(
 def ast_applicable(
     code: str, lang: Language, parsers: ParserService, version: int = 1
 ) -> dict[str, int]:
-    """Punti di ogni tipo AST nel codice (solo i tipi con almeno un punto)."""
+    """Counts the points of each AST type in the code.
+
+    Args:
+        code: Code.
+        lang: Language.
+        parsers: Parser service.
+        version: Catalog version of the language.
+
+    Returns:
+        Type → points, only for the types with at least one point.
+    """
     src = code.encode("utf-8")
     root = parsers.parse(code, lang).root_node
     out = {}
@@ -819,16 +1025,28 @@ def ast_applicable(
     return out
 
 
-# ---------------------------------------------------------------------- attacco
 @ATTACKS.register("T2.1")
 class RefactorAttack(Attack):
-    """T2.1: ``b`` tipi di regola fra catalogo AST e (Python) regole Ruff equivalenti ad ACW."""
+    """T2.1: ``b`` rule types among the AST catalog and (Python) Ruff rules equivalent to ACW.
+
+    Attributes:
+        ruff_types: ``ruff:<type>`` → (Ruff codes, equivalent ACW rules).
+    """
 
     attack_id: ClassVar[str] = "T2.1"
     group: ClassVar[str] = "T2"
     needs_tools: ClassVar[bool] = True
 
     def __init__(self, params: dict[str, Any]) -> None:
+        """Initializes the attack and checks the parameters.
+
+        Args:
+            params: ``b``, ``ruff_version`` and ``ruff_rules``.
+
+        Raises:
+            ConfigError: If ``b`` is not a positive integer or ``all``, or ``ruff_version`` or
+                ``ruff_rules`` is missing.
+        """
         super().__init__(params)
         b = self.params.get("b")
         if b != "all" and not (isinstance(b, int) and b >= 1):
@@ -841,12 +1059,22 @@ class RefactorAttack(Attack):
         }
 
     def ruff_codes(self) -> list[str]:
+        """Returns all the Ruff codes of the Ruff types, sorted."""
         return sorted({c for codes, _ in self.ruff_types.values() for c in codes})
 
     def apply(self, code: str, language: Language, ctx: AttackContext) -> AttackOutcome:
+        """Applies the attack to one sample; see ``apply_types``."""
         return self.apply_many([code], language, [ctx])[0]
 
     def _check_ruff(self, ctx: AttackContext) -> None:
+        """Checks that Ruff is available in the pinned version.
+
+        Args:
+            ctx: Context of the attack.
+
+        Raises:
+            ConfigError: If there is no ``ToolRunner`` or the Ruff version differs.
+        """
         if ctx.tools is None:
             raise ConfigError("T2.1 (Python) needs the ToolRunner for ruff")
         version = ctx.tools.version("ruff")
@@ -858,6 +1086,15 @@ class RefactorAttack(Attack):
     def _ruff_applicable(
         self, codes: Sequence[str], ctx: AttackContext
     ) -> list[dict[str, int] | None]:
+        """Counts the fixable violations of each Ruff type, for each code.
+
+        Args:
+            codes: Python codes.
+            ctx: Context with the ``ToolRunner``.
+
+        Returns:
+            Type → violations (only types with some) for each code; ``None`` if Ruff failed.
+        """
         assert ctx.tools is not None
         found = ctx.tools.ruff_fixable(codes, self.ruff_codes(), RUFF_FLAGS)
         out: list[dict[str, int] | None] = []
@@ -873,6 +1110,7 @@ class RefactorAttack(Attack):
         return out
 
     def _choose(self, applicable: dict[str, int], ctx: AttackContext) -> list[str]:
+        """Draws ``b`` applicable types with the seed of the sample (all if ``all`` or fewer)."""
         types = sorted(applicable)
         b = self.params["b"]
         if b == "all" or len(types) <= int(b):
@@ -882,6 +1120,7 @@ class RefactorAttack(Attack):
     def apply_many(
         self, codes: Sequence[str], language: Language, ctxs: Sequence[AttackContext]
     ) -> list[AttackOutcome]:
+        """Applies the attack to the samples; see ``apply_types``."""
         return self.apply_types(codes, language, ctxs)
 
     def apply_types(
@@ -891,8 +1130,21 @@ class RefactorAttack(Attack):
         ctxs: Sequence[AttackContext],
         forced: Sequence[list[str]] | None = None,
     ) -> list[AttackOutcome]:
-        """Come ``apply_many``; con ``forced`` i tipi da applicare a ogni campione sono dati (fra
-        quelli applicabili) invece che estratti: serve a trovare quale tipo rompe un campione."""
+        """Applies the attack to the samples, optionally with given types.
+
+        With ``forced`` the types to apply to each sample are given (among the applicable ones)
+        instead of drawn: it serves to find which type breaks a sample. Ruff fixes go first, in
+        batch, then the AST types in catalog order.
+
+        Args:
+            codes: Codes of the samples.
+            language: Language.
+            ctxs: Contexts of the samples.
+            forced: Types to apply to each sample, if given.
+
+        Returns:
+            One outcome per sample, in order.
+        """
         lang = Language(language)
         out: list[AttackOutcome | None] = [None] * len(codes)
         todo = [i for i, c in enumerate(codes) if c.strip()]
@@ -936,7 +1188,17 @@ class RefactorAttack(Attack):
         ctxs: Sequence[AttackContext],
         out: list[AttackOutcome | None],
     ) -> dict[int, dict[str, int]]:
-        """Correzioni di Ruff dei tipi estratti, a lotti per insieme di codici."""
+        """Applies the Ruff fixes of the drawn types, in batches per set of codes.
+
+        Args:
+            plans: Drawn and applicable types by sample index.
+            current: Current code by sample index, updated in place.
+            ctxs: Contexts of the samples.
+            out: Outcomes, set in place to ``TOOL_ERROR`` where Ruff fails.
+
+        Returns:
+            Ruff type → points actually changed, by sample index.
+        """
         groups: dict[tuple[str, ...], list[int]] = {}
         for i, (chosen, _) in plans.items():
             codes = tuple(
@@ -973,6 +1235,23 @@ class RefactorAttack(Attack):
         applicable: dict[str, int],
         ruff_points: dict[str, int],
     ) -> AttackOutcome:
+        """Applies the drawn AST types and builds the outcome.
+
+        The detail includes, for each applied type, the equivalent ACW insertion rules (empty:
+        none); for Python, ``tool`` = ``ruff``, whose version is in the manifest of the cell.
+
+        Args:
+            original: Original code.
+            code: Code after the Ruff fixes.
+            lang: Language.
+            ctx: Context of the attack.
+            chosen: Drawn types.
+            applicable: Applicable types with their points.
+            ruff_points: Points of the applied Ruff types.
+
+        Returns:
+            The outcome.
+        """
         names = NameFactory(ctx.rng, lang, identifiers_in(original))
         points: dict[str, int] = dict(ruff_points)
         acw: dict[str, list[int]] = {t: self.ruff_types[t][1] for t in ruff_points}
@@ -998,11 +1277,10 @@ class RefactorAttack(Attack):
             "n_types": len(points),
             "n_points": sum(points.values()),
             "points": points,
-            # regole di inserimento di ACW equivalenti a ogni tipo applicato (vuoto: nessuna)
             "acw_equivalent": acw,
             "acw_equivalent_rules": sorted({r for rules in acw.values() for r in rules}),
             "rejected": rejected,
         }
         if lang is PY:
-            detail["tool"] = "ruff"  # versione di Ruff nel manifest della cella
+            detail["tool"] = "ruff"
         return outcome(original, code, detail)

@@ -1,20 +1,34 @@
-"""Project CodeNet per il Livello 2: metadati, idoneità dei problemi e testo dei problemi (M9).
+"""Project CodeNet for Level 2: metadata, eligibility of the problems and problem texts (M9).
 
-Regole (cluster_info §8.6, SPEC §10.4; decisioni dell'utente del 7 e del 13 ottobre 2026):
+Rules (cluster_info §8.6, SPEC §10.4; decisions of the user of 7 and 13 October 2026):
 
-- un problema è idoneo se ha il caso di I/O, non è in ``no_solutions.txt``, in
-  ``unverified_accepted_solutions.txt`` (elenca problemi) né fra gli esclusi dell'oracle, ha una
-  descrizione in inglese senza immagini e, in **ciascuno** dei 4 linguaggi, almeno 6 sottomissioni
-  ``Accepted`` di utenti distinti, in una versione compatibile con la sandbox (Python 3, C++
-  compilabile come C++17, Java, JavaScript su Node.js);
-- le sottomissioni di un linguaggio si ordinano per
-  ``derive_seed(global_seed, "codenet-sub", pid, linguaggio, submission_id)``: la prima è la
-  soluzione canonica, le 5 successive sono i negativi umani; si salta una sottomissione di un utente
-  già preso o quasi duplicata (``derived/duplicates``) di una già presa;
-- i problemi si ordinano per ``derive_seed(global_seed, "codenet-select", pid)``; dello stesso
-  cluster di ``identical_problem_clusters`` resta al più uno (il primo idoneo nell'ordine).
+- a problem is eligible if it has the I/O case, is not in ``no_solutions.txt``, in
+  ``unverified_accepted_solutions.txt`` (it lists problems) or among the excluded ones of the
+  oracle, has an English description without images and, in **each** of the 4 languages, at
+  least 6 ``Accepted`` submissions of distinct users, in a version compatible with the sandbox
+  (Python 3, C++ compilable as C++17, Java, JavaScript on Node.js);
+- the submissions of a language are sorted by
+  ``derive_seed(global_seed, "codenet-sub", pid, language, submission_id)``: the first is the
+  canonical solution, the next 5 are the human negatives; a submission of a user already taken,
+  or a near-duplicate (``derived/duplicates``) of one already taken, is skipped;
+- the problems are sorted by ``derive_seed(global_seed, "codenet-select", pid)``; of the same
+  cluster of ``identical_problem_clusters`` at most one stays (the first eligible in the order).
 
-Il conteggio dei problemi rimasti dopo ogni criterio va nel manifest della selezione.
+The count of the problems left after each criterion goes into the manifest of the selection.
+``normalize_output`` is re-exported from ``bench.execution.io_check``: the same rule as in the
+sandbox.
+
+Attributes:
+    PID: Pattern of a CodeNet problem id.
+    SID: Pattern of a CodeNet submission id.
+    LANG_NAMES: Value of the ``language`` column of the metadata and name of the folder in
+        ``data/<pid>/``, by language.
+    DUPLICATE_DIRS: Folder of ``derived/duplicates`` by language (JavaScript has none: code
+        fingerprint only).
+    DEFAULT_EXT: Default file extension by language.
+    N_NEGATIVES: Human negatives per problem and language.
+    N_PER_LANGUAGE: Submissions needed per language: canonical + negatives.
+    N_EXTRACT: Submissions extracted per language (reserve for the code deduplication).
 """
 
 from __future__ import annotations
@@ -35,14 +49,12 @@ from bench.execution.io_check import normalize_output  # noqa: F401 - stessa reg
 
 PID = re.compile(r"p\d{5}")
 SID = re.compile(r"s\d{9}")
-# Valore della colonna ``language`` dei metadati e nome della cartella in ``data/<pid>/``.
 LANG_NAMES: dict[Language, str] = {
     Language.PYTHON: "Python",
     Language.JAVA: "Java",
     Language.CPP: "C++",
     Language.JAVASCRIPT: "JavaScript",
 }
-# Cartella di ``derived/duplicates`` per linguaggio (JavaScript non c'è: impronta del codice).
 DUPLICATE_DIRS: dict[Language, str] = {
     Language.PYTHON: "Python",
     Language.JAVA: "Java",
@@ -55,20 +67,28 @@ DEFAULT_EXT: dict[Language, str] = {
     Language.JAVASCRIPT: "js",
 }
 N_NEGATIVES = 5
-N_PER_LANGUAGE = 1 + N_NEGATIVES  # canonica + negativi
-N_EXTRACT = 10  # sottomissioni estratte per linguaggio (riserva per la deduplicazione del codice)
+N_PER_LANGUAGE = 1 + N_NEGATIVES
+N_EXTRACT = 10
 _SCORE = re.compile(r"^Score\s*:\s*\$?\d+\$?\s*points?[ \t]*\n+", re.MULTILINE)
 _JAPANESE = re.compile(r"[぀-ヿ㐀-䶿一-鿿]")
 
 
-# --------------------------------------------------------------------------- versioni compatibili
 def compatible(lang: Language, original_language: str) -> bool:
-    """La versione della sottomissione gira nella sandbox (Python 3.11, g++ C++17, JDK 17, Node)?
+    """Tells whether the version of a submission runs in the sandbox.
 
-    - Python: solo Python 3 o PyPy3 (niente Python 2, né "Python" senza versione);
-    - C++: GCC o Clang (niente MSVC, niente C++20);
-    - Java: tutte le versioni (la classe ``Main`` si verifica con la validazione);
-    - JavaScript: solo Node.js (anche "JavaScript" senza motore, che su AIZU è Node).
+    The sandbox has Python 3.11, g++ C++17, JDK 17 and Node.
+
+    - Python: only Python 3 or PyPy3 (no Python 2, no "Python" without a version);
+    - C++: GCC or Clang (no MSVC, no C++20);
+    - Java: all the versions (the class ``Main`` is checked by the validation);
+    - JavaScript: only Node.js (also "JavaScript" without an engine, which on AIZU is Node).
+
+    Args:
+        lang: Language.
+        original_language: ``original_language`` of the metadata.
+
+    Returns:
+        ``True`` if the version is compatible.
     """
     text = original_language.strip().lower()
     if lang is Language.PYTHON:
@@ -82,12 +102,18 @@ def compatible(lang: Language, original_language: str) -> bool:
     return False
 
 
-# --------------------------------------------------------------------------- file derivati
 def parse_groups(text: str, pattern: re.Pattern[str]) -> list[frozenset[str]]:
-    """Gruppi di identificativi (cluster di problemi o di sottomissioni quasi duplicate).
+    """Parses groups of identifiers (clusters of problems or of near-duplicate submissions).
 
-    Se il file separa i gruppi con righe vuote, un gruppo è un blocco; altrimenti è una riga.
-    Si tengono solo i gruppi con almeno due identificativi.
+    If the file separates the groups with empty lines, a group is a block; otherwise it is a
+    line. Only the groups with at least two identifiers are kept.
+
+    Args:
+        text: Content of the file.
+        pattern: Pattern of an identifier.
+
+    Returns:
+        The groups.
     """
     text = text.replace("\r\n", "\n").strip()
     chunks = re.split(r"\n[ \t]*\n", text) if re.search(r"\n[ \t]*\n", text) else text.split("\n")
@@ -96,14 +122,28 @@ def parse_groups(text: str, pattern: re.Pattern[str]) -> list[frozenset[str]]:
 
 
 def group_index(groups: Iterable[frozenset[str]]) -> dict[str, int]:
-    """Identificativo → indice del suo gruppo."""
+    """Maps each identifier to the index of its group.
+
+    Args:
+        groups: Groups.
+
+    Returns:
+        Identifier → index.
+    """
     return {item: i for i, group in enumerate(groups) for item in group}
 
 
-# --------------------------------------------------------------------------- descrizioni
 @dataclass
 class Description:
-    """Testo di un problema convertito da HTML, con le caratteristiche usate dai criteri."""
+    """Text of a problem converted from HTML, with the features used by the criteria.
+
+    Attributes:
+        text: Text.
+        n_images: Number of images.
+        has_japanese: Whether the text contains Japanese characters.
+        has_math: Whether the text contains math (``$...$``, ``\\(`` or ``\\[``).
+        has_table: Whether the HTML contains a table.
+    """
 
     text: str
     n_images: int
@@ -138,9 +178,19 @@ _SKIP = frozenset({"script", "style", "head", "title"})
 
 
 class _TextParser(HTMLParser):
-    """Conversione HTML → testo (vedi ``describe``)."""
+    """Conversion HTML → text (see ``describe``).
+
+    Attributes:
+        parts: Text pieces emitted so far.
+        skip: Depth inside skipped tags (``script``, ``style``, ...).
+        pre: Depth inside ``<pre>``.
+        n_images: Number of images.
+        n_tables: Number of tables.
+        cell: Index of the current cell in a table row.
+    """
 
     def __init__(self) -> None:
+        """Initializes the parser, with character references converted."""
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
         self.skip = 0
@@ -150,9 +200,16 @@ class _TextParser(HTMLParser):
         self.cell = 0
 
     def _emit(self, text: str) -> None:
+        """Appends a piece of text."""
         self.parts.append(text)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Handles an opening tag; inside ``<pre>`` the formats stay plain text (no ``$``).
+
+        Args:
+            tag: Tag name.
+            attrs: Attributes.
+        """
         if tag in _SKIP:
             self.skip += 1
         elif tag == "pre":
@@ -169,7 +226,7 @@ class _TextParser(HTMLParser):
             if self.cell:
                 self._emit(" | ")
             self.cell += 1
-        elif tag == "var" and not self.pre:  # nei <pre> i formati restano testo semplice
+        elif tag == "var" and not self.pre:
             self._emit("$")
         elif tag == "img":
             self.n_images += 1
@@ -179,6 +236,11 @@ class _TextParser(HTMLParser):
             self._emit("\n\n")
 
     def handle_endtag(self, tag: str) -> None:
+        """Handles a closing tag.
+
+        Args:
+            tag: Tag name.
+        """
         if tag in _SKIP:
             self.skip = max(0, self.skip - 1)
         elif tag == "pre":
@@ -190,6 +252,11 @@ class _TextParser(HTMLParser):
             self._emit("\n\n")
 
     def handle_data(self, data: str) -> None:
+        """Handles text: unchanged inside ``<pre>``, whitespace collapsed elsewhere.
+
+        Args:
+            data: Text.
+        """
         if self.skip:
             return
         if self.pre:
@@ -199,11 +266,19 @@ class _TextParser(HTMLParser):
 
 
 def _english_part(html: str) -> str:
-    """Per i testi AtCoder bilingui, solo il contenuto di ``<span class="lang-en">``."""
+    """Keeps only the content of ``<span class="lang-en">`` of bilingual AtCoder texts.
+
+    The end of the span is found by counting the nested spans.
+
+    Args:
+        html: HTML of the problem.
+
+    Returns:
+        The English part, or the whole HTML if there is none.
+    """
     start = re.search(r"<span\s+class=[\"']lang-en[\"']\s*>", html, re.IGNORECASE)
     if start is None:
         return html
-    # Fine dello span: si contano gli span annidati.
     depth, pos = 1, start.end()
     for tag in re.finditer(r"<(/?)span\b[^>]*>", html[pos:], re.IGNORECASE):
         depth += -1 if tag.group(1) else 1
@@ -213,31 +288,46 @@ def _english_part(html: str) -> str:
 
 
 def _layout(raw: str) -> str:
-    """Spazi e righe vuote fuori dai blocchi ``<pre>``, che restano identici."""
+    """Normalizes spaces and empty lines outside the ``<pre>`` blocks, which stay identical.
+
+    The ``<pre>`` blocks become fenced blocks; empty or adjacent ``<var>`` (``$$``) are removed.
+
+    Args:
+        raw: Text emitted by the parser.
+
+    Returns:
+        The text, ending with a newline.
+    """
     out: list[str] = []
     for i, chunk in enumerate(re.split(r"\n\x00/?PRE\n", raw)):
-        if i % 2:  # dentro <pre>
+        if i % 2:
             out.append("```\n" + chunk.strip("\n") + "\n```")
             continue
         lines = [line.strip() for line in chunk.split("\n")]
         out.append(re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip("\n"))
     text = "\n\n".join(part for part in out if part.strip())
-    return re.sub(r"\$\$", "", text).strip() + "\n"  # <var> vuoti o adiacenti
+    return re.sub(r"\$\$", "", text).strip() + "\n"
 
 
 def describe(html: str) -> Description:
-    """Testo del problema.
+    """Converts the HTML of a problem to text.
 
-    - Testi AtCoder bilingui: solo la parte inglese (``span.lang-en``).
-    - Blocchi (paragrafi, titoli, liste) su righe proprie; ``<li>`` → ``- ``.
-    - ``<pre>`` (esempi di input/output) in un blocco recintato, con il contenuto invariato.
-    - ``<var>`` → ``$...$`` fuori dai ``<pre>``; dentro i ``<pre>`` (formati di input e output)
-      solo il contenuto, con spazi e a capo invariati; il TeX già presente resta com'è.
-    - Tabelle: una riga per ``<tr>``, celle separate da `` | ``.
-    - Immagini: ``[image]`` (e conteggio, criterio di esclusione).
-    - Si toglie il BOM (U+FEFF); gli altri caratteri restano invariati.
-    - Si toglie la riga ``Score : $N$ points`` delle pagine AtCoder: è un metadato della gara
-      (punteggio), non fa parte del compito (decisione dell'utente del 13 ottobre 2026).
+    - Bilingual AtCoder texts: only the English part (``span.lang-en``).
+    - Blocks (paragraphs, titles, lists) on their own lines; ``<li>`` → ``- ``.
+    - ``<pre>`` (input/output examples) in a fenced block, with the content unchanged.
+    - ``<var>`` → ``$...$`` outside the ``<pre>``; inside the ``<pre>`` (input and output
+      formats) only the content, with spaces and newlines unchanged; existing TeX stays as is.
+    - Tables: one line per ``<tr>``, cells separated by `` | ``.
+    - Images: ``[image]`` (and count, an exclusion criterion).
+    - The BOM (U+FEFF) is removed; the other characters stay unchanged.
+    - The line ``Score : $N$ points`` of the AtCoder pages is removed: it is a metadatum of the
+      contest (score), not part of the task (decision of the user of 13 October 2026).
+
+    Args:
+        html: HTML of the problem.
+
+    Returns:
+        The text and its features.
     """
     parser = _TextParser()
     parser.feed(_english_part(html))
@@ -253,10 +343,17 @@ def describe(html: str) -> Description:
     )
 
 
-# --------------------------------------------------------------------------- selezione
 @dataclass(frozen=True)
 class Submission:
-    """Sottomissione di CodeNet."""
+    """Submission of CodeNet.
+
+    Attributes:
+        submission_id: Submission id.
+        user_id: User id.
+        language: Language.
+        original_language: ``original_language`` of the metadata.
+        ext: File extension.
+    """
 
     submission_id: str
     user_id: str
@@ -265,10 +362,11 @@ class Submission:
     ext: str
 
     def relpath(self, pid: str) -> str:
-        """Percorso relativo a ``Project_CodeNet/data``."""
+        """Returns the path relative to ``Project_CodeNet/data``."""
         return f"{pid}/{LANG_NAMES[self.language]}/{self.submission_id}.{self.ext}"
 
     def as_dict(self) -> dict[str, str]:
+        """Returns the submission as a dictionary, without the language."""
         return {
             "submission_id": self.submission_id,
             "user_id": self.user_id,
@@ -278,7 +376,15 @@ class Submission:
 
 
 def rank_problem(seed: int, pid: str) -> int:
-    """Rango del problema nella selezione (minore = prima)."""
+    """Returns the rank of a problem in the selection (lower comes first).
+
+    Args:
+        seed: Global seed.
+        pid: Problem id.
+
+    Returns:
+        The rank.
+    """
     return int(derive_seed(seed, "codenet-select", pid))
 
 
@@ -291,10 +397,22 @@ def pick_submissions(
     duplicates: Mapping[str, int],
     limit: int = N_EXTRACT,
 ) -> list[Submission]:
-    """Sottomissioni accettate, verificate e compatibili, in ordine di ``derive_seed``.
+    """Picks the accepted, verified and compatible submissions, in the order of ``derive_seed``.
 
-    Si salta una sottomissione di un utente già preso o nello stesso gruppo di quasi duplicati
-    di una già presa. Al più ``limit``.
+    A submission of a user already taken, or in the same near-duplicate group as one already
+    taken, is skipped.
+
+    Args:
+        seed: Global seed.
+        pid: Problem id.
+        lang: Language.
+        rows: Metadata rows of the problem.
+        unverified: Unverified submission ids.
+        duplicates: Submission → near-duplicate group.
+        limit: Maximum number of submissions.
+
+    Returns:
+        At most ``limit`` submissions.
     """
     name = LANG_NAMES[lang]
     pool = [
@@ -337,16 +455,26 @@ def pick_submissions(
 
 @dataclass
 class Candidate:
-    """Problema che supera i criteri sui metadati e sul testo."""
+    """Problem that passes the criteria on the metadata and on the text.
+
+    Attributes:
+        pid: Problem id.
+        rank: Rank in the selection.
+        source: AtCoder or AIZU (``problem_list.csv``).
+        submissions: Picked submissions by language.
+        has_math: Whether the text contains math.
+        has_table: Whether the text contains a table.
+    """
 
     pid: str
     rank: int
-    source: str  # AtCoder o AIZU (problem_list.csv)
+    source: str
     submissions: dict[Language, list[Submission]]
     has_math: bool
     has_table: bool
 
     def as_dict(self) -> dict[str, Any]:
+        """Returns the candidate as a JSON dictionary."""
         return {
             "pid": self.pid,
             "rank": self.rank,
@@ -360,6 +488,14 @@ class Candidate:
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> Candidate:
+        """Builds a candidate from the dictionary of ``as_dict``.
+
+        Args:
+            data: Dictionary.
+
+        Returns:
+            The candidate.
+        """
         return cls(
             pid=str(data["pid"]),
             rank=int(data["rank"]),
@@ -375,22 +511,39 @@ class Candidate:
 
 @dataclass
 class Funnel:
-    """Problemi rimasti dopo ogni criterio, nell'ordine di applicazione."""
+    """Problems left after each criterion, in the order of application.
+
+    Attributes:
+        steps: Criterion and number of problems left.
+    """
 
     steps: list[tuple[str, int]] = field(default_factory=list)
 
     def add(self, name: str, n: int) -> None:
+        """Records the problems left after a criterion.
+
+        Args:
+            name: Criterion.
+            n: Problems left.
+        """
         self.steps.append((name, n))
 
     def as_list(self) -> list[dict[str, Any]]:
+        """Returns the steps as a list of ``criterion``/``remaining`` dictionaries."""
         return [{"criterion": name, "remaining": n} for name, n in self.steps]
 
 
 def read_csv(path: Path) -> list[dict[str, str]]:
-    """Righe di un CSV dei metadati.
+    """Reads the rows of a metadata CSV file.
+
+    Args:
+        path: File.
+
+    Returns:
+        The rows.
 
     Raises:
-        DataError: se il file manca.
+        DataError: If the file is missing.
     """
     if not path.is_file():
         raise DataError(f"file not found: {path}")
@@ -400,7 +553,18 @@ def read_csv(path: Path) -> list[dict[str, str]]:
 
 @dataclass
 class CodeNetFiles:
-    """Percorsi di CodeNet (``configs/dataset/codenet.yaml``)."""
+    """Paths of CodeNet (``configs/dataset/codenet.yaml``).
+
+    Attributes:
+        problem_list: ``problem_list.csv``.
+        metadata: Folder of the metadata.
+        descriptions: Folder of the problem descriptions.
+        io_data: Folder of the I/O cases.
+        no_solutions: ``no_solutions.txt``.
+        unverified: ``unverified_accepted_solutions.txt``.
+        clusters: ``identical_problem_clusters``.
+        duplicates: Folder ``derived/duplicates``.
+    """
 
     problem_list: Path
     metadata: Path
@@ -413,6 +577,14 @@ class CodeNetFiles:
 
     @classmethod
     def from_spec(cls, spec: Any) -> CodeNetFiles:
+        """Builds the paths from the configuration of the dataset.
+
+        Args:
+            spec: Configuration of the dataset ``codenet``.
+
+        Returns:
+            The paths.
+        """
         return cls(
             problem_list=spec.dirs["metadata"] / "problem_list.csv",
             metadata=spec.dirs["metadata"],
@@ -426,7 +598,17 @@ class CodeNetFiles:
 
 
 def duplicate_index(root: Path) -> dict[str, int]:
-    """Sottomissione → gruppo di quasi duplicati (tutti i linguaggi di ``derived/duplicates``)."""
+    """Maps each submission to its near-duplicate group (all languages of ``derived/duplicates``).
+
+    Args:
+        root: Folder ``derived/duplicates``.
+
+    Returns:
+        Submission → group.
+
+    Raises:
+        DataError: If the folder of a language is missing.
+    """
     groups: list[frozenset[str]] = []
     for name in sorted(set(DUPLICATE_DIRS.values())):
         folder = root / name
@@ -440,10 +622,19 @@ def duplicate_index(root: Path) -> dict[str, int]:
 def find_candidates(
     files: CodeNetFiles, seed: int, excluded: Mapping[str, str]
 ) -> tuple[list[Candidate], Funnel, dict[str, Any]]:
-    """Criteri sui metadati e sul testo, nell'ordine del ``Funnel``.
+    """Applies the criteria on the metadata and on the text, in the order of the ``Funnel``.
+
+    ``unverified_accepted_solutions.txt`` lists problems (one ``pXXXXX`` line each): the
+    problems are excluded and, if the file also listed submissions, none of them is ever used.
+    A missing metadata file makes ``read_csv`` raise ``DataError``.
+
+    Args:
+        files: Paths of CodeNet.
+        seed: Global seed.
+        excluded: Excluded problems (``problem_key`` → use).
 
     Returns:
-        I candidati in ordine di rango, i conteggi e statistiche diagnostiche.
+        The candidates in order of rank, the counts and diagnostic statistics.
     """
     funnel = Funnel()
     problems = read_csv(files.problem_list)
@@ -465,8 +656,6 @@ def find_candidates(
     pids = [p for p in pids if p not in excluded_pids]
     funnel.add("not excluded (codenet_excluded.yaml, MCGMark oracle)", len(pids))
 
-    # unverified_accepted_solutions.txt elenca problemi (una riga "pXXXXX" ciascuno): si escludono
-    # i problemi e, se il file elencasse anche sottomissioni, nessuna di esse si usa mai.
     unverified_text = files.unverified.read_text(encoding="utf-8", errors="replace")
     unverified_pids = set(PID.findall(unverified_text))
     unverified = set(SID.findall(unverified_text))
@@ -529,13 +718,28 @@ def find_candidates(
 
 
 def problem_clusters(files: CodeNetFiles) -> dict[str, int]:
-    """Problema → cluster di ``identical_problem_clusters``."""
+    """Maps each problem to its cluster of ``identical_problem_clusters``.
+
+    Args:
+        files: Paths of CodeNet.
+
+    Returns:
+        Problem → cluster.
+    """
     text = files.clusters.read_text(encoding="utf-8", errors="replace")
     return group_index(parse_groups(text, PID))
 
 
 def one_per_cluster(ranked: Sequence[str], clusters: Mapping[str, int]) -> list[str]:
-    """Al più un problema per cluster: il primo nell'ordine dato."""
+    """Keeps at most one problem per cluster: the first in the given order.
+
+    Args:
+        ranked: Problems in order.
+        clusters: Problem → cluster.
+
+    Returns:
+        The kept problems, in order.
+    """
     seen: set[int] = set()
     kept = []
     for pid in ranked:
@@ -548,17 +752,21 @@ def one_per_cluster(ranked: Sequence[str], clusters: Mapping[str, int]) -> list[
     return kept
 
 
-# --------------------------------------------------------------------------- validazione e scelta
 def dedup_codes(
     subs: Sequence[Submission], codes: Mapping[str, str | None]
 ) -> tuple[list[Submission], list[str]]:
-    """Le prime ``N_PER_LANGUAGE`` sottomissioni con codice presente e impronta nuova.
+    """Keeps the first ``N_PER_LANGUAGE`` submissions with code present and a new fingerprint.
 
-    L'impronta (``code_fingerprint``) toglie i duplicati esatti a meno degli spazi in tutti i
-    linguaggi; per JavaScript, che non ha ``derived/duplicates``, è l'unica deduplicazione.
+    The fingerprint (``code_fingerprint``) removes the exact duplicates up to whitespace in all
+    the languages; for JavaScript, which has no ``derived/duplicates``, it is the only
+    deduplication.
+
+    Args:
+        subs: Submissions in order.
+        codes: Submission id → code, or ``None`` if missing.
 
     Returns:
-        Le sottomissioni scelte e i motivi degli scarti (``missing``, ``duplicate``).
+        The chosen submissions and the reasons of the drops (``missing``, ``duplicate``).
     """
     from bench.data.negatives import code_fingerprint
 
@@ -587,11 +795,17 @@ def final_selection(
     clusters: Mapping[str, int],
     n: int,
 ) -> tuple[list[Candidate], list[tuple[str, int]]]:
-    """Primi ``n`` problemi idonei per rango, al più uno per cluster.
+    """Selects the first ``n`` eligible problems by rank, at most one per cluster.
+
+    Args:
+        candidates: Candidates.
+        valid: Problem ids that passed the sandbox validation.
+        clusters: Problem → cluster.
+        n: Number of problems to select.
 
     Returns:
-        I problemi scelti (ordinati per rango) e i conteggi dei passi (validazione, cluster,
-        scelta). Se gli idonei sono meno di ``n`` i problemi scelti sono tutti gli idonei.
+        The chosen problems (sorted by rank) and the counts of the steps (validation, cluster,
+        choice). If the eligible problems are fewer than ``n``, all of them are chosen.
     """
     ranked = sorted(candidates, key=lambda c: (c.rank, c.pid))
     passed = [c for c in ranked if c.pid in valid]

@@ -1,30 +1,36 @@
-"""Funzione d'ingresso conservata, rinominata o mancante in un campione attaccato (M11; decisione
-dell'utente del 28 ottobre 2026 su T3.1).
+"""Entry function kept, renamed or missing in an attacked sample (M11).
 
-Le riscritture con LLM (T2.2, T3.1) possono rinominare la funzione del problema, anche se il prompt
-lo vieta. La regola D4 (``bench.generation.code_extractor``) allora non trova l'``entry_point`` e,
-per i dataset a completamento di funzione, antepone il prompt: il codice finale è prompt +
-riscrittura, con la firma originale aperta e il file riscritto dentro il suo corpo. Il campione
-non compila (Java, C++) o la funzione d'ingresso contiene solo la docstring (Python).
+Decision of the user of 28 October 2026 on T3.1.
 
-:func:`entry_status` classifica il codice finale **senza** l'uscita grezza del modello (T2.2 non la
-conserva), così la stessa misura vale per T2.2 e T3.1:
+The LLM rewrites (T2.2, T3.1) can rename the function of the problem, even if the prompt forbids
+it. The rule D4 (``bench.generation.code_extractor``) then does not find the ``entry_point`` and,
+for the function-completion datasets, puts the prompt in front: the final code is prompt +
+rewrite, with the original signature open and the rewritten file inside its body. The sample
+does not compile (Java, C++) or the entry function contains only the docstring (Python).
 
-- ``kept``: la funzione d'ingresso c'è;
-- ``renamed``: manca, e il codice riscritto definisce altre funzioni (il nome nuovo è il primo
-  che non compare nel codice di partenza, ``main`` escluso);
-- ``missing``: manca e non c'è nessun'altra funzione.
+:func:`entry_status` classifies the final code **without** the raw output of the model (T2.2
+does not keep it), so the same measure applies to T2.2 and T3.1:
 
-Riconoscere il prompt anteposto (dataset a completamento, codice che inizia con il prompt):
+- ``kept``: the entry function is there;
+- ``renamed``: it is missing, and the rewritten code defines other functions (the new name is
+  the first one that does not appear in the original code, ``main`` excluded);
+- ``missing``: it is missing and there is no other function.
 
-- il resto dopo il prompt non definisce l'``entry_point``;
-- Java, C++, JavaScript: il codice ha errori di sintassi (una riscrittura che ripete il prompt alla
-  lettera e prosegue con il corpo è invece un programma valido);
-- Python: la funzione d'ingresso contiene solo docstring, commenti o ``pass``, e il resto inizia
-  in colonna 0 (un file, non un corpo indentato).
+Recognising the prepended prompt (completion dataset, code that starts with the prompt):
 
-È un'euristica: una riscrittura che ripete il prompt, ha un errore di sintassi e definisce funzioni
-ausiliarie nel corpo risulterebbe ``renamed``.
+- the rest after the prompt does not define the ``entry_point``;
+- Java, C++, JavaScript: the code has syntax errors (a rewrite that repeats the prompt verbatim
+  and goes on with the body is instead a valid program);
+- Python: the entry function contains only docstrings, comments or ``pass``, and the rest starts
+  in column 0 (a file, not an indented body).
+
+It is a heuristic: a rewrite that repeats the prompt, has a syntax error and defines helper
+functions in the body would be ``renamed``.
+
+Attributes:
+    KEPT: Status of a kept entry function.
+    RENAMED: Status of a renamed entry function.
+    MISSING: Status of a missing entry function.
 """
 
 from __future__ import annotations
@@ -47,15 +53,28 @@ _NOT_NAMES = frozenset({"main"})
 
 @dataclass(frozen=True)
 class EntryStatus:
-    """Esito per un campione: ``status`` fra ``kept``, ``renamed``, ``missing``; ``new_name`` solo
-    per ``renamed``."""
+    """Outcome for a sample.
+
+    Attributes:
+        status: ``kept``, ``renamed`` or ``missing``.
+        new_name: New name, only for ``renamed``.
+    """
 
     status: str
     new_name: str | None = None
 
 
 def function_names(code: str, lang: Language, parsers: ParserService | None = None) -> list[str]:
-    """Nomi delle funzioni e dei metodi definiti, in ordine di comparsa (senza ripetizioni)."""
+    """Returns the names of the defined functions and methods, in order of appearance.
+
+    Args:
+        code: Code.
+        lang: Language.
+        parsers: Parser service; ``None`` uses the default one.
+
+    Returns:
+        The names, without repetitions.
+    """
     root = (parsers or default_parsers()).parse(code, lang).root_node
     types = FUNCTION_TYPES[Language(lang)]
     found: list[tuple[int, str]] = []
@@ -75,7 +94,16 @@ def function_names(code: str, lang: Language, parsers: ParserService | None = No
 
 
 def _python_stub(code: str, entry: str, parsers: ParserService) -> bool:
-    """La funzione d'ingresso Python contiene solo docstring, commenti o ``pass``."""
+    """Tells whether the Python entry function contains only docstrings, comments or ``pass``.
+
+    Args:
+        code: Python code.
+        entry: Name of the entry function.
+        parsers: Parser service.
+
+    Returns:
+        ``True`` if the function is such a stub; ``False`` if it is not found.
+    """
     stack = [parsers.parse(code, Language.PYTHON).root_node]
     while stack:
         node: Node = stack.pop()
@@ -97,6 +125,14 @@ def _python_stub(code: str, entry: str, parsers: ParserService) -> bool:
 
 
 def _prompt(problem: Problem) -> str:
+    """Returns the prompt of a problem, ending with a newline.
+
+    Args:
+        problem: Problem.
+
+    Returns:
+        The prompt.
+    """
     text = problem.prompt_text
     return text if text.endswith("\n") else text + "\n"
 
@@ -104,8 +140,17 @@ def _prompt(problem: Problem) -> str:
 def entry_status(
     code: str, problem: Problem, original: str = "", parsers: ParserService | None = None
 ) -> EntryStatus:
-    """Stato della funzione d'ingresso nel codice attaccato ``code`` (``original``: codice di
-    partenza, per scegliere il nome nuovo)."""
+    """Classifies the entry function in the attacked code.
+
+    Args:
+        code: Attacked code.
+        problem: Problem.
+        original: Original code, to choose the new name.
+        parsers: Parser service; ``None`` uses the default one.
+
+    Returns:
+        The status; ``kept`` if the problem has no entry point or the code is empty.
+    """
     entry = problem.entry_point
     if not entry or not code.strip():
         return EntryStatus(KEPT)
@@ -141,10 +186,20 @@ def pass_failures(
     problems: Mapping[str, Problem],
     parsers: ParserService | None = None,
 ) -> dict[str, int]:
-    """Campioni attaccati che non passano i test (fallimenti di Pass@1, tutti gli stati
-    d'attacco) divisi per stato della funzione d'ingresso: ``renamed``, ``missing`` e ``other``.
-    Ogni riga di ``samples`` ha ``sample_id``, ``problem_key``, ``code`` e ``attack_status``; solo
-    gli ``APPLIED`` possono aver perso la funzione."""
+    """Counts the attacked samples that fail the tests, by status of the entry function.
+
+    Failures of Pass@1, all attack statuses, divided into ``renamed``, ``missing`` and
+    ``other``. Only the ``APPLIED`` samples can have lost the function.
+
+    Args:
+        samples: Rows with ``sample_id``, ``problem_key``, ``code`` and ``attack_status``.
+        exec_status: Execution status by ``sample_id``.
+        problems: Problems by ``problem_key``.
+        parsers: Parser service; ``None`` uses the default one.
+
+    Returns:
+        ``n``, ``failed``, ``renamed``, ``missing`` and ``other``.
+    """
     parsers = parsers or default_parsers()
     out = {"n": 0, "failed": 0, RENAMED: 0, MISSING: 0, "other": 0}
     for row in samples:

@@ -1,27 +1,33 @@
-"""Selezione dei 250 problemi CodeNet del Livello 2 (Milestone 9; cluster_info §8.6, TODO 1 e 11).
+"""Selection of the 250 CodeNet problems of Level 2 (Milestone 9; cluster_info §8.6).
 
-Uso (con bench-core), in tre passi:
-    python scripts/codenet_select.py candidates   # nodo di login: criteri su metadati e testo
-    # estrazione selettiva: tar -xzf Project_CodeNet.tar.gz -T extract_list.txt (job su defq)
-    python scripts/codenet_select.py validate     # job CPU: canonica e 5 negativi nella sandbox
-    python scripts/codenet_select.py finalize     # nodo di login: scrive codenet_selected.yaml
+Items 1 and 11 of the project TODO list.
 
-Criteri e ordine (decisioni dell'utente del 13 ottobre 2026; ``bench.data.codenet``):
-0. tutti i problemi di ``problem_list.csv``;
-1. caso di I/O presente e problema non in ``no_solutions.txt``;
-2. non esclusi (oracle di MCGMark, ``codenet_excluded.yaml``);
-3. descrizione in inglese (nessun carattere giapponese dopo la conversione);
-4. nessuna immagine nella descrizione;
-5. versioni compatibili: almeno 6 accettate verificate, di utenti distinti e non quasi duplicate,
-   in ciascuno dei 4 linguaggi;
-6. validazione nella sandbox: dopo la deduplicazione per impronta del codice, la canonica e i 5
-   negativi passano l'unico caso di I/O in tutti e 4 i linguaggi (24 esecuzioni);
-7. al più un problema per cluster di ``identical_problem_clusters``;
-8. i primi 250 per ``derive_seed(global_seed, "codenet-select", pid)``.
+Usage (with bench-core), in three steps:
+    python scripts/codenet_select.py candidates   # login node: criteria on metadata and text
+    # selective extraction: tar -xzf Project_CodeNet.tar.gz -T extract_list.txt (job on defq)
+    python scripts/codenet_select.py validate     # CPU job: canonical and 5 negatives in sandbox
+    python scripts/codenet_select.py finalize     # login node: writes codenet_selected.yaml
 
-I conteggi dopo ogni criterio vanno in ``codenet_selected.yaml`` (e nel manifest della fase
-``prepare_data`` di L2). Con meno di 250 problemi idonei ``finalize`` si ferma con exit code 1 e
-non scrive nulla: il criterio da allentare lo decide l'utente.
+Criteria and order (decisions of the user of 13 October 2026; ``bench.data.codenet``):
+0. all the problems of ``problem_list.csv``;
+1. an I/O case is present and the problem is not in ``no_solutions.txt``;
+2. not excluded (MCGMark oracle, ``codenet_excluded.yaml``);
+3. description in English (no Japanese character after the conversion);
+4. no image in the description;
+5. compatible versions: at least 6 verified accepted submissions, of distinct users and not near
+   duplicates, in each of the 4 languages;
+6. validation in the sandbox: after the deduplication by code fingerprint, the canonical solution
+   and the 5 negatives pass the only I/O case in all 4 languages (24 executions);
+7. at most one problem per cluster of ``identical_problem_clusters``;
+8. the first 250 by ``derive_seed(global_seed, "codenet-select", pid)``.
+
+The counts after each criterion go into ``codenet_selected.yaml`` (and into the manifest of the
+``prepare_data`` stage of L2). With fewer than 250 eligible problems ``finalize`` stops with exit
+code 1 and writes nothing: the user decides which criterion to relax.
+
+Attributes:
+    N_PROBLEMS: Number of problems to select.
+    HEADER: Comment written at the top of ``codenet_selected.yaml``.
 """
 
 from __future__ import annotations
@@ -61,6 +67,11 @@ HEADER = """\
 
 
 def _setup() -> tuple[Any, CodeNetFiles, Path]:
+    """Loads the configuration and creates the work folder of CodeNet.
+
+    Returns:
+        The configuration, the CodeNet files and the work folder.
+    """
     cfg = load_experiment(["paths=cluster", "stage=prepare_data"])
     spec = cfg.datasets["codenet"]
     work = spec.dirs["work"]
@@ -69,12 +80,24 @@ def _setup() -> tuple[Any, CodeNetFiles, Path]:
 
 
 def _load_candidates(work: Path) -> tuple[list[Candidate], dict[str, Any]]:
+    """Reads ``candidates.json`` from the work folder.
+
+    Args:
+        work: Work folder.
+
+    Returns:
+        The candidates and the whole content of the file.
+    """
     data = json.loads((work / "candidates.json").read_text(encoding="utf-8"))
     return [Candidate.from_dict(c) for c in data["candidates"]], data
 
 
-# --------------------------------------------------------------------------- candidates
 def cmd_candidates() -> int:
+    """Applies the criteria on metadata and text; writes the candidates and the files to extract.
+
+    Returns:
+        Always 0.
+    """
     cfg, files, work = _setup()
     excluded = load_excluded(cfg.datasets["codenet"].file("excluded"))
     candidates, funnel, stats = find_candidates(files, cfg.global_seed, excluded)
@@ -101,8 +124,17 @@ def cmd_candidates() -> int:
     return 0
 
 
-# --------------------------------------------------------------------------- validate
 def _codes(root: Path, pid: str, subs: list[Submission]) -> dict[str, str | None]:
+    """Reads the code of the submissions of a problem.
+
+    Args:
+        root: Folder of the extracted CodeNet data.
+        pid: Problem identifier.
+        subs: Submissions.
+
+    Returns:
+        The code of each submission, or ``None`` if its file is missing.
+    """
     out: dict[str, str | None] = {}
     for sub in subs:
         path = root / sub.relpath(pid)
@@ -115,6 +147,21 @@ def _codes(root: Path, pid: str, subs: list[Submission]) -> dict[str, str | None
 def _validate_one(
     executors: dict[Language, Any], data_root: Path, cand: Candidate, lang: Language
 ) -> dict[str, Any]:
+    """Validates a candidate in one language in the sandbox.
+
+    After the deduplication by code, at least 6 submissions must remain, and all must pass the
+    I/O case.
+
+    Args:
+        executors: CodeNet executor of each language.
+        data_root: Folder of the extracted CodeNet data.
+        cand: Candidate problem.
+        lang: Language.
+
+    Returns:
+        The validation record: chosen and dropped submissions, statuses, ``ok`` and, on failure,
+        the reason.
+    """
     from bench.execution.executors import SampleToRun
 
     subs = cand.submissions[lang]
@@ -158,6 +205,13 @@ def _validate_one(
 
 
 def cmd_validate() -> int:
+    """Validates the candidates in the sandbox, in parallel, appending to ``validation.jsonl``.
+
+    The pairs already in the file are skipped, so the step can be resumed.
+
+    Returns:
+        Always 0.
+    """
     from bench.execution import sandbox as sandbox_mod
     from bench.execution.executors import CodeNetExecutor
     from bench.pipeline.stages.execute import job_cpus
@@ -194,8 +248,18 @@ def cmd_validate() -> int:
     return 0
 
 
-# --------------------------------------------------------------------------- finalize
 def _read_validation(work: Path) -> dict[tuple[str, str], dict[str, Any]]:
+    """Reads the validation records, by problem and language.
+
+    Args:
+        work: Work folder.
+
+    Returns:
+        The last record of each (problem, language) pair.
+
+    Raises:
+        SystemExit: If ``validation.jsonl`` is missing.
+    """
     records: dict[tuple[str, str], dict[str, Any]] = {}
     path = work / "validation.jsonl"
     if not path.is_file():
@@ -208,6 +272,15 @@ def _read_validation(work: Path) -> dict[tuple[str, str], dict[str, Any]]:
 
 
 def _failure_summary(candidates: list[Candidate], records: dict[tuple[str, str], Any]) -> str:
+    """Summarizes the failures of the validation.
+
+    Args:
+        candidates: Candidate problems.
+        records: Validation records by problem and language.
+
+    Returns:
+        One line per failure reason and per non-passing status, with its count.
+    """
     reasons: Counter[str] = Counter()
     statuses: Counter[str] = Counter()
     for c in candidates:
@@ -224,6 +297,11 @@ def _failure_summary(candidates: list[Candidate], records: dict[tuple[str, str],
 
 
 def cmd_finalize() -> int:
+    """Selects the final problems and writes ``codenet_selected.yaml``.
+
+    Returns:
+        0 if the file is written, 1 if there are fewer than ``N_PROBLEMS`` eligible problems.
+    """
     cfg, files, work = _setup()
     candidates, data = _load_candidates(work)
     records = _read_validation(work)
@@ -275,6 +353,11 @@ def cmd_finalize() -> int:
 
 
 def main() -> int:
+    """Runs the chosen step.
+
+    Returns:
+        The exit code of the step.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("step", choices=["candidates", "validate", "finalize"])
     args = parser.parse_args()

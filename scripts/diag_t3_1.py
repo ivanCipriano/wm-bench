@@ -1,20 +1,29 @@
-"""Diagnostica di T3.1 per un metodo in generazione (ADR-014 §3; M11): tempo reale della
-ri-marcatura e cause dei campioni che non compilano più o vanno in ``TOOL_ERROR``.
+"""Diagnostics of T3.1 for a generation-time method (ADR-014 §3; M11).
 
-Uso (con bench-core, nodo di login, nessun job; pochi minuti):
+It shows the real time of the re-watermarking and the causes of the samples that no longer
+compile or end in ``TOOL_ERROR``.
+
+Usage (with bench-core, on the login node, no job; a few minutes):
     python scripts/diag_t3_1.py stone | tee docs/milestone_logs/M11_t3_1_diag_stone.txt
-    (file nuovo: non riscrivere un log già committato; se esiste, usare un altro nome)
+    (new file: do not overwrite a log already committed; if it exists, use another name)
 
-Per ogni cella congelata (L1 test):
+For each frozen cell (L1 test):
 
-- **tempo**: somma di ``elapsed_s`` dei risultati del worker della fase attack (da confrontare con
-  ``M11_t3_1_cost.txt``) e numero di risultati;
-- **uscite del generatore**: lunghezza in caratteri dell'uscita grezza, uscite con una fence di
-  codice aperta e mai chiusa (indizio di troncamento a ``max_new_tokens``), stato d'inserimento;
-- **TOOL_ERROR**: errori più frequenti;
-- **campioni APPLIED che non compilano** (``COMPILE_ERROR``/``SYNTAX_ERROR``): quanti compilavano
-  già da marcati, quanti hanno la fence aperta, rapporto di lunghezza attaccato/marcato e prima
-  riga più frequente di ``stderr_tail``; due esempi con l'id del campione.
+- **time**: sum of ``elapsed_s`` of the results of the worker of the attack stage (to compare with
+  ``M11_t3_1_cost.txt``) and number of results;
+- **generator outputs**: length in characters of the raw output, outputs with a code fence opened
+  and never closed (a sign of truncation at ``max_new_tokens``), embedding status;
+- **TOOL_ERROR**: most frequent errors;
+- **APPLIED samples that do not compile** (``COMPILE_ERROR``/``SYNTAX_ERROR``): how many already
+  compiled when watermarked, how many have an open fence, the length ratio attacked/watermarked
+  and the most frequent first line of ``stderr_tail``; two examples with the sample id.
+
+Attributes:
+    LEVEL: Level of the frozen cells.
+    SPLIT: Split of the frozen cells.
+    ATTACK: Attack examined.
+    NOT_COMPILING: Execution statuses of code that does not compile.
+    FENCE: Code fence of Markdown.
 """
 
 from __future__ import annotations
@@ -43,7 +52,14 @@ FENCE = "```"
 
 
 def results(path: Path) -> list[dict[str, Any]]:
-    """Righe di ``results.jsonl`` del worker (l'ultima per item, per le riprese)."""
+    """Reads the rows of the ``results.jsonl`` of a worker.
+
+    Args:
+        path: ``results.jsonl`` of the worker.
+
+    Returns:
+        The last row of each item (because of the resumes); empty if the file is missing.
+    """
     if not path.is_file():
         return []
     rows: dict[str, dict[str, Any]] = {}
@@ -56,16 +72,38 @@ def results(path: Path) -> list[dict[str, Any]]:
 
 
 def open_fence(raw: str | None) -> bool:
-    """Una fence aperta e mai chiusa: l'uscita si è fermata dentro il blocco di codice."""
+    """Tells whether a fence is opened and never closed.
+
+    Args:
+        raw: Raw output of the generator.
+
+    Returns:
+        True if the output stopped inside the code block.
+    """
     return raw is not None and raw.count(FENCE) % 2 == 1
 
 
 def first_line(text: Any) -> str:
+    """Returns the first non-empty line of a text, at most 120 characters, or ``<empty>``.
+
+    Args:
+        text: Text, possibly ``None``.
+
+    Returns:
+        The line.
+    """
     lines = [x.strip() for x in str(text or "").splitlines() if x.strip()]
     return lines[0][:120] if lines else "<empty>"
 
 
 def worker_summary(raw: dict[str, Any], res: list[dict[str, Any]], secs: float) -> None:
+    """Prints the time, the embedding statuses and the raw outputs of the worker.
+
+    Args:
+        raw: Raw output of each item.
+        res: Results of the worker.
+        secs: Sum of ``elapsed_s``.
+    """
     lengths = [len(v) for v in raw.values() if v]
     sys.stdout.write(
         f"  worker: {len(res)} results, {secs / 3600:.2f} h (sum of elapsed_s)\n"
@@ -77,6 +115,11 @@ def worker_summary(raw: dict[str, Any], res: list[dict[str, Any]], secs: float) 
 
 
 def tool_errors(samples: Any) -> None:
+    """Prints the most frequent ``TOOL_ERROR`` messages.
+
+    Args:
+        samples: Attacked samples.
+    """
     errors = samples[samples["attack_status"] == "TOOL_ERROR"]
     if len(errors):
         why = Counter(
@@ -88,7 +131,17 @@ def tool_errors(samples: Any) -> None:
 def not_compiling(
     store: ArtifactStore, samples: Any, raw: dict[str, Any], cell: Cell, h: str
 ) -> None:
-    """Campioni ``APPLIED`` che non compilano: confronto con il marcato e indizi di troncamento."""
+    """Prints the ``APPLIED`` samples that do not compile, with signs of truncation.
+
+    Each is compared with its watermarked sample.
+
+    Args:
+        store: Artifact store.
+        samples: Attacked samples.
+        raw: Raw output of each item of the worker.
+        cell: Attacked cell.
+        h: Configuration hash.
+    """
     base = replace(cell, attack_id=None, attack_params_hash=None)
     exe_ref = execution_ref(replace(cell, source="attacked"), h)
     marked_ref = execution_ref(replace(base, source="llm_watermarked"), h)
@@ -127,6 +180,11 @@ def not_compiling(
 
 
 def main() -> int:
+    """Prints the diagnostics of each frozen cell and the total worker time.
+
+    Returns:
+        0 on success, 1 if the method is not frozen.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("method", choices=["sweet", "stone", "promptmark", "mcgmark"])
     args = parser.parse_args()

@@ -1,4 +1,4 @@
-"""Adapter della Milestone 6 e rilevazione generica (``Detector.detect_codes``) senza GPU."""
+"""Adapters of Milestone 6 and generic detection (``Detector.detect_codes``), without GPU."""
 
 from __future__ import annotations
 
@@ -22,7 +22,11 @@ from tests.conftest import REPO_ROOT
 
 
 class EchoClient(WorkerClient):
-    """Client reale che lancia lo shim ``echo`` con l'interprete dei test."""
+    """Real worker client that runs the ``echo`` shim with the interpreter of the tests.
+
+    Attributes:
+        last_items: Items of the last run.
+    """
 
     def run(
         self,
@@ -33,11 +37,31 @@ class EchoClient(WorkerClient):
         source: Any = None,
         secrets: Any = (),
     ) -> WorkerRun:  # type: ignore[override]
+        """Runs the ``echo`` shim in the ``test`` environment and records the items.
+
+        The environment, the method and the source given by the caller are ignored.
+
+        Args:
+            env_name: Environment requested by the caller; ignored.
+            method: Method requested by the caller; ignored.
+            request: Request for the worker.
+            items: Items for the worker.
+            source: Source of the method; ignored.
+            secrets: Names of the secrets to pass to the worker.
+
+        Returns:
+            The result of the worker run.
+        """
         self.last_items = list(items)
         return super().run("test", "echo", request, items, None, secrets)
 
 
 def echo_client() -> EchoClient:
+    """Creates an ``EchoClient`` with the current interpreter and a 60 s timeout.
+
+    Returns:
+        A client that finds the shims of the repository and ``bench_contracts``.
+    """
     return EchoClient(
         envs={"test": Path(sys.executable)},
         shims_root=REPO_ROOT / "shims",
@@ -48,10 +72,22 @@ def echo_client() -> EchoClient:
 
 @pytest.fixture(autouse=True)
 def fake_commit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Gives every method adapter a fixed source commit.
+
+    Args:
+        monkeypatch: Pytest fixture used to replace ``MethodAdapter.source_commit``.
+    """
     monkeypatch.setattr(MethodAdapter, "source_commit", lambda self: "c" * 40)
 
 
 def test_sweet_hparams(cfg: ExperimentConfig) -> None:
+    """Checks the hyperparameters of SWEET, its languages, its source and its keys.
+
+    Missing, unknown and invalid hyperparameters must raise ``ConfigError``.
+
+    Args:
+        cfg: Real configuration.
+    """
     a = SweetAdapter(cfg.methods_catalog["sweet"], cfg, echo_client())
     hp = a.default_hparams()
     assert hp == {"gamma": 0.5, "delta": 0.5, "entropy_threshold": 0.5}
@@ -77,6 +113,16 @@ def test_sweet_hparams(cfg: ExperimentConfig) -> None:
 def test_detect_codes_keeps_order_and_skips_unsupported_languages(
     cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
+    """Checks that ``detect_codes`` keeps the order of the inputs and skips other languages.
+
+    STONE does not support JavaScript, so that input is ``NOT_APPLICABLE``; only the supported
+    languages reach the worker, with their prompt messages or context prompt. The ``echo`` shim
+    gives the length of the code as the score.
+
+    Args:
+        cfg: Real configuration.
+        tmp_path: Temporary directory of the test.
+    """
     client = echo_client()
     a = StoneAdapter(cfg.methods_catalog["stone"], cfg, client)
     model = cfg.models_catalog["qwen25_coder_7b"]
@@ -94,13 +140,21 @@ def test_detect_codes_keeps_order_and_skips_unsupported_languages(
     assert [r.item_id for r in results] == ["s/1", "s/2", "s/3"]
     assert [r.status for r in results] == ["OK", "NOT_APPLICABLE", "OK"]
     assert results[0].score == float(len(inputs[0].code)) and results[1].score is None
-    # Solo i linguaggi supportati arrivano al worker, con il loro contesto.
     assert [it.item_id for it in client.last_items] == ["s/1", "s/3"]
     assert client.last_items[0].prompt_messages == [{"role": "user", "content": "x"}]
     assert client.last_items[1].context_prompt == "ctx"
 
 
 def _problem(key: str, language: Language) -> Problem:
+    """Builds a minimal HumanEval+ problem of L1 dev.
+
+    Args:
+        key: Problem key.
+        language: Language of the problem.
+
+    Returns:
+        The problem, with entry point ``f``.
+    """
     return Problem(
         problem_key=key,
         dataset="humanevalplus",
@@ -117,14 +171,23 @@ def _problem(key: str, language: Language) -> Problem:
 
 
 def test_mcgmark_hparams_and_message(cfg: ExperimentConfig) -> None:
+    """Checks the hyperparameters, languages, seeds and messages of MCGMark.
+
+    The only tunable hyperparameter is the outlier scale ``S`` of the paper (patch 0004, D32):
+    it enters the native hyperparameters only when it is given, it must be a positive number,
+    and it does not enter the hyperparameters of the twin baseline, which is shared (D32). Each
+    sample gets its own 12-bit message and its own seed.
+
+    Args:
+        cfg: Real configuration.
+    """
     a = McgmarkAdapter(cfg.methods_catalog["mcgmark"], cfg, echo_client())
     assert a.default_hparams() == {}
     assert a.to_native_hparams({}) == FIXED_NATIVE and FIXED_NATIVE["gamma"] == 0.5
     with pytest.raises(ConfigError, match="only outlier_scale"):
         a.to_native_hparams({"delta": 2.0})
-    # Outlier del paper (patch 0004, D32): S entra nei parametri nativi solo se indicato.
     assert a.to_native_hparams({"outlier_scale": 1.5}) == {**FIXED_NATIVE, "outlier_scale": 1.5}
-    assert a.twin_hparams({"outlier_scale": 1.5}) == {}  # gemella comune (D32)
+    assert a.twin_hparams({"outlier_scale": 1.5}) == {}
     for bad in (0, -1.0, True, "1.5"):
         with pytest.raises(ConfigError, match="positive number"):
             a.to_native_hparams({"outlier_scale": bad})
@@ -138,13 +201,22 @@ def test_mcgmark_hparams_and_message(cfg: ExperimentConfig) -> None:
     problem = _problem("humaneval/0", Language.PYTHON)
     messages = [a.expected_message(model, problem, i) for i in range(6)]
     assert all(m is not None and len(m) == 12 and set(m) <= {"0", "1"} for m in messages)
-    assert len(set(messages)) > 1  # un messaggio per campione
+    assert len(set(messages)) > 1
     assert messages[0] == message_bits(cfg.global_seed, "humaneval/0", "python", model.model_id, 0)
     seeds = {a.sample_seed(model, problem, i) for i in range(6)}
     assert len(seeds) == 6
 
 
 def test_mcgmark_embeds_one_sample_per_item(cfg: ExperimentConfig, tmp_path: Path) -> None:
+    """Checks that MCGMark sends one worker item per sample.
+
+    Only Python reaches the worker: one item per sample, with ``n`` 1 and its own seed and
+    message; the Java samples are ``NOT_APPLICABLE``.
+
+    Args:
+        cfg: Real configuration.
+        tmp_path: Temporary directory of the test.
+    """
     client = echo_client()
     a = McgmarkAdapter(cfg.methods_catalog["mcgmark"], cfg, client)
     model = cfg.models_catalog["qwen25_coder_7b"]
@@ -160,7 +232,6 @@ def test_mcgmark_embeds_one_sample_per_item(cfg: ExperimentConfig, tmp_path: Pat
         tmp_path,
         "cpu",
     )
-    # Solo Python arriva al worker: un item per campione, n = 1, seme e messaggio propri.
     assert [it.item_id for it in client.last_items] == [f"humaneval/0#{i}" for i in range(3)]
     assert all(it.n == 1 for it in client.last_items)
     assert run.request is not None and run.request["decoding"]["num_return_sequences"] == 1
@@ -174,6 +245,15 @@ def test_mcgmark_embeds_one_sample_per_item(cfg: ExperimentConfig, tmp_path: Pat
 
 
 def test_mcgmark_twin_baseline(cfg: ExperimentConfig, tmp_path: Path) -> None:
+    """Checks the twin baseline of MCGMark, generated without the watermark.
+
+    The twin uses the same seeds as the watermarked run, but its samples are baseline samples
+    with other ids. SWEET has no twin and must raise ``ConfigError``.
+
+    Args:
+        cfg: Real configuration.
+        tmp_path: Temporary directory of the test.
+    """
     client = echo_client()
     a = McgmarkAdapter(cfg.methods_catalog["mcgmark"], cfg, client)
     model = cfg.models_catalog["qwen25_coder_7b"]
@@ -197,6 +277,15 @@ def test_mcgmark_twin_baseline(cfg: ExperimentConfig, tmp_path: Path) -> None:
 
 
 def test_acw_hparams_and_post_hoc_embedding(cfg: ExperimentConfig, tmp_path: Path) -> None:
+    """Checks the hyperparameters of ACW and its post-hoc embedding of existing code.
+
+    Only the Python parents reach the worker; the Java parent gives a ``NOT_APPLICABLE``
+    sample. Each watermarked sample keeps the id of its parent.
+
+    Args:
+        cfg: Real configuration.
+        tmp_path: Temporary directory of the test.
+    """
     from bench.domain.models import CodeSample
     from bench.methods.adapters.acw import AcwAdapter
 
@@ -212,6 +301,7 @@ def test_acw_hparams_and_post_hoc_embedding(cfg: ExperimentConfig, tmp_path: Pat
     assert a.source().pythonpath == a.source().root / "source"
 
     def parent(key: str, lang: Language, index: int) -> CodeSample:
+        """Builds a baseline sample to be watermarked."""
         base: dict[str, Any] = dict.fromkeys(CodeSample.model_fields)
         base.update(
             sample_id=f"{key}-{lang}-{index}",
@@ -245,17 +335,42 @@ def test_acw_hparams_and_post_hoc_embedding(cfg: ExperimentConfig, tmp_path: Pat
 
 
 class RecordingEcho(EchoClient):
-    """``EchoClient`` che tiene ogni richiesta e i suoi item."""
+    """``EchoClient`` that records every request with its items.
+
+    Attributes:
+        calls: Pairs of request and items, one per run.
+    """
 
     def run(self, env_name: str, method: str, request: Any, items: Any, source: Any = None,
             secrets: Any = ()) -> WorkerRun:  # fmt: skip
+        """Records the request and its items, then runs the ``echo`` shim.
+
+        Args:
+            env_name: Environment requested by the caller.
+            method: Method requested by the caller.
+            request: Request for the worker.
+            items: Items for the worker.
+            source: Source of the method.
+            secrets: Names of the secrets to pass to the worker.
+
+        Returns:
+            The result of the worker run.
+        """
         self.calls: list[tuple[Any, list[Any]]] = getattr(self, "calls", [])
         self.calls.append((request, list(items)))
         return super().run(env_name, method, request, items, source, secrets)
 
 
 def test_embed_groups_problems_by_dataset_decoding(cfg: ExperimentConfig, tmp_path: Path) -> None:
-    """D40: i problemi di ClassEval vanno al worker in un'invocazione con il loro decoding."""
+    """Checks that ClassEval problems reach the worker in a separate run with their decoding (D40).
+
+    The separate run writes under ``decoding_classeval``. Without datasets that have their own
+    decoding, the request is the usual one, so the hashes do not change.
+
+    Args:
+        cfg: Real configuration.
+        tmp_path: Temporary directory of the test.
+    """
     client = RecordingEcho(
         envs={"test": Path(sys.executable)}, shims_root=REPO_ROOT / "shims", timeout_s=60,
         extra_pythonpath=[REPO_ROOT / "packages" / "bench-contracts"],
@@ -283,7 +398,6 @@ def test_embed_groups_problems_by_dataset_decoding(cfg: ExperimentConfig, tmp_pa
     ]
     assert run.request is not None and run.request["decoding_by_dataset"] == {"classeval": long}
     assert run.request["decoding"]["max_new_tokens"] == 1024
-    # Senza dataset dal decoding proprio la richiesta è quella di sempre (hash invariati).
     plain = a.embed_from_prompts(problems[1:], a.default_hparams(), model, "k1", decoding, 2,
                                  builder, tmp_path / "plain", "cpu")  # fmt: skip
     assert plain.request is not None and "decoding_by_dataset" not in plain.request

@@ -1,19 +1,25 @@
-"""Prova dose-risposta di STONE prima dell'HPO (Milestone 8). Job GPU su gpuq, circa 20 min.
+"""Dose-response test of STONE before the HPO (Milestone 8). GPU job on gpuq, about 20 min.
 
-Uso (con bench-core, su un nodo NVIDIA):
+Usage (with bench-core, on an NVIDIA node):
     python scripts/diag_stone_dose.py [--artifacts DIR] [--out DIR] [--problems 20]
                                       [--deltas 1 3 10]
 
-20 prompt di L1 Python (sviluppo, i primi per chiave), Qwen, γ = 0,5 e δ ∈ {1, 3, 10}, con la catena
-del framework (adapter, worker e shim di STONE). Per ogni δ si generano i campioni marcati (6 per
-prompt, stessi semi della baseline) e si confrontano con la baseline LLM degli stessi prompt:
+20 prompts of L1 Python (dev, the first by key), Qwen, γ = 0.5 and δ ∈ {1, 3, 10}, with the chain
+of the framework (adapter, worker and STONE shim). For each δ the watermarked samples are generated
+(6 per prompt, same seeds as the baseline) and compared with the LLM baseline of the same prompts:
 
-- frazione di token verdi fra i non sintattici (aggregata e mediana per campione), marcato contro
-  baseline: se non sale chiaramente con δ c'è un problema di integrazione;
-- AUROC marcato contro baseline con ``z_nonsyntax`` (principale, D16) e con lo z ufficiale.
+- fraction of green tokens among the non-syntax ones (pooled and median per sample), watermarked
+  against baseline: if it does not clearly grow with δ, there is an integration problem;
+- AUROC of watermarked against baseline with ``z_nonsyntax`` (main, D16) and with the official z.
 
-La rilevazione dipende solo da γ e dalla chiave, non da δ: la baseline si punteggia una volta.
-Tutto fuori dagli artefatti del benchmark (``--out``, default ``$WMB/tmp/diag_stone_dose``).
+Detection only depends on γ and on the key, not on δ: the baseline is scored once. Everything is
+written outside the artifacts of the benchmark (``--out``, default ``$WMB/tmp/diag_stone_dose``).
+
+Attributes:
+    WMB: Root of the benchmark on the cluster, from the ``WMB`` environment variable.
+    MODEL: Model of the test.
+    GAMMA: γ of STONE.
+    MIN_GROUP: Minimum number of scores per group for the AUROC.
 """
 
 from __future__ import annotations
@@ -36,7 +42,15 @@ MIN_GROUP = 5
 
 
 def summarize(results: list[Any]) -> dict[str, Any]:
-    """Frazione di verdi (aggregata e mediana) e punteggi dai risultati di rilevazione."""
+    """Summarizes the detection results of the samples scored ``OK``.
+
+    Args:
+        results: Detection results.
+
+    Returns:
+        The number of samples, the pooled and median fraction of green non-syntax tokens, and
+        the ``z_nonsyntax`` and official z scores.
+    """
     green = ns = 0.0
     fractions, z_ns, z_off = [], [], []
     for r in results:
@@ -62,6 +76,15 @@ def summarize(results: list[Any]) -> dict[str, Any]:
 
 
 def auroc(pos: list[float], neg: list[float]) -> float:
+    """Computes the AUROC of positives against negatives, without NaN.
+
+    Args:
+        pos: Scores of the positives.
+        neg: Scores of the negatives.
+
+    Returns:
+        The AUROC, or NaN if a group has fewer than ``MIN_GROUP`` scores.
+    """
     p = [x for x in pos if not math.isnan(x)]
     n = [x for x in neg if not math.isnan(x)]
     if len(p) < MIN_GROUP or len(n) < MIN_GROUP:
@@ -71,6 +94,7 @@ def auroc(pos: list[float], neg: list[float]) -> float:
 
 
 def main() -> None:
+    """Scores the baseline once, then embeds and scores each δ and prints the table."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--artifacts", default=f"{WMB}/artifacts")
     parser.add_argument("--out", default=f"{WMB}/tmp/diag_stone_dose")
@@ -100,8 +124,9 @@ def main() -> None:
     keys = {p.problem_key for p in problems}
 
     def detect(name: str, codes: list[tuple[str, str]]) -> dict[str, Any]:
+        """Scores the codes with STONE; δ does not enter the detection, so it is fixed to 1."""
         inputs = [DetectInput(item_id=i, language="python", code=c) for i, c in codes]
-        hp = {"gamma": GAMMA, "delta": 1.0}  # δ non entra nella rilevazione
+        hp = {"gamma": GAMMA, "delta": 1.0}
         results = adapter.detect_codes(inputs, hp, model, KEY_ID, decoding, out / name, "cuda:0")
         return summarize(results)
 

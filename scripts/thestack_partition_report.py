@@ -1,12 +1,21 @@
-"""Ripartizione dei repository C++ di The Stack fra gli usi e raccolte degli attacchi (M10).
+"""Split of the C++ repositories of The Stack between the uses, and attack pools (M10).
 
-Uso (con bench-core, nodo di login, dopo la fase ``attack_pools``):
+Usage (with bench-core, login node, after the ``attack_pools`` stage):
     python scripts/thestack_partition_report.py [--artifacts DIR]
 
-Dal manifest di ``data/attack_pools/cpp.json`` stampa, per ogni bucket della partizione fissa per
-repository (``negatives.thestack_partition``, cluster_info §8.5): frazione, repository, file e
-funzioni estratte, con il fabbisogno di ogni uso. Poi, per i quattro linguaggi, le voci rimaste
-dopo ogni filtro delle raccolte di commenti e nomi (ADR-012), così che si possano confrontare.
+From the manifest of ``data/attack_pools/cpp.json`` it prints, for each bucket of the fixed
+partition by repository (``negatives.thestack_partition``, cluster_info §8.5): fraction,
+repositories, files and extracted functions, with the need of each use. Then, for the four
+languages, the entries left after each filter of the pools of comments and names (ADR-012), so
+that they can be compared.
+
+Attributes:
+    DEFAULT_ARTIFACTS: Root of the artifacts on the cluster.
+    LANGUAGES: Languages of the attack pools.
+    NEEDS: Use and need in functions of each bucket (SPEC §10.2, §10.4;
+        configs/negatives/default.yaml).
+    MIN_POOL: Minimum entries per list for the C++ pool to be comparable with the others (order
+        of 10^4).
 """
 
 from __future__ import annotations
@@ -18,18 +27,25 @@ from pathlib import Path
 
 DEFAULT_ARTIFACTS = "/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/artifacts"
 LANGUAGES = ("python", "java", "cpp", "javascript")
-# Fabbisogno in funzioni per bucket (SPEC §10.2, §10.4; configs/negatives/default.yaml).
 NEEDS = {
     "l3_test": ("prompt e negativi del Livello 3", 500 + 10_000),
     "l1_test": ("integrazione dei negativi di test L1", 928 - 140),
     "dev": ("integrazione dei negativi di sviluppo L1 e L1+L2", 2000 - 24),
     "attack_pools": ("raccolte di commenti e nomi degli attacchi", None),
 }
-# Voci minime per lista perché la raccolta C++ sia comparabile con le altre (ordine di 10^4).
 MIN_POOL = 5_000
 
 
 def _manifest(root: Path, language: str) -> dict:  # type: ignore[type-arg]
+    """Reads the manifest of the attack pools of a language.
+
+    Args:
+        root: Root of the artifacts.
+        language: Language.
+
+    Returns:
+        The manifest; empty (after printing a message) if it is missing.
+    """
     path = root / "data" / "attack_pools" / f"{language}.json.manifest.json"
     if not path.is_file():
         sys.stdout.write(f"missing {path}: run stage attack_pools first\n")
@@ -38,6 +54,11 @@ def _manifest(root: Path, language: str) -> dict:  # type: ignore[type-arg]
 
 
 def main() -> int:
+    """Prints the partition and the pools.
+
+    Returns:
+        0 if every need is met, 1 if a bucket or the C++ pool is insufficient.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--artifacts", default=DEFAULT_ARTIFACTS)
     root = Path(parser.parse_args().artifacts)

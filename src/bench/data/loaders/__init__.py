@@ -1,6 +1,6 @@
-"""Loader dei dataset; l'import di questo pacchetto popola ``bench.registry.LOADERS``.
+"""Dataset loaders; importing this package fills ``bench.registry.LOADERS``.
 
-Gli import sono espliciti (niente scoperta dal filesystem, SPEC §7.1).
+The imports are explicit (no discovery from the file system, SPEC §7.1).
 """
 
 from bench.data.loaders import (

@@ -1,29 +1,34 @@
-"""Fase ``tune``: selezione degli iperparametri (SPEC §14, Milestone 8).
+"""Stage ``tune``: hyperparameter selection (SPEC §14, Milestone 8).
 
-Una cella = (metodo, modello, linguaggio). Per ogni candidato della griglia
-(``configs/hpo/<metodo>.yaml``; senza griglia il solo default) e su tutti i livelli della
-configurazione, parte di sviluppo:
+One cell = (method, model, language). For each candidate of the grid
+(``configs/hpo/<method>.yaml``; without a grid the default only) and on all the levels of the
+configuration, development split:
 
-- ``tpr_dev``: positivi rilevati alla soglia del candidato (fase ``calibrate``), con il punteggio
-  principale del metodo (``primary_view``, D16) e i positivi con inserimento FAILED non rilevati
-  (I2);
-- ``pass1_dev`` dei campioni marcati e ``pass1_baseline_dev`` della baseline di riferimento: la
-  gemella per i metodi con ``twin_baseline`` (D25), altrimenti la baseline LLM (per ACW è la
-  baseline da cui deriva il codice trasformato, SPEC §14.6); ``pass1_drop_pp`` in punti
-  percentuali, positivo = perdita.
+- ``tpr_dev``: positives detected at the threshold of the candidate (stage ``calibrate``), with
+  the primary score of the method (``primary_view``, D16) and the positives with FAILED
+  insertion not detected (I2);
+- ``pass1_dev`` of the marked samples and ``pass1_baseline_dev`` of the reference baseline: the
+  twin for the methods with ``twin_baseline`` (D25), otherwise the LLM baseline (for ACW it is
+  the baseline from which the transformed code derives, SPEC §14.6); ``pass1_drop_pp`` in
+  percentage points, positive = loss.
 
-Criterio: :class:`bench.hpo.criterion.ConstrainedTprCriterion` con ``hpo.max_pass1_drop_pp``.
+Criterion: :class:`bench.hpo.criterion.ConstrainedTprCriterion` with ``hpo.max_pass1_drop_pp``.
 
 Output:
-- ``hpo/candidates/<metodo>/<modello>/<linguaggio>.parquet``: tutti i candidati;
-- ``hpo/selected/<metodo>/<modello>/<linguaggio>.json``: la configurazione scelta
-  (``SelectedConfig``), ``provisional`` se le soglie lo sono (TODO 23).
+- ``hpo/candidates/<method>/<model>/<language>.parquet``: all the candidates;
+- ``hpo/selected/<method>/<model>/<language>.json``: the chosen configuration
+  (``SelectedConfig``), ``provisional`` if the thresholds are (item 23 of the project TODO
+  list).
 
-Con livelli diversi dal solo L1 (scelta definitiva su L1+L2, M9) le cartelle diventano
-``hpo/candidates_L1L2/`` e ``hpo/selected_L1L2/``, con le soglie dello stesso insieme di livelli: la
-scelta provvisoria della M8 resta e non fa saltare quella definitiva.
+With levels other than L1 alone (final choice on L1+L2, M9) the folders become
+``hpo/candidates_L1L2/`` and ``hpo/selected_L1L2/``, with the thresholds of the same set of
+levels: the provisional choice of M8 stays and does not make the final one be skipped.
 
-Un linguaggio non supportato dal metodo dà una selezione ``not_applicable`` senza candidati.
+A language not supported by the method gives a ``not_applicable`` selection without
+candidates.
+
+Attributes:
+    logger: Logger of the module.
 """
 
 from __future__ import annotations
@@ -63,6 +68,7 @@ logger = logging.getLogger(__name__)
 
 
 def _hpo_folder(kind: str, levels: Sequence[str]) -> str:
+    """Returns the HPO folder of a kind, with the tag of the levels (``hpo/<kind>[_L1L2]``)."""
     tag = levels_tag(levels)
     return f"hpo/{kind}" + (f"_{tag}" if tag else "")
 
@@ -70,6 +76,17 @@ def _hpo_folder(kind: str, levels: Sequence[str]) -> str:
 def candidates_ref(
     method: str, model_id: str, language: str, levels: Sequence[str] = ("L1",)
 ) -> ArtifactRef:
+    """Returns the reference of the table of all the candidates of a cell.
+
+    Args:
+        method: Method.
+        model_id: Model.
+        language: Language.
+        levels: Levels of the selection.
+
+    Returns:
+        The reference.
+    """
     folder = _hpo_folder("candidates", levels)
     return ArtifactRef.of("hpo_candidates", f"{folder}/{method}/{model_id}/{language}.parquet")
 
@@ -77,12 +94,33 @@ def candidates_ref(
 def selected_ref(
     method: str, model_id: str, language: str, levels: Sequence[str] = ("L1",)
 ) -> ArtifactRef:
+    """Returns the reference of the chosen configuration of a cell.
+
+    Args:
+        method: Method.
+        model_id: Model.
+        language: Language.
+        levels: Levels of the selection.
+
+    Returns:
+        The reference.
+    """
     folder = _hpo_folder("selected", levels)
     return ArtifactRef.of("hpo_selected", f"{folder}/{method}/{model_id}/{language}.json")
 
 
 def detection_rate(positives: pd.DataFrame, threshold: float) -> tuple[int, int]:
-    """(rilevati, positivi) alla soglia; NOT_APPLICABLE escluso, inserimento FAILED = no."""
+    """Counts the positives detected at the threshold.
+
+    ``NOT_APPLICABLE`` rows are excluded; a FAILED insertion counts as not detected.
+
+    Args:
+        positives: Detection table of the positives.
+        threshold: Threshold.
+
+    Returns:
+        ``(detected, positives)``.
+    """
     table = positives[positives["status"] != "NOT_APPLICABLE"]
     scores = pd.to_numeric(table["score"], errors="coerce")
     embed = table["embed_status"] if "embed_status" in table else pd.Series([None] * len(table))
@@ -100,7 +138,11 @@ def detection_rate(positives: pd.DataFrame, threshold: float) -> tuple[int, int]
 
 @STAGES.register("tune")
 class TuneStage(Stage):
-    """Selezione della configurazione per (metodo, modello, linguaggio)."""
+    """Selection of the configuration for (method, model, language).
+
+    Attributes:
+        config: Validated configuration, if given.
+    """
 
     name: ClassVar[str] = "tune"
     resources: ClassVar[ResourceClass] = ResourceClass.CPU
@@ -108,38 +150,67 @@ class TuneStage(Stage):
     cell_axes: ClassVar[tuple[str, ...]] = ("method", "model_id", "language")
 
     def __init__(self, config: ExperimentConfig | None = None) -> None:
+        """Initializes the stage.
+
+        Args:
+            config: Validated configuration; required by ``run``.
+        """
         self.config = config
         self._adapters: dict[str, Any] = {}
         self._override = False
 
     @classmethod
     def create(cls, config: ExperimentConfig) -> Stage:
+        """Creates the stage with the configuration."""
         return cls(config)
 
     def _cfg(self) -> ExperimentConfig:
+        """Returns the configuration.
+
+        Raises:
+            ConfigError: If the stage has no configuration.
+        """
         if self.config is None:
             raise ConfigError("tune needs the experiment configuration")
         return self.config
 
     def adapter(self, method: str) -> Any:
+        """Returns the adapter of a method, cached."""
         if method not in self._adapters:
             self._adapters[method] = make_adapter(self._cfg(), method)
         return self._adapters[method]
 
     @staticmethod
     def _require(cell: Cell) -> tuple[str, str, str]:
+        """Returns method, model and language of the cell.
+
+        Raises:
+            ConfigError: If one of them is missing.
+        """
         if not (cell.method and cell.model_id and cell.language):
             raise ConfigError(f"tune needs method, model_id, language: {cell.key()}")
         return cell.method, cell.model_id, cell.language
 
     def levels(self) -> list[str]:
+        """Returns the levels of the configuration, sorted."""
         return sorted(str(level) for level in self._cfg().levels)
 
     def candidates(
         self, method: str, model_id: str | None = None, language: str | None = None
     ) -> list[tuple[str, GridPoint]]:
-        """(hash, punto) dei candidati: la griglia del metodo, o il solo default. Con modello e
-        linguaggio, solo i candidati di quella cella (i punti di ``local`` valgono in alcune)."""
+        """Returns the candidates: the grid of the method, or the default only.
+
+        With model and language, only the candidates of that cell (the ``local`` points hold in
+        some cells only). Points with the same hash are kept once.
+
+        Args:
+            method: Method.
+            model_id: Model, if any.
+            language: Language, if any.
+
+        Returns:
+            ``(hash, point)`` pairs.
+        """
         adapter = self.adapter(method)
         if grid_path(method).is_file():
             points = load_grid(method).candidates(model_id, language)
@@ -153,9 +224,20 @@ class TuneStage(Stage):
         return out
 
     def _applicable(self, cell: Cell) -> bool:
+        """Tells whether the method supports the language of the cell."""
         return bool(self.adapter(str(cell.method)).supports(str(cell.language)))
 
     def _refs(self, cell: Cell, cfg_hash: str) -> dict[str, list[ArtifactRef]]:
+        """Returns the inputs of a candidate by role, one per level where it applies.
+
+        Args:
+            cell: Cell.
+            cfg_hash: Configuration hash of the candidate.
+
+        Returns:
+            Threshold, positives, marked executions and reference executions (twin or LLM
+            baseline).
+        """
         method, model_id, language = self._require(cell)
         twin = bool(getattr(self.adapter(method), "twin_baseline", False))
         refs: dict[str, list[ArtifactRef]] = {
@@ -181,6 +263,7 @@ class TuneStage(Stage):
         return refs
 
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the inputs of all the candidates, without repetitions; none if not applicable."""
         method, model_id, language = self._require(cell)
         if not self._applicable(cell):
             return []
@@ -191,6 +274,7 @@ class TuneStage(Stage):
         return refs
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the candidates table and the chosen configuration of the cell."""
         method, model_id, language = self._require(cell)
         levels = self.levels()
         return [
@@ -198,10 +282,20 @@ class TuneStage(Stage):
             selected_ref(method, model_id, language, levels),
         ]
 
-    # ------------------------------------------------------------------ esecuzione
     def _evaluate(
         self, ctx: StageContext, cell: Cell, cfg_hash: str, point: GridPoint
     ) -> tuple[Candidate, ThresholdSet]:
+        """Evaluates a candidate: TPR at its threshold and Pass@1 loss against the reference.
+
+        Args:
+            ctx: Stage context.
+            cell: Cell.
+            cfg_hash: Configuration hash.
+            point: Grid point.
+
+        Returns:
+            The candidate and its thresholds.
+        """
         refs = self._refs(cell, cfg_hash)
         adapter = self.adapter(str(cell.method))
         thresholds = ctx.store.read_model(refs["threshold"][0], ThresholdSet)
@@ -229,6 +323,12 @@ class TuneStage(Stage):
         return candidate, thresholds
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Evaluates the candidates, applies the criterion and writes the outputs.
+
+        Args:
+            cell: Cell.
+            ctx: Stage context.
+        """
         cfg = self._cfg()
         method, model_id, language = self._require(cell)
         self._override = ensure_not_frozen(
@@ -296,6 +396,19 @@ class TuneStage(Stage):
         selected: SelectedConfig,
         criterion: ConstrainedTprCriterion | None,
     ) -> None:
+        """Writes the candidates table and the chosen configuration with their manifests.
+
+        The manifests record ``frozen_override`` for a new choice on a frozen method (ADR-013),
+        a deviation to record.
+
+        Args:
+            ctx: Stage context.
+            cell: Cell.
+            candidates: Evaluated candidates.
+            thresholds: Threshold of each candidate.
+            selected: Chosen configuration.
+            criterion: Criterion, or ``None`` if not applicable.
+        """
         rows = [
             {
                 "config_hash": c.config_hash,
@@ -335,7 +448,6 @@ class TuneStage(Stage):
             "constraint_satisfied": selected.constraint_satisfied,
             "not_applicable": selected.not_applicable,
             "max_pass1_drop_pp": selected.max_pass1_drop_pp,
-            # Nuova scelta per un metodo congelato (ADR-013): deviazione da registrare.
             "frozen_override": self._override,
         }
         inputs = self.inputs(cell)

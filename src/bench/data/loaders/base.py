@@ -1,8 +1,8 @@
-"""Interfaccia dei loader e utilità comuni di lettura (SPEC §7.4).
+"""Interface of the loaders and common reading utilities (SPEC §7.4).
 
-I loader leggono i file locali della §8 di cluster_info, controllano schema e conteggi e
-restituiscono ``Problem`` e ``CodeSample`` con ``split=None``: la divisione la assegna
-``ProblemSplitter`` (I4).
+The loaders read the local files of §8 of cluster_info, check schema and counts and return
+``Problem`` and ``CodeSample`` with ``split=None``: the split is assigned by ``ProblemSplitter``
+(I4).
 """
 
 from __future__ import annotations
@@ -24,15 +24,31 @@ from bench.lang.parsers import ParserService, default_parsers
 
 
 def normalize_newlines(code: str) -> str:
-    """Fine riga Unix: alcuni dataset (es. MBPP) contengono ``\\r\\n`` (ADR-004)."""
+    """Converts the line endings to Unix: some datasets (e.g. MBPP) contain ``\\r\\n`` (ADR-004).
+
+    Args:
+        code: Code.
+
+    Returns:
+        The code with ``\\n`` line endings.
+    """
     return code.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def read_jsonl(path: Path, required: Sequence[str]) -> list[dict[str, Any]]:
-    """Legge un JSONL e controlla che ogni riga abbia i campi richiesti.
+    """Reads a JSONL file and checks that each row has the required fields.
+
+    Empty lines are skipped.
+
+    Args:
+        path: File to read.
+        required: Required fields.
+
+    Returns:
+        The rows.
 
     Raises:
-        DataError: se il file manca o una riga non ha un campo richiesto.
+        DataError: If the file is missing or a row lacks a required field.
     """
     if not path.is_file():
         raise DataError(f"file not found: {path}")
@@ -50,10 +66,17 @@ def read_jsonl(path: Path, required: Sequence[str]) -> list[dict[str, Any]]:
 
 
 def read_parquet(path: Path, required: Sequence[str]) -> pd.DataFrame:
-    """Legge solo le colonne richieste di un Parquet, controllandone la presenza.
+    """Reads only the required columns of a Parquet file, checking that they exist.
+
+    Args:
+        path: File to read.
+        required: Required columns.
+
+    Returns:
+        The table with the required columns.
 
     Raises:
-        DataError: se il file manca o una colonna richiesta non c'è.
+        DataError: If the file is missing or a required column is not there.
     """
     if not path.is_file():
         raise DataError(f"file not found: {path}")
@@ -67,10 +90,15 @@ def read_parquet(path: Path, required: Sequence[str]) -> pd.DataFrame:
 
 
 def check_rows(spec: DatasetSpec, role: str, actual: int) -> None:
-    """Confronta le righe lette con quelle attese dalla configurazione (se dichiarate).
+    """Compares the rows read with those expected by the configuration (if declared).
+
+    Args:
+        spec: Configuration of the dataset.
+        role: Role of the file in ``expected_rows``.
+        actual: Number of rows read.
 
     Raises:
-        DataError: se il numero di righe è diverso.
+        DataError: If the number of rows is different.
     """
     expected = spec.expected_rows.get(role)
     if expected is not None and actual != expected:
@@ -78,10 +106,17 @@ def check_rows(spec: DatasetSpec, role: str, actual: int) -> None:
 
 
 def parse_task_number(task_id: str, prefix: str) -> int:
-    """Numero da un ``task_id`` della forma ``"<prefix>/<n>"``.
+    """Returns the number of a ``task_id`` of the form ``"<prefix>/<n>"``.
+
+    Args:
+        task_id: Task identifier.
+        prefix: Expected prefix.
+
+    Returns:
+        The number.
 
     Raises:
-        DataError: se il prefisso o il numero non sono quelli attesi.
+        DataError: If the prefix or the number are not the expected ones.
     """
     head, _, tail = str(task_id).partition("/")
     if head != prefix or not tail.isdigit():
@@ -99,10 +134,20 @@ def human_sample(
     contamination_risk: bool,
     sample_index: int | None = None,
 ) -> CodeSample:
-    """Negativo umano con ``split`` ancora da assegnare.
+    """Builds a human negative with the ``split`` still to assign.
 
-    ``sample_index`` distingue più negativi dello stesso problema (CodeNet: 5 per linguaggio);
-    senza indice il ``sample_id`` è quello di sempre (L1).
+    Args:
+        problem_key: Key of the problem.
+        dataset: Dataset.
+        language: Language.
+        level: Level.
+        code: Code; its line endings are normalized.
+        contamination_risk: Contamination flag of the dataset.
+        sample_index: Distinguishes several negatives of the same problem (CodeNet: 5 per
+            language); without an index the ``sample_id`` is the usual one (L1).
+
+    Returns:
+        The sample.
     """
     return CodeSample(
         sample_id=sample_id(
@@ -137,10 +182,14 @@ def human_sample(
 
 
 def unique_keys(items: Iterable[Problem | CodeSample], what: str) -> None:
-    """Controlla che i ``problem_key`` siano unici.
+    """Checks that the ``problem_key`` values are unique.
+
+    Args:
+        items: Problems or samples.
+        what: Description of the collection, for the message.
 
     Raises:
-        DataError: se una chiave compare più volte.
+        DataError: If a key appears more than once.
     """
     seen: set[str] = set()
     for item in items:
@@ -150,11 +199,15 @@ def unique_keys(items: Iterable[Problem | CodeSample], what: str) -> None:
 
 
 class DatasetLoader(ABC):
-    """Loader di un dataset (Strategy).
+    """Loader of a dataset (Strategy).
 
-    Args:
-        spec: configurazione del dataset (file per ruolo, righe attese).
-        parsers: servizio di parsing per il conteggio delle righe.
+    Attributes:
+        name: Name of the dataset.
+        levels: Levels of the dataset.
+        languages: Supported languages.
+        contamination_risk: Contamination flag of the dataset.
+        spec: Configuration of the dataset (files by role, expected rows).
+        parsers: Parser service for counting the lines.
     """
 
     name: ClassVar[str]
@@ -163,10 +216,27 @@ class DatasetLoader(ABC):
     contamination_risk: ClassVar[bool]
 
     def __init__(self, spec: DatasetSpec, parsers: ParserService | None = None) -> None:
+        """Initializes the loader.
+
+        Args:
+            spec: Configuration of the dataset (files by role, expected rows).
+            parsers: Parser service for counting the lines; ``None`` uses the default one.
+        """
         self.spec = spec
         self.parsers = parsers or default_parsers()
 
     def _check_language(self, language: Language) -> Language:
+        """Checks that a language is supported by the dataset.
+
+        Args:
+            language: Language.
+
+        Returns:
+            The language as a ``Language``.
+
+        Raises:
+            DataError: If the language is not supported.
+        """
         lang = Language(language)
         if lang not in self.languages:
             raise DataError(
@@ -176,8 +246,22 @@ class DatasetLoader(ABC):
 
     @abstractmethod
     def load_problems(self, language: Language) -> list[Problem]:
-        """Problemi del dataset in un linguaggio (``split=None``)."""
+        """Loads the problems of the dataset in a language (``split=None``).
+
+        Args:
+            language: Language.
+
+        Returns:
+            The problems.
+        """
 
     @abstractmethod
     def load_human_negatives(self, language: Language) -> list[CodeSample]:
-        """Negativi umani nativi del dataset in un linguaggio (``split=None``)."""
+        """Loads the native human negatives of the dataset in a language (``split=None``).
+
+        Args:
+            language: Language.
+
+        Returns:
+            The human negatives.
+        """

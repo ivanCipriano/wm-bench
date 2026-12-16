@@ -1,12 +1,13 @@
-"""Token verdi di STONE nei nomi delle funzioni (ambiente ``stone``; lanciato da
-``scripts/t3_1_renames.py --greens``, non a mano). Compatibile con Python 3.9.
+"""Green STONE tokens in the function names (``stone`` env; run by ``t3_1_renames.py --greens``).
 
-Per ogni cella costruisce l'istanza ``STONE`` con lo shim del framework (``StoneShim``, stessa
-richiesta di rilevazione, chiavi k1 e k2, dispositivo della rilevazione) e prende la green list.
-Con ``prefix_length = 0`` il seme è ``hash_key * 1`` a ogni passo (``stone.py:65-72``): la lista non
-dipende dal contesto. Ogni nome si tokenizza con lo spazio che lo precede nel codice
-(``" " + nome``, ``add_special_tokens=False`` come la rilevazione). Per nome e chiave: numero di
-token, token verdi, se il primo è verde.
+It is not run by hand. Compatible with Python 3.9.
+
+For each cell it builds the ``STONE`` instance with the shim of the framework (``StoneShim``, same
+detection request, keys k1 and k2, detection device) and takes the green list. With
+``prefix_length = 0`` the seed is ``hash_key * 1`` at each step (``stone.py:65-72``): the list does
+not depend on the context. Each name is tokenized with the space that precedes it in the code
+(``" " + name``, ``add_special_tokens=False`` as in the detection). For each name and key: number
+of tokens, green tokens, whether the first one is green.
 """
 
 from __future__ import annotations
@@ -17,6 +18,15 @@ from typing import Any
 
 
 def main() -> int:
+    """Reads the cells, counts the green tokens of each pair of names and writes the output.
+
+    Returns:
+        Always 0.
+
+    Raises:
+        SystemExit: If ``prefix_length`` is not 0, because then the green list depends on the
+            context.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--input", required=True)
     parser.add_argument("--output", required=True)

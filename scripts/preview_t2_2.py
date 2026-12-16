@@ -1,15 +1,24 @@
-"""Anteprima dei prompt dell'attacco T2.2 (bozza) su campioni reali, prima dell'approvazione.
+"""Preview of the prompts of the T2.2 attack (draft) on real samples, before the approval.
 
-Uso (bench-core, gpuq; vedi scripts/preview_t2_2.sh, che lancia il job):
+Usage (bench-core, gpuq; see scripts/preview_t2_2.sh, which submits the job):
     python scripts/preview_t2_2.py
 
-Requisiti dell'utente del 21 ottobre 2026: prima di approvare il testo dei prompt si mostrano system
-prompt, parametri di generazione e un esempio reale prima/dopo per variante. Campioni: il primo
-campione della baseline di qwen25_coder_7b su L1 dev per ciascun linguaggio, più un programma
-CodeNet Python di L2 dev (lettura da standard input), scelti nell'ordine
-``derive_seed(global_seed, "t2_2-preview", problem_key)``. Si riscrivono con entrambe le varianti
-(greedy, Llama-3.1-8B-Instruct) e si applica la regola di estrazione D4.
-Scrive solo in ``$WMB/tmp/t2_2_preview/``: niente artefatti, nessuna metrica.
+Requirements of the user of 21 October 2026: before approving the text of the prompts, the system
+prompt, the generation parameters and a real before/after example per variant are shown. Samples:
+the first baseline sample of qwen25_coder_7b on L1 dev for each language, plus a CodeNet Python
+program of L2 dev (reading from standard input), chosen in the order
+``derive_seed(global_seed, "t2_2-preview", problem_key)``. They are rewritten with both variants
+(greedy, Llama-3.1-8B-Instruct) and the extraction rule D4 is applied. The decoding keeps
+``clean_up_tokenization_spaces=False``: Llama 3.1 has it set to True, which would remove the space
+before ``!``, ``.``, ``,``, ``?`` also in code and strings (``a != b`` -> ``a!= b``).
+It writes only in ``$WMB/tmp/t2_2_preview/``: no artifacts, no metrics.
+
+Attributes:
+    ATTACKER: Model of the attacker.
+    SOURCE_MODEL: Model of the baseline samples.
+    VARIANTS: Variants of the attack.
+    MAX_NEW_TOKENS: Maximum new tokens of the rewrite.
+    LANGUAGE_NAMES: Name of each language in the prompts.
 """
 
 from __future__ import annotations
@@ -41,11 +50,28 @@ LANGUAGE_NAMES = {
 
 
 def _sha256(path: Path) -> str:
+    """Returns the SHA-256 of a file in hexadecimal.
+
+    Args:
+        path: File.
+
+    Returns:
+        The hash.
+    """
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _render(template: str, language: Language, code: str) -> str:
-    """Segnaposto dei prompt: nome del linguaggio, tag della fence, codice."""
+    """Fills the placeholders of a prompt: name of the language, tag of the fence, code.
+
+    Args:
+        template: Text of the prompt.
+        language: Language of the code.
+        code: Code to rewrite.
+
+    Returns:
+        The prompt.
+    """
     text = template.replace("{{ language }}", LANGUAGE_NAMES[language])
     return text.replace("{{ tag }}", str(language)).replace("{{ code }}", code.rstrip("\n"))
 
@@ -53,7 +79,21 @@ def _render(template: str, language: Language, code: str) -> str:
 def _pick(
     store: ArtifactStore, global_seed: int, level: str, language: Language, dataset: str | None
 ) -> tuple[Problem, CodeSample]:
-    """Primo problema (ordine del seme) con un campione della baseline estratto correttamente."""
+    """Picks the first dev problem (seed order) with a baseline sample extracted correctly.
+
+    Args:
+        store: Artifact store.
+        global_seed: Global seed of the experiment.
+        level: Level.
+        language: Language.
+        dataset: Dataset to keep, or ``None`` for all.
+
+    Returns:
+        The problem and its baseline sample with the lowest index.
+
+    Raises:
+        SystemExit: If no problem has such a sample.
+    """
     table = store.read_table(problems_ref(level, str(language)))
     problems = [
         Problem.model_validate(r) for r in table[table["split"] == "dev"].to_dict(orient="records")
@@ -74,6 +114,11 @@ def _pick(
 
 
 def main() -> int:
+    """Rewrites the chosen samples with each variant; writes ``preview.json`` and ``preview.txt``.
+
+    Returns:
+        Always 0.
+    """
     argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args()
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer, GenerationConfig
@@ -99,7 +144,7 @@ def main() -> int:
     model.eval()
     eos = model.generation_config.eos_token_id
     gen_cfg = GenerationConfig(
-        do_sample=False,  # temperatura 0: decodifica greedy
+        do_sample=False,
         num_beams=1,
         max_new_tokens=MAX_NEW_TOKENS,
         repetition_penalty=1.0,
@@ -133,9 +178,6 @@ def main() -> int:
                     generation_config=gen_cfg,
                 )
             new = output[0, input_ids.shape[1] :]
-            # Llama 3.1 ha clean_up_tokenization_spaces=True: toglierebbe lo spazio prima di
-            # ``!``, ``.``, ``,``, ``?`` anche nel codice e nelle
-            # stringhe (``a != b`` -> ``a!= b``).
             raw = tokenizer.decode(
                 new, skip_special_tokens=True, clean_up_tokenization_spaces=False
             )

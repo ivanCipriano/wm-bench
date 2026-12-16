@@ -1,14 +1,18 @@
-"""La rilevazione di ACW in parallelo dà gli stessi risultati di quella in sequenza?
+"""Does the parallel ACW detection give the same results as the sequential one?
 
-Uso (con bench-core e ``source ~/.bashrc`` per SOURCERY_TOKEN; vedi check_acw_parallel.sh):
+Usage (with bench-core and ``source ~/.bashrc`` for SOURCERY_TOKEN; see check_acw_parallel.sh):
     python scripts/check_acw_parallel.py RUN_DIR [--n 100]
 
-``RUN_DIR`` è la cartella di una rilevazione di ACW già fatta con lo shim in sequenza
-(``$WMB/artifacts/_runs/detect/acw/...``, con ``request.json``, ``items.jsonl`` e
-``results.jsonl``). Lo script riesegue con lo shim attuale (regole in parallelo, ``RULE_WORKERS``)
-i primi ``n`` item già scritti, in una cartella temporanea, e confronta item per item punteggio,
-esito di ogni regola (``rule_unchanged``) e applicazione congiunta (``joint_unchanged``). Stampa
-anche il tempo medio per lotto prima e dopo. Non scrive nulla negli artefatti.
+``RUN_DIR`` is the folder of an ACW detection already done with the sequential shim
+(``$WMB/artifacts/_runs/detect/acw/...``, with ``request.json``, ``items.jsonl`` and
+``results.jsonl``). The script runs again, with the current shim (rules in parallel,
+``RULE_WORKERS``), the first ``n`` items already written, in a temporary folder, and compares item
+by item the score, the outcome of each rule (``rule_unchanged``) and the joint application
+(``joint_unchanged``). It also prints the mean time per batch before and after. It writes nothing
+to the artifacts.
+
+Attributes:
+    MAX_SHOWN: Number of different items printed in full.
 """
 
 from __future__ import annotations
@@ -26,10 +30,15 @@ from bench_contracts.jsonl import iter_jsonl, write_jsonl
 from bench.config.builder import load_experiment
 from bench.pipeline.stages.watermark import make_adapter
 
-MAX_SHOWN = 10  # item diversi stampati per esteso
+MAX_SHOWN = 10
 
 
 def main() -> int:
+    """Reruns the first items with the parallel shim and compares them with the sequential run.
+
+    Returns:
+        0 if the results are identical, 1 if they differ or no item is completed.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("run_dir", type=Path)
     parser.add_argument("--n", type=int, default=100)

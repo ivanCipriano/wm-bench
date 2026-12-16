@@ -1,1 +1,1 @@
-"""Metodi di watermarking: adapter, client dei worker (SPEC §7.2, §7.3, §8)."""
+"""Watermarking methods: adapters and worker client (SPEC §7.2, §7.3, §8)."""

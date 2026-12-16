@@ -1,18 +1,26 @@
-"""Logica d'esecuzione di HumanEvalPack ripresa da ``bigcode-evaluation-harness`` (ADR-001).
+"""Execution logic of HumanEvalPack taken from ``bigcode-evaluation-harness`` (ADR-001).
 
-L'harness (``bigcode_eval/tasks/humanevalpack.py``, ``process_results``) prepara ogni
-generazione per linguaggio e poi chiama la metrica ``Muennighoff/code_eval_octopack``, che
-compone ``generazione + "\\n" + test`` e lo compila ed esegue. La metrica viene scaricata da
-Hugging Face e il modulo dell'harness importa ``evaluate``: nessuno dei due è usabile offline
-nella sandbox. Qui si replica la stessa sequenza:
+The harness (``bigcode_eval/tasks/humanevalpack.py``, ``process_results``) prepares each
+generation by language and then calls the metric ``Muennighoff/code_eval_octopack``, which
+composes ``generation + "\\n" + test`` and compiles and runs it. The metric is downloaded from
+Hugging Face and the module of the harness imports ``evaluate``: neither can be used offline in
+the sandbox. This module replicates the same sequence:
 
-- le costanti (``IMPORT_HELPER``) si leggono dal sorgente del submodule con ``ast``, senza
-  importarlo né copiarle;
-- la preparazione per linguaggio riproduce le righe di ``process_results``, verificate dai test
-  sul sorgente del submodule (``tests/unit/test_harness.py``);
-- comandi e regole di esito riproducono ``execute.py`` di ``code_eval_octopack``
-  (``g++ -std=c++11 test.cpp -lcrypto -lssl``; ``javac Main.java`` e ``java -cp . Main``;
+- the constants (``IMPORT_HELPER``) are read from the source of the submodule with ``ast``,
+  without importing or copying them;
+- the preparation by language reproduces the lines of ``process_results``, checked by the tests
+  on the source of the submodule (``tests/unit/test_harness.py``);
+- commands and outcome rules reproduce ``execute.py`` of ``code_eval_octopack``
+  (``g++ -std=c++11 test.cpp -lcrypto -lssl``; ``javac Main.java`` and ``java -cp . Main``;
   ``node test.js``).
+
+Attributes:
+    HARNESS_DIR: Folder of the harness submodule, relative to the repository.
+    HUMANEVALPACK_TASK: Source of the HumanEvalPack task of the harness.
+    COMPILE_CMD: Compile command by language (``None``: no compilation), from
+        ``code_eval_octopack/execute.py`` (``unsafe_execute_cpp``, ``_java``, ``_js``).
+    RUN_CMD: Run command by language, from the same source.
+    JAVA_EMPTY_MAIN: String removed from the Java generations in ``process_results``.
 """
 
 from __future__ import annotations
@@ -29,7 +37,6 @@ from bench.domain.errors import ConfigError
 HARNESS_DIR = Path("third_party") / "bigcode-evaluation-harness"
 HUMANEVALPACK_TASK = HARNESS_DIR / "bigcode_eval" / "tasks" / "humanevalpack.py"
 
-# Comandi di code_eval_octopack/execute.py (unsafe_execute_cpp, _java, _js).
 COMPILE_CMD: dict[Language, list[str] | None] = {
     Language.CPP: ["g++", "-std=c++11", "test.cpp", "-lcrypto", "-lssl"],
     Language.JAVA: ["javac", "Main.java"],
@@ -40,15 +47,20 @@ RUN_CMD: dict[Language, list[str]] = {
     Language.JAVA: ["java", "-cp", ".", "Main"],
     Language.JAVASCRIPT: ["node", "test.js"],
 }
-# Stringa rimossa dalle generazioni Java in process_results.
 JAVA_EMPTY_MAIN = "public class Main {\n    }"
 
 
 def harness_source(root: Path | None = None) -> str:
-    """Sorgente di ``humanevalpack.py`` del submodule.
+    """Reads the source of ``humanevalpack.py`` of the submodule.
+
+    Args:
+        root: Root of the repository; ``None`` uses ``repo_root()``.
+
+    Returns:
+        The source.
 
     Raises:
-        ConfigError: se il submodule non è inizializzato.
+        ConfigError: If the submodule is not initialised.
     """
     path = (root or repo_root()) / HUMANEVALPACK_TASK
     if not path.is_file():
@@ -58,9 +70,18 @@ def harness_source(root: Path | None = None) -> str:
 
 @lru_cache(maxsize=1)
 def import_helper() -> dict[str, list[str]]:
-    """``IMPORT_HELPER`` dell'harness, letto dal sorgente senza importarlo."""
+    """Returns ``IMPORT_HELPER`` of the harness, read from the source without importing it.
+
+    The warnings of the parse are silenced: the source of the harness contains invalid escape
+    sequences (harmless).
+
+    Returns:
+        The import lines by language.
+
+    Raises:
+        ConfigError: If ``IMPORT_HELPER`` is not in the source.
+    """
     with warnings.catch_warnings():
-        # Il sorgente dell'harness contiene sequenze di escape non valide (innocue).
         warnings.simplefilter("ignore", SyntaxWarning)
         warnings.simplefilter("ignore", DeprecationWarning)
         tree = ast.parse(harness_source())
@@ -74,7 +95,18 @@ def import_helper() -> dict[str, list[str]]:
 
 
 def prepare_generation(code: str, language: Language) -> str:
-    """Preparazione della generazione come in ``process_results`` dell'harness."""
+    """Prepares a generation as ``process_results`` of the harness does.
+
+    Args:
+        code: Generated code.
+        language: Language of the code.
+
+    Returns:
+        The prepared code.
+
+    Raises:
+        ConfigError: If the language is not C++, Java or JavaScript.
+    """
     if language is Language.CPP:
         cpp_imports = "\n".join(import_helper()["cpp"])
         return (cpp_imports + "\n" + code.split("int main")[0]).strip()
@@ -86,5 +118,14 @@ def prepare_generation(code: str, language: Language) -> str:
 
 
 def check_program(code: str, test: str, language: Language) -> str:
-    """Programma eseguito: generazione preparata + ``"\\n"`` + test (``code_eval_octopack``)."""
+    """Builds the executed program: prepared generation + ``"\\n"`` + test (``code_eval_octopack``).
+
+    Args:
+        code: Generated code.
+        test: Test of the problem.
+        language: Language of the code.
+
+    Returns:
+        The program.
+    """
     return prepare_generation(code, language) + "\n" + test

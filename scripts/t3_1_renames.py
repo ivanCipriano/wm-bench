@@ -1,24 +1,34 @@
-"""Funzione d'ingresso rinominata nelle riscritture con LLM: T3.1 contro T2.2(a) e token verdi dei
-nomi con STONE (decisioni dell'utente del 28 ottobre 2026; ``bench.attacks.interface``).
+"""Entry function renamed in the LLM rewrites: T3.1 against T2.2(a), and green tokens of names.
 
-Uso (con bench-core):
-    python scripts/t3_1_renames.py [METHOD ...]           # nodo di login, pochi minuti
-    LOG=<file nuovo> bash scripts/t3_1_renames.sh         # con --greens, job GPU (STONE)
+The green tokens are those of STONE. Decisions of the user of 28 October 2026;
+``bench.attacks.interface``.
 
-Per ogni metodo congelato in generazione (default: stone, mcgmark, promptmark; SWEET quando sarà
-congelato) e cella di L1 test, per T3.1 (k2) e per T2.2(a) (``variant=conservative``: stesso
-prompt, attaccante Llama senza watermark):
+Usage (with bench-core):
+    python scripts/t3_1_renames.py [METHOD ...]           # login node, a few minutes
+    LOG=<new file> bash scripts/t3_1_renames.sh           # with --greens, GPU job (STONE)
 
-- campioni ``APPLIED`` con la funzione d'ingresso rinominata o mancante, e la frazione;
-- fallimenti di Pass@1 divisi fra funzione rinominata o mancante e altri.
+For each generation-time method that is frozen (default: stone, mcgmark, promptmark; SWEET once
+it is frozen) and each L1 test cell, for T3.1 (k2) and for T2.2(a) (``variant=conservative``: same
+prompt, Llama attacker without watermark):
 
-Con ``--greens`` (solo STONE, su un nodo NVIDIA: la green list si genera con ``torch.randperm``
-sul dispositivo della rilevazione): per ogni campione rinominato, frazione di token verdi per k2 e
-per k1 nel nome originale e nel nome nuovo (tokenizzati con lo spazio che li precede nel codice) e
-se il primo token è verde. Con ``prefix_length = 0`` (FIXED_NATIVE di STONE) la green list non
-dipende dal contesto: è una per chiave, quindi i due nomi si confrontano sulla stessa lista. Il
-calcolo gira nell'ambiente ``stone`` (``scripts/stone_name_greens.py``) con lo shim del framework.
-Atteso senza effetto del watermark: frazione ≈ γ per entrambi i nomi; T2.2 fa da controllo.
+- ``APPLIED`` samples with the entry function renamed or missing, and the fraction;
+- Pass@1 failures split between renamed or missing function and others.
+
+With ``--greens`` (STONE only, on an NVIDIA node: the green list is generated with
+``torch.randperm`` on the detection device): for each renamed sample, the fraction of green tokens
+for k2 and for k1 in the original name and in the new name (tokenized with the space that precedes
+them in the code), and whether the first token is green. With ``prefix_length = 0`` (FIXED_NATIVE
+of STONE) the green list does not depend on the context: there is one per key, so the two names
+are compared on the same list. The computation runs in the ``stone`` environment
+(``scripts/stone_name_greens.py``) with the shim of the framework. Expected without an effect of
+the watermark: fraction ≈ γ for both names; T2.2 acts as the control.
+
+Attributes:
+    LEVEL: Level of the cells.
+    SPLIT: Split of the cells.
+    METHODS: Generation-time methods.
+    ATTACKS: Attacks compared, with the parameters that select the grid point.
+    KEYS: Keys of the green-token check.
 """
 
 from __future__ import annotations
@@ -55,6 +65,16 @@ KEYS = ("k1", "k2")
 
 
 def problems_of(store: ArtifactStore, lang: str, cache: dict[str, Any]) -> dict[str, Problem]:
+    """Returns the L1 problems of a language by key, reading them once.
+
+    Args:
+        store: Artifact store.
+        lang: Language.
+        cache: Problems already read, per language.
+
+    Returns:
+        A copy of the problems by key.
+    """
     if lang not in cache:
         cache[lang] = {
             str(r["problem_key"]): Problem.model_validate(r)
@@ -71,7 +91,20 @@ def cell_renames(
     attack: Any,
     cache: dict[str, Any],
 ) -> tuple[str, list[dict[str, str]]] | None:
-    """Riga del report e campioni rinominati (nome originale e nuovo) di una cella."""
+    """Counts the renamed and missing entry functions of an attacked cell.
+
+    Args:
+        store: Artifact store.
+        method: Name of the method.
+        cell: Frozen cell.
+        attack_id: Attack identifier.
+        attack: Grid point of the attack.
+        cache: Problems already read, per language.
+
+    Returns:
+        The report line and the renamed samples (original and new name), or ``None`` if the
+        attacked artifact is missing.
+    """
     model, lang, h = cell.model_id, cell.language, cell.config_hash
     ph = attack.params_hash(lang)
     ref = attacked_ref(attack_id, ph, method, model, h, LEVEL, lang, SPLIT)
@@ -122,7 +155,16 @@ def cell_renames(
 def greens(
     cfg: Any, store: ArtifactStore, cells: dict[tuple[str, str, str], list[dict[str, str]]]
 ) -> None:
-    """Token verdi dei nomi (STONE) nell'ambiente ``stone``, con lo shim del framework."""
+    """Computes the green tokens of the names (STONE) in the ``stone`` env and prints them.
+
+    It writes the input, runs ``stone_name_greens.py`` with the shim of the framework and reads
+    the output.
+
+    Args:
+        cfg: Configuration of the experiment.
+        store: Artifact store.
+        cells: Renamed samples per (model, language, configuration hash).
+    """
     adapter = make_adapter(cfg, "stone")
     work = Path(cfg.paths.tmp) / "t3_1_renames"
     work.mkdir(parents=True, exist_ok=True)
@@ -152,6 +194,11 @@ def greens(
 
 
 def write_greens(results: list[dict[str, Any]]) -> None:
+    """Prints the green fractions of the original and new names, per attack and key.
+
+    Args:
+        results: Output of ``stone_name_greens.py``.
+    """
     sys.stdout.write("\n##### STONE: token verdi nei nomi dei campioni rinominati\n")
     for cell in results:
         groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -183,6 +230,11 @@ def write_greens(results: list[dict[str, Any]]) -> None:
 
 
 def main() -> int:
+    """Prints the renames of each frozen method and, with ``--greens``, the green tokens.
+
+    Returns:
+        Always 0.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("methods", nargs="*", help=f"fra {', '.join(METHODS)}")
     parser.add_argument("--greens", action="store_true", help="token verdi dei nomi (STONE, GPU)")

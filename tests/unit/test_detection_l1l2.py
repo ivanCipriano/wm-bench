@@ -1,8 +1,12 @@
-"""Rilevazione e calibrazione definitiva su L1+L2 (M9, ADR-011) su dati finti.
+"""Detection and final calibration on L1+L2 (M9, ADR-011) on fake data.
 
-MCGMark con lo shim ``echo``, mini CodeNet di ``test_prepare_data_l2``: soggetto
-``neg_integration`` nelle sole celle L2 dev, soglia L1+L2 su un percorso proprio con l'FPR di
-sviluppo per parte, nativi di L1 senza l'integrazione di L1, soglia provvisoria invariata.
+MCGMark with the ``echo`` shim and the mini CodeNet of ``test_prepare_data_l2``: subject
+``neg_integration`` only in the L2 dev cells, L1+L2 threshold on its own path with the
+development FPR per part, L1 natives without the L1 integration set, provisional threshold
+unchanged.
+
+Attributes:
+    METHOD: Watermarking method of the tests.
 """
 
 from __future__ import annotations
@@ -34,6 +38,15 @@ def chain(
     run_l2: tuple[BenchmarkFacade, ExperimentConfig],  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> BenchmarkFacade:
+    """Runs the chain up to ``detect`` on L1 and L2 for MCGMark on Python dev.
+
+    Args:
+        run_l2: Facade and configuration after the preparation of the L2 data.
+        monkeypatch: Pytest fixture used to replace the backends.
+
+    Returns:
+        The facade of the configuration of the chain.
+    """
     _, base = run_l2
     tcfg = rebuild(
         base,
@@ -54,6 +67,13 @@ def chain(
 
 
 def test_pooled_integration_only_in_the_l2_dev_cells(chain: BenchmarkFacade) -> None:
+    """Checks that the pooled integration set is a subject only of the L2 dev cells.
+
+    Its detections have one row per pooled sample (I1).
+
+    Args:
+        chain: Facade after ``detect``.
+    """
     stage = DetectStage(chain.cfg)
     assert "neg_integration" not in stage.subjects(METHOD, "L1", "dev")
     assert "neg_integration" not in stage.subjects(METHOD, "L2", "test")
@@ -62,11 +82,21 @@ def test_pooled_integration_only_in_the_l2_dev_cells(chain: BenchmarkFacade) -> 
     ref = detection_ref(METHOD, MODEL, cfg_hash, "neg_integration", "L2", "python", "dev")
     pooled = chain.store.read_table(pooled_integration_ref(Language.PYTHON))
     scored = chain.store.read_table(ref)
-    assert len(scored) == len(pooled)  # I1
+    assert len(scored) == len(pooled)
     assert set(scored["sample_id"]) == set(pooled["sample_id"])
 
 
 def test_final_thresholds_on_l1_l2(chain: BenchmarkFacade) -> None:
+    """Checks the final L1+L2 threshold, its parts and the provisional L1 threshold.
+
+    The parts are the L1 dev natives (without the L1 integration set), the L2 dev natives and
+    the pooled integration set; the manifest reports the false positives of each. The
+    provisional threshold (L1 only) has its own path and stays that of M7/M8; computing it
+    does not touch the final one.
+
+    Args:
+        chain: Facade after ``detect``.
+    """
     assert chain.run_stage("calibrate").ran == 1
     cfg_hash = DetectStage(chain.cfg).config_hash(METHOD)
     ref = threshold_ref(METHOD, MODEL, "python", cfg_hash, ["L1", "L2"])
@@ -74,7 +104,6 @@ def test_final_thresholds_on_l1_l2(chain: BenchmarkFacade) -> None:
     thresholds = chain.store.read_model(ref, ThresholdSet)
     assert not thresholds.provisional and thresholds.levels == ["L1", "L2"]
 
-    # Parti: nativi L1 dev (senza l'integrazione di L1), nativi L2 dev, integrazione combinata.
     l1 = chain.store.read_table(native_ref(Language.PYTHON))
     pooled = chain.store.read_table(pooled_integration_ref(Language.PYTHON))
     extra = chain.store.read_manifest(ref).extra  # type: ignore[union-attr]
@@ -87,25 +116,33 @@ def test_final_thresholds_on_l1_l2(chain: BenchmarkFacade) -> None:
     hits = sum(p["false_positives"] for p in parts.values())
     assert hits / thresholds.n_negatives == pytest.approx(thresholds.achieved_fpr_dev)
 
-    # La soglia provvisoria (solo L1) ha il suo percorso e resta quella della M7/M8.
     only_l1 = rebuild(chain.cfg, levels=["L1"])
     assert BenchmarkFacade(only_l1).run_stage("calibrate").ran == 1
     provisional = chain.store.read_model(
         threshold_ref(METHOD, MODEL, "python", cfg_hash), ThresholdSet
     )
     assert provisional.provisional and provisional.levels == ["L1"]
-    assert chain.store.exists(ref)  # la definitiva non viene toccata
+    assert chain.store.exists(ref)
     stage = CalibrateStage(only_l1)
     assert set(stage._parts(next(iter(_cells(only_l1))))) == {"L1"}
 
 
 def _cells(cfg: ExperimentConfig) -> list:  # type: ignore[type-arg]
+    """Returns the cells of ``calibrate`` for a configuration.
+
+    Args:
+        cfg: Configuration.
+
+    Returns:
+        The planned cells.
+    """
     from bench.pipeline.stage import CellPlanner
 
     return CellPlanner(cfg).cells_for(CalibrateStage)
 
 
 def test_level_tags_of_the_output_paths() -> None:
+    """Checks the level tag in the paths: none for L1 only, ``L1L2`` for the final levels."""
     assert levels_tag(["L1"]) is None and levels_tag(["L2", "L1"]) == "L1L2"
     final = ["L1", "L2"]
     assert selected_ref("stone", MODEL, "cpp").path.as_posix() == (

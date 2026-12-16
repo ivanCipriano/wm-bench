@@ -1,17 +1,18 @@
-"""T1.3 commenti: (a) rimozione, (b) inserimento (SPEC §12; decisioni dell'utente del 16 ottobre
-2026, ADR-012).
+"""T1.3 comments: (a) removal, (b) insertion (SPEC §12; ADR-012).
 
-**(a) Rimozione** dei nodi commento di tree-sitter (``COMMENT_TYPES``): una riga che contiene solo
-il commento sparisce; un commento a fine riga si toglie con gli spazi che lo precedono; un
-commento in mezzo al codice diventa uno spazio. Le docstring Python **restano** (sono stringhe,
-SPEC §12): deviazione dichiarata.
+Decisions of the user of 16 October 2026.
 
-**(b) Inserimento:** ``max(1, round(density × righe di codice))`` commenti (``density`` = 1/3 di
-default, nell'hash dei parametri), in punti scelti con il seme dell'attacco fra i punti prima delle
-istruzioni (``statement_sites``), con la sintassi di riga e l'indentazione del linguaggio. I testi
-vengono dalla raccolta di commenti umani del linguaggio (fase ``attack_pools``). Per campione si
-salvano ``n_comments`` e ``added_token_fraction`` (token aggiunti / token del codice originale,
-token = ``\\w+`` o un carattere non spazio).
+**(a) Removal** of the comment nodes of tree-sitter (``COMMENT_TYPES``): a line that contains
+only the comment disappears; an end-of-line comment is removed with the spaces before it; a
+comment in the middle of the code becomes a space. Python docstrings **stay** (they are strings,
+SPEC §12): declared deviation.
+
+**(b) Insertion:** ``max(1, round(density × code lines))`` comments (``density`` = 1/3 by
+default, in the hash of the parameters), at points chosen with the seed of the attack among the
+points before the statements (``statement_sites``), with the line syntax and the indentation of
+the language. The texts come from the pool of human comments of the language (stage
+``attack_pools``). For each sample ``n_comments`` and ``added_token_fraction`` are saved (added
+tokens / tokens of the original code, token = ``\\w+`` or a non-space character).
 """
 
 from __future__ import annotations
@@ -31,12 +32,28 @@ _TOKEN = re.compile(r"\w+|\S")
 
 
 def count_tokens(text: str) -> int:
-    """Token per ``added_token_fraction``: sequenze di caratteri di parola o simboli singoli."""
+    """Counts the tokens for ``added_token_fraction``: runs of word characters or single symbols.
+
+    Args:
+        text: Text.
+
+    Returns:
+        The number of tokens.
+    """
     return len(_TOKEN.findall(text))
 
 
 def remove_comments(code: str, language: Language, parsers: Any) -> tuple[str, int]:
-    """Codice senza commenti e numero di commenti tolti."""
+    """Removes the comments from the code.
+
+    Args:
+        code: Code.
+        language: Language.
+        parsers: Parser service.
+
+    Returns:
+        The code without comments and the number of removed comments.
+    """
     root = parsers.parse(code, Language(language)).root_node
     to_char = byte_to_char(code)
     spans = sorted(
@@ -62,13 +79,22 @@ def remove_comments(code: str, language: Language, parsers: Any) -> tuple[str, i
 
 @ATTACKS.register("T1.3")
 class CommentsAttack(Attack):
-    """T1.3: ``mode=remove`` o ``mode=insert`` (con ``density``)."""
+    """T1.3: ``mode=remove`` or ``mode=insert`` (with ``density``)."""
 
     attack_id: ClassVar[str] = "T1.3"
     group: ClassVar[str] = "T1"
     needs_pools: ClassVar[bool] = True
 
     def __init__(self, params: dict[str, Any]) -> None:
+        """Initializes the attack and checks the parameters.
+
+        Args:
+            params: ``mode`` and, for ``insert``, ``density``.
+
+        Raises:
+            ConfigError: If ``mode`` is not ``remove`` or ``insert``, or ``density`` is not in
+                (0, 1].
+        """
         super().__init__(params)
         mode = self.params.get("mode")
         if mode not in ("remove", "insert"):
@@ -77,6 +103,17 @@ class CommentsAttack(Attack):
             raise ConfigError("T1.3 insert: density must be in (0, 1]")
 
     def apply(self, code: str, language: Language, ctx: AttackContext) -> AttackOutcome:
+        """Removes or inserts comments in a sample.
+
+        Args:
+            code: Code of the sample.
+            language: Language.
+            ctx: Context of the attack (parsers, seeded generator, pools, problem).
+
+        Returns:
+            The outcome; ``TOOL_ERROR`` with the original code if the attacked code no longer
+            parses while the original did.
+        """
         lang = Language(language)
         had_error = ctx.parsers.has_error(code, lang)
         if self.params["mode"] == "remove":
@@ -89,6 +126,21 @@ class CommentsAttack(Attack):
         return outcome(code, new, detail)
 
     def _insert(self, code: str, lang: Language, ctx: AttackContext) -> tuple[str, dict[str, Any]]:
+        """Inserts comments from the pool before statements chosen with the seed.
+
+        The insertions go from the bottom up, so the offsets of the earlier points stay valid.
+
+        Args:
+            code: Code of the sample.
+            lang: Language.
+            ctx: Context of the attack.
+
+        Returns:
+            The new code and the details (counts and ``added_token_fraction``).
+
+        Raises:
+            ConfigError: If the comment pool is empty.
+        """
         if not ctx.pools.comments:
             raise ConfigError("T1.3 insert: empty comment pool (run stage attack_pools)")
         root = ctx.parsers.parse(code, lang).root_node
@@ -99,7 +151,6 @@ class CommentsAttack(Attack):
         texts = [ctx.rng.choice(ctx.pools.comments) for _ in chosen]
         new = code
         added = 0
-        # Dal fondo, così gli offset dei punti precedenti restano validi.
         for index, text in sorted(zip(chosen, texts, strict=True), reverse=True):
             line = f"{LINE_COMMENT[lang]} {text}"
             new = insert_line(new, sites[index], line)

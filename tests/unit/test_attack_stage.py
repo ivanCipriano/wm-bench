@@ -1,6 +1,16 @@
-"""Fasi degli attacchi (M10, ADR-012) su dati finti: celle per configurazione dell'attacco,
-fase ``attack`` (I1, ``parent_id``, stati, distanza CodeBLEU, intensità nel manifest),
-riferimenti di ``execute``, ``detect`` e ``metrics`` per gli attaccati, nomi dei job."""
+"""Stages of the attacks (M10, ADR-012) on fake data.
+
+Tests the cells per attack configuration, the ``attack`` stage (I1, ``parent_id``, statuses,
+CodeBLEU distance, intensity in the manifest), the references of ``execute``, ``detect`` and
+``metrics`` for the attacked samples, and the names of the jobs.
+
+Attributes:
+    METHOD: Watermarking method of the tests.
+    MODEL: Identifier of the model.
+    LANG: Language.
+    CODES: Code of the three watermarked samples; the last one is empty, as after a failed
+        extraction.
+"""
 
 from __future__ import annotations
 
@@ -30,12 +40,20 @@ CODES = [
     "def f(xs, k):\n    total = 0\n    for x in xs:\n        total = total + x * k\n"
     "    return total\n",
     "def f(xs, k):\n    return sum(xs) * k\n",
-    "",  # estrazione fallita: codice vuoto
+    "",
 ]
 
 
 @pytest.fixture
 def acfg(cfg: ExperimentConfig) -> ExperimentConfig:
+    """Restricts the real configuration to STONE, Qwen, Python L1 dev and attacks T1.4, T1.5.
+
+    Args:
+        cfg: Real configuration.
+
+    Returns:
+        The configuration of the ``attack`` stage.
+    """
     return rebuild(
         cfg,
         stage="attack",
@@ -49,6 +67,16 @@ def acfg(cfg: ExperimentConfig) -> ExperimentConfig:
 
 
 def test_cells_expand_over_the_attack_grids(acfg: ExperimentConfig) -> None:
+    """Checks that the attack cells expand over the grid points of the attacks.
+
+    There is one cell per grid point of T1.4 and T1.5 for ``attack``, ``detect`` and the
+    execution of the attacked samples, while the execution of the baseline has a single cell
+    without attack. Without attacks the cells are those from before M10. The job names have
+    one entry per method and attack.
+
+    Args:
+        acfg: Configuration with attacks T1.4 and T1.5.
+    """
     planner = CellPlanner(acfg)
     cells = planner.cells_for(AttackStage)
     assert len(cells) == 8 + 3
@@ -63,7 +91,6 @@ def test_cells_expand_over_the_attack_grids(acfg: ExperimentConfig) -> None:
     (only,) = CellPlanner(baseline).cells_for(ExecuteStage)
     assert only.attack_id is None and only.attack_params_hash is None
     assert len(planner.cells_for(DetectStage)) == 11
-    # Senza attacchi le celle restano quelle di prima della M10.
     plain = rebuild(acfg, attacks=[])
     assert CellPlanner(plain).cells_for(AttackStage) == []
     (cell,) = CellPlanner(plain).cells_for(DetectStage)
@@ -72,6 +99,14 @@ def test_cells_expand_over_the_attack_grids(acfg: ExperimentConfig) -> None:
 
 
 def _write_inputs(facade: BenchmarkFacade) -> list[CodeSample]:
+    """Writes one MBPP problem and its watermarked samples, one per entry of ``CODES``.
+
+    Args:
+        facade: Facade whose store is written.
+
+    Returns:
+        The watermarked samples, parents of the attacked ones.
+    """
     cfg = facade.cfg
     cfg_hash = WatermarkStage(cfg).config_hash(METHOD)
     problem = Problem(
@@ -138,6 +173,16 @@ def _write_inputs(facade: BenchmarkFacade) -> list[CodeSample]:
 
 
 def test_attack_stage_writes_one_child_per_marked_sample(acfg: ExperimentConfig) -> None:
+    """Checks that the ``attack`` stage writes one attacked child per watermarked sample.
+
+    Each child has its own id, its parent's id and the parent's ``embed_status`` (I1, I2). The
+    empty code stays ``UNCHANGED`` with CodeBLEU distance 0; the manifest reports the fraction
+    of changed samples and the mean details. Running the stage again does no work, because the
+    cells are complete.
+
+    Args:
+        acfg: Configuration with attacks T1.4 and T1.5; only T1.5 is used.
+    """
     cfg = rebuild(acfg, attacks=["T1.5"])
     facade = BenchmarkFacade(cfg)
     parents = _write_inputs(facade)
@@ -147,12 +192,12 @@ def test_attack_stage_writes_one_child_per_marked_sample(acfg: ExperimentConfig)
     for cell in CellPlanner(cfg).cells_for(AttackStage):
         (ref,) = stage.outputs(cell)
         table = facade.store.read_table(ref)
-        assert len(table) == len(parents)  # I1
+        assert len(table) == len(parents)
         assert list(table["parent_id"]) == [p.sample_id for p in parents]
         assert set(table["source"]) == {"attacked"}
         assert not set(table["sample_id"]) & {p.sample_id for p in parents}
         assert table["sample_id"].is_unique
-        assert list(table["embed_status"]) == ["OK", "OK", "FAILED"]  # I2: dal genitore
+        assert list(table["embed_status"]) == ["OK", "OK", "FAILED"]
         statuses = list(table["attack_status"])
         assert statuses[0] == "APPLIED" and statuses[2] == "UNCHANGED"
         assert table.loc[2, "codebleu_distance"] == 0.0
@@ -161,11 +206,15 @@ def test_attack_stage_writes_one_child_per_marked_sample(acfg: ExperimentConfig)
         assert extra["attack_id"] == "T1.5"
         assert extra["changed_fraction"] == pytest.approx(statuses.count("APPLIED") / 3)
         assert "n_edits" in extra["detail_means_changed"]
-    # Rilancio: celle complete, nessun lavoro.
     assert facade.run_stage("attack").ran == 0
 
 
 def test_execute_detect_metrics_refs_for_attacked_cells(acfg: ExperimentConfig) -> None:
+    """Checks the paths and inputs of ``execute``, ``detect`` and ``metrics`` for an attack cell.
+
+    Args:
+        acfg: Configuration with attacks T1.4 and T1.5; only T1.5 is used.
+    """
     cfg = rebuild(acfg, attacks=["T1.5"])
     cell = CellPlanner(cfg).cells_for(AttackStage)[0]
     h, cfg_hash = str(cell.attack_params_hash), WatermarkStage(cfg).config_hash(METHOD)
@@ -192,8 +241,14 @@ def test_execute_detect_metrics_refs_for_attacked_cells(acfg: ExperimentConfig) 
 
 
 def test_cells_use_the_catalog_version_of_their_language(acfg: ExperimentConfig) -> None:
-    """T2.1 ha ``catalog_version`` cpp 2: le celle C++ hanno l'hash della versione 2, quelle degli
-    altri linguaggi l'hash di prima (decisione dell'utente del 27 ottobre 2026)."""
+    """Checks that each language uses the catalog version of T2.1 that applies to it.
+
+    T2.1 has ``catalog_version`` 2 for cpp: the C++ cells have the hashes of version 2, those of
+    the other languages the previous hashes (decision of the user of 27 October 2026).
+
+    Args:
+        acfg: Configuration of the attack stage.
+    """
     cfg = rebuild(acfg, attacks=["T2.1"], languages=["python", "cpp"])
     by_lang: dict[str, set[str]] = {}
     for c in CellPlanner(cfg).cells_for(AttackStage):
@@ -204,7 +259,13 @@ def test_cells_use_the_catalog_version_of_their_language(acfg: ExperimentConfig)
 
 
 def test_no_cells_for_unsupported_languages(acfg: ExperimentConfig) -> None:
-    """T4.1 solo Python e JavaScript, T4.2 solo JavaScript: nessuna cella negli altri linguaggi."""
+    """Checks that attacks have no cells in the languages they do not support.
+
+    T4.1 supports only Python and JavaScript, T4.2 only JavaScript.
+
+    Args:
+        acfg: Configuration of the attack stage.
+    """
     cfg = rebuild(acfg, attacks=["T4.1", "T4.2"], languages=["python", "java", "javascript"])
     found = {(c.attack_id, str(c.language)) for c in CellPlanner(cfg).cells_for(AttackStage)}
     assert found == {("T4.1", "python"), ("T4.1", "javascript"), ("T4.2", "javascript")}

@@ -1,6 +1,11 @@
-"""Criterio di accettazione della Milestone 3 sugli artefatti reali della baseline.
+"""Acceptance criterion of Milestone 3 on the real artifacts of the baseline.
 
-Richiede ``prepare_data`` e ``generate_baseline`` (L1, entrambi i modelli, dev e test).
+Requires ``prepare_data`` and ``generate_baseline`` (L1, both models, dev and test).
+
+Attributes:
+    MODELS: Identifiers of the two models.
+    N: Number of samples per problem.
+    CELLS: Cells to check, as ``(model, language, split)``.
 """
 
 from __future__ import annotations
@@ -27,6 +32,14 @@ CELLS = [
 
 @pytest.fixture(scope="module")
 def store(data_cfg: ExperimentConfig) -> ArtifactStore:
+    """Opens the artifact store, skipping the tests if ``prepare_data`` has not run.
+
+    Args:
+        data_cfg: Real configuration.
+
+    Returns:
+        The artifact store of the configuration.
+    """
     store = ArtifactStore(data_cfg.paths.artifacts)
     require(store.manifest_of(problems_ref("L1", Language.PYTHON)), "prepare_data artifacts")
     return store
@@ -36,6 +49,20 @@ def store(data_cfg: ExperimentConfig) -> ArtifactStore:
 def test_baseline_cell(
     store: ArtifactStore, data_cfg: ExperimentConfig, model: str, lang: Language, split: str
 ) -> None:
+    """Checks the baseline samples of one cell and the metadata of their manifest.
+
+    There must be ``N`` samples for each problem, for all and only the problems of the split
+    (I1), with unique ids and empty code when the extraction failed. The manifest must report
+    the extraction rate (M3 criterion), the hash of the system prompt and the neutral
+    generation configuration.
+
+    Args:
+        store: Artifact store.
+        data_cfg: Real configuration.
+        model: Identifier of the model.
+        lang: Language.
+        split: ``"dev"`` or ``"test"``.
+    """
     ref = baseline_ref(model, "L1", lang, split)
     require(store.manifest_of(ref), f"baseline {ref.path} (run generate_baseline)")
     assert store.verify(ref)
@@ -43,7 +70,6 @@ def test_baseline_cell(
     problems = problems[problems["split"] == split]
     df = store.read_table(ref)
 
-    # 6 campioni per problema, per tutti e soli i problemi della parte (I1).
     assert len(df) == len(problems) * N
     assert set(df["problem_key"]) == set(problems["problem_key"])
     for key, indices in df.groupby("problem_key")["sample_index"]:
@@ -56,7 +82,6 @@ def test_baseline_cell(
     manifest = store.read_manifest(ref)
     assert manifest is not None
     extra = manifest.extra
-    # Tasso di estrazione riportato (criterio M3).
     assert 0.0 <= extra["extraction_rate"] <= 1.0
     assert extra["system_prompt_sha256"] == data_cfg.prompt.system_prompt_sha256
     gen = extra["generation"]["generation_config"]

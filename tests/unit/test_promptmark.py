@@ -1,4 +1,10 @@
-"""PromptMark senza GPU: adapter, esempi del prompt usati nel ciclo, limiti del processo figlio."""
+"""PromptMark without GPU: adapter, prompt examples used in the loop, limits of the child process.
+
+Attributes:
+    FREQS: Fake letter frequencies of the identifiers.
+    HE_PROMPT: HumanEval-style prompt with two valid examples and some invalid ones.
+    MBPP_PROMPT: MBPP-style prompt with one valid assertion and one broken.
+"""
 
 from __future__ import annotations
 
@@ -31,11 +37,21 @@ FREQS = LetterFrequencies(
 
 @pytest.fixture(autouse=True)
 def fake_commit_and_freqs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fixes the source commit and the letter frequencies of PromptMark for every test.
+
+    Args:
+        monkeypatch: Pytest fixture used to replace them.
+    """
     monkeypatch.setattr(MethodAdapter, "source_commit", lambda self: "c" * 40)
     monkeypatch.setattr(PromptMarkAdapter, "frequencies", lambda self: FREQS)
 
 
 def test_promptmark_hparams(cfg: ExperimentConfig) -> None:
+    """Checks the PromptMark hyperparameters, their native form, their limits and capabilities.
+
+    Args:
+        cfg: Real configuration.
+    """
     a = PromptMarkAdapter(cfg.methods_catalog["promptmark"], cfg, echo_client())
     hp = a.default_hparams()
     assert hp == {"iter_cap": 5, "z_threshold": 2.12, "green_size": None}
@@ -57,6 +73,12 @@ def test_promptmark_hparams(cfg: ExperimentConfig) -> None:
 
 
 def test_promptmark_embed_columns(cfg: ExperimentConfig, tmp_path: Path) -> None:
+    """Checks that each sample is a separate item and the metrics have the embed columns.
+
+    Args:
+        cfg: Real configuration.
+        tmp_path: Temporary directory of the run.
+    """
     from bench.domain.enums import Language
     from bench.generation.prompt_builder import PromptBuilder
 
@@ -80,8 +102,16 @@ def test_promptmark_embed_columns(cfg: ExperimentConfig, tmp_path: Path) -> None
 def test_correctness_loop_off_on_codenet_without_changing_the_hash(
     cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
-    """D27: su CodeNet la richiesta ha ``correctness_loop`` falso; su L1 resta come prima e
-    l'hash della configurazione è lo stesso sui due livelli."""
+    """Checks that the correctness loop is off on CodeNet, with the same hash (D27).
+
+    On CodeNet the request has ``correctness_loop`` false; on L1 it stays as before. The
+    parameter of the level does not enter the native hyperparameters, so neither the hash; a
+    batch mixing the two levels raises ``ConfigError``.
+
+    Args:
+        cfg: Real configuration.
+        tmp_path: Temporary directory of the runs.
+    """
     from bench.domain.enums import Language
     from bench.generation.prompt_builder import PromptBuilder
 
@@ -97,6 +127,7 @@ def test_correctness_loop_off_on_codenet_without_changing_the_hash(
         a.request_hparams([l1, l2])
 
     def run(problem: Any, folder: str) -> Any:
+        """Embeds one sample of a problem, in a folder of its own."""
         return a.embed_from_prompts(
             [problem],
             a.default_hparams(),
@@ -115,7 +146,6 @@ def test_correctness_loop_off_on_codenet_without_changing_the_hash(
     second = run(l2, "l2")
     assert second.request["hparams"]["correctness_loop"] is False
     assert second.native_hparams["correctness_loop"] is False
-    # Il parametro del livello non entra negli iperparametri nativi, quindi nemmeno nell'hash.
     assert "correctness_loop" not in a.to_native_hparams(a.default_hparams())
 
 
@@ -144,14 +174,14 @@ assert broken(
 
 
 def test_prompt_examples_inside_the_framework_fence() -> None:
-    """Il prompt del framework racchiude il codice in un blocco ``` subito dopo la docstring."""
+    """Checks the examples when the framework puts the code in a ``` block after the docstring."""
     rendered = "Complete the following Python code.\n\n```python\n" + HE_PROMPT + "```"
     assert prompt_examples(rendered) == prompt_examples(HE_PROMPT)
     assert len(prompt_examples(rendered)) == 2
 
 
 def test_prompt_examples_with_trailing_comments() -> None:
-    """Un commento in coda all'esempio non deve rendere l'asserzione non valida (HumanEval/32)."""
+    """Checks that a trailing comment does not make the assertion invalid (HumanEval/32)."""
     text = (
         "    >>> round(find_zero([1, 2]), 2) # f(x) = 1 + 2x\n    -0.5\n    >>> f('#')\n    '#'\n"
     )
@@ -162,6 +192,7 @@ def test_prompt_examples_with_trailing_comments() -> None:
 
 
 def test_prompt_examples() -> None:
+    """Checks the assertions taken from the HumanEval and MBPP prompts."""
     assert prompt_examples(HE_PROMPT) == [
         "assert (has_close_elements([1.0, 2.0, 3.0], 0.5)) == (False)",
         "assert (has_close_elements([1.0, 2.8, 3.0, 4.0, 5.0, 2.0], 0.3)) == (True)",
@@ -173,9 +204,19 @@ def test_prompt_examples() -> None:
 
 
 def _child(return_dict: Any) -> None:
+    """Runs, in a child process, a function under the limits of the PromptMark shim.
+
+    The function records the working directory, the environment, the process limit and whether
+    ``fork`` works.
+
+    Args:
+        return_dict: Shared dictionary; ``tmp`` is the directory of the run, and the results
+            are written into it.
+    """
     from bench_shims.promptmark.__main__ import limited
 
     def original(code: str, imports: Any, tests: Any, out: Any) -> Any:
+        """Records the conditions in which it runs into ``out``."""
         import os
         import resource
 
@@ -195,6 +236,14 @@ def _child(return_dict: Any) -> None:
 
 @pytest.mark.skipif(sys.platform != "linux", reason="setrlimit and /proc are Linux-only")
 def test_limits_in_the_child_process(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Checks the limits of the child process: directory, no GPU, no secrets, no fork.
+
+    The directory of the run is removed at the end.
+
+    Args:
+        tmp_path: Temporary directory of the run.
+        monkeypatch: Pytest fixture used to set a secret in the environment.
+    """
     monkeypatch.setenv("HF_TOKEN", "secret")
     with multiprocessing.Manager() as manager:
         out = manager.dict({"tmp": str(tmp_path)})
@@ -204,10 +253,15 @@ def test_limits_in_the_child_process(tmp_path: Path, monkeypatch: pytest.MonkeyP
         result = dict(out)
     assert result["cwd"].startswith(str(tmp_path)) and result["cuda"] == ""
     assert result["secret"] is None and result["nproc"] == 0 and result["fork"] == "blocked"
-    assert list(tmp_path.iterdir()) == []  # cartella dell'esecuzione rimossa
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_free_identifiers_exclude_names_given_in_the_prompt() -> None:
+    """Checks that the free identifiers leave out the names given in the prompt.
+
+    The identifiers are ``numbers``, ``limit``, ``total`` and ``item``; only ``total`` and
+    ``item`` are free. Broken code gives ``None``.
+    """
     from bench_shims.promptmark.sites import free_identifiers, prompt_block
 
     from bench.data.promptmark_freq import _Navigator
@@ -221,6 +275,5 @@ def test_free_identifiers_exclude_names_given_in_the_prompt() -> None:
         "def add(numbers, limit):\n    total = 0\n    for item in numbers:\n"
         "        total += item\n    return total\n"
     )
-    # Valutati: numbers, limit, total, item; liberi: total, item.
     assert free_identifiers(code, user, _Navigator) == 2
     assert free_identifiers("def broken(:", user, _Navigator) is None

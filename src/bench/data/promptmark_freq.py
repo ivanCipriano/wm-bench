@@ -1,15 +1,21 @@
-"""Liste di frequenza delle iniziali degli identificatori per PromptMark (SPEC §9.4, D8).
+"""Frequency lists of the initials of the identifiers for PromptMark (SPEC §9.4, D8).
 
-PromptMark sceglie la green list fra le iniziali più frequenti degli identificatori di codice umano
-e stima il tasso atteso γ dalle stesse frequenze. Il repository le calcola su HumanEval e MBPP
-(dati di valutazione); qui si usano funzioni **disgiunte** dai negativi: lo split di training di
-CodeSearchNet Python (D8). Solo Python, perché PromptMark si applica solo a Python (audit).
+PromptMark chooses the green list among the most frequent initials of the identifiers of human
+code and estimates the expected rate γ from the same frequencies. The repository computes them on
+HumanEval and MBPP (evaluation data); here functions **disjoint** from the negatives are used:
+the training split of CodeSearchNet Python (D8). Python only, because PromptMark applies only to
+Python (audit).
 
-La procedura replica quella degli autori (``scripts/utils/calculate_gamma_for_code.ipynb``):
-per ogni programma gli identificatori **unici** di tutte le categorie raccolte da ``CodeNavigator``
-(classi, funzioni, variabili pubbliche e non), esclusi builtin e nomi comuni, con la prima lettera
-alfabetica in minuscolo; i conteggi si sommano su tutto il corpus. Il formato del file è quello
-del repository (``letter_freqs``, ``total_identifiers``).
+The procedure replicates that of the authors (``scripts/utils/calculate_gamma_for_code.ipynb``):
+for each program the **unique** identifiers of all the categories collected by ``CodeNavigator``
+(classes, functions, public and non-public variables), excluding builtins and common names, with
+the first alphabetic letter in lower case; the counts are summed over the whole corpus. The file
+format is that of the repository (``letter_freqs``, ``total_identifiers``).
+
+Attributes:
+    COMMON_STD_METHODS: Common names, copied from PromptMark
+        (``shared_utils.COMMON_STD_METHODS``, the same in the notebook).
+    BUILTIN_NAMES: Builtins plus the common names.
 """
 
 from __future__ import annotations
@@ -23,7 +29,6 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-# Copiato da PromptMark (``shared_utils.COMMON_STD_METHODS``, uguale nel notebook).
 COMMON_STD_METHODS = frozenset(
     {
         "self", "re", "cls", "append", "join", "dummy_function", "find", "kwargs",
@@ -40,7 +45,15 @@ BUILTIN_NAMES = frozenset(dir(builtins)) | COMMON_STD_METHODS
 
 
 class LetterFrequencies(BaseModel):
-    """Lista di frequenza (formato del repository più la provenienza)."""
+    """Frequency list (format of the repository plus the provenance).
+
+    Attributes:
+        letter_freqs: Count of each initial.
+        total_identifiers: Total identifiers counted.
+        n_programs: Programs with at least one identifier.
+        n_skipped: Programs skipped (empty or not parsing).
+        source: Description of the corpus.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -52,9 +65,19 @@ class LetterFrequencies(BaseModel):
 
 
 class _Navigator(ast.NodeVisitor):
-    """``CodeNavigator`` di PromptMark (solo la raccolta degli identificatori)."""
+    """``CodeNavigator`` of PromptMark (only the collection of the identifiers).
+
+    Attributes:
+        public_classes: Public classes.
+        non_public_classes: Non-public classes.
+        public_funcs: Public functions, and attributes of ``self``.
+        non_public_funcs: Non-public functions.
+        public_vars: Upper-case assigned names.
+        non_public_vars: Other names, parameters and attributes.
+    """
 
     def __init__(self) -> None:
+        """Initializes the empty sets."""
         self.public_classes: set[str] = set()
         self.non_public_classes: set[str] = set()
         self.public_funcs: set[str] = set()
@@ -63,6 +86,11 @@ class _Navigator(ast.NodeVisitor):
         self.non_public_vars: set[str] = set()
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:  # noqa: N802
+        """Collects a function (dunders excluded) and its parameters.
+
+        Args:
+            node: Function node.
+        """
         name = node.name
         if name.startswith("__") and name.endswith("__"):
             pass
@@ -76,6 +104,11 @@ class _Navigator(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:  # noqa: N802
+        """Collects a class, also as a variable.
+
+        Args:
+            node: Class node.
+        """
         if node.name.startswith("_"):
             self.non_public_classes.add(node.name)
         else:
@@ -84,6 +117,11 @@ class _Navigator(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Assign(self, node: ast.Assign) -> None:  # noqa: N802
+        """Collects the assigned names: upper case as public, the others as non-public.
+
+        Args:
+            node: Assignment node.
+        """
         for target in node.targets:
             if isinstance(target, ast.Name) and target.id not in BUILTIN_NAMES:
                 if target.id.isupper():
@@ -93,6 +131,11 @@ class _Navigator(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Attribute(self, node: ast.Attribute) -> None:  # noqa: N802
+        """Collects an attribute: of ``self`` as a public function, otherwise as a variable.
+
+        Args:
+            node: Attribute node.
+        """
         if isinstance(node.value, ast.Name) and node.value.id == "self":
             if node.attr not in BUILTIN_NAMES and node.attr not in COMMON_STD_METHODS:
                 self.public_funcs.add(node.attr)
@@ -101,13 +144,25 @@ class _Navigator(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Name(self, node: ast.Name) -> None:  # noqa: N802
+        """Collects a name as a non-public variable.
+
+        Args:
+            node: Name node.
+        """
         if node.id not in BUILTIN_NAMES:
             self.non_public_vars.add(node.id)
         self.generic_visit(node)
 
 
 def identifiers(code: str) -> set[str] | None:
-    """Identificatori validi del programma (``None`` se non si analizza)."""
+    """Returns the valid identifiers of a program.
+
+    Args:
+        code: Python code (dedented before parsing).
+
+    Returns:
+        The identifiers without builtins and common names, or ``None`` if it does not parse.
+    """
     try:
         tree = ast.parse(textwrap.dedent(code))
     except (SyntaxError, ValueError):
@@ -126,7 +181,14 @@ def identifiers(code: str) -> set[str] | None:
 
 
 def initial(identifier: str) -> str | None:
-    """Prima lettera alfabetica in minuscolo, come il notebook degli autori."""
+    """Returns the first alphabetic letter in lower case, as the notebook of the authors does.
+
+    Args:
+        identifier: Identifier.
+
+    Returns:
+        The letter, or ``None`` if there is none.
+    """
     for char in identifier:
         if char.isalpha():
             return char.lower()
@@ -134,7 +196,15 @@ def initial(identifier: str) -> str | None:
 
 
 def letter_frequencies(codes: Iterable[Any], source: str) -> LetterFrequencies:
-    """Conteggi delle iniziali sugli identificatori unici di ogni programma del corpus."""
+    """Counts the initials of the unique identifiers of each program of the corpus.
+
+    Args:
+        codes: Programs; non-strings and empty ones are skipped.
+        source: Description of the corpus.
+
+    Returns:
+        The frequency list.
+    """
     counts = dict.fromkeys(string.ascii_lowercase, 0)
     total = programs = skipped = 0
     for code in codes:
