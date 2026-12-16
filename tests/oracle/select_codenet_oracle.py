@@ -1,15 +1,22 @@
-"""Selezione dei 3 problemi CodeNet per l'oracle di MCGMark su codice lungo (bench-core, cluster).
+"""Selection of the 3 CodeNet problems for the MCGMark oracle on long code (bench-core, cluster).
 
     python tests/oracle/select_codenet_oracle.py      # scripts/oracle_method.sh mcgmark select
 
-Criteri (decisione dell'utente del 7 ottobre 2026; cluster_info §8.6):
-- casi di input/output in ``derived/input_output/data/<pid>/``, non in ``no_solutions.txt``;
-- non in un cluster di ``identical_problem_clusters`` (nessun gemello nella selezione della M9);
-- descrizione presente;
-- almeno 5 sottomissioni ``Accepted`` in Python, con mediana di ``code_size`` ≥ 1000 byte: codice
-  abbastanza lungo da arrivare alle 24 posizioni di un ciclo di MCGMark.
-Ordine deterministico ``derive_seed(global_seed, "codenet-oracle-mcgmark", pid)``: i primi 3 che
-soddisfano i criteri. Scrive ``configs/dataset/codenet_excluded.yaml`` (da versionare).
+Criteria (decision of the user of 7 October 2026; cluster_info §8.6):
+- input/output cases in ``derived/input_output/data/<pid>/``, not in ``no_solutions.txt``;
+- not in a cluster of ``identical_problem_clusters`` (no twin in the M9 selection);
+- description present;
+- at least 5 ``Accepted`` Python submissions, with median ``code_size`` ≥ 1000 bytes: code long
+  enough to reach the 24 positions of a MCGMark round.
+Deterministic order ``derive_seed(global_seed, "codenet-oracle-mcgmark", pid)``: the first 3 that
+meet the criteria. It writes ``configs/dataset/codenet_excluded.yaml`` (to be versioned).
+
+Attributes:
+    N_PROBLEMS: Number of problems to select.
+    MIN_ACCEPTED: Minimum number of accepted Python submissions.
+    MIN_MEDIAN_SIZE: Minimum median code size, in bytes.
+    PID: Pattern of a CodeNet problem id.
+    HEADER: Comment header of the generated YAML file.
 """
 
 from __future__ import annotations
@@ -38,6 +45,17 @@ HEADER = """\
 
 
 def main() -> int:
+    """Selects the problems and writes the exclusion file.
+
+    Nothing is done if the file already lists problems. After writing, the file is read back
+    with ``load_excluded`` to check its format.
+
+    Returns:
+        0.
+
+    Raises:
+        SystemExit: If fewer than ``N_PROBLEMS`` problems meet the criteria.
+    """
     cfg = load_experiment(["paths=cluster", "stage=watermark"])
     spec = cfg.datasets["codenet"]
     out = spec.file("excluded")
@@ -82,7 +100,7 @@ def main() -> int:
         raise SystemExit(f"only {len(chosen)} problems satisfy the criteria")
     body = yaml.safe_dump({"excluded": chosen}, sort_keys=False, allow_unicode=True)
     out.write_text(HEADER + body, encoding="utf-8")
-    load_excluded(out)  # verifica del formato
+    load_excluded(out)
     sys.stdout.write(f"wrote {out.relative_to(repo_root())}\n")
     return 0
 

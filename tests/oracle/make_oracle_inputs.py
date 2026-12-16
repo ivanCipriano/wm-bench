@@ -1,19 +1,26 @@
-"""Input fissi dell'oracle di un metodo (SPEC §21.4), da lanciare con bench-core sul cluster.
+"""Fixed inputs of the oracle of a method (SPEC §21.4), to run with bench-core on the cluster.
 
     python tests/oracle/make_oracle_inputs.py sweet
 
-Scrive ``tests/fixtures/oracle/<metodo>/inputs.json``:
-- 5 prompt fissi di HumanEval+ (``humaneval/0`` … ``humaneval/4``; per PromptMark anche i primi 5
-  problemi MBPP+ della parte di sviluppo) con i messaggi chat del
-  ``PromptBuilder`` e il seme di generazione: quello della baseline (Qwen), oppure quello del
-  campione 0 per i metodi con un campione per item (schema ``per_sample``, D9);
-- per i metodi multi-bit, il messaggio atteso del campione 0 (``message``), anche per i codici;
-- codici fissati per la rilevazione (soluzioni canoniche e campione 0 della baseline Qwen),
-  ciascuno con i messaggi del suo problema come contesto (SPEC §9.1);
-- chiave, iperparametri nativi di default e decoding neutro con n = 1.
+It writes ``tests/fixtures/oracle/<method>/inputs.json``:
+- 5 fixed HumanEval+ prompts (``humaneval/0`` … ``humaneval/4``; for PromptMark and ACW also the
+  first 5 MBPP+ problems of the dev split) with the chat messages of the ``PromptBuilder`` and the
+  generation seed: the one of the baseline (Qwen), or the one of sample 0 for the methods with one
+  sample per item (``per_sample`` scheme, D9);
+- for the multi-bit methods, the expected message of sample 0 (``message``), also for the codes;
+- fixed codes for detection (canonical solutions and sample 0 of the Qwen baseline), each with
+  the messages of its problem as context (SPEC §9.1), plus one code without context (negatives
+  without a prompt, D3);
+- key, default native hyperparameters and neutral decoding with n = 1.
 
-Il percorso originale (``<metodo>_original.py``, ambiente del metodo) e lo shim leggono gli
-stessi input.
+The original path (``<method>_original.py``, method environment) and the shim read the same
+inputs.
+
+Attributes:
+    MODEL: Model whose baseline and seeds are used.
+    KEYS: Fixed HumanEval+ problems.
+    EXTRA_MBPP: Number of MBPP+ dev problems added per method: for PromptMark these are problems
+        where the model chooses all the names (decision of the user of 8 October 2026).
 """
 
 from __future__ import annotations
@@ -36,22 +43,32 @@ from bench.store.artifact_store import ArtifactStore
 
 MODEL = "qwen25_coder_7b"
 KEYS = [f"humaneval/{i}" for i in range(5)]
-# PromptMark: anche 5 problemi MBPP+ della parte di sviluppo, dove il modello sceglie tutti i nomi
-# (decisione dell'utente dell'8 ottobre 2026).
 EXTRA_MBPP = {"promptmark": 5, "acw": 5}
 
 
 def main(argv: list[str]) -> int:
+    """Builds the inputs of a method and writes them.
+
+    The worker client of the adapter is a stub: it is needed only for the key and the
+    hyperparameters. For post-hoc methods (ACW) there is no generation: no seed from the embedder
+    and no expected message. The file is written atomically, because the parallel jobs of an
+    oracle split into parts write the same content.
+
+    Args:
+        argv: Command line; ``argv[1]`` is the method.
+
+    Returns:
+        0.
+    """
     method = argv[1]
     cfg = load_experiment(["paths=cluster", "stage=watermark", "levels=[L1]"])
     store = ArtifactStore(cfg.paths.artifacts)
     problems = store.read_table(problems_ref("L1", "python")).set_index("problem_key")
     builder = PromptBuilder.from_config(cfg.prompt)
     adapter = make_adapter(cfg, method)
-    adapter.worker = WorkerClient({}, Path("."), 1)  # serve solo per chiave e iperparametri
+    adapter.worker = WorkerClient({}, Path("."), 1)
     hp = adapter.default_hparams()
     decoding = cfg.decoding["level1"].model_copy(update={"n": 1})
-    # Metodi post-hoc (ACW): nessuna generazione, solo codici fissati e la seconda chiave.
     embedder = adapter if isinstance(adapter, PromptEmbedder) else None
     model = cfg.models_catalog[MODEL]
     prompts, codes = [], []
@@ -99,7 +116,6 @@ def main(argv: list[str]) -> int:
                 "message": message,
             }
         )
-    # Un codice senza contesto (negativi senza prompt, D3).
     codes.append(
         {
             "id": "nocontext:humaneval/0",
@@ -122,7 +138,6 @@ def main(argv: list[str]) -> int:
     }
     out = repo_root() / "tests" / "fixtures" / "oracle" / method / "inputs.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    # Scrittura atomica: i job paralleli dell'oracle diviso in parti scrivono lo stesso contenuto.
     tmp = out.with_name(f"{out.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     os.replace(tmp, out)

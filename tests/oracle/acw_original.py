@@ -1,19 +1,22 @@
-"""Percorso diretto di ACW per l'oracle (SPEC §21.4). Ambiente ``acw`` (Python 3.10, solo CPU).
+"""Direct path of ACW for the oracle (SPEC §21.4). Environment ``acw`` (Python 3.10, CPU only).
 
-    PYTHONPATH=build/patched/acw/source <python di acw> tests/oracle/acw_original.py \\
+    PYTHONPATH=build/patched/acw/source <acw python> tests/oracle/acw_original.py \\
         --inputs tests/fixtures/oracle/acw/inputs.json --out tests/fixtures/oracle/acw/original.json
 
-Usa ``refactor.py`` senza lo shim, come ``WatermarkExperimentRunner.run_single_folder``:
-1. **inserimento**: ``WatermarkInjector(num_transforms, seed=chiave, random_rules=True).apply``
-   sulla cartella dei codici della baseline (un file per codice);
-2. **rilevazione nativa**: riapplicazione congiunta a una copia e confronto per hash (codice
-   marcato e soluzioni canoniche, cioè codice umano);
-3. **riapplicazione per regola** (punteggio del framework, audit §3) sugli stessi codici;
-4. **ordine e chiave** (richiesta dell'utente): stesse regole con il seme della seconda chiave;
-   con tutte le 43 regole cambia solo l'ordine delle regole proprie (Sourcery le applica in una
-   chiamata);
-5. **prova di Sourcery**: chiamate consecutive cronometrate, con codice di uscita e messaggi (il
-   codice del metodo li scarta), per cercare limiti di frequenza o di volume.
+It uses ``refactor.py`` without the shim, like ``WatermarkExperimentRunner.run_single_folder``:
+1. **embedding**: ``WatermarkInjector(num_transforms, seed=key, random_rules=True).apply`` on the
+   folder of the baseline codes (one file per code);
+2. **native detection**: joint re-application to a copy and comparison by hash (watermarked code
+   and canonical solutions, that is human code);
+3. **per-rule re-application** (score of the framework, audit §3) on the same codes;
+4. **order and key** (request of the user): same rules with the seed of the second key; with all
+   43 rules only the order of the own rules changes (Sourcery applies them in one call);
+5. **Sourcery probe**: consecutive timed calls, with exit code and messages (the code of the
+   method discards them), to look for rate or volume limits.
+
+Attributes:
+    SOURCERY: Numbers of the rules applied through Sourcery (1–35).
+    PROBE_CALLS: Number of calls of the Sourcery probe.
 """
 
 from __future__ import annotations
@@ -36,6 +39,14 @@ PROBE_CALLS = 30
 
 
 def file_hash(path: str) -> str:
+    """Computes the SHA-256 of a file.
+
+    Args:
+        path: File to hash.
+
+    Returns:
+        The hexadecimal digest.
+    """
     h = hashlib.sha256()
     with open(path, "rb") as handle:
         for chunk in iter(lambda: handle.read(8192), b""):
@@ -44,6 +55,14 @@ def file_hash(path: str) -> str:
 
 
 def main() -> int:  # noqa: PLR0915 - script lineare dell'oracle
+    """Runs the five steps of the module docstring and writes the JSON output.
+
+    The work happens in a new temporary folder; every set of codes is written there as one file
+    per code. The Sourcery probe makes ``PROBE_CALLS`` calls on a folder of 10 files.
+
+    Returns:
+        0.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument("--inputs", required=True)
     parser.add_argument("--out", required=True)
@@ -58,6 +77,7 @@ def main() -> int:  # noqa: PLR0915 - script lineare dell'oracle
         import refactor
 
     def injector(seed: int) -> Any:
+        """Builds the ``WatermarkInjector`` of the method with a seed."""
         return refactor.WatermarkInjector(
             num_transforms=int(hp["num_transforms"]), seed=seed, random_rules=True, batch=5
         )
@@ -65,6 +85,7 @@ def main() -> int:  # noqa: PLR0915 - script lineare dell'oracle
     timings: List[float] = []
 
     def apply(inj: Any, folder: str, rules: List[int]) -> None:
+        """Applies rules to a folder, timing the calls that include Sourcery rules."""
         start = time.perf_counter()
         with contextlib.redirect_stdout(io.StringIO()):
             inj.apply_specific_rules(folder, rules)
@@ -72,6 +93,7 @@ def main() -> int:  # noqa: PLR0915 - script lineare dell'oracle
             timings.append(time.perf_counter() - start)
 
     def write(codes: List[str]) -> str:
+        """Writes codes into a new folder, one numbered file each, and returns the folder."""
         folder = tempfile.mkdtemp(prefix="codes_", dir=work)
         for i, code in enumerate(codes):
             with open(os.path.join(folder, f"{i:05d}.py"), "w", encoding="utf-8", newline="") as h:
@@ -79,6 +101,7 @@ def main() -> int:  # noqa: PLR0915 - script lineare dell'oracle
         return folder
 
     def read(folder: str, n: int) -> List[str]:
+        """Reads back the first ``n`` numbered files of a folder."""
         out = []
         for i in range(n):
             with open(os.path.join(folder, f"{i:05d}.py"), encoding="utf-8", newline="") as h:
@@ -86,12 +109,14 @@ def main() -> int:  # noqa: PLR0915 - script lineare dell'oracle
         return out
 
     def copy(folder: str) -> str:
+        """Copies a folder to a new temporary folder and returns the copy."""
         target = tempfile.mkdtemp(prefix="copy_", dir=work)
         shutil.rmtree(target)
         shutil.copytree(folder, target)
         return target
 
     def changed(a: str, b: str, n: int) -> List[bool]:
+        """Tells, file by file, whether two folders differ (by SHA-256)."""
         return [
             file_hash(os.path.join(a, f"{i:05d}.py")) != file_hash(os.path.join(b, f"{i:05d}.py"))
             for i in range(n)
@@ -102,15 +127,14 @@ def main() -> int:  # noqa: PLR0915 - script lineare dell'oracle
     baseline = [c for c in data["codes"] if c["id"].startswith("baseline:")]
     human = [c for c in data["codes"] if c["id"].startswith("canonical:")]
 
-    # 1. inserimento (come apply del metodo)
     base_dir = write([c["code"] for c in baseline])
     marked_dir = copy(base_dir)
     apply(inj, marked_dir, rules)
     marked = read(marked_dir, len(baseline))
     embed_changed = changed(base_dir, marked_dir, len(baseline))
 
-    # 2-3. rilevazione nativa e per regola
     def detect(codes: List[str]) -> List[Dict[str, Any]]:
+        """Native (joint) and per-rule detection: whether each code stays unchanged."""
         folder = write(codes)
         joint = copy(folder)
         apply(inj, joint, rules)
@@ -138,14 +162,12 @@ def main() -> int:  # noqa: PLR0915 - script lineare dell'oracle
         for item_id, code, res in zip(ids, codes, detect(codes)):
             detections.append({"id": item_id, "kind": kind, "code": code, **res})
 
-    # 4. ordine e chiave
     inj2 = injector(int(data["key_k2"]))
     rules2 = list(inj2.selected_rules)
     other_dir = copy(base_dir)
     apply(inj2, other_dir, rules2)
     other = read(other_dir, len(baseline))
 
-    # 5. prova di Sourcery: chiamate consecutive su una cartella di 10 file
     probe_dir = write([c["code"] for c in (baseline + human)][:10])
     config = os.path.join(work, "probe.yaml")
     with open(config, "w", encoding="utf-8") as h:

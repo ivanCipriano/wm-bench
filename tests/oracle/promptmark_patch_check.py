@@ -1,15 +1,15 @@
-"""Controlli di PromptMark senza GPU per l'oracle (ambiente ``promptmark``).
+"""Checks of PromptMark without GPU for the oracle (``promptmark`` environment).
 
-    <python di promptmark> tests/oracle/promptmark_patch_check.py \\
+    <promptmark python> tests/oracle/promptmark_patch_check.py \\
         --original third_party/PromptMark/src --patched build/patched/promptmark/src \\
         --inputs tests/fixtures/oracle/promptmark/inputs.json --out .../patch_check.json
 
-1. Patch 0002 con i valori di default: ``build_green_set`` (100 chiavi), ``get_red_green_sets``
-   con la lista del framework e ``detect_watermark`` (soglia 2,12) danno risultati identici al
-   codice originale (sola patch 0000) sui codici fissi dell'oracle.
-2. Identificatori della procedura degli autori (``CodeNavigator`` di PromptMark, tutte le categorie,
-   esclusi builtin e nomi comuni) sui codici fissi: il test li confronta con la reimplementazione di
-   ``bench.data.promptmark_freq`` usata per la lista di frequenza.
+1. Patch 0002 with the default values: ``build_green_set`` (100 keys), ``get_red_green_sets``
+   with the list of the framework and ``detect_watermark`` (threshold 2.12) give results identical
+   to the original code (patch 0000 only) on the fixed codes of the oracle.
+2. Identifiers of the authors' procedure (``CodeNavigator`` of PromptMark, all categories,
+   excluding builtins and common names) on the fixed codes: the test compares them with the
+   reimplementation in ``bench.data.promptmark_freq`` used for the frequency list.
 """
 
 from __future__ import annotations
@@ -29,6 +29,15 @@ from typing import Any, Dict
 
 
 def load(name: str, path: str) -> types.ModuleType:
+    """Imports a module from a file under a given name, discarding what it prints.
+
+    Args:
+        name: Name of the module in ``sys.modules``.
+        path: File of the module.
+
+    Returns:
+        The module.
+    """
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -39,6 +48,14 @@ def load(name: str, path: str) -> types.ModuleType:
 
 
 def main() -> int:
+    """Runs the two checks of the module docstring and writes the JSON output.
+
+    The patched folder is put on ``sys.path`` so that both copies import ``llm_providers`` from
+    there (not used by these checks). The frequency lists are written in a new temporary folder.
+
+    Returns:
+        0.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument("--original", required=True)
     parser.add_argument("--patched", required=True)
@@ -49,7 +66,7 @@ def main() -> int:
         data = json.load(handle)
     hp = data["native_hparams"]
 
-    sys.path.insert(0, ns.patched)  # llm_providers per entrambe le copie (non usato qui)
+    sys.path.insert(0, ns.patched)
     original = load("pm_original", os.path.join(ns.original, "shared_utils.py"))
     patched = load("pm_patched", os.path.join(ns.patched, "shared_utils.py"))
 
@@ -107,7 +124,16 @@ def main() -> int:
 
 
 def _authors_identifiers(su: types.ModuleType, code: str) -> Any:
-    """``extract_identifier_starting_letters`` del notebook degli autori (identificatori validi)."""
+    """Applies ``extract_identifier_starting_letters`` of the authors' notebook (valid identifiers).
+
+    Args:
+        su: Module ``shared_utils`` of PromptMark.
+        code: Code to analyse.
+
+    Returns:
+        The sorted identifiers of all categories, without common methods and builtin names; or
+        ``None`` if the code cannot be parsed.
+    """
     try:
         tree = ast.parse(textwrap.dedent(code))
     except SyntaxError:

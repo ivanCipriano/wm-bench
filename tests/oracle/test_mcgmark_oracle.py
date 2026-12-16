@@ -1,30 +1,38 @@
-"""Oracle di MCGMark (SPEC §21.4; audit ``docs/audit/mcgmark.md``). Cluster, nodo NVIDIA.
+"""Oracle of MCGMark (SPEC §21.4; audit ``docs/audit/mcgmark.md``). Cluster, NVIDIA node.
 
-Prerequisiti (``scripts/oracle_method.sh mcgmark``, anche in parti parallele):
-1. ``make_oracle_inputs.py mcgmark`` → ``inputs.json`` (5 HumanEval, L1) e
-   ``make_mcgmark_long_inputs.py`` → ``inputs_long.json`` (3 CodeNet esclusi dalla M9 e 6 classi
-   ClassEval, ``max_new_tokens`` 1024; solo verifica, nessuna metrica);
-2. ``mcgmark_original.py``: su L1 codice originale (sola 0000, γ dinamico) → ``original.json`` e
-   codice del framework (0000-0003) → ``patched.json``; sul codice lungo 0000-0002 →
-   ``nospeed_long.json`` e 0000-0003 → ``patched_long.json``.
+Prerequisites (``scripts/oracle_method.sh mcgmark``, also in parallel parts):
+1. ``make_oracle_inputs.py mcgmark`` → ``inputs.json`` (5 HumanEval, L1) and
+   ``make_mcgmark_long_inputs.py`` → ``inputs_long.json`` (3 CodeNet problems excluded from M9 and
+   6 ClassEval classes, ``max_new_tokens`` 1024; check only, no metric);
+2. ``mcgmark_original.py``: on L1 original code (0000 only, dynamic γ) → ``original.json`` and
+   framework code (0000-0003) → ``patched.json``; on the long code 0000-0002 →
+   ``nospeed_long.json`` and 0000-0003 → ``patched_long.json``.
 
-Verifiche:
-- lo shim riproduce il percorso diretto con le patch: stesso testo, stesse posizioni e bit
-  inseriti; decoding effettivo neutro;
-- isolamento (decisione dell'utente): il campione generato da solo o dopo altri è identico,
-  quindi lo stato globale di modulo viene azzerato davvero;
-- rilevazione: stessi bit e stessi messaggi del percorso diretto; l'estrazione dal codice
-  estratto con D4 ritrova le posizioni e i bit registrati dal processor in generazione (primo
-  ciclo), con il tasso di inserimento riuscito;
-- generazione con il prefill della fence (D20) e baseline gemella senza processor;
-- catena completa su codice lungo: siti per campione, ciclo di 24 completo, bit recuperati dal
-  codice D4; messaggio noto recuperato per intero su almeno un campione; errori per bit di
-  correzione (audit §5.3);
-- patch 0003: testo identico carattere per carattere a 0000-0002 con lo stesso seme, speed-up;
-- patch 0001 (D18): con lo stesso testo forzato e gli stessi logit, i logit restituiti sono
-  identici sui passi con γ = 0,5 nel codice originale; le differenze stanno solo sui passi con
-  γ = 0,25 e sui passi di correzione che ne dipendono (bit di correzione del ciclo). Il test
-  stampa anche la quota di passi con γ = 0,25 e i bit recuperati con originale e patch.
+Checks:
+- the shim reproduces the direct path with the patches: same text, same embedded positions and
+  bits; neutral effective decoding;
+- isolation (decision of the user): the sample generated alone or after others is identical, so
+  the module-level global state is really reset;
+- detection: same bits and messages as the direct path; the extraction from the code extracted
+  with D4 finds the positions and bits recorded by the processor during generation (first
+  round), with the rate of successful embedding;
+- generation with the prefill of the fence (D20) and twin baseline without processor;
+- full chain on long code: sites per sample, complete round of 24, bits recovered from the D4
+  code; known message fully recovered on at least one sample; errors per correction bit (audit
+  §5.3);
+- patch 0003: text identical character by character to 0000-0002 with the same seed, speed-up;
+- patch 0001 (D18): with the same forced text and the same logits, the returned logits are
+  identical on the steps with γ = 0.5 in the original code; the differences are only on the
+  steps with γ = 0.25 and on the correction steps that depend on them (correction bits of the
+  round). The test also prints the share of steps with γ = 0.25 and the bits recovered with the
+  original and the patch.
+
+Attributes:
+    METHOD: Method under test.
+    FIXTURES: Folder of the oracle files of the method.
+    ROUND: Positions per round (12 of information and 12 of correction).
+    INFO: Information positions per round, which is also the length of the message.
+    FILES: Names of the required oracle files.
 """
 
 from __future__ import annotations
@@ -50,6 +58,13 @@ ROUND, INFO = 24, 12
 
 
 def _require(path: Path) -> None:
+    """Skips the test if a required file is missing, or fails it when data are required.
+
+    The test fails instead of being skipped when ``WMB_REQUIRE_DATA=1``.
+
+    Args:
+        path: Required file.
+    """
     if path.is_file():
         return
     message = f"{path} not found: run scripts/oracle_method.sh {METHOD}"
@@ -59,6 +74,15 @@ def _require(path: Path) -> None:
 
 
 def _matches(a: str, b: str) -> int:
+    """Counts the positions where two bit strings are equal.
+
+    Args:
+        a: First string.
+        b: Second string.
+
+    Returns:
+        The number of equal positions (up to the shorter length).
+    """
     return sum(1 for x, y in zip(a, b, strict=False) if x == y)
 
 
@@ -67,6 +91,11 @@ FILES = ("inputs", "original", "patched", "inputs_long", "nospeed_long", "patche
 
 @pytest.fixture(scope="module")
 def data() -> dict[str, Any]:
+    """Loads the oracle files.
+
+    Returns:
+        The JSON files, by name.
+    """
     for name in FILES:
         _require(FIXTURES / f"{name}.json")
     return {
@@ -76,12 +105,25 @@ def data() -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def cfg() -> ExperimentConfig:
+    """Loads the experiment configuration of the cluster for the watermark stage.
+
+    Returns:
+        The configuration.
+    """
     return load_experiment(["paths=cluster", "stage=watermark"])
 
 
 @pytest.fixture(scope="module")
 def adapter(cfg: ExperimentConfig) -> MethodAdapter:
-    _require(cfg.envs[METHOD].python)  # interprete dell'ambiente del metodo (solo sul cluster)
+    """Builds the adapter of the method; skips without the method environment (cluster only).
+
+    Args:
+        cfg: Experiment configuration.
+
+    Returns:
+        The adapter.
+    """
+    _require(cfg.envs[METHOD].python)
     return make_adapter(cfg, METHOD)
 
 
@@ -92,6 +134,18 @@ def _embed(
     prompts: list[dict[str, Any]],
     run_dir: Path,
 ) -> Any:
+    """Runs the shim on some prompts, one sample each, and checks the request.
+
+    Args:
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+        inputs: Oracle inputs.
+        prompts: Prompts to generate.
+        run_dir: Working folder of the worker.
+
+    Returns:
+        The results by problem key, and the worker run.
+    """
     from bench_contracts import WorkerItem
 
     model = cfg.models_catalog[inputs["model_id"]]
@@ -120,6 +174,17 @@ def _embed(
 def test_generation_matches_the_direct_path(
     data: dict[str, Any], adapter: MethodAdapter, cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
+    """Checks that the shim generates as the patched direct path does.
+
+    Same text, embedded bits and tokens, status from the number of embedded positions, and
+    neutral effective decoding.
+
+    Args:
+        data: Oracle files.
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+        tmp_path: Temporary folder of the test.
+    """
     inputs, patched = data["inputs"], data["patched"]
     by_key, run = _embed(adapter, cfg, inputs, inputs["prompts"], tmp_path / "embed")
     print("\nproblem         status   embedded  generated")
@@ -146,7 +211,16 @@ def test_generation_matches_the_direct_path(
 def test_samples_are_isolated(
     data: dict[str, Any], adapter: MethodAdapter, cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
-    """Il campione generato da solo, o dopo altri in ordine inverso, è identico (stato azzerato)."""
+    """Checks that a sample generated alone, or after others in reverse order, is identical.
+
+    This shows that the global state is reset.
+
+    Args:
+        data: Oracle files.
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+        tmp_path: Temporary folder of the test.
+    """
     inputs, patched = data["inputs"], data["patched"]
     expected = {g["problem_key"]: g["new_text"] for g in patched["generations"]}
     reversed_run, _ = _embed(
@@ -162,6 +236,17 @@ def test_samples_are_isolated(
 def test_detection_matches_the_direct_path(
     data: dict[str, Any], adapter: MethodAdapter, cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
+    """Checks that the shim extracts the same bits and messages as the direct path.
+
+    Without a complete round the result must be ``FAILED``; otherwise the score is the number of
+    bits of the first round equal to the message.
+
+    Args:
+        data: Oracle files.
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+        tmp_path: Temporary folder of the test.
+    """
     assert isinstance(adapter, Detector)
     inputs, patched = data["inputs"], data["patched"]
     model = cfg.models_catalog[inputs["model_id"]]
@@ -205,7 +290,14 @@ def test_detection_matches_the_direct_path(
 def test_twin_baseline_differs_only_by_the_watermark(
     data: dict[str, Any], adapter: MethodAdapter, cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
-    """Baseline gemella (D20): stessa pipeline senza processor; parte con il prefill."""
+    """Checks the twin baseline (D20): same pipeline without processor, starting with the prefill.
+
+    Args:
+        data: Oracle files.
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+        tmp_path: Temporary folder of the test.
+    """
     import dataclasses
 
     from bench_contracts import WorkerItem
@@ -243,7 +335,18 @@ def _replay(
     cfg: ExperimentConfig,
     run_dir: Path,
 ) -> list[Any]:
-    """Rilevazione dello shim sul codice estratto con la regola D4, come nella pipeline."""
+    """Runs the shim detection on the code extracted with rule D4, as in the pipeline.
+
+    Args:
+        inputs: Oracle inputs.
+        generations: Generations of the direct path.
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+        run_dir: Working folder of the worker.
+
+    Returns:
+        The detection results, one per generation.
+    """
     from bench.domain.models import Problem
     from bench.generation.code_extractor import FencedCodeExtractor
 
@@ -269,6 +372,15 @@ def _replay(
 
 
 def _prefix(a: list[str], b: list[str]) -> int:
+    """Returns the length of the common prefix of two token lists.
+
+    Args:
+        a: First list.
+        b: Second list.
+
+    Returns:
+        The number of equal leading elements.
+    """
     n = 0
     for x, y in zip(a, b, strict=False):
         if x != y:
@@ -278,7 +390,15 @@ def _prefix(a: list[str], b: list[str]) -> int:
 
 
 def _chain_report(generations: list[dict[str, Any]], results: list[Any]) -> list[dict[str, Any]]:
-    """Per campione: siti, ciclo completo, allineamento della rilevazione e bit recuperati."""
+    """Prints, per sample, sites, complete round, alignment of the detection and recovered bits.
+
+    Args:
+        generations: Generations of the direct path.
+        results: Detection results on the D4 code.
+
+    Returns:
+        One row per sample.
+    """
     rows = []
     print(
         "\nproblem                 sites  round  replayed  aligned  bits (generation)  "
@@ -317,10 +437,17 @@ def _chain_report(generations: list[dict[str, Any]], results: list[Any]) -> list
 def test_l1_extraction_from_code_matches_the_embedding(
     data: dict[str, Any], adapter: MethodAdapter, cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
-    """L1 (HumanEval): la rilevazione sul codice D4 ritrova le posizioni della generazione.
+    """Checks on L1 (HumanEval) that detection on the D4 code finds the generation positions.
 
-    Su L1 nessun campione arriva a un ciclo completo (decisione dell'utente: PARTIAL e rilevazione
-    FAILED per costruzione); si verifica l'allineamento sui siti presenti.
+    On L1 no sample reaches a complete round (decision of the user: PARTIAL and detection FAILED
+    by construction); the alignment is checked on the sites present, with at most one difference
+    due to re-tokenization.
+
+    Args:
+        data: Oracle files.
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+        tmp_path: Temporary folder of the test.
     """
     generations = data["patched"]["generations"]
     results = _replay(data["inputs"], generations, adapter, cfg, tmp_path / "detect")
@@ -330,17 +457,25 @@ def test_l1_extraction_from_code_matches_the_embedding(
         for g, r in zip(generations, results, strict=True)
     )
     print(f"fully aligned samples: {aligned}/{len(rows)}")
-    assert aligned >= len(rows) - 1  # al più una differenza di ritokenizzazione
+    assert aligned >= len(rows) - 1
     assert all(r["status"] == "FAILED" for r in rows if not r["round"])
 
 
 def test_long_code_chain_recovers_the_message(
     data: dict[str, Any], adapter: MethodAdapter, cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
-    """Codice lungo (3 CodeNet + 6 ClassEval): inserimento → D4 → rilevazione → messaggio.
+    """Checks the chain embedding → D4 → detection → message on long code.
 
-    Verifica dell'integrazione prima della M9 (decisione dell'utente del 7 ottobre 2026); i
-    campioni non entrano in nessuna metrica.
+    Long code: 3 CodeNet problems and 6 ClassEval classes. Check of the integration before M9
+    (decision of the user of 7 October 2026); the samples do not enter any metric. When a sample
+    has a complete, aligned round, detection from the code must read the same bits as
+    generation.
+
+    Args:
+        data: Oracle files.
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+        tmp_path: Temporary folder of the test.
     """
     long = data["patched_long"]
     results = _replay(data["inputs_long"], long["generations"], adapter, cfg, tmp_path / "long")
@@ -348,7 +483,6 @@ def test_long_code_chain_recovers_the_message(
     _print_error_breakdown(long["generations"])
     for row in rows:
         if row["round"] and row["aligned_round"]:
-            # La rilevazione dal codice legge gli stessi bit della generazione.
             assert row["bits_code"] == row["bits_gen"], row["key"]
     assert any(r["round"] for r in rows), "no long sample reaches a complete round"
     best = max((r["bits_code"] or 0) for r in rows)
@@ -358,7 +492,14 @@ def test_long_code_chain_recovers_the_message(
 def test_long_human_code_scores(
     data: dict[str, Any], adapter: MethodAdapter, cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
-    """Soluzioni canoniche di ClassEval (non marcate): siti e punteggio, solo diagnostica."""
+    """Prints sites and score of the ClassEval canonical solutions (not watermarked); diagnostics.
+
+    Args:
+        data: Oracle files.
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+        tmp_path: Temporary folder of the test.
+    """
     assert isinstance(adapter, Detector)
     inputs = data["inputs_long"]
     results = adapter.detect_codes(
@@ -380,7 +521,11 @@ def test_long_human_code_scores(
 
 
 def test_patch_0003_keeps_the_text_identical_and_is_faster(data: dict[str, Any]) -> None:
-    """Patch 0003: stesso seme → stesso testo carattere per carattere; speed-up misurato."""
+    """Checks that patch 0003 keeps the text identical with the same seed, and prints the speed-up.
+
+    Args:
+        data: Oracle files.
+    """
     before, after = data["nospeed_long"], data["patched_long"]
     assert before["variant"] == "nospeed" and after["variant"] == "patched"
     total_before = total_after = 0.0
@@ -400,7 +545,14 @@ def test_patch_0003_keeps_the_text_identical_and_is_faster(data: dict[str, Any])
 
 
 def test_l1_messages_report(data: dict[str, Any]) -> None:
-    """L1: siti per campione e bit del primo ciclo con originale e patch (nessun ciclo su L1)."""
+    """Prints, on L1, the sites per sample and the first-round bits with the original and the patch.
+
+    There is no complete round on L1. When γ = 0.25 never appears, the text of the original code
+    and of the framework code must be identical (D18, 0003).
+
+    Args:
+        data: Oracle files.
+    """
     print("\nproblem         message       sites  original  patched")
     for variant in ("original", "patched"):
         assert data[variant]["variant"] == variant
@@ -415,18 +567,20 @@ def test_l1_messages_report(data: dict[str, Any]) -> None:
             f"{orig['problem_key']:15s} {orig['message']}  {sites:5d}  {cells[0]:>8s}  "
             f"{cells[1]:>7s}"
         )
-        # Testo identico fra codice originale e del framework se γ = 0,25 non compare (D18, 0003).
         if all(s["gamma"] == 0.5 for s in orig["steps"]):
             assert orig["new_text"] == patc["new_text"], orig["problem_key"]
 
 
 def _print_error_breakdown(generations: list[dict[str, Any]]) -> None:
-    """Diagnostica (audit §5): errori del primo ciclo per bit del messaggio e bit di correzione.
+    """Prints the first-round errors by message bit and correction bit (audit §5), as diagnostics.
 
-    Bit del messaggio: quello atteso (il registro ``First_watermark_token`` annota l'ultima
-    posizione d'informazione con il bit di correzione, audit §5.3). Bit di correzione: posizioni
-    12-23 del registro (``robust_list``: 1 se il bit è 1 e il token più probabile era fuori dalla
+    Message bit: the expected one (the ``First_watermark_token`` register records the last
+    information position with the correction bit, audit §5.3). Correction bit: positions 12-23 of
+    the register (``robust_list``: 1 if the bit is 1 and the most likely token was outside the
     green list).
+
+    Args:
+        generations: Generations of the direct path.
     """
     counts: dict[tuple[str, str], list[int]] = {}
     for gen in generations:
@@ -445,9 +599,20 @@ def _print_error_breakdown(generations: list[dict[str, Any]]) -> None:
 
 
 def _allowed_differences(steps: list[dict[str, Any]]) -> set[int]:
-    """Passi in cui la patch 0001 può cambiare i logit: γ = 0,25, o correzione dipendente."""
+    """Returns the steps where patch 0001 may change the logits.
+
+    These are the steps with γ = 0.25 and the correction steps whose information partner was
+    marked at a step with γ = 0.25. ``last_marking`` maps each position to the last step that
+    marked it.
+
+    Args:
+        steps: Trace of the steps of the original code.
+
+    Returns:
+        The indices of the allowed steps.
+    """
     allowed: set[int] = set()
-    last_marking: dict[int, int] = {}  # posizione → ultimo passo che l'ha marcata
+    last_marking: dict[int, int] = {}
     for i, step in enumerate(steps):
         if step["gamma"] != 0.5:
             allowed.add(i)
@@ -462,6 +627,15 @@ def _allowed_differences(steps: list[dict[str, Any]]) -> set[int]:
 
 
 def test_fixed_gamma_patch_changes_only_the_dynamic_gamma_steps(data: dict[str, Any]) -> None:
+    """Checks that patch 0001 (D18) changes the logits only on the allowed steps.
+
+    With the forced text, the marking depends only on the forced tokens, not on γ, so the two
+    variants mark the same positions. It also prints the share of γ = 0.25 in the generation of
+    the original code (D18).
+
+    Args:
+        data: Oracle files.
+    """
     total_steps = total_low = marking_steps = marking_low = 0
     print("\nproblem         steps  gamma=0.25  differing  allowed")
     pairs = zip(data["original"]["generations"], data["patched"]["generations"], strict=True)
@@ -469,7 +643,6 @@ def test_fixed_gamma_patch_changes_only_the_dynamic_gamma_steps(data: dict[str, 
         a, b = orig["forced_steps"], patc["forced_steps"]
         assert len(a) == len(b) and len(a) > 0, orig["problem_key"]
         assert all(s["gamma"] == 0.5 for s in b)
-        # La marcatura dipende solo dai token forzati, non da γ.
         assert [(s["tele_before"], s["tele_after"]) for s in a] == [
             (s["tele_before"], s["tele_after"]) for s in b
         ]
@@ -482,7 +655,6 @@ def test_fixed_gamma_patch_changes_only_the_dynamic_gamma_steps(data: dict[str, 
             f"{orig['problem_key']:15s} {len(a):5d} {sum(s['gamma'] != 0.5 for s in a):11d} "
             f"{len(differing):10d} {len(allowed):8d}"
         )
-        # Quota di γ = 0,25 nella generazione del codice originale (D18).
         gen = orig["steps"]
         total_steps += len(gen)
         total_low += sum(s["gamma"] != 0.5 for s in gen)

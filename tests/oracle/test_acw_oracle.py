@@ -1,17 +1,20 @@
-"""Oracle di ACW (SPEC §21.4; audit ``docs/audit/acw.md``). Cluster, nodo ``defq`` (solo CPU).
+"""Oracle of ACW (SPEC §21.4; audit ``docs/audit/acw.md``). Cluster, ``defq`` node (CPU only).
 
-Prerequisiti (``scripts/oracle_method.sh acw``, con ``SOURCERY_TOKEN`` nell'ambiente):
-1. ``make_oracle_inputs.py acw`` → ``inputs.json`` (codici di 5 HumanEval e 5 MBPP+: baseline
-   e soluzioni canoniche; chiavi k1 e k2);
-2. ``acw_original.py`` (ambiente ``acw``) → ``original.json``.
+Prerequisites (``scripts/oracle_method.sh acw``, with ``SOURCERY_TOKEN`` in the environment):
+1. ``make_oracle_inputs.py acw`` → ``inputs.json`` (codes of 5 HumanEval and 5 MBPP+ problems:
+   baseline and canonical solutions; keys k1 and k2);
+2. ``acw_original.py`` (``acw`` environment) → ``original.json``.
 
-Verifiche:
-- inserimento: lo shim (a lotti) produce lo stesso codice del percorso diretto, con gli stessi
-  esiti;
-- rilevazione: stesso esito per regola e congiunto del percorso diretto, sul codice marcato,
-  sulla baseline e sul codice umano; punteggio = frazione delle regole invariate;
-- ordine e chiave con tutte le regole, prova dei limiti di Sourcery, chiamate a Sourcery per
-  campione.
+Checks:
+- embedding: the shim (in batches) produces the same code as the direct path, with the same
+  outcomes;
+- detection: same per-rule and joint outcome as the direct path, on the watermarked code, on the
+  baseline and on the human code; score = fraction of unchanged rules;
+- order and key with all the rules, probe of the Sourcery limits, Sourcery calls per sample.
+
+Attributes:
+    METHOD: Method under test.
+    FIXTURES: Folder of the oracle files of the method.
 """
 
 from __future__ import annotations
@@ -37,6 +40,13 @@ FIXTURES = REPO_ROOT / "tests" / "fixtures" / "oracle" / METHOD
 
 
 def _require(path: Path) -> None:
+    """Skips the test if a required file is missing, or fails it when data are required.
+
+    The test fails instead of being skipped when ``WMB_REQUIRE_DATA=1``.
+
+    Args:
+        path: Required file.
+    """
     if path.is_file():
         return
     message = f"{path} not found: run scripts/oracle_method.sh {METHOD}"
@@ -47,6 +57,11 @@ def _require(path: Path) -> None:
 
 @pytest.fixture(scope="module")
 def data() -> dict[str, Any]:
+    """Loads the inputs and the output of the direct path.
+
+    Returns:
+        The two JSON files, under ``inputs`` and ``original``.
+    """
     for name in ("inputs", "original"):
         _require(FIXTURES / f"{name}.json")
     return {
@@ -57,18 +72,43 @@ def data() -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def cfg() -> ExperimentConfig:
+    """Loads the experiment configuration of the cluster for the watermark stage.
+
+    Returns:
+        The configuration.
+    """
     return load_experiment(["paths=cluster", "stage=watermark"])
 
 
 @pytest.fixture(scope="module")
 def adapter(cfg: ExperimentConfig) -> MethodAdapter:
-    _require(cfg.envs[METHOD].python)  # interprete dell'ambiente del metodo (solo sul cluster)
+    """Builds the adapter of the method; skips without the method environment (cluster only).
+
+    Args:
+        cfg: Experiment configuration.
+
+    Returns:
+        The adapter.
+    """
+    _require(cfg.envs[METHOD].python)
     return make_adapter(cfg, METHOD)
 
 
 def test_embedding_matches_the_direct_path(
     data: dict[str, Any], adapter: MethodAdapter, cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
+    """Checks that the shim watermarks the codes as the direct path does.
+
+    A code changed by the direct path must be ``OK`` with the same watermarked code; an unchanged
+    one must be ``FAILED``. The rules must be the same. It prints the applicable rules and the
+    Sourcery calls per sample.
+
+    Args:
+        data: Oracle files.
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+        tmp_path: Temporary folder of the test.
+    """
     from bench_contracts import WorkerItem
 
     inputs, original = data["inputs"], data["original"]
@@ -116,6 +156,17 @@ def test_embedding_matches_the_direct_path(
 def test_detection_matches_the_direct_path(
     data: dict[str, Any], adapter: MethodAdapter, cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
+    """Checks that the shim detects as the direct path does.
+
+    Per rule and jointly, on watermarked, baseline and human code; the score must be the
+    fraction of unchanged rules. It prints the mean score per kind of code.
+
+    Args:
+        data: Oracle files.
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+        tmp_path: Temporary folder of the test.
+    """
     assert isinstance(adapter, Detector)
     inputs, original = data["inputs"], data["original"]
     detections = original["detections"]
@@ -146,7 +197,13 @@ def test_detection_matches_the_direct_path(
 
 
 def test_order_key_and_sourcery_probe(data: dict[str, Any]) -> None:
-    """Diagnostica (richieste dell'utente): ordine delle regole, chiave, limiti di Sourcery."""
+    """Prints diagnostics requested by the user: rule order, key and Sourcery limits.
+
+    It checks only that Sourcery returned no error during the probe.
+
+    Args:
+        data: Oracle files.
+    """
     original = data["original"]
     order = original["order_check"]
     print(f"\nsourcery {original['sourcery_version']}; rules k1 = {original['rules']}")

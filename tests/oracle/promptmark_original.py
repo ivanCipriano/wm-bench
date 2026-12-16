@@ -1,16 +1,16 @@
-"""Percorso diretto di PromptMark per l'oracle (SPEC §21.4). Ambiente ``promptmark`` (Python 3.10).
+"""Direct path of PromptMark for the oracle (SPEC §21.4). Environment ``promptmark`` (Python 3.10).
 
-    PYTHONPATH=build/patched/promptmark/src:shims <python di promptmark> \\
+    PYTHONPATH=build/patched/promptmark/src:shims <promptmark python> \\
         tests/oracle/promptmark_original.py --inputs tests/fixtures/oracle/promptmark/inputs.json \\
         --out tests/fixtures/oracle/promptmark/original.json [--share K/M]
 
-Riproduce expI senza lo shim e **senza i limiti** sull'esecuzione degli esempi (processo figlio
-del repository così com'è): provider ``inprocess_hf`` (patch 0001) costruito con la factory,
-costanti di configurazione del modulo (``SEED_KEY``, ``Z_THRESHOLD``, ``G_MIN``/``G_MAX``), lista
-di frequenza in ``results/dataset/`` della cartella di lavoro, record con il messaggio utente e gli
-esempi del prompt, ``run_phase1`` con lo stesso schema di semi dello shim. Registra tutte le
-iterazioni e la risposta scelta; poi la rilevazione su codici fissi con ``detect_watermark`` come
-``evaluate_candidate``.
+It reproduces expI without the shim and **without the limits** on the execution of the examples
+(child process of the repository as it is): ``inprocess_hf`` provider (patch 0001) built with the
+factory, configuration constants of the module (``SEED_KEY``, ``Z_THRESHOLD``,
+``G_MIN``/``G_MAX``), frequency list in ``results/dataset/`` of the working folder, record with
+the user message and the examples of the prompt, ``run_phase1`` with the same seed scheme as the
+shim. It records all the iterations and the chosen response; then the detection on fixed codes
+with ``detect_watermark`` like ``evaluate_candidate``.
 """
 
 from __future__ import annotations
@@ -26,6 +26,16 @@ from typing import Any, Dict, List
 
 
 def main() -> int:  # noqa: PLR0915 - script lineare dell'oracle
+    """Runs expI on the prompts of the share, detects the codes and writes the JSON output.
+
+    With ``--share K/M`` only the prompts and codes with index ``i % M == K - 1`` are processed.
+    ``--temperature`` replaces the neutral temperature, for diagnostics outside the benchmark. A
+    ``KeyError`` of the detector (syntax error in the scored code, audit §6) is recorded as an
+    error.
+
+    Returns:
+        0.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument("--inputs", required=True)
     parser.add_argument("--out", required=True)
@@ -91,6 +101,7 @@ def main() -> int:  # noqa: PLR0915 - script lineare dell'oracle
     used: List[int] = []
 
     def next_seed() -> int:
+        """Returns the next seed of the list and records it as used."""
         used.append(seeds.pop(0))
         return used[-1]
 
@@ -131,6 +142,7 @@ def main() -> int:  # noqa: PLR0915 - script lineare dell'oracle
         used.clear()
 
         def recorded(record_: Any, code: str, store: List[Dict[str, Any]] = evaluations) -> Any:
+            """Calls ``evaluate_candidate`` and keeps its result."""
             result = original_evaluate(record_, code)
             store.append(result)
             return result
@@ -194,7 +206,7 @@ def main() -> int:  # noqa: PLR0915 - script lineare dell'oracle
                     "is_watermarked": bool(res["generated_is_watermarked"]),
                 }
             )
-        except KeyError as exc:  # errore di sintassi nel codice valutato (audit §6)
+        except KeyError as exc:
             entry["error"] = f"KeyError {exc}"
         detections.append(entry)
 
@@ -221,7 +233,12 @@ def main() -> int:  # noqa: PLR0915 - script lineare dell'oracle
 
 
 def _summary(generations: List[Dict[str, Any]], temperature: float) -> None:
-    """Riepilogo per campione nel log (usato anche dalla prova diagnostica)."""
+    """Writes a per-sample summary to the log (used also by the diagnostic run).
+
+    Args:
+        generations: Generations of the run.
+        temperature: Temperature used.
+    """
     out = sys.stdout
     out.write(f"temperature {temperature}\n")
     out.write("problem         iters  marked  free ids  examples  distinct resp/code  min p\n")
@@ -239,6 +256,14 @@ def _summary(generations: List[Dict[str, Any]], temperature: float) -> None:
 
 
 def _ids(value: Any) -> List[int]:
+    """Turns a token id, a list of ids or ``None`` into a list of ids.
+
+    Args:
+        value: Token id, ids or ``None``.
+
+    Returns:
+        The ids (empty for ``None``).
+    """
     if value is None:
         return []
     if isinstance(value, int):

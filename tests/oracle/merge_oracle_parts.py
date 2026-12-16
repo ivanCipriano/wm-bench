@@ -1,11 +1,15 @@
-"""Unisce le parti dell'oracle di MCGMark scritte da job paralleli (``oracle_method.sh``).
+"""Merges the parts of the MCGMark oracle written by parallel jobs (``oracle_method.sh``).
 
     python tests/oracle/merge_oracle_parts.py PARTS_DIR OUT_DIR
 
-Legge ``PARTS_DIR/<nome>.<K>of<M>.json`` e scrive ``OUT_DIR/<nome>.json`` per ogni nome di
-``NAMES`` presente: generazioni ordinate come negli input (``inputs.json``, o ``inputs_long.json``
-per i nomi ``*_long``), rilevazioni concatenate per parte. Verifica che ci siano tutte le parti
-e che versioni e vocabolario coincidano.
+It reads ``PARTS_DIR/<name>.<K>of<M>.json`` and writes ``OUT_DIR/<name>.json`` for every name of
+``NAMES`` present: generations sorted as in the inputs (``inputs.json``, or ``inputs_long.json``
+for the ``*_long`` names), detections concatenated by part. It checks that all the parts are
+there and that versions and vocabulary agree.
+
+Attributes:
+    NAMES: Names of the outputs that can be split into parts.
+    PART: Pattern of the file name of a part.
 """
 
 from __future__ import annotations
@@ -21,6 +25,21 @@ PART = re.compile(r"^(" + "|".join(NAMES) + r")\.(\d+)of(\d+)\.json$")
 
 
 def main(argv: list[str]) -> int:
+    """Merges the parts found and writes one file per name.
+
+    The fields other than generations and detections (for example the PromptMark green list) are
+    the same in all the parts and are taken from part 1.
+
+    Args:
+        argv: Command line: the parts folder and the output folder.
+
+    Returns:
+        0.
+
+    Raises:
+        SystemExit: If the parts declare different totals, a part is missing, the parts disagree
+            on variant, versions or vocabulary size, or the number of generations is wrong.
+    """
     parts_dir, out_dir = Path(argv[1]), Path(argv[2])
     found: dict[str, dict[int, dict[str, Any]]] = {name: {} for name in NAMES}
     totals: set[int] = set()
@@ -52,7 +71,6 @@ def main(argv: list[str]) -> int:
         if len(generations) != len(order):
             raise SystemExit(f"{variant}: {len(generations)} generations, expected {len(order)}")
         merged = {
-            # Gli altri campi (es. green list di PromptMark) sono uguali in tutte le parti.
             **{k: v for k, v in first.items() if k not in ("generations", "detections")},
             "generations": generations,
             "detections": [d for k in sorted(by_part) for d in by_part[k]["detections"]],

@@ -1,22 +1,29 @@
-"""Oracle di PromptMark (SPEC §21.4; audit ``docs/audit/promptmark.md``). Cluster, nodo NVIDIA.
+"""Oracle of PromptMark (SPEC §21.4; audit ``docs/audit/promptmark.md``). Cluster, NVIDIA node.
 
-Prerequisiti (``scripts/oracle_method.sh promptmark``, anche in parti parallele):
-1. fase ``promptmark_freq`` (lista di frequenza, D8);
+Prerequisites (``scripts/oracle_method.sh promptmark``, also in parallel parts):
+1. ``promptmark_freq`` stage (frequency list, D8);
 2. ``make_oracle_inputs.py promptmark`` → ``inputs.json`` (5 HumanEval, L1);
-3. ``promptmark_original.py`` (percorso diretto senza shim e senza limiti) → ``original.json``;
+3. ``promptmark_original.py`` (direct path without shim and without limits) → ``original.json``;
 4. ``promptmark_patch_check.py`` (CPU) → ``patch_check.json``.
 
-Verifiche:
-- lo shim riproduce il percorso diretto: stessa risposta scelta e stesse iterazioni (codice, esiti
-  degli esempi, p). Il percorso diretto esegue gli esempi **senza** i limiti dello shim:
-  l'uguaglianza mostra che i limiti non cambiano gli esiti (decisione dell'utente). Decoding
-  effettivo neutro;
-- per campione: iterazioni, ripetizioni per watermark e per correttezza, esempi eseguiti, e se
-  il codice della regola D4 coincide con quello scelto dal metodo (ultimo blocco ``python``);
-- rilevazione: stessi punteggi −log10 p (tolleranza 1e-9), stessi conteggi, stessi casi falliti;
-- patch 0002 identica all'originale con i default; identificatori della lista di frequenza uguali a
-  quelli della procedura degli autori;
-- sovrapposizione fra gli esempi del ciclo e i test di EvalPlus (base e plus) su L1 Python.
+Checks:
+- the shim reproduces the direct path: same chosen response and same iterations (code, outcomes
+  of the examples, p). The direct path runs the examples **without** the limits of the shim: the
+  equality shows that the limits do not change the outcomes (decision of the user). Neutral
+  effective decoding;
+- per sample: iterations, retries for watermark and for correctness, examples run, and whether
+  the code of rule D4 is the same as the one chosen by the method (last ``python`` block);
+- detection: same −log10 p scores (tolerance 1e-9), same counts, same failed cases;
+- patch 0002 identical to the original with the defaults; identifiers of the frequency list equal
+  to those of the authors' procedure;
+- overlap between the examples of the loop and the EvalPlus tests (base and plus) on L1 Python.
+
+Attributes:
+    METHOD: Method under test.
+    FIXTURES: Folder of the oracle files of the method.
+    FILES: Names of the required oracle files.
+    TOLERANCE: Maximum difference between p-values and between scores.
+    ITERATION_FIELDS: Fields of an iteration that must be equal to the direct path.
 """
 
 from __future__ import annotations
@@ -45,6 +52,13 @@ TOLERANCE = 1e-9
 
 
 def _require(path: Path) -> None:
+    """Skips the test if a required file is missing, or fails it when data are required.
+
+    The test fails instead of being skipped when ``WMB_REQUIRE_DATA=1``.
+
+    Args:
+        path: Required file.
+    """
     if path.is_file():
         return
     message = f"{path} not found: run scripts/oracle_method.sh {METHOD}"
@@ -55,6 +69,11 @@ def _require(path: Path) -> None:
 
 @pytest.fixture(scope="module")
 def data() -> dict[str, Any]:
+    """Loads the oracle files.
+
+    Returns:
+        The JSON files, by name (``inputs``, ``original``, ``patch_check``).
+    """
     for name in FILES:
         _require(FIXTURES / f"{name}.json")
     return {
@@ -64,12 +83,25 @@ def data() -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def cfg() -> ExperimentConfig:
+    """Loads the experiment configuration of the cluster for the watermark stage.
+
+    Returns:
+        The configuration.
+    """
     return load_experiment(["paths=cluster", "stage=watermark"])
 
 
 @pytest.fixture(scope="module")
 def adapter(cfg: ExperimentConfig) -> MethodAdapter:
-    _require(cfg.envs[METHOD].python)  # interprete dell'ambiente del metodo (solo sul cluster)
+    """Builds the adapter of the method; skips without the method environment (cluster only).
+
+    Args:
+        cfg: Experiment configuration.
+
+    Returns:
+        The adapter.
+    """
+    _require(cfg.envs[METHOD].python)
     return make_adapter(cfg, METHOD)
 
 
@@ -79,6 +111,18 @@ ITERATION_FIELDS = ("correctness", "tests_passed", "tests_failed", "meets_z", "c
 def test_generation_matches_the_direct_path(
     data: dict[str, Any], adapter: MethodAdapter, cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
+    """Checks that the shim reproduces the iterative loop of the direct path.
+
+    Same response, examples, iterations and selected iteration; the seeds are those actually
+    used, different at each iteration and equal to the direct path. It prints a per-sample
+    table, the effective decoding check and the green list.
+
+    Args:
+        data: Oracle files.
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+        tmp_path: Temporary folder of the test.
+    """
     from bench.domain.models import Problem
     from bench.generation.code_extractor import FencedCodeExtractor
     from bench_contracts import WorkerItem
@@ -130,7 +174,6 @@ def test_generation_matches_the_direct_path(
                 assert mine[field] == theirs[field], (gen["problem_key"], field)
             assert abs(mine["p_exact"] - theirs["p_exact"]) <= TOLERANCE
         assert extra["selected_iteration"] == gen["selected_iteration"]
-        # Semi: quelli effettivamente usati, diversi a ogni iterazione e uguali al percorso diretto.
         assert extra["seeds"] == gen["seeds"] and len(set(gen["seeds"])) == len(gen["seeds"])
         assert len(gen["seeds"]) == len(gen["iterations"])
         assert extra["n_free_identifiers"] == gen["n_free_identifiers"]
@@ -165,6 +208,15 @@ def test_generation_matches_the_direct_path(
 
 
 def _problem_of(cfg: ExperimentConfig, key: str) -> dict[str, Any]:
+    """Reads an L1 Python problem from the artifact store.
+
+    Args:
+        cfg: Experiment configuration.
+        key: Problem key.
+
+    Returns:
+        The row of the problem.
+    """
     from bench.pipeline.stages.generate_baseline import problems_ref
     from bench.store.artifact_store import ArtifactStore
 
@@ -176,6 +228,17 @@ def _problem_of(cfg: ExperimentConfig, key: str) -> dict[str, Any]:
 def test_detection_matches_the_direct_path(
     data: dict[str, Any], adapter: MethodAdapter, cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
+    """Checks that the shim detects as the direct path does.
+
+    Codes that failed or had no tokens in the direct path must be ``FAILED``; the others must
+    have the same score, counts and decision.
+
+    Args:
+        data: Oracle files.
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+        tmp_path: Temporary folder of the test.
+    """
     assert isinstance(adapter, Detector)
     inputs, detections = data["inputs"], data["original"]["detections"]
     results = adapter.detect_codes(
@@ -205,6 +268,14 @@ def test_detection_matches_the_direct_path(
 
 
 def test_patch_0002_and_frequency_procedure(data: dict[str, Any]) -> None:
+    """Checks patch 0002 and the identifiers of the frequency procedure.
+
+    Patch 0002 must give no mismatch with the original; ``bench.data.promptmark_freq`` must find
+    the same identifiers as the authors' procedure on every fixed code.
+
+    Args:
+        data: Oracle files.
+    """
     from bench.data.promptmark_freq import identifiers
 
     check = data["patch_check"]
@@ -220,11 +291,22 @@ def test_patch_0002_and_frequency_procedure(data: dict[str, Any]) -> None:
 
 
 def _call_inputs(test: str, entry_point: str) -> list[Any]:
-    """Argomenti (valori letterali) delle chiamate a ``entry_point`` in un'asserzione."""
+    """Returns the literal arguments of the calls to ``entry_point`` in an assertion.
+
+    An assertion that does not parse gives an empty list (it should not happen: the extracted
+    examples are valid). Calls with non-literal arguments are skipped.
+
+    Args:
+        test: Assertion.
+        entry_point: Name of the function under test.
+
+    Returns:
+        One list of arguments per call.
+    """
     found = []
     try:
         tree = ast.parse(test)
-    except SyntaxError:  # non dovrebbe accadere: gli esempi estratti sono validi
+    except SyntaxError:
         return found
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and getattr(node.func, "id", None) == entry_point:
@@ -236,9 +318,15 @@ def _call_inputs(test: str, entry_point: str) -> list[Any]:
 
 
 def test_example_overlap_with_evalplus(cfg: ExperimentConfig) -> None:
-    """Quanti esempi del ciclo coincidono con input dei test di EvalPlus (audit §8)."""
+    """Prints how many examples of the loop match inputs of the EvalPlus tests (audit §8).
+
+    Skips without the datasets of the cluster.
+
+    Args:
+        cfg: Experiment configuration.
+    """
     for name in ("humanevalplus", "mbppplus"):
-        _require(cfg.datasets[name].file("data"))  # dataset del cluster
+        _require(cfg.datasets[name].file("data"))
     from bench.domain.models import Problem
     from bench.generation.prompt_builder import PromptBuilder
     from bench.pipeline.stages.generate_baseline import problems_ref

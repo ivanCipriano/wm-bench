@@ -1,13 +1,17 @@
-"""Equivalenza per riga del processor di STONE (patch 0001; SPEC §21.4). Ambiente ``stone``.
+"""Row-wise equivalence of the STONE processor (patch 0001; SPEC §21.4). Environment ``stone``.
 
     PYTHONPATH=build/patched/stone/stone_implementation \\
-        <python di stone> tests/oracle/stone_rowwise.py \\
-        --tokenizer <percorso del modello> [--device cuda:0]
+        <stone python> tests/oracle/stone_rowwise.py \\
+        --tokenizer <model path> [--device cuda:0]
 
-Per Python, C++ e Java: un blocco di 6 sequenze in cui l'argmax di 3 righe è un token sintattico
-e quello delle altre 3 no. Il processor applicato al blocco deve dare, riga per riga, gli stessi
-logit modificati (e quindi la stessa decisione) del processor applicato alla riga da sola.
-Stampa un JSON su stdout.
+For Python, C++ and Java: a block of 6 sequences where the argmax of 3 rows is a syntax token
+and that of the other 3 is not. The processor applied to the block must give, row by row, the
+same modified logits (and so the same decision) as the processor applied to the row alone.
+It prints a JSON on stdout.
+
+Attributes:
+    SYNTAX: Per language, tokens whose argmax makes the row syntactic (not watermarked).
+    OTHER: Per language, tokens whose argmax makes the row non-syntactic (watermarked).
 """
 
 from __future__ import annotations
@@ -17,7 +21,6 @@ import json
 import sys
 from typing import Any
 
-# Token il cui argmax rende la riga sintattica (non marcata) o no, per linguaggio.
 SYNTAX = {
     "python": ["def", " (", " return"],
     "cpp": [" int", " {", " return"],
@@ -31,6 +34,14 @@ OTHER = {
 
 
 def main() -> int:
+    """Runs the check for the three languages and prints the report.
+
+    Each row gets a logit of 50 on its target token, so that the token is the argmax of the row.
+
+    Returns:
+        0 if, for every language, the rows are equal and the biased rows are the expected ones;
+        1 otherwise.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument("--tokenizer", required=True)
     parser.add_argument("--device", default="cuda:0")
@@ -76,7 +87,7 @@ def main() -> int:
         ids = torch.randint(0, len(tokenizer), (6, 16), generator=generator).to(ns.device)
         scores = torch.randn(6, width, generator=generator).to(ns.device)
         for row, token in enumerate(targets):
-            scores[row, token] = 50.0  # argmax della riga
+            scores[row, token] = 50.0
         batched = processor(ids.clone(), scores.clone())
         single = torch.cat(
             [processor(ids[i : i + 1].clone(), scores[i : i + 1].clone()) for i in range(6)]

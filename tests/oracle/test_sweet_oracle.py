@@ -1,15 +1,21 @@
-"""Oracle di SWEET (SPEC §21.4): lo shim riproduce il percorso originale. Cluster, nodo NVIDIA.
+"""Oracle of SWEET (SPEC §21.4): the shim reproduces the original path. Cluster, NVIDIA node.
 
-Prerequisiti (``scripts/oracle_method.sh sweet``):
+Prerequisites (``scripts/oracle_method.sh sweet``):
 1. ``tests/oracle/make_oracle_inputs.py sweet`` (bench-core) → ``inputs.json``;
-2. ``tests/oracle/sweet_original.py`` (ambiente ``sweet``) → ``original.json``.
+2. ``tests/oracle/sweet_original.py`` (``sweet`` environment) → ``original.json``.
 
-Verifiche:
-- generazione a una sequenza: stesso testo dello shim e del percorso originale;
-- rilevazione su codice fissato (con e senza contesto): stessi z-score (tolleranza 1e-6), stessi
-  conteggi di token valutati e verdi, stessi casi non valutabili;
-- decoding effettivo dello shim (temperature 0,2, top_p 0,95, ``max_new_tokens`` del request);
-- equivalenza per riga del processor con 6 sequenze, su CPU e su GPU.
+Checks:
+- one-sequence generation: same text from the shim and from the original path;
+- detection on fixed code (with and without context): same z-scores (tolerance 1e-6), same
+  counts of scored and green tokens, same cases that cannot be scored;
+- effective decoding of the shim (temperature 0.2, top_p 0.95, ``max_new_tokens`` of the
+  request);
+- row-wise equivalence of the processor with 6 sequences, on CPU and on GPU.
+
+Attributes:
+    METHOD: Method under test.
+    FIXTURES: Folder of the oracle files of the method.
+    TOLERANCE: Maximum difference between z-scores.
 """
 
 from __future__ import annotations
@@ -36,6 +42,13 @@ TOLERANCE = 1e-6
 
 
 def _require(path: Path) -> None:
+    """Skips the test if a required file is missing, or fails it when data are required.
+
+    The test fails instead of being skipped when ``WMB_REQUIRE_DATA=1``.
+
+    Args:
+        path: Required file.
+    """
     if path.is_file():
         return
     message = f"{path} not found: run scripts/oracle_method.sh {METHOD}"
@@ -46,6 +59,11 @@ def _require(path: Path) -> None:
 
 @pytest.fixture(scope="module")
 def data() -> dict[str, Any]:
+    """Loads the inputs and the output of the original path.
+
+    Returns:
+        The two JSON files, under ``inputs`` and ``original``.
+    """
     _require(FIXTURES / "inputs.json")
     _require(FIXTURES / "original.json")
     return {
@@ -56,18 +74,39 @@ def data() -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def cfg() -> ExperimentConfig:
+    """Loads the experiment configuration of the cluster for the watermark stage.
+
+    Returns:
+        The configuration.
+    """
     return load_experiment(["paths=cluster", "stage=watermark"])
 
 
 @pytest.fixture(scope="module")
 def adapter(cfg: ExperimentConfig) -> MethodAdapter:
-    _require(cfg.envs[METHOD].python)  # interprete dell'ambiente del metodo (solo sul cluster)
+    """Builds the adapter of the method; skips without the method environment (cluster only).
+
+    Args:
+        cfg: Experiment configuration.
+
+    Returns:
+        The adapter.
+    """
+    _require(cfg.envs[METHOD].python)
     return make_adapter(cfg, METHOD)
 
 
 def test_generation_matches_the_original(
     data: dict[str, Any], adapter: MethodAdapter, cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
+    """Checks that the shim generates the same text as the original path, with neutral decoding.
+
+    Args:
+        data: Oracle files.
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+        tmp_path: Temporary folder of the test.
+    """
     from bench_contracts import WorkerItem
 
     inputs, original = data["inputs"], data["original"]
@@ -114,6 +153,18 @@ def test_generation_matches_the_original(
 def test_detection_matches_the_original(
     data: dict[str, Any], adapter: MethodAdapter, cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
+    """Checks that the shim detects as the original path does.
+
+    The detected codes include generated ones and one without context (D3). Codes that the
+    original could not score must be ``FAILED``; the others must have the same z-score, token
+    counts and decision.
+
+    Args:
+        data: Oracle files.
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+        tmp_path: Temporary folder of the test.
+    """
     assert isinstance(adapter, Detector)
     inputs, original = data["inputs"], data["original"]
     model = cfg.models_catalog[inputs["model_id"]]
@@ -131,7 +182,7 @@ def test_detection_matches_the_original(
         "cuda:0",
     )
     assert any(d["id"].startswith("generated:") for d in detections)
-    assert any(d["messages"] is None for d in detections)  # caso senza contesto (D3)
+    assert any(d["messages"] is None for d in detections)
     print("\nid                          z (shim)   scored  green")
     for d, result in zip(detections, results, strict=True):
         assert result.item_id == d["id"]
@@ -152,6 +203,14 @@ def test_detection_matches_the_original(
 def test_rowwise_equivalence_of_the_processor(
     adapter: MethodAdapter, cfg: ExperimentConfig
 ) -> None:
+    """Checks the row-wise equivalence of the processor with ``sweet_rowwise.py``.
+
+    The script runs in the method environment, with the logit width of the model config.
+
+    Args:
+        adapter: Adapter of the method.
+        cfg: Experiment configuration.
+    """
     _require(FIXTURES / "inputs.json")
     model_path = json.loads((FIXTURES / "inputs.json").read_text(encoding="utf-8"))["model_path"]
     config = json.loads((Path(model_path) / "config.json").read_text(encoding="utf-8"))
