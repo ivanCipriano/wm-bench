@@ -176,9 +176,10 @@ instead.
 
 The read-only steps (`status` of phase 60 and phase 80) import the `bench` package installed in
 `bench-core`, that is the checkout of the editable install
-([`REPRODUCING.md`](../../REPRODUCING.md), section 3.1). If that checkout has T2.3 disabled, they stop with `ConfigError: attack T2.3 is
-disabled`. From another checkout (a branch under test), add `--test-root` to `status`; phase 80
-does not take `--test-root`, so call its script with the code of the checkout:
+([`REPRODUCING.md`](../../REPRODUCING.md), section 3.1). If that checkout has T2.3 disabled,
+they stop with `ConfigError: attack T2.3 is disabled`. From another checkout (a branch under
+test), add `--test-root` to `status`; phase 80 does not take `--test-root`, so call its script
+with the code of the checkout:
 
 ```bash
 bash scripts/run/60_attacks/run.sh status METHOD T2.3 --test-root
