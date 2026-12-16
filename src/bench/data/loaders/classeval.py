@@ -1,16 +1,20 @@
-"""ClassEval: le classi Python del Livello 3 (cluster_info §8.7, SPEC §10.1; ADR-016).
+"""ClassEval: the Python classes of Level 3 (cluster_info §8.7, SPEC §10.1; ADR-016).
 
-Legge ``third_party/ClassEval/data/ClassEval_data.json`` (100 classi) e toglie le 6 classi di
-``configs/dataset/classeval_excluded.yaml`` (oracle di MCGMark, D21; TODO 30): L3 ha 94 classi,
-tutte di test. Per ogni classe:
+It reads ``third_party/ClassEval/data/ClassEval_data.json`` (100 classes) and removes the 6
+classes of ``configs/dataset/classeval_excluded.yaml`` (oracle of MCGMark, D21; item 30 of the
+project TODO list): L3 has 94 classes, all of them test. For each class:
 
-- il prompt è lo **scheletro ufficiale** (``skeleton``: import, descrizione della classe,
-  costruttore, firme e docstring dei metodi), come nella generazione olistica di ClassEval
-  (decisione dell'utente del 29 ottobre 2026);
-- ``entry_point`` è il nome della classe, ``test_ref`` il ``task_id`` (test in ``test``);
-- la soluzione canonica è ``solution_code``; ``loc_to_generate`` sono le righe di codice della
-  canonica meno quelle dello scheletro (SPEC §10.3: solo la parte da generare);
-- il negativo umano è la classe canonica (SPEC §10.1).
+- the prompt is the **official skeleton** (``skeleton``: imports, description of the class,
+  constructor, signatures and docstrings of the methods), as in the holistic generation of
+  ClassEval (decision of the user of 29 October 2026);
+- ``entry_point`` is the name of the class, ``test_ref`` the ``task_id`` (tests in ``test``);
+- the canonical solution is ``solution_code``; ``loc_to_generate`` are the code lines of the
+  canonical solution minus those of the skeleton (SPEC §10.3: only the part to generate);
+- the human negative is the canonical class (SPEC §10.1).
+
+Attributes:
+    FIELDS: Required fields of each class of the file.
+    KEY_PREFIX: Prefix of the ``problem_key`` of the classes.
 """
 
 from __future__ import annotations
@@ -43,15 +47,29 @@ KEY_PREFIX = "classeval/ClassEval_"
 
 
 def classeval_key(task_id: str) -> str:
-    """``problem_key`` di una classe (``ClassEval_7`` → ``classeval/ClassEval_7``)."""
+    """Returns the ``problem_key`` of a class (``ClassEval_7`` → ``classeval/ClassEval_7``).
+
+    Args:
+        task_id: ``task_id`` of the class.
+
+    Returns:
+        The key.
+    """
     return f"classeval/{task_id}"
 
 
 def load_pass1_excluded(path: Path) -> dict[str, str]:
-    """Classi escluse da Pass@1 e ΔPass@1 (D41), ``problem_key`` → motivo.
+    """Loads the classes excluded from Pass@1 and ΔPass@1 (D41).
+
+    Args:
+        path: YAML file with the list ``excluded``.
+
+    Returns:
+        ``problem_key`` → reason.
 
     Raises:
-        ConfigError: se il file è malformato, una chiave non è di ClassEval o è ripetuta.
+        ConfigError: If the file is malformed, if a key is not of ClassEval or is repeated, or if
+            a reason is missing.
     """
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     entries = data.get("excluded")
@@ -69,7 +87,16 @@ def load_pass1_excluded(path: Path) -> dict[str, str]:
 
 
 def test_methods(test_code: str) -> dict[str, int]:
-    """Classi del codice di test → numero di metodi ``test*`` (per le classi di soli appoggi)."""
+    """Counts the ``test*`` methods of each class of a test code.
+
+    It serves to find the classes with only helpers.
+
+    Args:
+        test_code: Test code.
+
+    Returns:
+        Class name → number of ``test*`` methods.
+    """
     tree = ast.parse(test_code)
     return {
         node.name: sum(
@@ -83,7 +110,7 @@ def test_methods(test_code: str) -> dict[str, int]:
 
 @LOADERS.register("classeval")
 class ClassEvalLoader(DatasetLoader):
-    """Classi di ClassEval meno quelle escluse."""
+    """Classes of ClassEval minus the excluded ones."""
 
     name: ClassVar[str] = "classeval"
     levels: ClassVar[frozenset[Level]] = frozenset({Level.L3})
@@ -92,7 +119,11 @@ class ClassEvalLoader(DatasetLoader):
 
     @cached_property
     def all_rows(self) -> list[dict[str, Any]]:
-        """Tutte le classi del file, controllate (campi e numero di righe)."""
+        """All the classes of the file, checked (fields and number of rows).
+
+        Raises:
+            DataError: If the file is missing or a class lacks a field.
+        """
         path = self.spec.file("data")
         if not path.is_file():
             raise DataError(f"file not found: {path} (initialise the ClassEval submodule)")
@@ -106,12 +137,16 @@ class ClassEvalLoader(DatasetLoader):
 
     @cached_property
     def excluded(self) -> dict[str, str]:
-        """Classi escluse (``problem_key`` → uso)."""
+        """Excluded classes (``problem_key`` → use)."""
         return load_excluded(self.spec.file("excluded"), prefix=KEY_PREFIX)
 
     @cached_property
     def rows(self) -> list[dict[str, Any]]:
-        """Classi del Livello 3: tutte meno le escluse, controllate con ``check_not_excluded``."""
+        """Classes of Level 3: all minus the excluded ones, checked with ``check_not_excluded``.
+
+        Raises:
+            DataError: If the exclusion file names unknown classes.
+        """
         keys = {classeval_key(r["task_id"]) for r in self.all_rows}
         unknown = sorted(set(self.excluded) - keys)
         if unknown:
@@ -122,13 +157,18 @@ class ClassEvalLoader(DatasetLoader):
         return kept
 
     def tests(self) -> dict[str, dict[str, Any]]:
-        """``task_id`` → test, classi di test e import (per l'executor ``classeval``).
+        """Returns the tests, the test classes and the imports by ``task_id``.
 
-        Due correzioni del dataset, uguali per tutti i metodi (ADR-016): i nomi delle classi di
-        test sono senza spazi agli estremi (ClassEval_97 ha ``" Words2NumbersTestMain"``, che con
-        ``getattr`` non si trova) e si tolgono le classi elencate che non contengono test
-        (ClassEval_69: ``TestPDFHandler`` ha solo ``setUpClass`` e ``tearDownClass``, e con 0 test
-        l'harness la conta come errore, quindi la classe non si potrebbe mai risolvere).
+        They serve the executor ``classeval``.
+
+        Two corrections of the dataset, the same for all the methods (ADR-016): the names of the
+        test classes are stripped (ClassEval_97 has ``" Words2NumbersTestMain"``, which
+        ``getattr`` does not find) and the listed classes that contain no test are removed
+        (ClassEval_69: ``TestPDFHandler`` has only ``setUpClass`` and ``tearDownClass``, and with
+        0 tests the harness counts it as an error, so the class could never be solved).
+
+        Returns:
+            ``task_id`` → ``test``, ``test_classes``, ``import_statement``.
         """
         out: dict[str, dict[str, Any]] = {}
         for r in self.all_rows:
@@ -143,6 +183,7 @@ class ClassEvalLoader(DatasetLoader):
         return out
 
     def load_problems(self, language: Language) -> list[Problem]:
+        """Loads one problem per class, with the skeleton as prompt; see the module."""
         lang = self._check_language(language)
         problems = []
         for row in self.rows:
@@ -170,6 +211,7 @@ class ClassEvalLoader(DatasetLoader):
         return problems
 
     def load_human_negatives(self, language: Language) -> list[CodeSample]:
+        """Loads one human negative per class: the canonical class."""
         lang = self._check_language(language)
         return [
             human_sample(
