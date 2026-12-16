@@ -1,12 +1,13 @@
-"""Conteggio delle righe di codice (SPEC §10.3, ADR-004).
+"""Counting of code lines (SPEC §10.3, ADR-004).
 
-Una riga conta se contiene almeno un nodo foglia che non sia un commento; le foglie su più
-righe (es. stringhe) contano per tutte le righe che coprono. In Python si escludono le
-docstring: una stringa che è la prima istruzione di un modulo, di una classe o di una
-funzione. Le righe vuote non contengono foglie e quindi non contano.
+A row counts if it contains at least one leaf node that is not a comment; a leaf that spans
+several rows (for example a string) counts for every row it covers. In Python the docstrings
+are excluded: a string that is the first statement of a module, a class or a function. Empty
+rows contain no leaf and so do not count.
 
-Regola tarata sui valori del protocollo: HumanEval+ 5,1 ± 4,4 (regione della soluzione
-canonica, analizzata insieme al prompt) e MBPP+ 4,0 ± 3,7 (soluzione canonica intera).
+The rule is calibrated on the values of the protocol: HumanEval+ 5.1 ± 4.4 (region of the
+canonical solution, parsed together with the prompt) and MBPP+ 4.0 ± 3.7 (whole canonical
+solution).
 """
 
 from __future__ import annotations
@@ -20,6 +21,17 @@ _PY_SCOPES = frozenset({"module", "function_definition", "class_definition"})
 
 
 def _first_statement_string(block: Node) -> Node | None:
+    """Returns the docstring statement of a Python block, if there is one.
+
+    Comments before the first statement are skipped.
+
+    Args:
+        block: Module node or body of a function or class.
+
+    Returns:
+        The first statement when it is a single (possibly concatenated) string, otherwise
+        ``None``.
+    """
     for child in block.named_children:
         if child.type in COMMENT_TYPES:
             continue
@@ -34,7 +46,14 @@ def _first_statement_string(block: Node) -> Node | None:
 
 
 def _python_docstrings(root: Node) -> set[int]:
-    """Identificativi dei nodi docstring in un albero Python."""
+    """Collects the docstring nodes of a Python tree.
+
+    Args:
+        root: Root of the syntax tree.
+
+    Returns:
+        The ids of the docstring nodes of the module, classes and functions in the tree.
+    """
     found: set[int] = set()
     stack = [root]
     while stack:
@@ -50,7 +69,17 @@ def _python_docstrings(root: Node) -> set[int]:
 
 
 def code_rows(root: Node, lang: Language) -> set[int]:
-    """Righe (indice 0) con almeno una foglia di codice nel sottoalbero ``root``."""
+    """Returns the rows that contain at least one code leaf in a subtree.
+
+    Comments, missing nodes, empty leaves and (in Python) docstrings do not count.
+
+    Args:
+        root: Root of the subtree.
+        lang: Language of the tree.
+
+    Returns:
+        The 0-based indices of the code rows.
+    """
     skip = _python_docstrings(root) if Language(lang) is Language.PYTHON else set()
     rows: set[int] = set()
     stack = [root]
@@ -73,18 +102,28 @@ def count_code_lines(
     start_line: int = 0,
     parsers: ParserService | None = None,
 ) -> int:
-    """Numero di righe di codice, contando solo le righe con indice ``>= start_line``.
+    """Counts the code lines, only among the rows with index ``>= start_line``.
 
     Args:
-        code: sorgente (per contare solo la parte da generare: prompt + soluzione).
-        lang: linguaggio.
-        start_line: prima riga da contare (es. numero di righe del prompt).
-        parsers: servizio di parsing (default: quello condiviso).
+        code: Source code (to count only the generated part: prompt plus solution).
+        lang: Language of ``code``.
+        start_line: First row to count (for example the number of rows of the prompt).
+        parsers: Parser service (default: the shared one).
+
+    Returns:
+        The number of code lines from ``start_line`` on.
     """
     tree = (parsers or default_parsers()).parse(code, lang)
     return sum(1 for row in code_rows(tree.root_node, lang) if row >= start_line)
 
 
 def prompt_line_count(prompt: str) -> int:
-    """Righe occupate interamente dal prompt: la soluzione inizia da questa riga."""
+    """Counts the rows taken entirely by the prompt.
+
+    Args:
+        prompt: Text of the prompt.
+
+    Returns:
+        The number of newlines of the prompt: the solution starts at this row.
+    """
     return prompt.count("\n")

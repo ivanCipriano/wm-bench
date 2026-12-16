@@ -1,4 +1,8 @@
-"""Statistiche delle metriche di rilevabilità (SPEC §13.3, §13.6)."""
+"""Statistics of the detectability metrics (SPEC §13.3, §13.6).
+
+Attributes:
+    FloatArray: Type of the NumPy arrays of scores (``float64``).
+"""
 
 from __future__ import annotations
 
@@ -14,7 +18,16 @@ FloatArray = npt.NDArray[np.float64]
 
 
 def wilson(successes: int, n: int, alpha: float = 0.05) -> tuple[float, float]:
-    """Intervallo di Wilson per una proporzione."""
+    """Computes the Wilson interval of a proportion.
+
+    Args:
+        successes: Number of successes.
+        n: Number of trials.
+        alpha: One minus the confidence level.
+
+    Returns:
+        The interval ``(low, high)``, clipped to ``[0, 1]``; ``(nan, nan)`` when ``n`` is 0.
+    """
     if n == 0:
         return (math.nan, math.nan)
     z = float(norm.ppf(1 - alpha / 2))
@@ -26,7 +39,16 @@ def wilson(successes: int, n: int, alpha: float = 0.05) -> tuple[float, float]:
 
 
 def clopper_pearson(successes: int, n: int, alpha: float = 0.05) -> tuple[float, float]:
-    """Intervallo esatto di Clopper-Pearson (usato per l'FPR)."""
+    """Computes the exact Clopper-Pearson interval of a proportion (used for the FPR).
+
+    Args:
+        successes: Number of successes.
+        n: Number of trials.
+        alpha: One minus the confidence level.
+
+    Returns:
+        The interval ``(low, high)``; ``(nan, nan)`` when ``n`` is 0.
+    """
     if n == 0:
         return (math.nan, math.nan)
     low = 0.0 if successes == 0 else float(beta.ppf(alpha / 2, successes, n - successes + 1))
@@ -35,21 +57,43 @@ def clopper_pearson(successes: int, n: int, alpha: float = 0.05) -> tuple[float,
 
 
 def finite_scores(pos: FloatArray, neg: FloatArray) -> tuple[FloatArray, FloatArray]:
-    """Per l'AUROC: ``-inf`` (rilevazione o inserimento falliti) sotto ogni punteggio finito,
-    ``+inf`` (es. p = 0) sopra; l'ordine, l'unica cosa che conta, è conservato."""
+    """Replaces infinite scores with finite ones, keeping their order, for the AUROC.
+
+    ``-inf`` (failed detection or embedding) becomes one less than the smallest finite score,
+    ``+inf`` (for example p = 0) one more than the largest. The order, the only thing that
+    matters for the AUROC, is kept.
+
+    Args:
+        pos: Scores of the positives.
+        neg: Scores of the negatives.
+
+    Returns:
+        The positive and negative scores without infinities.
+    """
     both = np.concatenate([pos, neg])
     finite = both[np.isfinite(both)]
     floor = (finite.min() - 1.0) if finite.size else 0.0
     ceil = (finite.max() + 1.0) if finite.size else 1.0
 
     def clip(x: FloatArray) -> FloatArray:
+        """Replaces the infinities of an array with the floor and the ceiling."""
         return np.where(x == -np.inf, floor, np.where(x == np.inf, ceil, x))
 
     return clip(pos), clip(neg)
 
 
 def auroc(pos: FloatArray, neg: FloatArray) -> float:
-    """AUROC positivi contro negativi (``sklearn.metrics.roc_auc_score``)."""
+    """Computes the AUROC of the positives against the negatives.
+
+    Uses ``sklearn.metrics.roc_auc_score`` after ``finite_scores``.
+
+    Args:
+        pos: Scores of the positives.
+        neg: Scores of the negatives.
+
+    Returns:
+        The AUROC, or ``nan`` when either array is empty.
+    """
     if pos.size == 0 or neg.size == 0:
         return math.nan
     p, n = finite_scores(pos, neg)
@@ -64,8 +108,22 @@ def auroc_interval(
     n_resamples: int,
     alpha: float = 0.05,
 ) -> tuple[float, float]:
-    """IC dell'AUROC: bootstrap per problema sui positivi (colonne ``problem_key``, ``score``) e
-    ricampionamento indipendente dei negativi (SPEC §13.3)."""
+    """Computes the confidence interval of the AUROC (SPEC §13.3).
+
+    The positives are resampled by problem (cluster bootstrap) and the negatives are resampled
+    independently; the interval is given by the percentiles of the resampled AUROCs, ignoring
+    ``nan`` values.
+
+    Args:
+        positives: Positives, with columns ``problem_key`` and ``score``.
+        neg: Scores of the negatives.
+        seed: Seed of the random generator.
+        n_resamples: Number of resamples.
+        alpha: One minus the confidence level.
+
+    Returns:
+        The interval ``(low, high)``; ``(nan, nan)`` when there are no positives or negatives.
+    """
     if positives.empty or neg.size == 0:
         return (math.nan, math.nan)
     groups = [g["score"].to_numpy(dtype=float) for _, g in positives.groupby("problem_key")]
@@ -83,10 +141,21 @@ def auroc_interval(
 def ratio_interval(
     table: pd.DataFrame, column: str, seed: int, n_resamples: int, alpha: float = 0.05
 ) -> tuple[float, float]:
-    """IC di una media sui campioni (es. TPR) con bootstrap per problema (SPEC §13.6).
+    """Computes the confidence interval of a mean over samples (for example the TPR) (SPEC §13.6).
 
-    Equivale a ``ClusterBootstrap.interval`` con la media come statistica, ma lavora su somme e
-    conteggi per problema invece di concatenare tabelle a ogni ricampionamento.
+    Bootstrap by problem. It is equivalent to ``ClusterBootstrap.interval`` with the mean as
+    statistic, but works on sums and counts per problem instead of concatenating tables at each
+    resample.
+
+    Args:
+        table: Samples, with a ``problem_key`` column.
+        column: Column whose mean is computed.
+        seed: Seed of the random generator.
+        n_resamples: Number of resamples.
+        alpha: One minus the confidence level.
+
+    Returns:
+        The interval ``(low, high)``; ``(nan, nan)`` when the table is empty.
     """
     grouped = table.groupby("problem_key", sort=True)[column]
     sums = grouped.sum().to_numpy(dtype=float)

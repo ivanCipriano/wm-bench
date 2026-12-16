@@ -1,10 +1,15 @@
-"""NLL per token con un modello osservatore (SPEC §13.4; ADR-015): ``StarCoder2-7B``, bf16, solo il
-codice (senza prompt), troncamento a 2.048 token.
+"""Per-token NLL with an observer model (SPEC §13.4; ADR-015).
 
-Il codice si tokenizza senza token speciali e si antepone il token BOS del tokenizer (per
-StarCoder2 ``<|endoftext|>``), così anche il primo token del codice ha un contesto e viene contato:
-NLL medio = somma delle log-verosimiglianze negative dei token del codice / numero di token del
-codice (al più 2.047 dopo il BOS). Il codice vuoto non si valuta (``nll`` = NaN, D37).
+The observer is ``StarCoder2-7B`` in bf16; only the code is scored (without the prompt),
+truncated to 2,048 tokens.
+
+The code is tokenized without special tokens and the BOS token of the tokenizer is put in front
+of it (``<|endoftext|>`` for StarCoder2), so that the first token of the code also has a context
+and is counted: mean NLL = sum of the negative log-likelihoods of the code tokens / number of
+code tokens (at most 2,047 after the BOS). Empty code is not scored (``nll`` = NaN, D37).
+
+Attributes:
+    MAX_TOKENS: Maximum number of tokens of a sequence, BOS included.
 """
 
 from __future__ import annotations
@@ -18,7 +23,23 @@ MAX_TOKENS = 2048
 def token_nll(
     model: Any, tokenizer: Any, codes: Sequence[str], batch_size: int = 8, device: str = "cuda:0"
 ) -> list[tuple[float, int]]:
-    """``(NLL medio per token, token valutati)`` per ogni codice, nello stesso ordine."""
+    """Computes the mean NLL per token of each code.
+
+    Codes are scored in batches of similar length (sorted by number of tokens). The BOS token
+    is the tokenizer's, or its EOS token when there is none; padding uses the pad token, or the
+    BOS token.
+
+    Args:
+        model: Causal language model (observer).
+        tokenizer: Tokenizer of the model.
+        codes: Codes to score.
+        batch_size: Number of codes per batch.
+        device: Device of the model.
+
+    Returns:
+        ``(mean NLL per token, number of scored tokens)`` for each code, in the same order;
+        ``(nan, 0)`` for an empty or blank code.
+    """
     import torch
 
     bos = tokenizer.bos_token_id if tokenizer.bos_token_id is not None else tokenizer.eos_token_id
@@ -29,7 +50,7 @@ def token_nll(
         i: [bos, *tokenizer(codes[i], add_special_tokens=False)["input_ids"]][:MAX_TOKENS]
         for i in todo
     }
-    todo.sort(key=lambda i: len(ids[i]))  # lotti di lunghezza simile
+    todo.sort(key=lambda i: len(ids[i]))
     model.eval()
     for s in range(0, len(todo), batch_size):
         batch = todo[s : s + batch_size]

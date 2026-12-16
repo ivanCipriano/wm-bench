@@ -1,12 +1,15 @@
-"""Estrazione di funzioni e righe di codice delle funzioni (ADR-004).
+"""Extraction of functions and of the code lines inside functions (ADR-004).
 
-Serve a:
+It is used to:
 
-- estrarre funzioni candidate dai file di The Stack (C++);
-- misurare la lunghezza dei negativi in modo omogeneo (``function_loc``): si contano solo
-  le righe di codice dentro le funzioni più esterne, così import, ``class Solution`` o
-  ``#include`` delle soluzioni canoniche non pesano rispetto alle funzioni isolate di
-  CodeSearchNet e The Stack.
+- extract candidate functions from the files of The Stack (C++);
+- measure the length of the negatives in the same way (``function_loc``): only the code lines
+  inside the outermost functions count, so the imports, ``class Solution`` or ``#include`` of
+  the canonical solutions do not weigh against the isolated functions of CodeSearchNet and
+  The Stack.
+
+Attributes:
+    FUNCTION_TYPES: tree-sitter node types that count as a function, per language.
 """
 
 from __future__ import annotations
@@ -35,7 +38,6 @@ FUNCTION_TYPES: dict[Language, frozenset[str]] = {
     ),
 }
 
-# Involucri provati in ordine per analizzare una funzione isolata senza errori.
 _WRAPPERS: dict[Language, tuple[tuple[str, str], ...]] = {
     Language.PYTHON: (("", ""),),
     Language.JAVA: (("", ""), ("class __Wrapper__ {\n", "\n}")),
@@ -46,7 +48,13 @@ _WRAPPERS: dict[Language, tuple[tuple[str, str], ...]] = {
 
 @dataclass(frozen=True)
 class ExtractedFunction:
-    """Funzione estratta da un sorgente."""
+    """Function extracted from a source file.
+
+    Attributes:
+        code: Text of the function.
+        start_line: Row where the function starts in the source (0-based).
+        loc: Number of code lines of the function.
+    """
 
     code: str
     start_line: int
@@ -54,7 +62,15 @@ class ExtractedFunction:
 
 
 def outermost_functions(root: Node, lang: Language) -> list[Node]:
-    """Nodi funzione non contenuti in altre funzioni."""
+    """Returns the function nodes that are not inside other functions.
+
+    Args:
+        root: Root of the syntax tree to search.
+        lang: Language of the tree.
+
+    Returns:
+        The outermost function nodes, in source order.
+    """
     types = FUNCTION_TYPES[Language(lang)]
     found: list[Node] = []
     stack = [root]
@@ -68,7 +84,17 @@ def outermost_functions(root: Node, lang: Language) -> list[Node]:
 
 
 def function_loc(code: str, lang: Language, parsers: ParserService | None = None) -> int:
-    """Righe di codice dentro le funzioni più esterne (tutto il file se non ce ne sono)."""
+    """Counts the code lines inside the outermost functions.
+
+    Args:
+        code: Source code.
+        lang: Language of ``code``.
+        parsers: Parser service (default: the shared one).
+
+    Returns:
+        The number of code lines inside the outermost functions, or of the whole source if it
+        has no function.
+    """
     root = (parsers or default_parsers()).parse(code, lang).root_node
     functions = outermost_functions(root, lang)
     if not functions:
@@ -82,10 +108,18 @@ def function_loc(code: str, lang: Language, parsers: ParserService | None = None
 def parse_standalone(
     code: str, lang: Language, parsers: ParserService | None = None
 ) -> tuple[str, str] | None:
-    """Involucro (prefisso, suffisso) con cui la funzione isolata si analizza senza errori.
+    """Finds the wrapper with which an isolated function parses without errors.
+
+    The wrappers of each language are tried in order: none, then (Java, C++, JavaScript) a
+    class or struct around the function, and (JavaScript) parentheses.
+
+    Args:
+        code: Code of the isolated function.
+        lang: Language of ``code``.
+        parsers: Parser service (default: the shared one).
 
     Returns:
-        L'involucro, oppure ``None`` se nessun involucro elimina gli errori.
+        The wrapper as ``(prefix, suffix)``, or ``None`` if no wrapper removes the errors.
     """
     service = parsers or default_parsers()
     for prefix, suffix in _WRAPPERS[Language(lang)]:
@@ -97,7 +131,16 @@ def parse_standalone(
 def standalone_function_loc(
     code: str, lang: Language, parsers: ParserService | None = None
 ) -> int | None:
-    """``function_loc`` di una funzione isolata (``None`` se non si analizza senza errori)."""
+    """Computes ``function_loc`` of an isolated function, inside its wrapper.
+
+    Args:
+        code: Code of the isolated function.
+        lang: Language of ``code``.
+        parsers: Parser service (default: the shared one).
+
+    Returns:
+        The number of code lines, or ``None`` if the function does not parse without errors.
+    """
     wrapper = parse_standalone(code, lang, parsers)
     if wrapper is None:
         return None
@@ -107,7 +150,18 @@ def standalone_function_loc(
 def extract_functions(
     source: str, lang: Language, parsers: ParserService | None = None
 ) -> list[ExtractedFunction]:
-    """Funzioni più esterne di un sorgente, escluse quelle con errori di sintassi."""
+    """Extracts the outermost functions of a source file.
+
+    Functions with syntax errors are skipped.
+
+    Args:
+        source: Source code.
+        lang: Language of ``source``.
+        parsers: Parser service (default: the shared one).
+
+    Returns:
+        The extracted functions, in source order.
+    """
     root = (parsers or default_parsers()).parse(source, lang).root_node
     data = source.encode("utf-8")
     out: list[ExtractedFunction] = []
