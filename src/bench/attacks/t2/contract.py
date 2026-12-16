@@ -415,10 +415,15 @@ _ANY_FUNCTION = {
 }
 
 
+def _root(code: str, lang: Language, parsers: ParserService | None) -> tuple[Language, Node]:
+    """Returns ``lang`` as a :class:`Language` and the root of the syntax tree of ``code``."""
+    lang = Language(lang)
+    return lang, (parsers or default_parsers()).parse(code, lang).root_node
+
+
 def all_function_names(code: str, lang: Language, parsers: ParserService | None = None) -> set[str]:
     """Nomi di tutte le funzioni e i metodi, a qualunque profondità (anche ``const f = () =>``)."""
-    lang = Language(lang)
-    root = (parsers or default_parsers()).parse(code, lang).root_node
+    lang, root = _root(code, lang, parsers)
     names: set[str] = set()
     for node in _walk(root):
         if node.type in _ANY_FUNCTION[lang]:
@@ -445,8 +450,7 @@ def all_function_names(code: str, lang: Language, parsers: ParserService | None 
 
 def describe(code: str, lang: Language, parsers: ParserService | None = None) -> Interface:
     """Descrittore d'interfaccia di ``code`` (vedi la docstring del modulo)."""
-    lang = Language(lang)
-    root = (parsers or default_parsers()).parse(code, lang).root_node
+    lang, root = _root(code, lang, parsers)
     return _DESCRIBE[lang](root)
 
 
@@ -705,8 +709,7 @@ def _headers(root: Node, lang: Language) -> list[tuple[str, str]]:
 
 def keep_of(code: str, lang: Language, parsers: ParserService | None = None) -> Keep:
     """Import e (Java, C++) firme dell'originale, dal solo codice."""
-    lang = Language(lang)
-    root = (parsers or default_parsers()).parse(code, lang).root_node
+    lang, root = _root(code, lang, parsers)
     headers: list[tuple[str, str]] = []
     for pair in _headers(root, lang) if lang in _TYPED else []:
         if pair not in headers:
@@ -727,8 +730,7 @@ def check_kept(
     """
     if not keep or not code.strip():
         return KeptCheck()
-    lang = Language(lang)
-    root = (parsers or default_parsers()).parse(code, lang).root_node
+    lang, root = _root(code, lang, parsers)
     have_imports = {_squash(i) for i in _imports(root, lang)}
     have_keys = {k for _, k in _headers(root, lang)}
     imports = tuple(i for i in keep.imports if _squash(i) not in have_imports)
