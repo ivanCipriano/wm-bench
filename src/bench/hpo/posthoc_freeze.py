@@ -1,22 +1,27 @@
-"""Congelamento e controllo sul test dei metodi post-hoc multi-bit (P6, ADR-019).
+"""Freeze and test-split check of the multi-bit post-hoc methods (P6, ADR-019).
 
-Decisioni dell'utente del 24 novembre 2026 (PIPELINE di multimark v1.3.16, punti 2 e 3):
+Decisions of the user of 24 November 2026 (multimark PIPELINE v1.3.16, points 2 and 3):
 
-- **registro** ``configs/freeze/posthoc.yaml``: per ``mcss`` e ``multimark`` le configurazioni da
-  congelare con un'etichetta (``main``; ``prudent`` e ``high_capacity``) e il commit della
-  libreria. Il congelamento (fase ``freeze``) scrive in ``freeze/<metodo>.json`` una cella con
-  etichetta per (modello, linguaggio, configurazione), senza passare da ``tune``;
-- **controllo sul test, solo per questi metodi**: ogni pianificazione di celle ``split=test``
-  rifiuta ``hpo.grid``, ``hpo.points``, ``hpo.use_selected=false``, un metodo non congelato, un
-  ``config_hash`` che non è nel record, una copia patchata a un altro commit o con altre patch, un
-  file di configurazione o una soglia della rilevazione aggregata con uno sha256 diverso da quello
-  del record. Le celle senza ``config_hash`` si espandono nelle configurazioni congelate. Per gli
-  altri metodi niente cambia (la falla di ``CellPlanner._selected`` con una griglia, che salta il
-  congelamento, resta e si segnala in ``docs/deviations.md``);
-- **fasi della seconda chiave** (``frozen_config``: ``detect_k2``, ``calibrate_k2``,
-  ``metrics_remark``): le celle dei metodi del registro si espandono nelle configurazioni
-  registrate anche su dev e prima del congelamento (k2 si calibra su dev prima del 1° dicembre,
-  punto 6), poi in quelle del record.
+- **registry** ``configs/freeze/posthoc.yaml``: for ``mcss`` and ``multimark``, the
+  configurations to freeze with a label (``main``; ``prudent`` and ``high_capacity``) and the
+  commit of the library. The freeze (stage ``freeze``) writes in ``freeze/<method>.json`` one
+  labelled cell per (model, language, configuration), without going through ``tune``;
+- **check on the test split, for these methods only**: every planning of ``split=test`` cells
+  refuses ``hpo.grid``, ``hpo.points``, ``hpo.use_selected=false``, a method that is not
+  frozen, a ``config_hash`` that is not in the record, a patched copy at another commit or with
+  other patches, and a configuration file or a threshold of the aggregated detection whose
+  sha256 differs from the one in the record. Cells without ``config_hash`` expand into the
+  frozen configurations. Nothing changes for the other methods (the gap of
+  ``CellPlanner._selected`` with a grid, which skips the freeze, stays and is reported in
+  ``docs/deviations.md``);
+- **stages of the second key** (``frozen_config``: ``detect_k2``, ``calibrate_k2``,
+  ``metrics_remark``): the cells of the methods of the registry expand into the registered
+  configurations also on dev and before the freeze (k2 is calibrated on dev before 1 December,
+  point 6), then into those of the record.
+
+Attributes:
+    AGGREGATED_LEVELS: Levels of the thresholds of the aggregated detection: development
+        negatives of L1+L2.
 """
 
 from __future__ import annotations
@@ -38,26 +43,51 @@ if TYPE_CHECKING:
     from bench.config.schema import ExperimentConfig
     from bench.pipeline.stage import Cell, Stage
 
-AGGREGATED_LEVELS = "L1L2"  # soglie della rilevazione aggregata: negativi di sviluppo L1+L2
+AGGREGATED_LEVELS = "L1L2"
 
 
 class PosthocRegistry(FrozenModel):
-    """Contenuto di ``configs/freeze/posthoc.yaml``."""
+    """Content of ``configs/freeze/posthoc.yaml``.
+
+    Attributes:
+        library_commit: Commit of the library of the post-hoc methods.
+        methods: Method → label → configuration hash.
+    """
 
     library_commit: str
     methods: dict[str, dict[str, str]] = Field(default_factory=dict)
 
     def labels(self, method: str) -> dict[str, str]:
-        """Etichetta -> hash delle configurazioni registrate di un metodo."""
+        """Returns the registered configurations of a method.
+
+        Args:
+            method: Method.
+
+        Returns:
+            Label → configuration hash; empty for a method that is not registered.
+        """
         return dict(self.methods.get(method, {}))
 
 
 def registry_path(root: Path | None = None) -> Path:
+    """Returns the path of the registry, under ``root`` or under ``configs/``."""
     return (root or config_dir()) / "freeze" / "posthoc.yaml"
 
 
 @functools.lru_cache(maxsize=4)
 def _load(path: str, mtime: float) -> PosthocRegistry:
+    """Reads and validates the registry; cached by path and modification time.
+
+    Args:
+        path: Path of the registry.
+        mtime: Modification time of the file, part of the cache key.
+
+    Returns:
+        The registry.
+
+    Raises:
+        ConfigError: If a method has no configuration or repeated hashes.
+    """
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     registry = PosthocRegistry.model_validate(data)
     for method, labels in registry.methods.items():
@@ -68,10 +98,16 @@ def _load(path: str, mtime: float) -> PosthocRegistry:
 
 
 def load_registry(root: Path | None = None) -> PosthocRegistry:
-    """Registro dei post-hoc (vuoto se il file non c'è).
+    """Loads the registry of the post-hoc methods.
+
+    Args:
+        root: Folder of the configuration; ``configs/`` by default.
+
+    Returns:
+        The registry, empty if the file does not exist.
 
     Raises:
-        ConfigError: file malformato o hash ripetuti.
+        ConfigError: If the file is malformed or a method has repeated hashes.
     """
     path = registry_path(root)
     if not path.is_file():
@@ -83,41 +119,85 @@ def load_registry(root: Path | None = None) -> PosthocRegistry:
 
 
 def is_registered(method: str | None) -> bool:
+    """Tells whether a method is in the registry of the post-hoc methods."""
     return bool(method) and method in load_registry().methods
 
 
-# --------------------------------------------------------------------------- sha256 dei file
 def config_files(method: str, root: Path | None = None) -> list[str]:
-    """File di configurazione congelati con il metodo (percorsi relativi a ``configs/``): metodo,
-    griglia, registro e tutti gli attacchi."""
+    """Lists the configuration files frozen with a method.
+
+    Args:
+        method: Method.
+        root: Folder of the configuration; ``configs/`` by default.
+
+    Returns:
+        Paths relative to ``configs/``: the method, its grid, the registry and all the attacks
+        (sorted).
+    """
     base = root or config_dir()
     attacks = sorted(p.relative_to(base).as_posix() for p in (base / "attack").glob("*.yaml"))
     return [f"method/{method}.yaml", f"hpo/{method}.yaml", "freeze/posthoc.yaml", *attacks]
 
 
 def config_files_sha256(method: str, root: Path | None = None) -> dict[str, str]:
-    """sha256 dei file di :func:`config_files` (``missing`` se un file non c'è)."""
+    """Computes the sha256 of the files of :func:`config_files`.
+
+    Args:
+        method: Method.
+        root: Folder of the configuration; ``configs/`` by default.
+
+    Returns:
+        Path → sha256, ``"missing"`` for a file that does not exist.
+    """
     base = root or config_dir()
     return {name: file_sha256(base / name) or "missing" for name in config_files(method, root)}
 
 
 def patches_sha256(adapter: Any) -> str | None:
-    """Contenuto di ``build/patched/<copia>.patches.sha256`` (patch applicate alla copia)."""
+    """Reads the list of the patches applied to the patched copy of a method.
+
+    Args:
+        adapter: Adapter of the method.
+
+    Returns:
+        The content of ``build/patched/<copy>.patches.sha256``, stripped, or ``None`` if the
+        file does not exist.
+    """
     path = Path(f"{adapter.source().root}.patches.sha256")
     return path.read_text(encoding="utf-8").strip() if path.is_file() else None
 
 
 def aggregated_path(method: str, model_id: str, cfg_hash: str, language: str = "python") -> str:
-    """Soglie τ_k della rilevazione aggregata (§5.10), relative agli artefatti; le scrive
-    ``scripts/report_aggregated.py calibrate``, il congelamento ne registra lo sha256."""
+    """Returns the path of the thresholds τ_k of the aggregated detection (§5.10).
+
+    ``scripts/report_aggregated.py calibrate`` writes them; the freeze records their sha256.
+
+    Args:
+        method: Method.
+        model_id: Model.
+        cfg_hash: Configuration hash.
+        language: Language.
+
+    Returns:
+        The path, relative to the artifacts.
+    """
     return f"aggregated/{method}/{model_id}/{cfg_hash}/{AGGREGATED_LEVELS}_{language}.json"
 
 
-# --------------------------------------------------------------------------- controllo sul test
 def _record_problems(
     cfg: ExperimentConfig, method: str, store: ArtifactStore, record: FreezeRecord
 ) -> list[str]:
-    """Libreria, file di configurazione e soglie aggregate rispetto al record."""
+    """Compares library, configuration files and aggregated thresholds with a freeze record.
+
+    Args:
+        cfg: Configuration of the run.
+        method: Method.
+        store: Artifact store.
+        record: Freeze record of the method.
+
+    Returns:
+        The problems found, empty if everything matches.
+    """
     from bench.pipeline.stages.watermark import make_adapter
 
     problems: list[str] = []
@@ -144,10 +224,18 @@ def _record_problems(
 
 
 def check_frozen(cfg: ExperimentConfig, method: str, store: ArtifactStore) -> FreezeRecord:
-    """Controlli della parte di test per un metodo del registro (punto 3 di v1.3.16).
+    """Runs the checks of the test split for a method of the registry (point 3 of v1.3.16).
+
+    Args:
+        cfg: Configuration of the run.
+        method: Method.
+        store: Artifact store.
+
+    Returns:
+        The freeze record of the method.
 
     Raises:
-        ConfigError: con l'elenco di tutto quello che non va.
+        ConfigError: With the list of all the problems found.
     """
     hpo = cfg.hpo
     problems: list[str] = []
@@ -176,12 +264,24 @@ def check_frozen(cfg: ExperimentConfig, method: str, store: ArtifactStore) -> Fr
 def plan_cells(
     cfg: ExperimentConfig, stage: type[Stage], cells: list[Cell], guard: bool = True
 ) -> list[Cell]:
-    """Celle dei metodi del registro (vedi la docstring del modulo); le altre restano uguali.
+    """Expands the cells of the methods of the registry (see the module docstring).
 
-    ``guard=False`` (solo stime in sola lettura) salta i controlli e usa gli hash del registro.
+    The other cells stay as they are. A cell whose language is not applicable stays without a
+    hash, as in ``CellPlanner._selected``.
+
+    Args:
+        cfg: Configuration of the run.
+        stage: Stage of the cells.
+        cells: Cells to plan.
+        guard: ``False`` (read-only estimates only) skips the checks and uses the hashes of the
+            registry when the method is not frozen.
+
+    Returns:
+        The planned cells.
 
     Raises:
-        ConfigError: controllo sul test fallito o hash non registrato.
+        ConfigError: If the check of the test split fails, a pair has no frozen configuration,
+            or a cell has a hash that is not registered.
     """
     from dataclasses import replace
 
@@ -193,6 +293,7 @@ def plan_cells(
     records: dict[str, FreezeRecord | None] = {}
 
     def record_of(method: str, test: bool) -> FreezeRecord | None:
+        """Returns the freeze record of a method, checked on the test split, once per method."""
         key = f"{method}:{test and guard}"
         if key not in records:
             records[key] = (
@@ -216,7 +317,7 @@ def plan_cells(
         if record is not None and record.library_commit is not None:
             frozen = record.cells_for(cell.model_id, str(cell.language))
             if any(c.not_applicable for c in frozen):
-                out.append(cell)  # linguaggio non applicabile: senza hash, come _selected
+                out.append(cell)
                 continue
             hashes = [str(c.config_hash) for c in frozen if c.config_hash]
         else:
