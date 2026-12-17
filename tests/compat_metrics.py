@@ -1,20 +1,27 @@
-"""Metriche di riferimento per la retrocompatibilità delle modifiche comuni di P2 (ADR-017).
+"""Reference metrics for the backward compatibility of the common changes of P2 (ADR-017).
 
-PIPELINE_metodo.md di multimark, §5.1–§5.4: le modifiche a ``detect.py`` e ``metrics.py`` non devono
-cambiare le metriche dei metodi esistenti. Questo modulo fa girare la catena finta dei test
-(``tests/unit/test_detection_chain.py``: shim ``echo``, sandbox finta, fixture ``tiny``) per:
+``PIPELINE_metodo.md`` (the specification of the MultiMark library), §5.1–§5.4: the changes to
+``detect.py`` and ``metrics.py`` must not change the metrics of the existing methods. This module
+runs the fake chain of the tests (``tests/unit/test_detection_chain.py``: ``echo`` shim, fake
+sandbox, ``tiny`` fixture) for:
 
-- MCGMark (multi-bit, baseline gemella): ``detect → calibrate → metrics`` senza attacco;
-- MCGMark sotto T1.5 (tre punti della griglia): ``attack → execute → detect → metrics``;
-- STONE (punteggio principale da ``extra``, D16): ``watermark → … → metrics``;
+- MCGMark (multi-bit, twin baseline): ``detect → calibrate → metrics`` without attack;
+- MCGMark under T1.5 (three points of the grid): ``attack → execute → detect → metrics``;
+- STONE (main score from ``extra``, D16, a row of ``docs/deviations.md``): ``watermark → … →
+  metrics``;
 - ACW (``CodeEmbedder``, ``conditional_preservation``): ``watermark → … → metrics``.
 
-e raccoglie tutte le righe dei parquet ``metrics/`` (nome, valore, intervallo, ``n``).
+and collects all the rows of the ``metrics/`` parquet files (name, value, interval, ``n``).
 
-``python -m tests.compat_metrics`` scrive ``tests/fixtures/compat/metrics_before_p2.json`` con il
-codice **di prima** delle modifiche comuni (commit indicato nel file); il test
-``tests/unit/test_metrics_compat.py`` rifà il calcolo con il codice attuale e confronta riga per
-riga a tolleranza 1e-9. Un file esistente non si sovrascrive.
+``python -m tests.compat_metrics`` writes ``tests/fixtures/compat/metrics_before_p2.json`` with the
+code from **before** the common changes (commit given in the file); the test
+``tests/unit/test_metrics_compat.py`` repeats the computation with the current code and compares row
+by row with tolerance 1e-9. An existing file is not overwritten.
+
+Attributes:
+    GOLDEN: Reference file with the metrics from before the common changes.
+    MODEL: Generator model of the chains.
+    METRIC_FIELDS: Fields of every metric row that are compared.
 """
 
 from __future__ import annotations
@@ -36,7 +43,11 @@ METRIC_FIELDS = ("value", "ci_low", "ci_high", "n", "ci_method")
 
 
 def _rows(store_root: Path) -> dict[str, dict[str, dict[str, Any]]]:
-    """``percorso relativo → nome della metrica → campi`` per tutti i parquet di ``metrics*/``."""
+    """Returns ``relative path → metric name → fields`` for every parquet file of ``metrics*/``.
+
+    Args:
+        store_root: Directory with the ``metrics*/`` subfolders.
+    """
     out: dict[str, dict[str, dict[str, Any]]] = {}
     for path in sorted(store_root.glob("metrics*/**/*.parquet")):
         table = pd.read_parquet(path)
@@ -56,7 +67,11 @@ def _rows(store_root: Path) -> dict[str, dict[str, dict[str, Any]]]:
 
 
 def compute(root: Path) -> dict[str, dict[str, dict[str, Any]]]:
-    """Fa girare le quattro catene sotto ``root`` e restituisce le righe delle metriche."""
+    """Runs the four chains under ``root`` and returns the rows of the metrics.
+
+    Args:
+        root: Data folder of the chains (``WMB_LOCAL_ROOT``).
+    """
     import bench.pipeline.stages.generate_baseline as gb
     import bench.pipeline.stages.watermark as wm
     from bench.config.builder import load_experiment
@@ -85,11 +100,18 @@ def compute(root: Path) -> dict[str, dict[str, dict[str, Any]]]:
         mp.setattr(MethodAdapter, "source_commit", lambda self: "b" * 40)
 
         def config(method: str, sources: list[str], attacks: list[str]) -> Any:
+            """Returns the ``tiny`` configuration of one method, with sources and attacks.
+
+            Args:
+                method: ``mcgmark``, ``stone`` or ``acw``.
+                sources: Code kinds that ``execute`` runs.
+                attacks: Attack identifiers, empty for clean cells.
+            """
             c = rebuild(tcfg, methods=[method], models=[MODEL], languages=["python"],
                         splits=["dev"], attacks=attacks)  # fmt: skip
             return rebuild(c, execution={**c.execution.model_dump(), "sources": sources})
 
-        # MCGMark senza attacco
+        # MCGMark without attack
         mcg = config("mcgmark", ["canonical", "llm_baseline", "llm_watermarked", "baseline_twin"],
                      [])  # fmt: skip
         facade = BenchmarkFacade(mcg)
@@ -104,15 +126,15 @@ def compute(root: Path) -> dict[str, dict[str, dict[str, Any]]]:
             "metrics",
         ):
             facade.run_stage(stage)  # fmt: skip
-        # MCGMark sotto T1.5 (stessa soglia congelata della cella senza attacco)
+        # MCGMark under T1.5 (same frozen threshold as the cell without attack)
         attacked = BenchmarkFacade(config("mcgmark", ["attacked"], ["T1.5"]))
         for stage in ("attack", "execute", "detect", "metrics"):
             attacked.run_stage(stage)
-        # STONE (punteggio principale da ``extra``, D16): un solo bit, nessuna capacità
+        # STONE (main score from ``extra``, D16): a single bit, no capacity
         stone = BenchmarkFacade(config("stone", ["llm_watermarked"], []))
         for stage in ("watermark", "execute", "detect", "calibrate", "metrics"):
             stone.run_stage(stage)
-        # ACW (CodeEmbedder): la baseline c'è già
+        # ACW (CodeEmbedder): the baseline is already there
         acw = BenchmarkFacade(config("acw", ["llm_watermarked"], []))
         for stage in ("watermark", "execute", "detect", "calibrate", "metrics"):
             acw.run_stage(stage)
@@ -120,6 +142,11 @@ def compute(root: Path) -> dict[str, dict[str, dict[str, Any]]]:
 
 
 def main() -> int:
+    """Writes the reference file with the metrics of the current code.
+
+    Returns:
+        0 on success; 1 if the file already exists.
+    """
     if GOLDEN.exists():
         print(f"{GOLDEN} exists: refusing to overwrite", file=sys.stderr)
         return 1

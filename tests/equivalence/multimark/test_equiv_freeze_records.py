@@ -4,8 +4,13 @@ They fix, on fake artifacts, everything that ``FreezeStage._run_posthoc`` and
 ``FreezeStage._run_p8`` write or raise: every field of the record ``freeze/<method>.json`` and its
 JSON layout, the manifest (kind, stage, inputs and their order, row counts, keys and values of
 ``extra``), the log line, and the exact text of the refusal. The clock of the stage is fixed, so
-``frozen_at`` is known. Written before the refactoring of these two methods; they must keep
-passing, unchanged, after it.
+``frozen_at`` is known. Written before the refactoring of these two methods; they must keep passing,
+unchanged, after it.
+
+Attributes:
+    FIXED: Instant returned by the fixed clock.
+    LOGGER: Name of the logger of the freeze stage.
+    OTHER_COMMIT: Library commit different from that of the registry (3c47a1f).
 """
 
 from __future__ import annotations
@@ -53,18 +58,31 @@ class _Clock(datetime):
 
     @classmethod
     def now(cls, tz: Any = None) -> datetime:  # type: ignore[override]
-        """Returns the fixed instant."""
+        """Returns the fixed instant.
+
+        Args:
+            tz: Time zone (not used).
+        """
         return FIXED
 
 
 @pytest.fixture
 def clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fixes the clock of the freeze stage."""
+    """Fixes the clock of the freeze stage.
+
+    Args:
+        monkeypatch: Pytest fixture used to replace ``datetime`` in the freeze stage.
+    """
     monkeypatch.setattr(freeze_stage, "datetime", _Clock)
 
 
 def _record_file(facade: BenchmarkFacade, method: str) -> tuple[str, dict[str, Any]]:
-    """Returns the text of the record and its parsed JSON."""
+    """Returns the text of the record and its parsed JSON.
+
+    Args:
+        facade: Benchmark facade whose store holds the record.
+        method: Name whose ``freeze/<method>.json`` is read.
+    """
     raw = facade.store.path_of(freeze_ref(method)).read_text(encoding="utf-8")
     return raw, json.loads(raw)
 
@@ -72,7 +90,13 @@ def _record_file(facade: BenchmarkFacade, method: str) -> tuple[str, dict[str, A
 def test_posthoc_record_and_manifest(
     mm: ExperimentConfig, clock: None, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """The P6 branch writes exactly this record and manifest for ``multimark``."""
+    """Checks that the P6 branch writes exactly this record and manifest for ``multimark``.
+
+    Args:
+        mm: Configuration of the ``freeze`` stage for ``multimark`` only.
+        clock: Fixture that fixes the clock of the freeze stage.
+        caplog: Pytest fixture that captures the log lines.
+    """
     facade = BenchmarkFacade(mm)
     write_dev(facade, "multimark", [B, D])
     with caplog.at_level(logging.INFO, logger=LOGGER):
@@ -122,7 +146,12 @@ def test_posthoc_record_and_manifest(
 
 
 def test_posthoc_refusal_text(mm: ExperimentConfig, clock: None) -> None:
-    """The P6 branch refuses with exactly this text and writes nothing."""
+    """Checks that the P6 branch refuses with exactly this text and writes nothing.
+
+    Args:
+        mm: Configuration of the ``freeze`` stage for ``multimark`` only.
+        clock: Fixture that fixes the clock of the freeze stage.
+    """
     facade = BenchmarkFacade(mm)
     write_dev(facade, "multimark", [B, D], provisional=True)
     with pytest.raises(ConfigError) as exc:
@@ -140,7 +169,15 @@ def test_p8_record_and_manifest(
     cfg: ExperimentConfig, p8lib: None, clock: None, caplog: pytest.LogCaptureFixture,
     method: str,
 ) -> None:  # fmt: skip
-    """The P8 branch writes exactly this record and manifest."""
+    """Checks that the P8 branch writes exactly this record and manifest.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        p8lib: Fixture that fakes the library commit, the patch listing and the Sourcery token.
+        clock: Fixture that fixes the clock of the freeze stage.
+        caplog: Pytest fixture that captures the log lines.
+        method: ``multimark_m4`` or ``multimark_m24``.
+    """
     config = _cfg(cfg, method)
     facade = BenchmarkFacade(config)
     hashes = _campaign(method)
@@ -195,10 +232,16 @@ def test_p8_record_and_manifest(
 def test_p8_refusal_text(
     cfg: ExperimentConfig, p8lib: None, clock: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The P8 branch refuses with exactly this text and writes nothing.
+    """Checks that the P8 branch refuses with exactly this text and writes nothing.
 
-    The library commit is part of the configuration hash, so with another commit the four
-    campaign hashes change and their final thresholds are reported as missing too.
+    The library commit is part of the configuration hash, so with another commit the four campaign
+    hashes change and their final thresholds are reported as missing too.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        p8lib: Fixture that fakes the library commit, the patch listing and the Sourcery token.
+        clock: Fixture that fixes the clock of the freeze stage.
+        monkeypatch: Pytest fixture used to replace the source commit.
     """
     method = "multimark_m4"
     facade = BenchmarkFacade(_cfg(cfg, method))

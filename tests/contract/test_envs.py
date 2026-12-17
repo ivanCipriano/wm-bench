@@ -1,13 +1,18 @@
-"""Test di contratto sugli ambienti (SPEC §21.2, criterio di accettazione M0).
+"""Contract tests on the environments (SPEC §21.2, acceptance criterion of M0).
 
-Per ognuno dei 7 interpreti di ``configs/envs/envs.yaml``:
-- ``import bench_contracts`` termina con exit code 0;
-- la versione di Python è >= 3.9 (cluster_info §1);
-- ``derive_seed`` dà gli stessi valori attesi (stabilità tra versioni, SPEC §21.3).
+For each of the 7 interpreters of ``configs/envs/envs.yaml``:
+- ``import bench_contracts`` ends with exit code 0;
+- the Python version is >= 3.9 (``docs/cluster_info.md`` §1);
+- ``derive_seed`` gives the same expected values (stability across versions, SPEC §21.3).
 
-Un interprete inesistente fa saltare il test, a meno che ``WMB_REQUIRE_ENVS=1``
-(da impostare sul cluster), nel qual caso il test fallisce.
-I test ``--introspect`` degli shim si aggiungono in Milestone 5.
+A missing interpreter skips the test, unless ``WMB_REQUIRE_ENVS=1`` (to be set on the cluster), in
+which case the test fails. The ``--introspect`` tests of the shims are added in Milestone 5.
+
+Attributes:
+    pytestmark: Marks every test of the module as ``contract``.
+    EXPECTED_ENVS: Names of the 7 environments.
+    _PROBE: Script run by each interpreter: Python version, contracts and seeds.
+    ENVS: Interpreter of every environment, from ``configs/envs/envs.yaml``.
 """
 
 from __future__ import annotations
@@ -42,6 +47,7 @@ print(json.dumps({
 
 
 def _load_envs() -> dict[str, str]:
+    """Returns the interpreter of every environment of ``configs/envs/envs.yaml``."""
     with open(REPO_ROOT / "configs" / "envs" / "envs.yaml", encoding="utf-8") as handle:
         data: dict[str, Any] = yaml.safe_load(handle)
     return {name: str(spec["python"]) for name, spec in data["envs"].items()}
@@ -51,11 +57,17 @@ ENVS = _load_envs()
 
 
 def test_envs_yaml_lists_all_seven_envs() -> None:
+    """Checks that ``envs.yaml`` lists the 7 environments."""
     assert set(ENVS) == EXPECTED_ENVS
 
 
 @pytest.mark.parametrize("env_name", sorted(ENVS))
 def test_env_imports_contracts(env_name: str) -> None:
+    """Checks that the interpreter imports ``bench_contracts``, is >= 3.9 and gives the seeds.
+
+    Args:
+        env_name: Environment of ``envs.yaml``.
+    """
     python = ENVS[env_name]
     if not Path(python).exists():
         if os.environ.get("WMB_REQUIRE_ENVS") == "1":
@@ -63,7 +75,7 @@ def test_env_imports_contracts(env_name: str) -> None:
         pytest.skip(f"{env_name}: interpreter not found: {python}")
 
     vectors = [parts for parts, _ in SEED_VECTORS]
-    # Ambiente pulito: niente PYTHONPATH ereditato, così si verifica l'installazione reale.
+    # Clean environment: no inherited PYTHONPATH, so the real installation is checked.
     env = {k: v for k, v in os.environ.items() if k not in {"PYTHONPATH", "PYTHONHOME"}}
     proc = subprocess.run(
         [python, "-c", _PROBE, json.dumps(vectors)],
