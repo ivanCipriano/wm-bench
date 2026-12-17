@@ -1,7 +1,11 @@
-"""Schema Pydantic della configurazione (immutabile).
+"""Pydantic schema of the configuration (immutable).
 
-Rispecchia i file di ``configs/``; la validazione incrociata (metodi, ambienti, modelli,
-seme globale) avviene in ``ExperimentConfig``.
+It mirrors the files of ``configs/``; the cross validation (methods, environments, models,
+global seed) happens in ``ExperimentConfig``.
+
+Attributes:
+    _SUM_TOLERANCE: Tolerance on the sum of ``NegativesConfig.thestack_partition``, which must be
+        1.
 """
 
 from __future__ import annotations
@@ -22,11 +26,22 @@ from bench.domain.enums import (
 
 
 class _Frozen(BaseModel):
+    """Base of the configuration models: immutable, with no extra fields allowed."""
+
     model_config = ConfigDict(frozen=True, extra="forbid", protected_namespaces=())
 
 
 class PathsConfig(_Frozen):
-    """Radici dei percorsi (``configs/paths/*.yaml``)."""
+    """Roots of the paths (``configs/paths/*.yaml``).
+
+    Attributes:
+        repo: Root of the repository.
+        wmb: Data folder of the benchmark.
+        artifacts: Root of the artifact store.
+        tmp: Folder of temporary files.
+        datasets: Folder of the local datasets.
+        hf_hub_cache: Cache of the Hugging Face hub.
+    """
 
     repo: Path
     wmb: Path
@@ -37,13 +52,28 @@ class PathsConfig(_Frozen):
 
 
 class EnvSpec(_Frozen):
-    """Ambiente Python (``configs/envs/envs.yaml``)."""
+    """Python environment (``configs/envs/envs.yaml``).
+
+    Attributes:
+        python: Python interpreter of the environment.
+    """
 
     python: Path
 
 
 class ModelSpec(_Frozen):
-    """Modello locale, identificato dalla snapshot della cache HF (cluster_info §7)."""
+    """Local model, identified by its snapshot in the Hugging Face cache (cluster_info §7).
+
+    Attributes:
+        model_id: Identifier of the model in the benchmark.
+        hf_repo: Hugging Face repository.
+        snapshot: Commit of the snapshot (40 hexadecimal characters).
+        path: Folder of the snapshot; its name must be ``snapshot``.
+        tokenizer_path: Folder of the tokenizer.
+        dtype: Data type used to load the model.
+        chat_template: Chat template, or ``None``.
+        role: Role of the model in the benchmark (for example ``"generator"``).
+    """
 
     model_id: str
     hf_repo: str
@@ -56,6 +86,14 @@ class ModelSpec(_Frozen):
 
     @model_validator(mode="after")
     def _path_is_snapshot(self) -> ModelSpec:
+        """Checks that ``path`` ends with the snapshot hash.
+
+        Returns:
+            The model itself.
+
+        Raises:
+            ValueError: If the last part of ``path`` is not ``snapshot``.
+        """
         if self.path.name != self.snapshot:
             raise ValueError(
                 f"{self.model_id}: path must end with the snapshot hash {self.snapshot}"
@@ -64,7 +102,14 @@ class ModelSpec(_Frozen):
 
 
 class DecodingConfig(_Frozen):
-    """Parametri di decoding fissi (SPEC §2.1)."""
+    """Fixed decoding parameters (SPEC §2.1).
+
+    Attributes:
+        temperature: Sampling temperature.
+        top_p: Nucleus sampling threshold.
+        max_new_tokens: Maximum number of generated tokens.
+        n: Number of samples per prompt.
+    """
 
     temperature: float
     top_p: float
@@ -73,7 +118,15 @@ class DecodingConfig(_Frozen):
 
 
 class DatasetSpec(_Frozen):
-    """Dataset locale (cluster_info §8): file e cartelle per ruolo, righe attese per ruolo."""
+    """Local dataset (cluster_info §8): files and folders by role, expected rows by role.
+
+    Attributes:
+        name: Name of the dataset.
+        version: Version of the dataset, if known.
+        files: Role → file.
+        dirs: Role → folder.
+        expected_rows: Role → expected number of rows.
+    """
 
     name: str
     version: str | None = None
@@ -82,10 +135,16 @@ class DatasetSpec(_Frozen):
     expected_rows: dict[str, int] = Field(default_factory=dict)
 
     def file(self, role: str) -> Path:
-        """File con un dato ruolo (es. ``"java"``, ``"test"``, ``"java/validation"``).
+        """Returns the file of a role.
+
+        Args:
+            role: Role of the file (for example ``"java"``, ``"test"``, ``"java/validation"``).
+
+        Returns:
+            The path of the file.
 
         Raises:
-            KeyError: se il ruolo non è configurato.
+            KeyError: If the role is not configured.
         """
         if role not in self.files:
             raise KeyError(f"dataset {self.name}: no file for role '{role}' ({sorted(self.files)})")
@@ -93,20 +152,40 @@ class DatasetSpec(_Frozen):
 
 
 class SplitFamily(_Frozen):
-    """Famiglia di problemi con prompt: quanti in sviluppo su quanti totali (SPEC §10.4)."""
+    """Family of problems with prompts: how many go to development out of the total (SPEC §10.4).
+
+    Attributes:
+        dev: Number of problems in the development split.
+        total: Total number of problems.
+    """
 
     dev: int = Field(ge=0)
     total: int = Field(gt=0)
 
     @model_validator(mode="after")
     def _dev_le_total(self) -> SplitFamily:
+        """Checks that ``dev`` does not exceed ``total``.
+
+        Returns:
+            The family itself.
+
+        Raises:
+            ValueError: If ``dev`` is greater than ``total``.
+        """
         if self.dev > self.total:
             raise ValueError(f"dev {self.dev} > total {self.total}")
         return self
 
 
 class SplitConfig(_Frozen):
-    """Divisione per problema (``configs/split/default.yaml``)."""
+    """Split by problem (``configs/split/default.yaml``).
+
+    Attributes:
+        families: Family name → split of its problems.
+        mbpp_extra_assignment: Where the extra MBPP problems go: in proportion, all to
+            development or all to test.
+        mbpp_extra_reference: Family used as reference for the extra MBPP problems.
+    """
 
     families: dict[str, SplitFamily]
     mbpp_extra_assignment: Literal["proportional", "dev", "test"]
@@ -117,20 +196,39 @@ _SUM_TOLERANCE = 1e-9
 
 
 class NegativesConfig(_Frozen):
-    """Negativi umani e integrazione (``configs/negatives/default.yaml``)."""
+    """Human negatives and their integration (``configs/negatives/default.yaml``).
+
+    Attributes:
+        min_dev_negatives: Minimum number of negatives on development.
+        l1_test_total: Total number of negatives of the L1 test split.
+        n_bins: Number of bins of the stratified sampling of the negatives by lines of code.
+        sources: Language → split → source of the negatives.
+        thestack_partition: Share of The Stack for each use (``l1_test``, ``dev``, ...); the
+            shares are positive and sum to 1.
+        l3_prompts: Level 3 (SPEC §10.2): prompts per language from CodeSearchNet and The Stack.
+        l3_thestack_negatives: Level 3: test negatives of The Stack C++, the 500 prompts
+            included.
+    """
 
     min_dev_negatives: int = Field(gt=0)
     l1_test_total: int = Field(gt=0)
     n_bins: int = Field(default=10, gt=0)
     sources: dict[Language, dict[Literal["dev", "test"], str]]
     thestack_partition: dict[str, float]
-    # Livello 3 (SPEC §10.2): prompt per linguaggio da CodeSearchNet e The Stack e negativi di
-    # test di The Stack C++ (i 500 prompt compresi).
     l3_prompts: int = Field(default=500, gt=0)
     l3_thestack_negatives: int = Field(default=10000, gt=0)
 
     @model_validator(mode="after")
     def _partition(self) -> NegativesConfig:
+        """Checks the shares of ``thestack_partition``.
+
+        Returns:
+            The configuration itself.
+
+        Raises:
+            ValueError: If a share is not positive, the shares do not sum to 1, or ``l1_test`` or
+                ``dev`` is missing.
+        """
         total = sum(self.thestack_partition.values())
         if abs(total - 1.0) > _SUM_TOLERANCE or any(
             v <= 0 for v in self.thestack_partition.values()
@@ -143,7 +241,20 @@ class NegativesConfig(_Frozen):
 
 
 class MethodConfig(_Frozen):
-    """Configurazione statica di un metodo (``configs/method/*.yaml``)."""
+    """Static configuration of a method (``configs/method/*.yaml``).
+
+    Attributes:
+        name: Name of the method.
+        env: Python environment of the method.
+        family: Family of the method.
+        submodule: Submodule of the original code.
+        patched_dir: Patched copy of the code.
+        worker_timeout_s: Timeout of the worker, in seconds.
+        patched_subdir: Subfolder of the patched copy to put in ``PYTHONPATH`` (from the audit,
+            SPEC §9.0).
+        supported_languages: Supported languages; the others are ``NOT_APPLICABLE``.
+        default_hparams: Default configuration (protocol names), used until the HPO.
+    """
 
     name: str
     env: str
@@ -151,16 +262,21 @@ class MethodConfig(_Frozen):
     submodule: str
     patched_dir: str
     worker_timeout_s: int = Field(gt=0)
-    # Dall'audit (SPEC §9.0): sottocartella della copia patchata da mettere nel PYTHONPATH,
-    # linguaggi supportati (gli altri sono NOT_APPLICABLE) e configurazione di default
-    # (nomi del protocollo) usata fino all'HPO.
     patched_subdir: str = ""
     supported_languages: list[Language] | None = None
     default_hparams: dict[str, Any] = Field(default_factory=dict)
 
 
 class PartitionSpec(_Frozen):
-    """Partizione SLURM (cluster_info §4)."""
+    """SLURM partition (cluster_info §4).
+
+    Attributes:
+        gpu: Kind of GPU of the partition.
+        qos: Quality of service, if any.
+        max_time_min: Time limit, in minutes.
+        usable: Whether the benchmark can use it.
+        note: Free note.
+    """
 
     gpu: Literal["nvidia", "amd", "none"]
     qos: str | None
@@ -170,7 +286,14 @@ class PartitionSpec(_Frozen):
 
 
 class SlurmConfig(_Frozen):
-    """Account, partizioni e margine di tempo (``configs/slurm/partitions.yaml``)."""
+    """Account, partitions and time margin (``configs/slurm/partitions.yaml``).
+
+    Attributes:
+        account: SLURM account.
+        partitions: Name → partition.
+        timeout_target_fraction: Largest fraction of the time limit of the partition that the time
+            limit of a profile may take.
+    """
 
     account: str
     partitions: dict[str, PartitionSpec]
@@ -178,7 +301,22 @@ class SlurmConfig(_Frozen):
 
 
 class ClusterProfile(_Frozen):
-    """Profilo di esecuzione (``configs/cluster/*.yaml``)."""
+    """Execution profile (``configs/cluster/*.yaml``).
+
+    Attributes:
+        name: Name of the profile.
+        kind: Local or SLURM execution.
+        partition: SLURM partition, if any.
+        account: SLURM account, if any.
+        qos: Quality of service, if any.
+        gres: Generic resources requested (GPU), if any.
+        cpus_per_task: CPUs per task.
+        mem_gb: Memory, in GB.
+        timeout_min: Time limit, in minutes, if any.
+        provisional: Whether the profile is provisional.
+        setup: Commands run at the start of every SLURM job of the profile (for example
+            ``module load``).
+    """
 
     name: str
     kind: Literal["local", "slurm"]
@@ -190,17 +328,23 @@ class ClusterProfile(_Frozen):
     mem_gb: int = Field(gt=0)
     timeout_min: int | None = Field(default=None, gt=0)
     provisional: bool = False
-    # Comandi eseguiti all'avvio di ogni job SLURM del profilo (es. ``module load``).
     setup: list[str] = Field(default_factory=list)
 
     @property
     def requests_gpu(self) -> bool:
-        """``True`` se il profilo chiede GPU tramite ``gres``."""
+        """``True`` if the profile requests a GPU through ``gres``."""
         return self.gres is not None and "gpu" in self.gres
 
 
 class ResourceRules(_Frozen):
-    """Regole della ``ResourcePolicy`` (``configs/resources/default.yaml``)."""
+    """Rules of the ``ResourcePolicy`` (``configs/resources/default.yaml``).
+
+    Attributes:
+        gpu_stages: Stages that run on GPU.
+        gpu_methods_by_stage: Stage → method → whether it runs on GPU.
+        gpu_attack_groups: Attacks or attack groups that run on GPU.
+        profiles: Class of resources → execution profile.
+    """
 
     gpu_stages: list[str]
     gpu_methods_by_stage: dict[str, dict[str, bool]]
@@ -209,7 +353,13 @@ class ResourceRules(_Frozen):
 
 
 class PromptConfig(_Frozen):
-    """Prompt della generazione (``configs/prompt/default.yaml``, ADR-006)."""
+    """Prompts of the generation (``configs/prompt/default.yaml``, ADR-006).
+
+    Attributes:
+        system_prompt_file: File of the system prompt.
+        system_prompt_sha256: Expected sha256 of the system prompt.
+        template_dir: Folder of the prompt templates.
+    """
 
     system_prompt_file: Path
     system_prompt_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -217,25 +367,44 @@ class PromptConfig(_Frozen):
 
 
 class EvalPlusConfig(_Frozen):
-    """Parametri di EvalPlus (valori di default di EvalPlus 0.3.1)."""
+    """Parameters of EvalPlus (default values of EvalPlus 0.3.1).
+
+    Attributes:
+        min_time_limit: Minimum time limit of a test, in seconds.
+        gt_time_limit_factor: Factor applied to the time of the ground truth.
+    """
 
     min_time_limit: float = Field(gt=0)
     gt_time_limit_factor: float = Field(gt=0)
 
 
 class ExecutionConfig(_Frozen):
-    """Esecuzione dei test nella sandbox (``configs/execution/default.yaml``, SPEC §11, ADR-001).
+    """Test execution in the sandbox (``configs/execution/default.yaml``, SPEC §11, ADR-001).
 
-    ``timeouts_s`` limita l'esecuzione di un campione, ``compile_timeout_s`` la sua
-    compilazione; ``mem_mb`` è il limite di memoria virtuale per campione (``None`` = nessun
-    limite per processo: JVM e V8 riservano spazio di indirizzi ben oltre l'uso reale).
+    Attributes:
+        sandbox: Kind of sandbox.
+        image_dir: Folder of the images.
+        image_sif: Image of the sandbox.
+        network_none: Whether the network is disabled.
+        node_local: Whether the image and the work folders are on the local disk of the node.
+        apptainer_module: Module that provides Apptainer.
+        sources: Sources of the samples to execute.
+        timeouts_s: Language → time limit of the execution of a sample, in seconds.
+        compile_timeout_s: Time limit of the compilation of a sample, in seconds.
+        mem_mb: Language → virtual memory limit per sample, in MB; ``None`` means no limit per
+            process (the JVM and V8 reserve address space far beyond the real use).
+        groundtruth_timeout_s: Time limit of the ground truth, in seconds.
+        max_workers: Maximum parallel workers, if set.
+        canonical_repeats: Repetitions of the canonical solutions.
+        stderr_tail_chars: Characters of standard error kept.
+        evalplus: Parameters of EvalPlus.
     """
 
     sandbox: Literal["apptainer", "local"]
     image_dir: Path
     image_sif: Path
     network_none: bool = True
-    node_local: bool = True  # immagine e cartelle di lavoro sul disco locale del nodo
+    node_local: bool = True
     apptainer_module: str
     sources: list[
         Literal["canonical", "llm_baseline", "llm_watermarked", "baseline_twin", "attacked"]
@@ -251,6 +420,14 @@ class ExecutionConfig(_Frozen):
 
     @model_validator(mode="after")
     def _languages(self) -> ExecutionConfig:
+        """Checks that ``timeouts_s`` and ``mem_mb`` cover every language.
+
+        Returns:
+            The configuration itself.
+
+        Raises:
+            ValueError: If a language is missing from one of the two tables.
+        """
         expected = {str(x) for x in Language}
         for name, table in (("timeouts_s", self.timeouts_s), ("mem_mb", self.mem_mb)):
             missing = sorted(expected - set(table))
@@ -260,39 +437,89 @@ class ExecutionConfig(_Frozen):
 
 
 class DetectionConfig(_Frozen):
-    """Calibrazione delle soglie (SPEC §13.2)."""
+    """Calibration of the thresholds (SPEC §13.2).
+
+    Attributes:
+        target_fpr: Target false positive rate.
+        min_negatives: Number of negatives below which a calibration is underpowered.
+        n_bootstrap: Bootstrap resamples (SPEC §13.6).
+        allow_provisional_test: Whether metrics on test with provisional thresholds are allowed;
+            forbidden except for the smoke test (decision of the user of 9 October 2026).
+        threshold_levels: Levels of the thresholds used by ``metrics`` (by default the levels of
+            the configuration). On the L1 test split the final thresholds ``[L1, L2]`` are used
+            (ADR-013).
+    """
 
     target_fpr: float = Field(gt=0, lt=1)
     min_negatives: int = Field(gt=0)
-    n_bootstrap: int = Field(default=1000, gt=0)  # ricampionamenti (SPEC §13.6)
-    # Metriche sul test con soglie provvisorie: vietate, salvo lo smoke test (decisione
-    # dell'utente del 9 ottobre 2026).
+    n_bootstrap: int = Field(default=1000, gt=0)
     allow_provisional_test: bool = False
-    # Livelli delle soglie usate da ``metrics`` (default: i livelli della configurazione). Sulla
-    # parte di test di L1 si usano le soglie definitive: ``[L1, L2]`` (ADR-013).
     threshold_levels: list[Level] | None = None
 
 
 class HpoConfig(_Frozen):
-    """Selezione degli iperparametri (SPEC §14)."""
+    """Selection of the hyperparameters (SPEC §14).
+
+    Attributes:
+        use_selected: Whether the selected configuration is used.
+        max_pass1_drop_pp: Maximum drop of Pass@1 allowed, in percentage points.
+        grid: Sweep (Milestone 8): method whose grid ``configs/hpo/<method>.yaml`` is expanded
+            into the cells (``Cell.config_hash``).
+        part: Part of the sweep (trajectories of PromptMark, ADR-009).
+        points: Subset of the points of the sweep (``config_hash`` of the grid): only these
+            cells; a hash that is not in the grid stops the planning. ``None`` means all the
+            points (P4 round on dev: imperceptibility only for the ablations, decision of the
+            user of 23 November 2026).
+        allow_frozen_override: Whether a frozen method may be recalibrated or chosen again
+            (ADR-013); only as a deviation recorded in ``docs/deviations.md``.
+    """
 
     use_selected: bool
     max_pass1_drop_pp: float = Field(ge=0)
-    # Sweep (Milestone 8): metodo della griglia ``configs/hpo/<metodo>.yaml`` da espandere nelle
-    # celle (``Cell.config_hash``) e parte dello sweep (traiettorie di PromptMark, ADR-009).
     grid: str | None = None
     part: Literal["all", "trajectories", "candidates"] = "all"
-    # Sottoinsieme dei punti dello sweep (``config_hash`` della griglia): solo queste celle; un
-    # hash che non è nella griglia ferma la pianificazione. ``None`` = tutti i punti (giro P4 su
-    # dev: impercettibilità solo per le ablazioni, decisione dell'utente del 23 novembre 2026).
     points: list[str] | None = None
-    # Ricalibrare o rifare la scelta di un metodo congelato (ADR-013): solo come deviazione
-    # registrata in docs/deviations.md.
     allow_frozen_override: bool = False
 
 
 class ExperimentConfig(_Frozen):
-    """Configurazione completa e validata di un lancio."""
+    """Complete and validated configuration of a run.
+
+    Attributes:
+        global_seed: Global seed; it must be ``LOCKED_GLOBAL_SEED``.
+        stage: Stage to run.
+        methods: Methods of the run.
+        models: Models of the run.
+        languages: Languages of the run.
+        levels: Levels of the run.
+        splits: Splits of the run.
+        attacks: Attacks of the run.
+        attack_points: Subset of the points of the attacks (``attack_params_hash``; P6, decision
+            of the user of 24 November 2026). An attack of ``attacks`` with at least one point in
+            this list keeps only those points, one without points in the list keeps them all; a
+            hash that is not a point of an attack of ``attacks`` stops the planning. ``None``
+            means all the points (the earlier behaviour).
+        posthoc_datasets: Post-hoc methods: only the baseline samples of these datasets (P6: L3 =
+            ClassEval only, decision of the user of 24 November 2026). ``None`` means all (the
+            earlier behaviour).
+        force: Whether existing artifacts are recomputed.
+        log_level: Logging level, stored in upper case.
+        paths: Roots of the paths.
+        envs: Name → Python environment.
+        cluster: Execution profile.
+        slurm: SLURM account and partitions.
+        resources: Rules of the resources.
+        decoding: Name → decoding parameters.
+        models_catalog: Model id → model.
+        datasets: Name → dataset.
+        methods_catalog: Name → method configuration.
+        detection: Calibration of the thresholds.
+        hpo: Selection of the hyperparameters.
+        split: Split by problem.
+        negatives: Human negatives.
+        prompt: Prompts of the generation.
+        execution: Execution of the tests.
+    """
 
     global_seed: int
     stage: str
@@ -302,14 +529,7 @@ class ExperimentConfig(_Frozen):
     levels: list[Level]
     splits: list[Split]
     attacks: list[str]
-    # Sottoinsieme dei punti degli attacchi (``attack_params_hash``, P6, decisione dell'utente del
-    # 24 novembre 2026): un attacco di ``attacks`` con almeno un punto in questa lista tiene solo
-    # quei punti, uno senza punti nella lista li tiene tutti; un hash che non è un punto di un
-    # attacco di ``attacks`` ferma la pianificazione. ``None`` = tutti i punti (comportamento di
-    # prima).
     attack_points: list[str] | None = None
-    # Metodi post-hoc: solo i campioni della baseline di questi dataset (P6: L3 = solo ClassEval,
-    # decisione dell'utente del 24 novembre 2026). ``None`` = tutti (comportamento di prima).
     posthoc_datasets: list[str] | None = None
     force: bool
     log_level: str = "INFO"
@@ -332,6 +552,17 @@ class ExperimentConfig(_Frozen):
     @field_validator("global_seed")
     @classmethod
     def _locked_seed(cls, value: int) -> int:
+        """Checks that the global seed is the locked one (cluster_info §10).
+
+        Args:
+            value: Global seed of the configuration.
+
+        Returns:
+            The seed.
+
+        Raises:
+            ValueError: If it differs from ``LOCKED_GLOBAL_SEED``.
+        """
         if value != LOCKED_GLOBAL_SEED:
             raise ValueError(
                 f"global_seed is locked to {LOCKED_GLOBAL_SEED} (cluster_info §10), got {value}"
@@ -341,12 +572,33 @@ class ExperimentConfig(_Frozen):
     @field_validator("log_level")
     @classmethod
     def _level(cls, value: str) -> str:
+        """Checks the logging level.
+
+        Args:
+            value: Logging level of the configuration.
+
+        Returns:
+            The level in upper case.
+
+        Raises:
+            ValueError: If it is not one of ``DEBUG``, ``INFO``, ``WARNING``, ``ERROR``.
+        """
         if value.upper() not in {"DEBUG", "INFO", "WARNING", "ERROR"}:
             raise ValueError(f"invalid log_level {value!r}")
         return value.upper()
 
     @model_validator(mode="after")
     def _cross_checks(self) -> ExperimentConfig:
+        """Checks that methods, environments and models agree with their catalogs.
+
+        Returns:
+            The configuration itself.
+
+        Raises:
+            ValueError: If a method is unknown or has no configuration, a catalog key differs
+                from the name inside, a method uses an unknown environment, ``bench-core`` is
+                missing from ``envs``, or a model has no configuration.
+        """
         unknown = sorted(set(self.methods) - KNOWN_METHODS)
         if unknown:
             raise ValueError(f"unknown methods {unknown}; known: {sorted(KNOWN_METHODS)}")
