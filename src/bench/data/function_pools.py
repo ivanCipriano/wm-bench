@@ -1,33 +1,40 @@
-"""Raccolta di funzioni Python per l'attacco T2.5 di diluizione (ADR-018 §4; PIPELINE di
-multimark §5.5).
+"""Pool of Python functions for the dilution attack T2.5 (ADR-018 §4; multimark PIPELINE §5.5).
 
-Fonte: funzioni di CodeSearchNet **train** Python (``whole_func_string``), riferimento ausiliario,
-mai dati di valutazione. Le righe si leggono in ordine casuale fissato dal seme
-``derive_seed(global_seed, "function_pool", "python")`` (§5.5) e si tengono le prime
-``MAX_FUNCTIONS`` (5.000) che passano tutti i filtri, nell'ordine (conteggio dopo ciascuno):
+Source: Python functions of the CodeSearchNet **train** split (``whole_func_string``), an
+auxiliary reference, never evaluation data. The rows are read in a random order fixed by the seed
+``derive_seed(global_seed, "function_pool", "python")`` (§5.5), and the first ``MAX_FUNCTIONS``
+(5,000) that pass all the filters are kept. The filters, in order (with a count after each one):
 
-1. ``generated``: riga più lunga di 200 caratteri o marcatori di codice generato (gli stessi
-   filtri delle raccolte di ADR-012, ``bench.data.attack_pools``);
-2. ``parse``: ``ast.parse`` e ``compile`` falliscono sul testo senza rientro comune
-   (``compile`` scarta anche i ``nonlocal`` senza funzione che li racchiude, che a livello di
-   modulo non si compilano);
-3. ``single_function``: il testo non è una sola definizione di funzione (``def`` o
+1. ``generated``: a line longer than 200 characters, or markers of generated code (the same
+   filters as the pools of ADR-012, ``bench.data.attack_pools``);
+2. ``parse``: ``ast.parse`` or ``compile`` fails on the text without its common indentation
+   (``compile`` also rejects a ``nonlocal`` without an enclosing function, which does not compile
+   at module level);
+3. ``single_function``: the text is not a single function definition (``def`` or
    ``async def``);
-4. ``loc``: righe di codice fuori da 3–40 (righe non vuote e non di solo commento, docstring
-   comprese);
-5. ``import``: ``import`` o ``from ... import`` dentro la funzione;
-6. ``decorator``: la funzione ha decoratori;
-7. ``recursive``: il corpo usa il nome della funzione;
-8. ``global``: istruzione ``global`` nella funzione;
-9. ``definition_time``: annotazioni (parametri o ritorno) o valori di default che non sono
-   letterali (``ast.literal_eval``). Non è in §5.5: annotazioni e default si valutano quando la
-   ``def`` viene eseguita, quindi un nome non definito nel file ospite (``np.ndarray``,
-   ``DEFAULT_TIMEOUT``) farebbe fallire il programma attaccato al caricamento, e le canoniche di
-   L1 non resterebbero verdi (proprietà di §5.5);
-10. ``duplicate``: stesso testo di una funzione già tenuta.
+4. ``loc``: lines of code outside 3–40 (lines that are not empty and not only a comment,
+   docstrings included);
+5. ``import``: an ``import`` or ``from ... import`` inside the function;
+6. ``decorator``: the function has decorators;
+7. ``recursive``: the body uses the name of the function;
+8. ``global``: a ``global`` statement in the function;
+9. ``definition_time``: annotations (of parameters or return) or default values that are not
+   literals (``ast.literal_eval``). This filter is not in §5.5: annotations and defaults are
+   evaluated when the ``def`` runs, so a name not defined in the host file (``np.ndarray``,
+   ``DEFAULT_TIMEOUT``) would make the attacked program fail at load time, and the canonical
+   solutions of L1 would no longer pass (a property required by §5.5);
+10. ``duplicate``: the same text as a function already kept.
 
-Ogni funzione tenuta ha ``function_id`` (ordine di accettazione), ``name``, ``code`` (testo senza
-rientro comune, fine riga Unix, senza righe vuote finali), ``n_loc`` e ``repository_name``.
+Each kept function has ``function_id`` (order of acceptance), ``name``, ``code`` (text without
+common indentation, Unix line endings, no trailing empty lines), ``n_loc`` and
+``repository_name``.
+
+Attributes:
+    MIN_LOC: Minimum lines of code of a kept function.
+    MAX_LOC: Maximum lines of code of a kept function.
+    MAX_FUNCTIONS: Size of the pool.
+    FUNCTION_FILTERS: Names of the filters, in the order of application.
+    COLUMNS: Columns of the pool table.
 """
 
 from __future__ import annotations
@@ -52,11 +59,19 @@ COLUMNS = ("function_id", "name", "code", "n_loc", "repository_name")
 
 
 def lines_of_code(code: str) -> int:
-    """Righe non vuote e non di solo commento (le docstring contano)."""
+    """Counts the lines of code of a text.
+
+    Args:
+        code: Source text.
+
+    Returns:
+        The number of lines that are not empty and not only a comment; docstrings count.
+    """
     return sum(1 for line in code.splitlines() if line.strip() and not line.strip().startswith("#"))
 
 
 def _literal(node: ast.expr) -> bool:
+    """Tells whether an expression is a literal accepted by ``ast.literal_eval``."""
     try:
         ast.literal_eval(node)
     except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
@@ -65,7 +80,15 @@ def _literal(node: ast.expr) -> bool:
 
 
 def _evaluated_at_definition(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
-    """Annotazioni o default non letterali: si valutano quando la ``def`` viene eseguita."""
+    """Tells whether a function has parts evaluated when its ``def`` runs.
+
+    Args:
+        fn: Function definition.
+
+    Returns:
+        ``True`` if it has an annotation (of a parameter or of the return) or a default value
+        that is not a literal.
+    """
     args = fn.args
     every = [*args.posonlyargs, *args.args, *args.kwonlyargs]
     every += [a for a in (args.vararg, args.kwarg) if a is not None]
@@ -76,15 +99,31 @@ def _evaluated_at_definition(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool
 
 
 def clean_function(raw: str) -> str:
-    """Testo della funzione senza rientro comune, fine riga Unix, senza spazi finali di riga e
-    senza righe vuote alla fine."""
+    """Normalizes the text of a function.
+
+    Args:
+        raw: Text as read from the dataset.
+
+    Returns:
+        The text without common indentation, with Unix line endings, without trailing spaces on
+        each line and without empty lines at the end, followed by one newline.
+    """
     text = textwrap.dedent(normalize_newlines(raw))
     return "\n".join(line.rstrip() for line in text.split("\n")).strip("\n") + "\n"
 
 
 def drop_reason(code: str) -> tuple[str | None, str, int]:
-    """(primo filtro che scarta la funzione o ``None``, nome, righe di codice); ``code`` è il
-    testo già pulito (:func:`clean_function`). Il filtro ``duplicate`` è del costruttore."""
+    """Applies the filters of the module docstring to a function, except ``duplicate``.
+
+    The ``duplicate`` filter belongs to :class:`FunctionPoolBuilder`.
+
+    Args:
+        code: Text already normalized by :func:`clean_function`.
+
+    Returns:
+        The first filter that drops the function, or ``None`` if it passes; the name of the
+        function and its lines of code (``""`` and 0 when the drop happens before parsing it).
+    """
     if max((len(line) for line in code.splitlines()), default=0) > MAX_LINE_CHARS or (
         _GENERATED.search(code)
     ):
@@ -113,7 +152,15 @@ def drop_reason(code: str) -> tuple[str | None, str, int]:
 
 @dataclass
 class FunctionPoolBuilder:
-    """Accumula le funzioni che passano i filtri, con i conteggi."""
+    """Collects the functions that pass the filters, with the counts of the dropped ones.
+
+    Attributes:
+        max_functions: Size of the pool.
+        rows: Kept functions, with the columns of ``COLUMNS``.
+        drops: Number of dropped functions by filter.
+        seen: Texts of the kept functions, for the ``duplicate`` filter.
+        scanned: Number of functions examined.
+    """
 
     max_functions: int = MAX_FUNCTIONS
     rows: list[dict[str, Any]] = field(default_factory=list)
@@ -123,10 +170,19 @@ class FunctionPoolBuilder:
 
     @property
     def full(self) -> bool:
+        """Tells whether the pool has reached ``max_functions``."""
         return len(self.rows) >= self.max_functions
 
     def add(self, raw: str, repository: str) -> bool:
-        """Esamina una funzione; ``True`` se entra nella raccolta."""
+        """Examines one function and keeps it if it passes all the filters.
+
+        Args:
+            raw: Text of the function as read from the dataset.
+            repository: Name of the repository of the function.
+
+        Returns:
+            ``True`` if the function enters the pool.
+        """
         self.scanned += 1
         code = clean_function(raw)
         reason, name, n_loc = drop_reason(code)
@@ -141,14 +197,23 @@ class FunctionPoolBuilder:
         return True
 
     def add_all(self, functions: Iterable[tuple[str, str]]) -> None:
-        """Esamina ``(codice, repository)`` in ordine finché la raccolta non è piena."""
+        """Examines functions in order until the pool is full.
+
+        Args:
+            functions: Pairs ``(code, repository)``.
+        """
         for raw, repository in functions:
             if self.full:
                 break
             self.add(raw, repository)
 
     def stats(self) -> dict[str, Any]:
-        """Conteggi dopo ogni filtro sulle funzioni esaminate."""
+        """Returns the counts of the pool.
+
+        Returns:
+            ``raw``, ``dropped`` and ``left_after`` for each filter, plus ``kept``,
+            ``max_functions``, ``loc_range`` and the number of distinct ``repositories``.
+        """
         table = _filter_table(self.scanned, self.drops, FUNCTION_FILTERS)
         return table | {
             "kept": len(self.rows),
