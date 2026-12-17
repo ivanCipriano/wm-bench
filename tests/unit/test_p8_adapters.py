@@ -1,17 +1,27 @@
-"""Metodi di P8 (ADR-020): ``multimark_m4`` … ``multimark_m24``.
+"""P8 methods (ADR-020): ``multimark_m4`` … ``multimark_m24``.
 
-- adapter: profili uguali a ``configs/method/multimark_m*.yaml``, copia separata
-  ``build/patched/multimark_p8``, lunghezze e matrici di ``P8_LENGTHS``, valori fissati;
-- hash: le 24 configurazioni (22 della campagna e 2 del controllo) con la libreria b2b6c18; a 24
-  bit B e D con i nomi hanno gli hash congelati in P6 e B senza nomi quello dell'ablazione V0 di
-  P4; gli hash nei commenti delle griglie e i punti dello sweep sono questi;
-- semi: chiave di ``multimark``, messaggio atteso = ultime m cifre di quello di ``multimark``;
-- ``message_bits`` coerente fra inserimento (iperparametri nativi), negativi
-  (``DetectStage._input``), metriche (``MetricsStage._message_bits``) e lunghezza del messaggio;
-- shim: esche con l'etichetta ``multimark``; con la copia ``multimark_p8`` (se c'è, cioè sul
-  cluster dopo ``apply_patches.sh multimark_p8``) un giro di inserimento e rilevazione per ogni
-  lunghezza e, a 24 bit con i nomi, codice marcato e rilevazione identici a ``multimark`` con la
-  libreria del submodule (b2b6c18).
+- adapters: profiles equal to ``configs/method/multimark_m*.yaml``, separate copy
+  ``build/patched/multimark_p8``, lengths and matrices of ``P8_LENGTHS``, fixed values;
+- hashes: the 24 configurations (22 of the campaign and 2 of the check) with the library b2b6c18; at
+  24 bits B and D with names have the hashes frozen in P6 and B without names that of the V0
+  ablation of P4; the hashes in the comments of the grids and the sweep points are these;
+- seeds: key of ``multimark``, expected message = last m digits of that of ``multimark``;
+- ``message_bits`` consistent between embedding (native hyperparameters), negatives
+  (``DetectStage._input``), metrics (``MetricsStage._message_bits``) and message length;
+- shim: decoys with the label ``multimark``; with the copy ``multimark_p8`` (if present, that is on
+  the cluster after ``apply_patches.sh multimark_p8``) one embedding and detection round per length
+  and, at 24 bits with names, marked code and detection identical to ``multimark`` with the library
+  of the submodule (b2b6c18).
+
+Attributes:
+    LIBRARY_COMMIT: Commit of the library used by the hashes (b2b6c18).
+    P8_COPY: Patched copy of the library for P8.
+    MODEL: Generator model of the requests.
+    P8_HASHES: ``config_hash`` with the library b2b6c18, by method and label (same values as in the
+        comments of ``configs/hpo/multimark_m*.yaml``).
+    P4_V0: Hash of the V0 ablation of P4 (``configs/hpo/multimark.yaml``).
+    ROUND_TRIP: Program run in a separate process: embedding and detection of every case.
+    needs_p8_copy: Marker that skips a test when ``build/patched/multimark_p8`` is not built.
 """
 
 from __future__ import annotations
@@ -52,7 +62,6 @@ from tests.unit.test_inventory_scripts import LIBRARY, needs_library
 LIBRARY_COMMIT = "b2b6c18ea5303ab134f84f11d8b1de1c2bb5ec5a"
 P8_COPY = REPO_ROOT / "build" / "patched" / "multimark_p8"
 MODEL = "qwen25_coder_7b"
-# config_hash con la libreria b2b6c18 (stessi valori nei commenti di configs/hpo/multimark_m*.yaml).
 P8_HASHES: dict[str, dict[str, str]] = {
     "multimark_m4": {"B_names": "7961f9ee6936", "B_nonames": "c1804ed080f9",
                      "D_names": "2fae2cb65483", "D_nonames": "2205ff591dd6"},
@@ -67,24 +76,39 @@ P8_HASHES: dict[str, dict[str, str]] = {
     "multimark_m24": {"B_names": "e52b040770df", "B_nonames": "ebeb5a0753cd",
                       "D_names": "3fed1f1c1e24", "D_nonames": "21aaf172f06d"},
 }  # fmt: skip
-P4_V0 = "ebeb5a0753cd"  # ablazione V0 di P4 (configs/hpo/multimark.yaml)
+P4_V0 = "ebeb5a0753cd"
 
 
 @pytest.fixture
 def commit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fakes the source commit of the methods as the library commit b2b6c18.
+
+    Args:
+        monkeypatch: Pytest fixture used to replace ``MethodAdapter.source_commit``.
+    """
     monkeypatch.setattr(MethodAdapter, "source_commit", lambda self: LIBRARY_COMMIT)
 
 
 def _adapter(cfg: ExperimentConfig, method: str) -> Any:
+    """Returns the adapter of a P8 method, checking its class.
+
+    Args:
+        cfg: Real configuration.
+        method: One of ``multimark_m4`` … ``multimark_m24``.
+    """
     adapter = make_adapter(cfg, method)
     assert isinstance(adapter, MultimarkP8Adapter)
     return adapter
 
 
-# ---------------------------------------------------------------- adapter e configurazioni
 
 
 def test_methods_lengths_and_copy(cfg: ExperimentConfig) -> None:
+    """Checks methods, lengths, matrices, profiles and patched copy of the P8 methods.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+    """
     assert set(P8_ADAPTERS) == P8_METHODS == {f"multimark_m{m}" for m in P8_LENGTHS}
     assert set(P8_CAMPAIGN_LABELS) == P8_METHODS
     assert sum(len(v) for v in P8_CAMPAIGN_LABELS.values()) == 22
@@ -100,11 +124,17 @@ def test_methods_lengths_and_copy(cfg: ExperimentConfig) -> None:
         a = _adapter(cfg, name)
         assert flatten(a.default_hparams()) == a.PROFILE
         assert set(a.PROFILE) == set(NATIVE_NAMES)
-    # nessun metodo di P8 nei metodi di default (lanci di Simone e dei cinque invariati)
+    # no P8 method among the default methods (runs of Simone and of the five unchanged)
     assert not set(cfg.methods) & P8_METHODS
 
 
 def test_native_hparams(cfg: ExperimentConfig, commit: None) -> None:
+    """Checks native length, matrix and parity; at 24 bits they are those of ``multimark``.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        commit: Fixture that fakes the library commit ``b2b6c18`` as source commit.
+    """
     mm = make_adapter(cfg, "multimark")
     for m, (parity, matrix) in P8_LENGTHS.items():
         a = _adapter(cfg, f"multimark_m{m}")
@@ -113,17 +143,22 @@ def test_native_hparams(cfg: ExperimentConfig, commit: None) -> None:
             assert native["message_bits"] == m and native["code_matrix"] == matrix
             assert native["t"] == 2 and native["names_proposer"] == "static"
             if parity is None:
-                assert "parity_bits" not in native  # omesso: 4t = 8, come P6
+                assert "parity_bits" not in native  # omitted: 4t = 8, as P6
             else:
                 assert native["parity_bits"] == parity
-            if m == 24:  # stessi nativi di multimark (P6) per tutte le etichette
+            if m == 24:  # same natives as multimark (P6) for every label
                 assert native == mm.to_native_hparams(hp), label
-    # i nativi di multimark non cambiano (nessuna chiave nuova, 24 bit)
+    # the natives of multimark do not change (no new key, 24 bits)
     assert "parity_bits" not in mm.to_native_hparams({})
     assert mm.to_native_hparams({})["message_bits"] == 24
 
 
 def test_fixed_values_and_choices(cfg: ExperimentConfig) -> None:
+    """Checks the errors on the fixed values and on the choices not allowed.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+    """
     m4, m12 = _adapter(cfg, "multimark_m4"), _adapter(cfg, "multimark_m12")
     with pytest.raises(ConfigError, match="code.matrix is fixed"):
         m4.to_native_hparams({"code.matrix": "dmin4"})
@@ -138,21 +173,31 @@ def test_fixed_values_and_choices(cfg: ExperimentConfig) -> None:
     with pytest.raises(ConfigError, match="bits_per_name=2 requires"):
         m4.to_native_hparams({"names.variant": "V0", "names.bits_per_name": 2})
     with pytest.raises(ConfigError, match="unknown hyperparameters"):
-        m4.to_native_hparams({"parity_bits": 3})  # la lunghezza è del metodo, non della griglia
-    # multimark resta con le matrici della libreria b2b6c18
+        m4.to_native_hparams({"parity_bits": 3})  # the length is of the method, not the grid
+    # multimark keeps the matrices of the library b2b6c18
     with pytest.raises(ConfigError, match="code.matrix must be one of"):
         make_adapter(cfg, "multimark").to_native_hparams({"code.matrix": "maxdist"})
 
 
-# ---------------------------------------------------------------- hash
 
 
 def _grid_comments(method: str) -> list[str]:
+    """Returns the hashes written in the comments of the grid of a method, in order.
+
+    Args:
+        method: Name of ``configs/hpo/<method>.yaml``.
+    """
     text = (REPO_ROOT / "configs" / "hpo" / f"{method}.yaml").read_text(encoding="utf-8")
     return re.findall(r"^  - \{.*\}  # ([0-9a-f]{12})$", text, flags=re.M)
 
 
 def test_config_hashes(cfg: ExperimentConfig, commit: None) -> None:
+    """Checks the 24 hashes, their link with P6 and P4 and the comments of the grids.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        commit: Fixture that fakes the library commit ``b2b6c18`` as source commit.
+    """
     got = {
         name: {label: _adapter(cfg, name).config_hash(hp) for label, hp in P8_CONFIGS.items()}
         for name in P8_ADAPTERS
@@ -168,11 +213,17 @@ def test_config_hashes(cfg: ExperimentConfig, commit: None) -> None:
     assert len(campaign) == len(set(campaign)) == 22
     p6 = {h for labels in registry["methods"].values() for h in labels.values()}
     assert not set(campaign) & p6
-    for name, hashes in P8_HASHES.items():  # commenti della griglia nello stesso ordine
+    for name, hashes in P8_HASHES.items():  # comments of the grid in the same order
         assert _grid_comments(name) == [hashes[label] for label in P8_CONFIGS]
 
 
 def test_sweep_points_are_the_grid(cfg: ExperimentConfig, commit: None) -> None:
+    """Checks that the sweep points of every P8 method are the hashes of its grid.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        commit: Fixture that fakes the library commit ``b2b6c18`` as source commit.
+    """
     from bench.hpo.grid import sweep_points
 
     for name, hashes in P8_HASHES.items():
@@ -182,10 +233,14 @@ def test_sweep_points_are_the_grid(cfg: ExperimentConfig, commit: None) -> None:
     assert set(P8_CAMPAIGN_LABELS["multimark_m24"]) == set(P8_CONFIGS) - set(P8_CHECK_LABELS)
 
 
-# ---------------------------------------------------------------- semi e message_bits
 
 
 def test_keys_and_messages(cfg: ExperimentConfig) -> None:
+    """Checks that the keys are those of ``multimark`` and the messages its last ``m`` digits.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+    """
     mm = make_adapter(cfg, "multimark")
     model = cfg.models_catalog[MODEL]
     for name, cls in P8_ADAPTERS.items():
@@ -196,7 +251,7 @@ def test_keys_and_messages(cfg: ExperimentConfig) -> None:
         assert a.key("k1") == derive_seed(cfg.global_seed, "wm-key", "multimark", "k1") % (
             KEY_MODULUS
         )
-        for index in (3, None):  # positivi e negativi
+        for index in (3, None):  # positives and negatives
             msg = a.message_for(model, "humaneval/0", "python", index)
             full = mm.message_for(model, "humaneval/0", "python", index)
             value = derive_seed(cfg.global_seed, "multimark-msg", "humaneval/0", "python",
@@ -206,6 +261,11 @@ def test_keys_and_messages(cfg: ExperimentConfig) -> None:
 
 
 def _human(code: str = "x = 1\n") -> CodeSample:
+    """Returns a human-written test sample with ``sample_index`` 7.
+
+    Args:
+        code: Source of the sample.
+    """
     return CodeSample(
         sample_id="h1", problem_key="humaneval/0", dataset="humanevalplus", language="python",
         level="L1", split="test", source=Source.HUMAN, model_id=None, method=None,
@@ -216,6 +276,12 @@ def _human(code: str = "x = 1\n") -> CodeSample:
 
 
 def test_message_bits_consistent_across_stages(cfg: ExperimentConfig, commit: None) -> None:
+    """Checks the same ``message_bits`` in embedding, negatives, metrics and message length.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        commit: Fixture that fakes the library commit ``b2b6c18`` as source commit.
+    """
     model = cfg.models_catalog[MODEL]
     det, met = DetectStage(cfg), MetricsStage(cfg)
     for name, cls in P8_ADAPTERS.items():
@@ -223,17 +289,21 @@ def test_message_bits_consistent_across_stages(cfg: ExperimentConfig, commit: No
         m = cls.message_bits
         native = a.to_native_hparams(P8_CONFIGS["B_nonames"])
         assert native["message_bits"] == m == met._message_bits(name)
-        # negativi: il messaggio atteso dell'item di rilevazione (detect.py, _input)
+        # negatives: the expected message of the detection item (detect.py, _input)
         neg = det._input(a, model, None, {}, _human(), "neg_human")
         assert neg.expected_message == a.message_for(model, "humaneval/0", "python", 7)
         assert len(neg.expected_message) == m
-    assert met._message_bits("multimark") == 24  # P6 invariato
+    assert met._message_bits("multimark") == 24  # P6 unchanged
 
 
-# ---------------------------------------------------------------- shim
 
 
 def test_shim_uses_p6_decoy_label(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Checks that every P8 shim detects with the decoys of ``multimark``.
+
+    Args:
+        monkeypatch: Pytest fixture used to replace ``PosthocShim.setup``.
+    """
     sys.path.insert(0, str(REPO_ROOT / "shims"))
     try:
         import importlib
@@ -243,6 +313,11 @@ def test_shim_uses_p6_decoy_label(monkeypatch: pytest.MonkeyPatch) -> None:
         calls: list[dict[str, Any]] = []
 
         def fake_setup(self: Any, request: Any) -> None:
+            """Replaces the detection with a function that records its keyword arguments.
+
+            Args:
+                request: Request of the worker (not used).
+            """
             self._detect = lambda *a, **k: calls.append(k) or "res"
 
         monkeypatch.setattr(PosthocShim, "setup", fake_setup)
@@ -288,6 +363,14 @@ print(json.dumps(out, sort_keys=True, default=str))
 
 
 def _request(cfg: ExperimentConfig, method: str, hp: dict[str, Any], op: str) -> dict[str, Any]:
+    """Returns the worker request of a method as a dictionary.
+
+    Args:
+        cfg: Real configuration.
+        method: Name of the adapter that builds the request.
+        hp: Grid point, such as an entry of ``P8_CONFIGS``.
+        op: Operation of the request.
+    """
     a = make_adapter(cfg, method)
     model = cfg.models_catalog[MODEL]
     req: WorkerRequest = a.build_request(op, model, hp, "k1", {}, "", REPO_ROOT, "cpu")
@@ -295,8 +378,17 @@ def _request(cfg: ExperimentConfig, method: str, hp: dict[str, Any], op: str) ->
 
 
 def _run(library: Path, spec: dict[str, Any]) -> dict[str, Any]:
-    """Shim in un processo a parte con ``library`` nel ``PYTHONPATH`` (le due copie della
-    libreria hanno lo stesso nome di pacchetto)."""
+    """Runs the shims in a separate process with ``library`` in the ``PYTHONPATH``.
+
+    The two copies of the library have the same package name.
+
+    Args:
+        library: Copy of the library to import.
+        spec: Cases to run.
+
+    Returns:
+        The outcome of every case, by identifier, and the path of the library used.
+    """
     init = sys.modules["bench_contracts"].__file__
     assert init is not None
     contracts = Path(init).resolve().parents[1]
@@ -318,8 +410,17 @@ needs_p8_copy = pytest.mark.skipif(
 
 @needs_p8_copy
 def test_p8_copy_round_trip(cfg: ExperimentConfig, commit: None) -> None:
-    """Ogni lunghezza, con e senza nomi: inserimento OK su un programma con molti siti,
-    ``codeword_length`` = m + p, rilevazione con il messaggio giusto e tutti i bit."""
+    """Checks embedding and detection for every length, with and without names.
+
+    The program has many sites.
+
+    The embedding is OK, ``codeword_length`` = m + p, and the detection gives the right message and
+    all the bits.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        commit: Fixture that fakes the library commit ``b2b6c18`` as source commit.
+    """
     model = cfg.models_catalog[MODEL]
     cases = []
     for name, cls in P8_ADAPTERS.items():
@@ -342,14 +443,21 @@ def test_p8_copy_round_trip(cfg: ExperimentConfig, commit: None) -> None:
             assert r["embed_status"] == "OK" and r["detect_status"] == "OK", (name, label)
             assert len(r["decoded"]) == m and r["extra"]["bits_correct"] == m, (name, label)
             if label == "B_nonames":
-                assert r["extra"]["n_name_sites"] == 0  # V0: solo siti strutturali
+                assert r["extra"]["n_name_sites"] == 0  # V0: only structural sites
 
 
 @needs_library
 @needs_p8_copy
 def test_p8_copy_at_24_bits_is_p6(cfg: ExperimentConfig, commit: None) -> None:
-    """A 24 bit con i nomi (B e D): codice marcato, punteggio, decodifica ed esche identici a
-    ``multimark`` con la libreria del submodule (b2b6c18) e lo shim di P6."""
+    """Checks that at 24 bits with names (B and D) everything is identical to ``multimark``.
+
+    Marked code, score, decoding and decoys are those of ``multimark`` with the library of the
+    submodule (b2b6c18) and the P6 shim.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        commit: Fixture that fakes the library commit ``b2b6c18`` as source commit.
+    """
     mm = make_adapter(cfg, "multimark")
     message = mm.message_for(cfg.models_catalog[MODEL], "humaneval/0", "python", 3)
     p6, p8 = [], []

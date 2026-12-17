@@ -1,5 +1,11 @@
-"""``scripts/p7c_flip_rate.py`` (P7.c(1), passo 0): classificazione delle righe di rilevazione e
-conteggi per tabella."""
+"""``scripts/p7c_flip_rate.py`` (P7.c(1), step 0): classes of the detection rows, counts per table.
+
+Attributes:
+    REPO_ROOT: Folder two levels above this file, where ``scripts/`` is.
+    fr: Module ``scripts/p7c_flip_rate.py``, loaded from its file.
+    SITE: Site with a vote: function, line, channel, rank, vote, read value.
+    UNREAD: Site of the ``names`` channel without a vote.
+"""
 
 from __future__ import annotations
 
@@ -16,6 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _load() -> ModuleType:
+    """Returns ``scripts/p7c_flip_rate.py`` loaded from its file."""
     spec = importlib.util.spec_from_file_location(
         "wmb_p7c_flip_rate", REPO_ROOT / "scripts" / "p7c_flip_rate.py"
     )
@@ -32,6 +39,7 @@ UNREAD = ["f", 1, "names", 0, None, None]
 
 
 def test_row_category() -> None:
+    """Checks the category of a detection row for every status and ``extra``."""
     assert fr.row_category("OK", json.dumps({"sites": [SITE, UNREAD]})) == ("sites", True)
     assert fr.row_category("OK", json.dumps({"sites": [UNREAD]})) == ("sites", False)
     assert fr.row_category("FAILED", json.dumps({"reason": "no_sites"})) == (
@@ -48,6 +56,7 @@ def test_row_category() -> None:
 
 
 def test_count_table_and_unexplained() -> None:
+    """Checks the counts of a detection table and the rows left unexplained."""
     table = pd.DataFrame(
         {
             "status": ["OK", "OK", "FAILED", "OK", "NOT_APPLICABLE"],
@@ -71,22 +80,37 @@ def test_count_table_and_unexplained() -> None:
 
 
 def test_chosen_points() -> None:
+    """Checks the attack points chosen per level and attack."""
     assert fr.chosen("L1", "T2.4k", "anything")
     assert fr.chosen("L2", "T1.4", "23f6be2801c3")
     assert not fr.chosen("L2", "T1.4", "ffffffffffff")
-    assert fr.chosen("L2", "T2.5", "ffffffffffff")  # nessun punto elencato: tutta la griglia
+    assert fr.chosen("L2", "T2.5", "ffffffffffff")  # no point listed: the whole grid
     assert not fr.chosen("L3", "T1.6", "ffffffffffff")
 
 
 def _s(fid: str, channel: str, rank: int, vote: int | None) -> list[object]:
+    """Returns a site of function ``fid`` with the same vote and read value.
+
+    Args:
+        fid: Function of the site.
+        channel: Name of the carrier, such as ``names`` or ``square``.
+        rank: Rank of the site in its channel.
+        vote: Vote of the site, ``None`` if unread.
+    """
     return [fid, 1, channel, rank, vote, vote]
 
 
 def _counts(row: np.ndarray) -> dict[str, int]:
+    """Returns a row of counts as a dictionary keyed by ``fr.COUNTS``.
+
+    Args:
+        row: Counts in the order of ``fr.COUNTS``.
+    """
     return dict(zip(fr.COUNTS, (int(x) for x in row), strict=True))
 
 
 def test_compare_sites_categories() -> None:
+    """Checks the counts per channel: common, flipped, erased, gone and new sites."""
     clean = [_s("f", "square", 0, 1), _s("f", "square", 1, 0), _s("f", "names", 0, 1),
              _s("f", "names", 1, 1), _s("g", "operand_order", 0, 1)]  # fmt: skip
     attacked = [_s("f", "square", 0, 0), _s("f", "square", 1, 0), _s("f", "names", 0, None),
@@ -101,6 +125,7 @@ def test_compare_sites_categories() -> None:
 
 
 def test_compare_sites_self_and_duplicates() -> None:
+    """Checks that a code compared with itself has no flips and counts duplicate sites apart."""
     clean = [_s("f", "square", 0, 1), _s("f", "square", 0, 0), _s("f", "names", 0, 1)]
     same = {c: _counts(r) for c, r in fr.compare_sites(clean, clean).items()}
     assert same["square"]["dup"] == 1 and same["square"]["clean_sites"] == 0
@@ -109,6 +134,7 @@ def test_compare_sites_self_and_duplicates() -> None:
 
 
 def test_pair_counts_states() -> None:
+    """Checks the state of every (clean, attacked) pair and the flips per problem and channel."""
     clean = pd.DataFrame({"sample_id": ["m1", "m2"], "problem_key": ["p1", "p2"],
                           "sites": [[_s("f", "square", 0, 1)], None]})  # fmt: skip
     attacked = pd.DataFrame({"sample_id": ["a1", "a2", "a3", "a4"],
@@ -123,17 +149,19 @@ def test_pair_counts_states() -> None:
 
 
 def test_ratio_ci() -> None:
+    """Checks the ratio and its bootstrap interval, averaged over models; NaN without votes."""
     num = np.array([[1, 0, 1, 0]])
     den = np.array([[1, 1, 1, 1]])
     v, lo, hi = fr.ratio_ci(num, den, seed=1, n_boot=200)
     assert v == 0.5 and 0 <= lo <= v <= hi <= 1
     two = fr.ratio_ci(np.array([[1, 1], [0, 0]]), np.array([[1, 1], [1, 1]]), 1, 50)
-    assert two[0] == 0.5 and two[1] == two[2] == 0.5  # media dei due modelli, sempre 1 e 0
+    assert two[0] == 0.5 and two[1] == two[2] == 0.5  # mean of the two models, always 1 and 0
     nan = fr.ratio_ci(np.array([[0, 0]]), np.array([[0, 0]]), 1, 10)
     assert np.isnan(nan[0])
 
 
 def test_short_point_and_t5_7() -> None:
+    """Checks the short label of an attack point and the points of tables 5-7."""
     sha = "84964623c2d2aefb9ca3de0d571417fdbe6e78b4a5a7027a3ba2ff34c3b39fe7"
     assert fr.short_point("T2.2", {"attacker": "x", "prompt_sha256": sha}) == (
         "T2.2 variant=conservative"
@@ -146,6 +174,11 @@ def test_short_point_and_t5_7() -> None:
 
 
 def test_tables_and_heatmap(tmp_path: Path) -> None:
+    """Checks the tables 5-7, their Markdown form and the heatmap files.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     rows = pd.DataFrame({
         "model": ["mean"] * 4, "t5_7": [True] * 4, "config": ["prudent"] * 4,
         "level": ["L1"] * 4, "point": ["T1.1", "T1.1", "T1.6 caps=keep", "T1.6 caps=keep"],
@@ -160,10 +193,11 @@ def test_tables_and_heatmap(tmp_path: Path) -> None:
 
 
 def test_split_flips_aligned_shifted_module() -> None:
+    """Checks the flips split into aligned, shifted and module-level groups."""
     clean = [_s("f", "names", 0, 1), _s("f", "names", 1, 0), ["", 0, "names", 0, 1, 1],
              _s("g", "names", 0, 1), _s("g", "names", 1, 0)]  # fmt: skip
-    # f: stesso numero di siti, un voto cambiato (allineato); modulo invariato;
-    # g: un sito aggiunto in testa sposta i ranghi (spostato), entrambi i voti cambiano
+    # f: same number of sites, one vote changed (aligned); module unchanged;
+    # g: a site added at the top shifts the ranks (shifted), both votes change
     attacked = [_s("f", "names", 0, 0), _s("f", "names", 1, 0), ["", 0, "names", 0, 1, 1],
                 _s("g", "names", 0, 0), _s("g", "names", 1, 1), _s("g", "names", 2, 0)]  # fmt: skip
     c = fr.split_flips(clean, attacked, ("names",))
@@ -180,7 +214,14 @@ def test_split_flips_aligned_shifted_module() -> None:
 
 
 def test_sample_picks_and_t3_1_label() -> None:
+    """Checks the samples picked for the report and the label of T3.1."""
     def c(a: int, s: int) -> fr.Counter:
+        """Returns a counter with these aligned and shifted flips.
+
+        Args:
+            a: Aligned flips.
+            s: Shifted flips.
+        """
         return fr.Counter({"flips_aligned": a, "flips_shifted": s})
 
     flagged = [("s4", "p", c(1, 0)), ("s1", "p", c(0, 1)), ("s3", "p", c(0, 2)),
@@ -191,8 +232,9 @@ def test_sample_picks_and_t3_1_label() -> None:
 
 
 def test_compare_sites_aligned_only() -> None:
+    """Checks that the aligned counts include only functions with the same number of sites."""
     clean = [_s("f", "names", 0, 1), _s("f", "names", 1, 0), _s("g", "square", 0, 1)]
-    # f: un sito aggiunto sposta i ranghi (non allineato); g: stesso numero, voto cambiato
+    # f: an added site shifts the ranks (not aligned); g: same number, vote changed
     attacked = [_s("f", "names", 0, 0), _s("f", "names", 1, 1), _s("f", "names", 2, 0),
                 _s("g", "square", 0, 0)]  # fmt: skip
     got = {c: _counts(r) for c, r in fr.compare_sites(clean, attacked).items()}
@@ -202,6 +244,7 @@ def test_compare_sites_aligned_only() -> None:
 
 
 def test_applied_type() -> None:
+    """Checks the type of the only transformation applied, ``None`` otherwise."""
     assert fr.applied_type(json.dumps({"applied": ["comparison_flip"]})) == "comparison_flip"
     assert fr.applied_type(json.dumps({"applied": []})) is None
     assert fr.applied_type(json.dumps({"applied": ["a", "b"]})) is None
@@ -210,12 +253,14 @@ def test_applied_type() -> None:
 
 
 def test_hits_follow_metrics_decision() -> None:
+    """Checks that the hits follow the decision of the metrics."""
     table = pd.DataFrame({"score": [2.0, 1.0, None, 3.0], "status": ["OK", "OK", "OK", "FAILED"],
                           "embed_status": ["OK", "OK", "OK", "OK"]})  # fmt: skip
     assert fr.hits(table, 1.5).tolist() == [True, False, False, False]
 
 
 def test_tpr_table_paired_delta_and_few_samples() -> None:
+    """Checks the TPR table: paired delta per model and mean, and the flag for few samples."""
     parts = {
         ("multimark", "prudent", "comparison_flip"): {
             "deep": np.array([("p1", True, True), ("p2", False, True)] * 20, dtype=object),
@@ -237,11 +282,12 @@ def test_tpr_table_paired_delta_and_few_samples() -> None:
 
 
 def test_agreement_split_and_table() -> None:
+    """Checks the agreement of new and common sites, and its table per model and mean."""
     clean = [["f", 1, "compare_dir", 0, 1, 1], ["f", 1, "names", 0, None, None]]
     agree = {("f", 1, "compare_dir", 0): 1, ("f", 1, "names", 0): 0, ("f", 1, "loop", 0): 1,
              ("f", 1, "loop", 1): 0, ("f", 1, "loop", 2): 1}  # fmt: skip
     counts = fr.agreement_split(clean, agree)
-    assert counts.tolist() == [3, 2, 2, 1]  # nuovi 3 (2 concordi), comuni 2 (1 concorde)
+    assert counts.tolist() == [3, 2, 2, 1]  # new 3 (2 agreeing), common 2 (1 agreeing)
     parts = {("multimark", "prudent", "for_to_while"): {
         "deep": {"p1": counts, "p2": np.array([1, 0, 0, 0])},
         "qwen": {"p1": np.array([4, 2, 1, 1])},
@@ -254,6 +300,7 @@ def test_agreement_split_and_table() -> None:
 
 
 def test_vote_agreement_matches_library_detect() -> None:
+    """Checks that the vote agreement matches the library ``detect``; ``None`` for broken code."""
     lib = REPO_ROOT / "third_party" / "multimark"
     if str(lib) not in sys.path:
         sys.path.insert(0, str(lib))
@@ -279,6 +326,7 @@ def test_vote_agreement_matches_library_detect() -> None:
 
 
 def _tpr_frame() -> pd.DataFrame:
+    """Returns a TPR table with three types of transformation and fixed values."""
     rows = []
     for ty, model, n, few in [("comparison_flip", "qwen", 40, False),
                               ("comparison_flip", "deep", 40, False),
@@ -297,6 +345,11 @@ def _tpr_frame() -> pd.DataFrame:
 
 
 def test_by_type_tables_and_outputs(tmp_path: Path) -> None:
+    """Checks the tables per transformation type and the files written.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     tpr = _tpr_frame()
     base = {"method": "multimark", "config": "prudent", "model": "mean"}
     rows = pd.DataFrame([

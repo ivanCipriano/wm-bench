@@ -1,14 +1,23 @@
-"""Smoke test locale di ``mcss`` e ``multimark`` (PIPELINE_metodo.md di multimark, P2 passo 4).
+"""Local smoke test of ``mcss`` and ``multimark`` (``PIPELINE_metodo.md``, P2 step 4).
 
-Catena delle fixture ``tests/fixtures/tiny`` con ``paths=local``: ``generate_baseline`` (backend
-finto con codice sintetico della libreria), ``watermark`` (lo shim **reale** ``bench_shims.<m>``
-in un processo worker, con la libreria del submodule nel ``PYTHONPATH``), ``execute`` (sandbox
-finta), ``detect`` (positivi, negativi umani, negativi LLM), ``calibrate``, ``metrics``.
+``PIPELINE_metodo.md`` is the specification of the MultiMark library. Chain of the
+``tests/fixtures/tiny`` fixtures with ``paths=local``: ``generate_baseline`` (fake backend with
+synthetic code of the library), ``watermark`` (the **real** shim ``bench_shims.<m>`` in a worker
+process, with the library of the submodule in the ``PYTHONPATH``), ``execute`` (fake sandbox),
+``detect`` (positives, human negatives, LLM negatives), ``calibrate``, ``metrics``.
 
-Si verificano: I1 (una riga per campione), stati di inserimento (``OK``, ``PARTIAL``, ``FAILED``
-con ``no_sites``), messaggio atteso nei marcati, codice dello shim anche per ``PARTIAL``, decodifica
-dei positivi ``OK``, ``bits_correct`` da ``extra`` (ADR-017 §1), metriche di capacità a 24 bit
-(§2), punteggi secondari e preservazione condizionata (§4).
+Checked: I1 (one row per sample), embedding statuses (``OK``, ``PARTIAL``, ``FAILED`` with
+``no_sites``), expected message in the marked samples, code of the shim also for ``PARTIAL``,
+decoding of the ``OK`` positives, ``bits_correct`` from ``extra`` (ADR-017 §1), 24-bit capacity
+metrics (§2), secondary scores and conditional preservation (§4).
+
+Attributes:
+    MODEL: Generator model of the chain.
+    METHODS: The two post-hoc methods.
+    SMALL_GRID: Small grid for the smoke tests of the sweep (the default plus two development
+        points, like the grid of the capacity round): ``configs/hpo/multimark.yaml`` has the 12
+        points of round 4, without the default, and running them all here would make the test slow
+        without checking anything more.
 """
 
 from __future__ import annotations
@@ -42,14 +51,32 @@ METHODS = ("mcss", "multimark")
 
 
 class SyntheticBackend:
-    """Baseline finta: codice sintetico della libreria (molti siti, corto o vuoto a rotazione)."""
+    """Fake baseline: synthetic code of the library (many sites, short or empty in turn).
+
+    Attributes:
+        calls: Entry points asked for, in order of the calls.
+        decoding: Decoding settings received.
+    """
 
     calls: ClassVar[list[str]] = []
 
     def __init__(self, model: ModelSpec, decoding: DecodingConfig) -> None:
+        """Keeps the decoding settings.
+
+        Args:
+            model: Generator model (not used).
+            decoding: Sampling parameters of the model.
+        """
         self.decoding = decoding
 
     def generate(self, messages: list[dict[str, str]], n: int, seed: int) -> list[str]:
+        """Returns ``n`` fenced programs: long, short or without sites, in turn by seed.
+
+        Args:
+            messages: Chat messages; the second one names the entry point.
+            n: How many programs to return.
+            seed: Seed of the first program.
+        """
         sys.path.insert(0, str(LIBRARY))
         try:
             from multimark.synthetic import generate
@@ -61,21 +88,27 @@ class SyntheticBackend:
         outs = []
         for i in range(n):
             kind = (seed + i) % 3
-            if kind == 0:  # lungo: N ≥ B = 32
+            if kind == 0:  # long: N ≥ B = 32
                 code = generate(seed + i, n_statements=40, n_functions=2)
-            elif kind == 1:  # corto: 0 < N < B
+            elif kind == 1:  # short: 0 < N < B
                 code = generate(seed + i, n_statements=4)
-            else:  # nessun sito
-                code = f"def {entry}():\n    return {i}\n"  # niente parametri: mcss li conta
+            else:  # no site
+                code = f"def {entry}():\n    return {i}\n"  # no parameters: mcss counts them
             outs.append(f"```python\n{code}```")
         return outs
 
     def info(self) -> dict[str, Any]:
+        """Returns fake generation information."""
         return {"generation_config": {"top_k": 0}, "device": "fake"}
 
 
 def posthoc_client(cfg: ExperimentConfig, timeout_s: float) -> WorkerClient:
-    """Client reale con l'interprete dei test come ambiente ``posthoc``."""
+    """Returns a real client with the test interpreter as ``posthoc`` environment.
+
+    Args:
+        cfg: Configuration (not used).
+        timeout_s: Time limit of the worker, in seconds.
+    """
     return WorkerClient(
         envs={"posthoc": Path(sys.executable)},
         shims_root=REPO_ROOT / "shims",
@@ -86,6 +119,12 @@ def posthoc_client(cfg: ExperimentConfig, timeout_s: float) -> WorkerClient:
 
 @pytest.fixture
 def facade(cfg: ExperimentConfig, monkeypatch: pytest.MonkeyPatch) -> BenchmarkFacade:
+    """Returns the smoke chain facade on the ``tiny`` fixtures, with fake backend and sandbox.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        monkeypatch: Pytest fixture used to replace backend, worker, sandbox, commit and source.
+    """
     build_tiny_datasets(cfg.paths.datasets)
     tcfg = tiny_config(cfg)
     BenchmarkFacade(tcfg).run_stage("prepare_data")
@@ -106,9 +145,6 @@ def facade(cfg: ExperimentConfig, monkeypatch: pytest.MonkeyPatch) -> BenchmarkF
     return BenchmarkFacade(tcfg)
 
 
-# Griglia piccola per gli smoke test dello sweep (il default più due punti di sviluppo, come la
-# griglia del giro di capacità): configs/hpo/multimark.yaml ha i 12 punti del giro 4, senza il
-# default, e farli girare tutti qui renderebbe il test lento senza verificare nulla in più.
 SMALL_GRID = """method: multimark
 include:
   - {}
@@ -119,6 +155,12 @@ include:
 
 @pytest.fixture
 def small_grid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Replaces the ``multimark`` grid with ``SMALL_GRID``.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+        monkeypatch: Pytest fixture used to replace ``grid_path``.
+    """
     from bench.hpo import grid
 
     root = tmp_path / "hpo"
@@ -127,6 +169,12 @@ def small_grid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     real = grid.grid_path
 
     def small(method: str, root_dir: Path | None = None) -> Path:
+        """Returns the path of the small grid for ``multimark``, the real one otherwise.
+
+        Args:
+            method: Method whose grid is asked for.
+            root_dir: Folder of the real grids.
+        """
         return root / f"{method}.yaml" if method == "multimark" else real(method, root_dir)
 
     monkeypatch.setattr(grid, "grid_path", small)
@@ -135,7 +183,14 @@ def small_grid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def _check_capacity(
     facade: BenchmarkFacade, method: str, positives: pd.DataFrame, marked: pd.DataFrame
 ) -> None:
-    """``scripts/report_capacity.py`` (§5.6, riga di comando) sulla stessa catena."""
+    """Checks ``scripts/report_capacity.py`` (§5.6, command line) on the same chain.
+
+    Args:
+        facade: Facade of the smoke chain, already run.
+        method: ``mcss`` or ``multimark``.
+        positives: Detection of the positives of the method.
+        marked: Marked samples of the method.
+    """
     from tests.unit.test_inventory_scripts import _load
 
     script = _load("report_capacity")
@@ -147,19 +202,25 @@ def _check_capacity(
     assert script.main(argv) == 0
     sites = pd.read_csv(out / f"capacity_by_sites_{method}_{MODEL}_L1_python_dev.csv")
     assert list(sites["band"][:6]) == ["1-7", "8-12", "13-19", "20-31", "32-55", "56+"]
-    assert int(sites["n"].sum()) == len(positives)  # ogni positivo in una sola riga
+    assert int(sites["n"].sum()) == len(positives)  # every positive in a single row
     big = sites[sites["band"].isin(["32-55", "56+"])]
     n_big = int(big["n"].sum())
     assert n_big == int((marked["embed_status"] == "OK").sum())
-    # con N ≥ B tutti i messaggi giusti (positivi OK decodificati)
+    # with N ≥ B all messages right (OK positives decoded)
     assert (big[big["n"] > 0]["message_accuracy"] == 1.0).all()
     assert (out / f"capacity_by_loc_{method}_{MODEL}_L1_python_dev.csv").is_file()
     assert "by n_sites:" in report.read_text(encoding="utf-8")
-    assert script.main(argv) == 1  # il riepilogo esiste già
+    assert script.main(argv) == 1  # the summary already exists
 
 
 @needs_library
 def test_watermark_execute_detect_calibrate_metrics(facade: BenchmarkFacade) -> None:
+    """Checks the whole chain for both methods: statuses, decoding, extras, metrics and capacity.
+
+    Args:
+        facade: Facade on the ``tiny`` fixtures with the fake backend, the real shims and the fake
+            sandbox.
+    """
     for stage in ("generate_baseline", "watermark", "evalplus_groundtruth", "execute", "detect",
                   "calibrate", "metrics"):  # fmt: skip
         report = facade.run_stage(stage)
@@ -185,6 +246,13 @@ def test_watermark_execute_detect_calibrate_metrics(facade: BenchmarkFacade) -> 
                 assert 0 < row["n_sites"] < 32
 
         def det(subject: str, h: str = cfg_hash, m: str = method) -> pd.DataFrame:
+            """Returns the detection table of a subject.
+
+            Args:
+                subject: ``positives``, ``neg_human`` or ``neg_llm``.
+                h: ``config_hash`` of the cell.
+                m: Method of the cell.
+            """
             return facade.store.read_table(
                 detection_ref(m, MODEL, h, subject, "L1", "python", "dev")
             )
@@ -197,7 +265,7 @@ def test_watermark_execute_detect_calibrate_metrics(facade: BenchmarkFacade) -> 
         assert all(e["decoded_message_open"] is not None for e in extras)
         assert {"score_nreg16", "best_nreg16", "score_decode", "sites"} <= set(extras[0])
         failed = positives[positives["embed_status"] == "FAILED"]
-        assert (failed["status"] == "FAILED").all()  # nessun sito anche in rilevazione
+        assert (failed["status"] == "FAILED").all()  # no site also in detection
         assert len(det("neg_human")) > 0 and len(det("neg_llm")) == len(baseline)
 
         metrics = facade.store.read_table(
@@ -221,9 +289,16 @@ def test_watermark_execute_detect_calibrate_metrics(facade: BenchmarkFacade) -> 
 @needs_library
 @pytest.mark.usefixtures("small_grid")
 def test_multimark_sweep_adds_only_the_candidate_metrics(facade: BenchmarkFacade) -> None:
-    """ADR-017 §5: con ``hpo.grid=multimark`` le fasi watermark, execute, detect, calibrate e
-    metrics girano sui punti di sviluppo (execute sul loro codice marcato: c'è Pass@1); la
-    cella di default non si ricalcola e le sue uscite restano identiche, byte per byte."""
+    """Checks that the sweep adds only the metrics of the development points (ADR-017 §5).
+
+    With ``hpo.grid=multimark`` the stages watermark, execute, detect, calibrate and metrics run on
+    the development points (execute on their marked code: Pass@1 is there); the default cell is not
+    recomputed and its outputs stay identical, byte by byte.
+
+    Args:
+        facade: Facade on the ``tiny`` fixtures with the fake backend, the real shims and the fake
+            sandbox.
+    """
     from bench.hpo.grid import load_grid
     from bench.pipeline.stage import Cell
     from bench.pipeline.stages.execute import execution_ref
@@ -241,7 +316,7 @@ def test_multimark_sweep_adds_only_the_candidate_metrics(facade: BenchmarkFacade
         assert sweep.run_stage(stage).ran >= 2, stage
     report = sweep.run_stage("metrics")
     n_dev = len(load_grid("multimark").points) - 1
-    assert report.ran == n_dev and report.skipped == 1  # i punti di sviluppo; il default c'era già
+    assert report.ran == n_dev and report.skipped == 1  # development points; default already there
     assert facade.store.path_of(ref).read_bytes() == before
     assert facade.store.manifest_of(ref).read_bytes() == manifest
     from bench.hpo.grid import sweep_hashes
@@ -262,8 +337,16 @@ def test_multimark_sweep_adds_only_the_candidate_metrics(facade: BenchmarkFacade
 
 
 def _check_round4_report(facade: BenchmarkFacade, default_hash: str, candidates: list[str]) -> None:
-    """``scripts/report_round4.py`` sulla stessa catena: legge celle, rinomine e siti; senza le
-    fasi dell'impercettibilità (AUROC mancanti) nessun punto rispetta le regole."""
+    """Checks ``scripts/report_round4.py`` on the same chain.
+
+    It reads cells, renamings and sites; without the imperceptibility stages (AUROC missing) no
+    point respects the rules.
+
+    Args:
+        facade: Facade of the smoke chain, already run.
+        default_hash: ``config_hash`` of the default of ``multimark``.
+        candidates: ``config_hash`` of the development points of the sweep.
+    """
     from tests.unit.test_inventory_scripts import _load
 
     script = _load("report_round4")
@@ -287,12 +370,20 @@ def _check_round4_report(facade: BenchmarkFacade, default_hash: str, candidates:
         assert "no embedding results" not in row
     renaming = text.split("## inconsistent renaming per cell")[1].split("##")[0]
     assert f"{MODEL} L1 0.00%" in renaming
-    assert script.main(argv) == 1  # il report esiste già
+    assert script.main(argv) == 1  # the report already exists
 
 
 def _check_p3_report(facade: BenchmarkFacade, default_hash: str, candidates: list[str]) -> None:
-    """``scripts/report_p3.py`` sulla stessa catena (proponente statico): le sezioni del giro 4,
-    nessun ripiego neurale (campo assente) e un tempo di inserimento per ogni configurazione."""
+    """Checks ``scripts/report_p3.py`` on the same chain (static proposer).
+
+    The sections of round 4, no neural fallback (field absent) and an embedding time for every
+    configuration.
+
+    Args:
+        facade: Facade of the smoke chain, already run.
+        default_hash: ``config_hash`` of the default of ``multimark``.
+        candidates: ``config_hash`` of the development points of the sweep.
+    """
     from tests.unit.test_inventory_scripts import _load
 
     script = _load("report_p3")
@@ -315,15 +406,22 @@ def _check_p3_report(facade: BenchmarkFacade, default_hash: str, candidates: lis
     for i, h in enumerate(candidates):
         row = next(ln for ln in times.splitlines() if ln.strip().startswith(f"dev{i} {h}"))
         assert "no embedding results" not in row and row.split()[-4:] == ["-"] * 4
-    assert script.main(argv) == 1  # il report esiste già
+    assert script.main(argv) == 1  # the report already exists
 
 
 def _check_imperceptibility_report(
     facade: BenchmarkFacade, default_hash: str, candidates: list[str]
 ) -> None:
-    """``scripts/report_imperceptibility_dev.py`` sui marcati dello sweep (ADR-017 §7): le
-    modifiche al codice ci sono per ogni configurazione; le fasi dell'impercettibilità non sono
-    girate, quindi AUROC e misure accoppiate sono ``-``."""
+    """Checks ``scripts/report_imperceptibility_dev.py`` on the sweep samples (ADR-017 §7).
+
+    The code edits are there for every configuration; the imperceptibility stages did not run, so
+    AUROC and paired measures are ``-``.
+
+    Args:
+        facade: Facade of the smoke chain, already run.
+        default_hash: ``config_hash`` of the default of ``multimark``.
+        candidates: ``config_hash`` of the development points of the sweep.
+    """
     from tests.unit.test_inventory_scripts import _load
 
     script = _load("report_imperceptibility_dev")
@@ -339,16 +437,23 @@ def _check_imperceptibility_report(
     for i, h in enumerate(candidates):
         assert f"dev{i} {h}" in edits
     assert "(SECONDARY)" in text and "constraint of v1.3.3" in text
-    assert script.main(argv) == 1  # il report esiste già
+    assert script.main(argv) == 1  # the report already exists
 
 
 @needs_library
 @pytest.mark.usefixtures("small_grid")
 def test_multimark_attacked_sweep_keeps_the_default_cells(facade: BenchmarkFacade) -> None:
-    """ADR-017 §6: con ``hpo.grid=multimark`` e un attacco, le fasi attack, execute, detect e
-    metrics girano sul codice marcato dei due punti di sviluppo; le celle attaccate del default
-    non si ricalcolano e le loro uscite restano identiche, byte per byte. Poi
-    ``scripts/report_attacks_dev.py`` sulla stessa catena."""
+    """Checks that the attacked sweep keeps the attacked cells of the default (ADR-017 §6).
+
+    With ``hpo.grid=multimark`` and an attack, the stages attack, execute, detect and metrics run on
+    the marked code of the two development points; the attacked cells of the default are not
+    recomputed and their outputs stay identical, byte by byte. Then
+    ``scripts/report_attacks_dev.py`` on the same chain.
+
+    Args:
+        facade: Facade on the ``tiny`` fixtures with the fake backend, the real shims and the fake
+            sandbox.
+    """
     from bench.attacks.base import grid_attacks
     from bench.hpo.grid import load_grid, sweep_hashes
     from tests.unit.test_inventory_scripts import _load
@@ -371,14 +476,14 @@ def test_multimark_attacked_sweep_keeps_the_default_cells(facade: BenchmarkFacad
               for r in refs]  # fmt: skip
     hpo = {**facade.cfg.hpo.model_dump(mode="json"), "grid": "multimark"}
     clean = BenchmarkFacade(rebuild(facade.cfg, hpo=hpo, methods=["multimark"]))
-    for stage in ("watermark", "execute", "detect", "calibrate", "metrics"):  # secondo giro
+    for stage in ("watermark", "execute", "detect", "calibrate", "metrics"):  # second run
         assert clean.run_stage(stage).ran >= 2, stage
     sweep = BenchmarkFacade(rebuild(attacked.cfg, hpo=hpo, methods=["multimark"]))
     n_dev = len(load_grid("multimark").points) - 1
     for stage in ("attack", "execute", "detect"):
-        assert sweep.run_stage(stage).ran == 3 * n_dev, stage  # punti di sviluppo × 3 di T1.5
+        assert sweep.run_stage(stage).ran == 3 * n_dev, stage  # development points × 3 of T1.5
     report = sweep.run_stage("metrics")
-    assert report.ran == 3 * n_dev and report.skipped == 3  # il default c'era già
+    assert report.ran == 3 * n_dev and report.skipped == 3  # the default was already there
     assert [(facade.store.path_of(r).read_bytes(), facade.store.manifest_of(r).read_bytes())
             for r in refs] == before  # fmt: skip
     candidates = [h for h in sweep_hashes(sweep.cfg, "multimark", ("candidate",))
@@ -408,13 +513,21 @@ def test_multimark_attacked_sweep_keeps_the_default_cells(facade: BenchmarkFacad
     t15 = text[text.index("### T1.5 k=1") : text.index("### T2.1")]
     assert f"base {default_hash}" in t15 and "all" in t15
     assert "no detection" not in t15 and "no metrics" not in t15
-    assert script.main(argv) == 1  # il report esiste già
+    assert script.main(argv) == 1  # the report already exists
     _check_round3_report(facade, default_hash, candidates)
 
 
 def _check_round3_report(facade: BenchmarkFacade, default_hash: str, candidates: list[str]) -> None:
-    """Giro di capacità (v1.3.3): criterio su S e curva in K sulla catena dello smoke test; dei
-    punti di S qui c'è solo T1.5 k=5, gli altri risultano mancanti e il criterio incompleto."""
+    """Checks the capacity round report (v1.3.3): criterion on S and curve in K on the smoke chain.
+
+    Of the points of S only T1.5 k=5 is here, the others are missing and the criterion is
+    incomplete.
+
+    Args:
+        facade: Facade of the smoke chain, already run.
+        default_hash: ``config_hash`` of the default of ``multimark``.
+        candidates: ``config_hash`` of the development points of the sweep.
+    """
     from tests.unit.test_inventory_scripts import _load
 
     script3 = _load("report_round3")
@@ -432,23 +545,30 @@ def _check_round3_report(facade: BenchmarkFacade, default_hash: str, candidates:
     crit = text3[text3.index("## selection criterion") : text3.index("## attribution curve")]
     assert "max ΔPass@1 pp" in crit and "FPR_2 L1" in crit and "incomplete" in crit
     assert "renames/sample" in crit and f"renames {MODEL} L1 " in crit
-    assert "(n=0)" not in crit  # results.jsonl dell'inserimento letti per ogni configurazione
+    assert "(n=0)" not in crit  # results.jsonl of the embedding read for every configuration
     curve = text3[text3.index("### attribution vs K") :]
     attacked = curve[
         curve.index("### attribution vs K (§5.11), T1.4 name_kind=natural ratio=1.0") :
     ]
-    assert "no detection" in attacked  # T1.4 non è nella catena dello smoke test
+    assert "no detection" in attacked  # T1.4 is not in the smoke chain
     assert f"base {default_hash}" in curve and f"dev0 {candidates[0]}" in curve
     assert f"dev1 {candidates[1]}" not in curve and "dec16" in curve
-    assert script3.main(argv3) == 1  # il report esiste già
+    assert script3.main(argv3) == 1  # the report already exists
 
 
 @needs_library
 @pytest.mark.usefixtures("small_grid")
 def test_t16_adds_cells_without_touching_the_others(facade: BenchmarkFacade) -> None:
-    """ADR-018: T1.6 è un'aggiunta. Sulla catena dello smoke test le celle attaccate di T1.5 già
-    calcolate restano identiche, byte per byte, dopo attack, execute, detect e metrics di T1.6
-    (default e sweep dei punti di sviluppo); poi ``scripts/report_snake_dev.py``."""
+    """Checks that T1.6 adds cells and leaves the T1.5 cells identical (ADR-018).
+
+    On the smoke chain the attacked cells of T1.5 already computed stay identical, byte by byte,
+    after attack, execute, detect and metrics of T1.6 (default and sweep of the development points);
+    then ``scripts/report_snake_dev.py``.
+
+    Args:
+        facade: Facade on the ``tiny`` fixtures with the fake backend, the real shims and the fake
+            sandbox.
+    """
     from bench.attacks.base import grid_attacks
     from bench.hpo.grid import load_grid, sweep_hashes
     from tests.unit.test_inventory_scripts import _load
@@ -476,11 +596,11 @@ def test_t16_adds_cells_without_touching_the_others(facade: BenchmarkFacade) -> 
     sweep = BenchmarkFacade(rebuild(t16.cfg, hpo=hpo, methods=["multimark"]))
     n_dev = len(load_grid("multimark").points) - 1
     for stage in ("attack", "execute", "detect", "metrics"):
-        assert t16.run_stage(stage).ran == 2 * len(METHODS), stage  # 2 punti × 2 metodi
+        assert t16.run_stage(stage).ran == 2 * len(METHODS), stage  # 2 points × 2 methods
         assert sweep.run_stage(stage).ran == 2 * n_dev, stage
     assert [(facade.store.path_of(r).read_bytes(), facade.store.manifest_of(r).read_bytes())
             for r in refs] == before  # fmt: skip
-    for stage in ("attack", "execute", "detect", "metrics"):  # rilancio: nulla da rifare
+    for stage in ("attack", "execute", "detect", "metrics"):  # rerun: nothing to redo
         assert t15.run_stage(stage).ran == 0, stage
 
     candidates = [h for h in sweep_hashes(sweep.cfg, "multimark", ("candidate",))
@@ -503,4 +623,4 @@ def test_t16_adds_cells_without_touching_the_others(facade: BenchmarkFacade) -> 
     assert "Δscore%" in summary and "## expectations of PIPELINE §P3" in summary
     rows = [ln for ln in summary.splitlines() if ln.startswith(f"  mcss {mcss_hash}")]
     assert len(rows) == 4 and all(" - " not in r.split("T1.6", 1)[1][:60] for r in rows[:2])
-    assert script.main(argv) == 1  # il report esiste già
+    assert script.main(argv) == 1  # the report already exists

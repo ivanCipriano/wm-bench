@@ -1,11 +1,17 @@
-"""Retrocompatibilità delle metriche dei metodi esistenti (ADR-017; PIPELINE §5.1–§5.4).
+"""Backward compatibility of the metrics of the existing methods (ADR-017).
 
-Le metriche di MCGMark (senza attacco e sotto T1.5), STONE e ACW calcolate dal codice attuale sulla
-catena finta di ``tests/compat_metrics.py`` devono coincidere, riga per riga e a tolleranza 1e-9,
-con quelle registrate dal codice di prima delle modifiche comuni
-(``tests/fixtures/compat/metrics_before_p2.json``). Sono ammesse solo metriche **nuove** e additive
-(``NEW_METRICS``; nelle celle con attacco anche la capacità dei metodi multi-bit, §5.3): nessuna
-metrica esistente cambia valore, intervallo, ``n`` o metodo dell'IC, e nessuna sparisce.
+See also §5.1–§5.4 of ``PIPELINE_metodo.md``, the specification of the MultiMark library. The
+metrics of MCGMark (without attack and under T1.5), STONE and ACW computed by the current code on
+the fake chain of ``tests/compat_metrics.py`` must match, row by row and within 1e-9, those recorded
+by the code before the common changes (``tests/fixtures/compat/metrics_before_p2.json``). Only
+**new** additive metrics are allowed (``NEW_METRICS``; in the attacked cells also the capacity of
+the multi-bit methods, §5.3): no existing metric changes value, interval, ``n`` or interval method,
+and none disappears.
+
+Attributes:
+    TOL: Tolerance on the floats.
+    NEW_METRICS: Additive metrics of the common changes (§5.2, §5.3): new rows, no old row touched.
+    NEW_ATTACKED: Capacity on the attacked samples (§5.3): new rows only in the attacked cells.
 """
 
 from __future__ import annotations
@@ -21,13 +27,17 @@ import pytest
 from tests.compat_metrics import GOLDEN, compute
 
 TOL = 1e-9
-# Metriche additive delle modifiche comuni (§5.2, §5.3): nuove righe, nessuna riga vecchia toccata.
 NEW_METRICS = re.compile(r"^(message_accuracy_detected|wrong_attribution_rate_\w+)$")
-# Capacità sugli attaccati (§5.3): righe nuove solo nelle celle con attacco.
 NEW_ATTACKED = re.compile(r"^(message_accuracy|bit_accuracy|embedding_success_rate)$")
 
 
 def _same(a: Any, b: Any) -> bool:
+    """Tells whether two fields are equal, with NaN equal to NaN and floats within ``TOL``.
+
+    Args:
+        a: Field computed by the current code.
+        b: Field stored in the golden file.
+    """
     if isinstance(a, float) or isinstance(b, float):
         if a is None or b is None:
             return a is b
@@ -37,15 +47,26 @@ def _same(a: Any, b: Any) -> bool:
 
 @pytest.fixture(scope="module")
 def chain_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Returns the root of the fake chain, shared by the module.
+
+    Args:
+        tmp_path_factory: Pytest fixture that makes temporary directories.
+    """
     return tmp_path_factory.mktemp("compat") / "wmb"
 
 
 @pytest.fixture(scope="module")
 def current(chain_root: Path) -> dict[str, dict[str, dict[str, Any]]]:
+    """Returns the metrics of the fake chain computed by the current code, by cell.
+
+    Args:
+        chain_root: Root of the fake chain.
+    """
     return compute(chain_root)
 
 
 def test_golden_was_recorded_before_the_common_changes() -> None:
+    """Checks that the recorded metrics come from a clean tree, with the three methods and T1.5."""
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
     assert golden["src_dirty"] is False
     methods = {cell.split("/")[1] for cell in golden["cells"] if not cell.startswith("metrics/at")}
@@ -54,7 +75,11 @@ def test_golden_was_recorded_before_the_common_changes() -> None:
 
 
 def test_attacked_mcgmark_gets_the_capacity(current: dict[str, dict[str, dict[str, Any]]]) -> None:
-    """§5.3: la capacità si calcola anche sugli attaccati di un metodo multi-bit."""
+    """Checks that the capacity is computed also on the attacked samples of MCGMark (§5.3).
+
+    Args:
+        current: Metrics of the fake chain computed by the current code, by cell.
+    """
     cells = [c for c in current if c.startswith("metrics/attacked/T1.5/")]
     assert len(cells) == 3
     for cell in cells:
@@ -62,8 +87,13 @@ def test_attacked_mcgmark_gets_the_capacity(current: dict[str, dict[str, dict[st
 
 
 def test_existing_metrics_are_unchanged(current: dict[str, dict[str, dict[str, Any]]]) -> None:
+    """Checks that every recorded metric is unchanged and only the allowed metrics are added.
+
+    Args:
+        current: Metrics of the fake chain computed by the current code, by cell.
+    """
     golden = json.loads(GOLDEN.read_text(encoding="utf-8"))["cells"]
-    assert set(current) == set(golden)  # stesse celle, stessi percorsi (config_hash invariati)
+    assert set(current) == set(golden)  # same cells, same paths (config_hash unchanged)
     for cell, rows in golden.items():
         now = current[cell]
         assert set(rows) <= set(now), f"{cell}: metrics disappeared {set(rows) - set(now)}"
@@ -79,8 +109,15 @@ def test_existing_metrics_are_unchanged(current: dict[str, dict[str, dict[str, A
 def test_cluster_script_recomputes_the_cells(
     current: dict[str, dict[str, dict[str, Any]]], chain_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``scripts/check_metrics_compat.py`` (il controllo sulle celle reali del cluster) sulla
-    catena finta: ricalcola ogni cella senza scrivere artefatti e trova tutte le righe uguali."""
+    """Checks ``scripts/check_metrics_compat.py`` (the check on the real cells of the cluster).
+
+    On the fake chain it recomputes every cell without writing artifacts and finds every row equal.
+
+    Args:
+        current: Metrics of the fake chain computed by the current code, by cell.
+        chain_root: Root of the fake chain.
+        monkeypatch: Pytest fixture used to set the root and the commit of the methods.
+    """
     from bench.methods.base import MethodAdapter
     from tests.unit.test_inventory_scripts import _load
 
@@ -94,4 +131,4 @@ def test_cluster_script_recomputes_the_cells(
     assert "outcome: PASS" in text and f"cells compared: {len(current)}" in text
     assert text.count("[OK") == len(current) and "[DIFF]" not in text
     assert {p: p.stat().st_mtime_ns for p in chain_root.rglob("*.parquet")} == before
-    assert script.main(["--report", str(report), "paths=local"]) == 1  # il log esiste già
+    assert script.main(["--report", str(report), "paths=local"]) == 1  # the log already exists

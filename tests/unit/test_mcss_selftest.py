@@ -1,8 +1,19 @@
-"""Selezione CodeNet della verifica di ``mcss`` (PIPELINE §4.4 punto 2; decisione del 13 novembre).
+"""CodeNet selection of the check of ``mcss`` (``PIPELINE_metodo.md`` §4.4 item 2).
 
-Pool (``export_inventory_inputs.pool_rows`` ed ``extra_rows`` del pool allargato), passaggio di
-``role`` in ``inventory_sites.py``, selezione della fascia 32-39 bit senza allargamento
-(``select_mcss_selftest.py``) e dettaglio della fascia (``mcss_band_detail.py``).
+The selection follows the decision of 13 November; ``PIPELINE_metodo.md`` is the specification of
+the MultiMark library. The tests cover the pool (``export_inventory_inputs.pool_rows`` and
+``extra_rows`` of the enlarged pool), the passing of ``role`` in ``inventory_sites.py``, the
+selection of the 32-39 bit band without widening (``select_mcss_selftest.py``) and the detail of the
+band (``mcss_band_detail.py``).
+
+Attributes:
+    export: Module ``scripts/export_inventory_inputs.py``, loaded from its file.
+    inv: Module ``scripts/inventory_sites.py``, loaded from its file.
+    sel: Module ``scripts/select_mcss_selftest.py``, loaded from its file.
+    detail: Module ``scripts/mcss_band_detail.py``, loaded from its file.
+    SEED: Global seed of the pool.
+    SELECTION: CodeNet selection of M9 with two problems, one test and one dev.
+    SPLITS: Split of the two problems of ``SELECTION``.
 """
 
 from __future__ import annotations
@@ -50,10 +61,10 @@ SELECTION = {
 SPLITS: dict[str, str | None] = {"codenet/p00001": "test", "codenet/p00002": "dev"}
 
 
-# ---------------------------------------------------------------- pool
 
 
 def test_submission_roles_follow_the_problem_split() -> None:
+    """Checks that the role of every submission follows the split of its problem."""
     roles = export.submission_roles(SELECTION, SPLITS)
     assert roles == {
         ("p00001", "s1"): "canonical_test",
@@ -64,6 +75,14 @@ def test_submission_roles_follow_the_problem_split() -> None:
 
 
 def _write(root: Path, pid: str, sub: str, code: str) -> Path:
+    """Writes a CodeNet Python submission under ``root`` and returns its path.
+
+    Args:
+        root: Folder of the CodeNet data.
+        pid: CodeNet problem, such as ``p00001``.
+        sub: CodeNet submission, such as ``s1``; also the file name.
+        code: Source text, written as UTF-8 bytes.
+    """
     path = root / pid / "Python" / f"{sub}.py"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(code.encode("utf-8"))
@@ -71,14 +90,19 @@ def _write(root: Path, pid: str, sub: str, code: str) -> Path:
 
 
 def test_pool_excludes_test_negatives_and_canonicals(tmp_path: Path) -> None:
+    """Checks that the pool leaves out the test canonicals and negatives, also by code.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     files = [
-        _write(tmp_path, "p00001", "s1", "print(1)\r\n"),  # canonica di test: esclusa per ruolo
-        _write(tmp_path, "p00001", "s2", "print(2)\n"),  # negativo di test: escluso per ruolo
-        _write(tmp_path, "p00001", "s3", "print(3)\n"),  # stesso codice di un negativo: escluso
-        _write(tmp_path, "p00009", "s4", "print(1)\n"),  # stesso codice della canonica: escluso
-        _write(tmp_path, "p00002", "s5", "print(5)\r\n"),  # canonica di sviluppo: resta
-        _write(tmp_path, "p00002", "s6", "print(6)\n"),  # negativo di sviluppo: resta
-        _write(tmp_path, "p00009", "s9", "x = 1\ny = 2\n"),  # problema non scelto: resta
+        _write(tmp_path, "p00001", "s1", "print(1)\r\n"),  # test canonical: excluded by role
+        _write(tmp_path, "p00001", "s2", "print(2)\n"),  # test negative: excluded by role
+        _write(tmp_path, "p00001", "s3", "print(3)\n"),  # same code as a negative: excluded
+        _write(tmp_path, "p00009", "s4", "print(1)\n"),  # same code as the canonical: excluded
+        _write(tmp_path, "p00002", "s5", "print(5)\r\n"),  # dev canonical: kept
+        _write(tmp_path, "p00002", "s6", "print(6)\n"),  # dev negative: kept
+        _write(tmp_path, "p00009", "s9", "x = 1\ny = 2\n"),  # problem not chosen: kept
     ]
     roles = export.submission_roles(SELECTION, SPLITS)
     rows, stats = export.pool_rows(files, roles, SPLITS, {"print(2)\n", "print(3)\n"})
@@ -89,7 +113,7 @@ def test_pool_excludes_test_negatives_and_canonicals(tmp_path: Path) -> None:
     ]
     assert [r["role"] for r in rows] == ["canonical_dev", "negative_dev", "unselected"]
     assert [r["split"] for r in rows] == ["dev", "dev", None]
-    assert rows[0]["code"] == "print(5)\n"  # fine riga normalizzati come nel loader
+    assert rows[0]["code"] == "print(5)\n"  # line endings normalized as in the loader
     assert rows[2]["loc"] == 2 and rows[2]["source"] == "codenet_pool"
     assert stats == {
         "excluded_code": 2,
@@ -100,38 +124,49 @@ def test_pool_excludes_test_negatives_and_canonicals(tmp_path: Path) -> None:
         "role=negative_dev": 1,
         "role=unselected": 1,
     }
-    # Il campo facoltativo ``role`` va nel JSONL solo per le righe che lo hanno.
+    # The optional ``role`` field goes in the JSONL only for the rows that have it.
     lines = export.jsonl_bytes(rows).decode("utf-8").splitlines()
     assert list(json.loads(lines[0])) == [*export.ROW_FIELDS, "role"]
 
 
 def test_pool_group_is_not_in_the_default_export() -> None:
+    """Checks that the pool groups are not exported by default."""
     names = {g.name for g in export.groups_for(["m"])}
     assert "L2_codenet_pool" not in names and "L2_codenet_pool_extra" not in names
 
 
 def test_extra_pool_requires_the_extra_folder(tmp_path: Path) -> None:
+    """Checks that the enlarged pool needs ``--extra-data``.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     with pytest.raises(export.ExportError, match="requires --extra-data"):
         export.export(None, None, tmp_path, ["m"], ["L2_codenet_pool_extra"])
 
 
 def test_extra_rows_keep_new_dev_and_unused_code(tmp_path: Path) -> None:
+    """Checks that the enlarged pool keeps only new dev and unused code, one per fingerprint.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     from bench.data.negatives import code_fingerprint
 
     splits: dict[str, str | None] = {"codenet/p00002": "dev", "codenet/p00001": "test"}
     files = [
         _write(tmp_path, "p00002", "s20", "a = 1\n"),
-        _write(tmp_path, "p00002", "s21", "a  =  1\r\n"),  # stessa impronta di s20
-        _write(tmp_path, "p00002", "s22", "print(6)\n"),  # impronta di un file di M9
-        _write(tmp_path, "p00002", "s23", "print(2)\n"),  # codice di un negativo di test
+        _write(tmp_path, "p00002", "s21", "a  =  1\r\n"),  # same fingerprint as s20
+        _write(tmp_path, "p00002", "s22", "print(6)\n"),  # fingerprint of an M9 file
+        _write(tmp_path, "p00002", "s23", "print(2)\n"),  # code of a test negative
         _write(tmp_path, "p00002", "s24", "b = 2\nc = 3\n"),
-        _write(tmp_path, "p00001", "s25", "z = 0\n"),  # problema di test
-        _write(tmp_path, "p00077", "s26", "y = 0\n"),  # candidato fuori da L2: extra_unused
-        _write(tmp_path, "p00077", "s27", "b = 2\nc = 3\n"),  # impronta di p00002/s24
+        _write(tmp_path, "p00001", "s25", "z = 0\n"),  # test problem
+        _write(tmp_path, "p00077", "s26", "y = 0\n"),  # candidate outside L2: extra_unused
+        _write(tmp_path, "p00077", "s27", "b = 2\nc = 3\n"),  # fingerprint of p00002/s24
     ]
     known = {code_fingerprint("print(6)\n")}
     rows, stats = export.extra_rows(files, splits, known, {"print(2)\n"}, SEED)
-    first = min(  # fra s20 e s21 resta il primo nell'ordine di pick_submissions
+    first = min(  # between s20 and s21 the first in the order of pick_submissions stays
         ("s20", "s21"), key=lambda sid: derive_seed(SEED, "codenet-sub", "p00002", "python", sid)
     )
     assert [r["sample_id"] for r in rows] == sorted(
@@ -155,11 +190,16 @@ def test_extra_rows_keep_new_dev_and_unused_code(tmp_path: Path) -> None:
         "role=extra_dev": 2,
         "role=extra_unused": 1,
     }
-    assert code_fingerprint("b = 2\nc = 3\n") in known  # impronte aggiornate
+    assert code_fingerprint("b = 2\nc = 3\n") in known  # fingerprints updated
 
 
 @needs_library
 def test_inventory_passes_the_role_through(tmp_path: Path) -> None:
+    """Checks that ``inventory_sites.py`` keeps the ``role`` column and its strata.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     rows, _ = export.pool_rows(
         [
             _write(tmp_path / "d", "p00002", "s6", "def f(items):\n    out = []\n    return out\n"),
@@ -188,24 +228,32 @@ def test_inventory_passes_the_role_through(tmp_path: Path) -> None:
     assert "Inventory L2_codenet_pool [role=unselected]" in text
 
 
-# ---------------------------------------------------------------- cluster di test
 
 
 def test_test_clusters_lists_non_test_problems_sharing_a_cluster() -> None:
+    """Checks the list of non-test problems in the same cluster as a test problem."""
     clusters = {"p00001": 0, "p00007": 0, "p00002": 1, "p00008": 1, "p00009": 2}
     splits: dict[str, str | None] = {
         "codenet/p00001": "test",
         "codenet/p00002": "dev",
-        "codenet/p00003": "test",  # senza cluster
+        "codenet/p00003": "test",  # without cluster
     }
     got = export.test_clusters(clusters, splits)
     assert got == {"test_problems": ["p00001", "p00003"], "same_cluster_as_test": ["p00007"]}
 
 
-# ---------------------------------------------------------------- selezione
 
 
 def _row(sid: str, bits: int, *, vars_: int = 10, structural: int = 12, ok: bool = True) -> dict:  # type: ignore[type-arg]
+    """Returns a row of an inventory table.
+
+    Args:
+        sid: Value of ``sample_id``.
+        bits: Value of ``n_bits_v1``.
+        vars_: Number of variables; half of them are at module level.
+        structural: Number of structural sites.
+        ok: Whether the sample was parsed.
+    """
     return {
         "sample_id": sid,
         "parse_ok": "True" if ok else "False",
@@ -218,7 +266,12 @@ def _row(sid: str, bits: int, *, vars_: int = 10, structural: int = 12, ok: bool
 
 
 def _pool(n: int, *, problems: int | None = None) -> dict[str, Any]:
-    """``n`` sottomissioni distribuite su ``problems`` problemi (default: uno a testa)."""
+    """Returns ``n`` submissions spread over ``problems`` problems (default: one each).
+
+    Args:
+        n: How many submissions the pool holds.
+        problems: How many distinct problems; ``n`` if ``None``.
+    """
     problems = problems or n
     return {
         f"codenet/p{i % problems:05}/python/s{i:03}": {
@@ -231,11 +284,13 @@ def _pool(n: int, *, problems: int | None = None) -> dict[str, Any]:
 
 
 def test_constants_follow_pipeline_v12() -> None:
+    """Checks band, limits and target of ``PIPELINE_metodo.md`` v1.2."""
     assert sel.BAND == (32, 39) and sel.MAX_FILES == 250 and sel.MIN_FILES == 100
     assert (sel.PAPER_BITS, sel.BITS_TOLERANCE) == (34.6, 0.10)
 
 
 def test_eligible_drops_test_split_test_clusters_and_parse_errors() -> None:
+    """Checks that test split, test clusters and parse errors are not eligible."""
     pool = {
         "codenet/p00001/python/a": {"problem_key": "codenet/p00001", "split": "test"},
         "codenet/p00002/python/b": {"problem_key": "codenet/p00002", "split": None},
@@ -250,19 +305,21 @@ def test_eligible_drops_test_split_test_clusters_and_parse_errors() -> None:
 
 
 def test_band_is_32_39_without_widening() -> None:
+    """Checks that the band is 32-39 bits and is never widened."""
     mcss = {f"s{i:03}": _row(f"s{i:03}", 30 + i % 15) for i in range(150)}
     band = sel.in_band(mcss, sorted(mcss))
-    assert len(band) == 80  # 32..39: 8 valori su 15, anche sotto il minimo di 100
+    assert len(band) == 80  # 32..39: 8 values out of 15, also below the minimum of 100
     assert all(32 <= int(mcss[s]["n_bits_v1"]) <= 39 for s in band)
     assert not hasattr(sel, "candidates")
 
 
 def test_select_one_per_problem_when_enough_problems() -> None:
-    pool = _pool(300, problems=150)  # due sottomissioni per problema
+    """Checks one submission per problem, the first in the order of the seed, up to 250."""
+    pool = _pool(300, problems=150)  # two submissions per problem
     chosen, one = sel.select(pool, sorted(pool), SEED)
     assert one and len(chosen) == 150
     assert len({pool[s]["problem_key"] for s in chosen}) == 150
-    # la sottomissione tenuta è la prima del problema nell'ordine del seme
+    # the submission kept is the first of the problem in the order of the seed
     for sid in chosen:
         key = pool[sid]["problem_key"]
         mates = [s for s in pool if pool[s]["problem_key"] == key]
@@ -273,16 +330,24 @@ def test_select_one_per_problem_when_enough_problems() -> None:
 
 
 def test_select_round_robin_when_few_problems() -> None:
-    pool = _pool(120, problems=40)  # 40 problemi < 100: tre a testa, tutti presi
+    """Checks that with few problems the submissions are taken round robin."""
+    pool = _pool(120, problems=40)  # 40 problems < 100: three each, all taken
     chosen, one = sel.select(pool, sorted(pool), SEED)
     assert not one and chosen == sorted(pool)
     chosen, _ = sel.select(pool, sorted(pool), SEED, limit=50)
     per_problem = Counter(pool[s]["problem_key"] for s in chosen)
-    assert len(per_problem) == 40 and max(per_problem.values()) == 2  # prima uno a testa
+    assert len(per_problem) == 40 and max(per_problem.values()) == 2  # one each first
     assert sel.select(pool, list(reversed(sorted(pool))), SEED, limit=50)[0] == chosen
 
 
 def _write_pool(tmp_path: Path, pool: dict[str, Any], same_cluster: list[str]) -> Path:
+    """Writes the pool JSONL with its manifest and its test clusters; returns its path.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+        pool: Pool records, by sample identifier.
+        same_cluster: Problems in the same cluster as a test problem.
+    """
     path = tmp_path / "L2_codenet_pool.jsonl"
     recs = [{"sample_id": s, **r, "loc": 30, "code": f"# {s}\n"} for s, r in pool.items()]
     path.write_text("".join(json.dumps(r) + "\n" for r in recs), encoding="utf-8")
@@ -296,6 +361,12 @@ def _write_pool(tmp_path: Path, pool: dict[str, Any], same_cluster: list[str]) -
 
 
 def _csv(path: Path, rows: list[dict[str, Any]]) -> None:
+    """Writes the rows as CSV, with the header of the first row.
+
+    Args:
+        path: Destination CSV file.
+        rows: Dictionaries with the same keys, one per line.
+    """
     with path.open("w", encoding="utf-8", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
         writer.writeheader()
@@ -303,6 +374,12 @@ def _csv(path: Path, rows: list[dict[str, Any]]) -> None:
 
 
 def _argv(tmp_path: Path, pool: Path) -> list[str]:
+    """Returns the options of ``select_mcss_selftest.py`` with files under ``tmp_path``.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+        pool: JSONL file of the CodeNet pool.
+    """
     return [
         "--pool", str(pool),
         "--mcss-table", str(tmp_path / "mcss.csv"), "--base-table", str(tmp_path / "base.csv"),
@@ -311,11 +388,16 @@ def _argv(tmp_path: Path, pool: Path) -> list[str]:
 
 
 def test_main_writes_selection_and_report_and_refuses_changes(tmp_path: Path) -> None:
+    """Checks selection and report written, unchanged when equal and refused when different.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     pool = _pool(130)
     sids = sorted(pool)
-    pool[sids[0]]["split"] = "test"  # escluso: problema di test
+    pool[sids[0]]["split"] = "test"  # excluded: test problem
     pool[sids[1]]["role"] = "negative_dev"
-    path = _write_pool(tmp_path, pool, same_cluster=["p00002"])  # sids[2] escluso: cluster
+    path = _write_pool(tmp_path, pool, same_cluster=["p00002"])  # sids[2] excluded: cluster
     mcss_rows = [_row(s, 33 + i % 3, vars_=12, structural=10) for i, s in enumerate(sids)]
     _csv(tmp_path / "mcss.csv", mcss_rows)
     base_rows = [_row(s, 0, vars_=3, structural=9 + 20 * (i < 10)) for i, s in enumerate(sids)]
@@ -337,13 +419,18 @@ def test_main_writes_selection_and_report_and_refuses_changes(tmp_path: Path) ->
     assert "files with n_sites_total >= 13: 8" in text  # sids[1], sids[3..9]
     assert "selected by role: negative_dev=1, unselected=127" in text
 
-    assert sel.main(argv) == 0  # stesso contenuto: nessuna riscrittura
+    assert sel.main(argv) == 0  # same content: no rewrite
     _csv(tmp_path / "mcss.csv", [_row(s, 36) for s in sids])
-    assert sel.main(argv) == 1  # selezione diversa: il file esistente non si tocca
+    assert sel.main(argv) == 1  # different selection: the existing file is not touched
     assert len(out.read_text(encoding="utf-8").splitlines()) == 128
 
 
 def test_main_does_not_widen_and_warns_below_the_minimum(tmp_path: Path) -> None:
+    """Checks that the band is not widened and a warning appears below 100 files.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     pool = _pool(30)
     sids = sorted(pool)
     pool[sids[3]]["role"] = "extra_dev"
@@ -362,6 +449,11 @@ def test_main_does_not_widen_and_warns_below_the_minimum(tmp_path: Path) -> None
 
 
 def test_main_rejects_tables_of_another_pool(tmp_path: Path) -> None:
+    """Checks the refusal of tables that do not cover the pool.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     pool = _pool(3)
     sids = sorted(pool)
     path = _write_pool(tmp_path, pool, same_cluster=[])
@@ -372,6 +464,11 @@ def test_main_rejects_tables_of_another_pool(tmp_path: Path) -> None:
 
 
 def test_missing_seed_or_clusters_is_an_error(tmp_path: Path) -> None:
+    """Checks the error on a pool without seed or without test clusters.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     pool = tmp_path / "p.jsonl"
     pool.write_text("", encoding="utf-8")
     with pytest.raises(sel.SelectionError, match="global_seed"):
@@ -380,14 +477,18 @@ def test_missing_seed_or_clusters_is_an_error(tmp_path: Path) -> None:
         sel.read_test_clusters(sel.default_test_clusters(pool))
 
 
-# ---------------------------------------------------------------- dettaglio della fascia
 
 
 def test_band_detail_reports_band_and_eligible(tmp_path: Path) -> None:
+    """Checks the detail of the band against the eligible files, and no overwrite.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     pool = _pool(6)
     sids = sorted(pool)
-    pool[sids[0]]["split"] = "test"  # escluso
-    path = _write_pool(tmp_path, pool, same_cluster=["p00001"])  # sids[1] escluso
+    pool[sids[0]]["split"] = "test"  # excluded
+    path = _write_pool(tmp_path, pool, same_cluster=["p00001"])  # sids[1] excluded
     rows = []
     for i, s in enumerate(sids):
         bits = [35, 35, 34, 36, 10, 50][i]
@@ -401,7 +502,7 @@ def test_band_detail_reports_band_and_eligible(tmp_path: Path) -> None:
     text = report.read_text(encoding="utf-8")
     assert "same cluster as a test problem: 1" in text and "excluded split == test: 1" in text
     lines = {re.split(r"\s{2,}", x.strip())[0]: x.split() for x in text.splitlines()}
-    assert lines["files"][-2:] == ["2", "4"]  # fascia: sids[2], sids[3]; ammessi: 2..5
+    assert lines["files"][-2:] == ["2", "4"]  # band: sids[2], sids[3]; eligible: 2..5
     assert lines["mean n_bits_v1"][-3:] == ["35.00", "32.50", "34.6"]
     assert lines["mean n_vars"][-3:] == ["11.00", "11.00", "11.9"]
     assert lines["mean n_sites_structural"][-3:] == ["13.00", "10.50", "10.9"]
@@ -409,11 +510,17 @@ def test_band_detail_reports_band_and_eligible(tmp_path: Path) -> None:
     assert lines["aug_assign"][-2:] == ["2.50", "3.50"]
     assert "channels with no sites in either set: ternary" in text
     assert ": PASS (±10%)" in text and text.startswith("# mcss band detail")
-    assert detail.main([*argv, "--report", str(report)]) == 1  # il log esiste già
+    assert detail.main([*argv, "--report", str(report)]) == 1  # the log already exists
 
 
 def test_reading_options_go_only_in_the_headers(tmp_path: Path) -> None:
-    """Pipeline v1.3.0: tabelle ``mcss`` lette con ``positional`` e ``V1`` (MD20, MD23)."""
+    """Checks that the reading options of ``PIPELINE_metodo.md`` v1.3.0 appear only in the headers.
+
+    The ``mcss`` tables are read with ``positional`` and ``V1`` (MD20, MD23).
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     assert sel.profile_suffix() == ""
     rules = ["--single-letter", "extend_except_loop", "--linking", "positional"]
     rules += ["--name-variant", "V1"]
@@ -428,7 +535,7 @@ def test_reading_options_go_only_in_the_headers(tmp_path: Path) -> None:
     plain = (tmp_path / "rep.txt").read_text(encoding="utf-8")
     argv = _argv(tmp_path, path)
     argv[argv.index("--report") + 1] = str(tmp_path / "rep2.txt")
-    assert sel.main([*argv, *rules]) == 0  # stessa selezione: il JSONL resta uguale
+    assert sel.main([*argv, *rules]) == 0  # same selection: the JSONL stays the same
     text = (tmp_path / "rep2.txt").read_text(encoding="utf-8")
     assert text.replace(suffix, "") == plain and suffix in text
     argv = ["--pool", str(path), "--mcss-table", str(tmp_path / "mcss.csv")]

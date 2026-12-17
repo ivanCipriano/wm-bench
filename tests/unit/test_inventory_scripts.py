@@ -1,7 +1,19 @@
-"""Inventario dei siti di P0: ``export_inventory_inputs.py`` e ``inventory_sites.py`` (scripts/).
+"""Inventory of the P0 sites: ``export_inventory_inputs.py`` and ``inventory_sites.py`` (scripts/).
 
-``inventory_sites.py`` si prova con la libreria del submodule ``third_party/multimark`` (stesso
-contenuto della copia ``build/patched/multimark``, zero patch).
+``inventory_sites.py`` is tested with the library of the submodule ``third_party/multimark`` (same
+content as the copy ``build/patched/multimark``, no patches).
+
+Attributes:
+    LIBRARY: Folder of the MultiMark library (the submodule).
+    export: Module ``scripts/export_inventory_inputs.py``, loaded from its file.
+    inv: Module ``scripts/inventory_sites.py``, loaded from its file.
+    needs_library: Marker that skips a test when the submodule is not initialised.
+    CODE_A: Python function with a loop.
+    CODE_B: Python function with a condition and two returns.
+    MODULE_CODE: Python code at module level, without functions.
+    NAME_CODE: Function with the name ``count_3`` (MD20).
+    COMP_CODE: Function with a list comprehension (MD23).
+    NATURAL_CODE: Function with comparisons and a tuple, for the natural forms.
 """
 
 from __future__ import annotations
@@ -30,6 +42,11 @@ LIBRARY = REPO_ROOT / "third_party" / "multimark"
 
 
 def _load(name: str) -> ModuleType:
+    """Returns a script of ``scripts/`` loaded from its file.
+
+    Args:
+        name: File name of the script, without ``.py``.
+    """
     spec = importlib.util.spec_from_file_location(
         f"wmb_{name}", REPO_ROOT / "scripts" / f"{name}.py"
     )
@@ -55,6 +72,12 @@ CODE_B = "def g(alpha, beta):\n    if alpha < 3:\n        return []\n    return 
 
 
 def _problem(key: str, dataset: str = "humanevalplus") -> Problem:
+    """Returns an L1 Python dev problem with this key.
+
+    Args:
+        key: ``problem_key`` and ``test_ref`` of the problem.
+        dataset: Benchmark the problem comes from.
+    """
     return Problem(
         problem_key=key,
         dataset=dataset,
@@ -70,10 +93,10 @@ def _problem(key: str, dataset: str = "humanevalplus") -> Problem:
     )
 
 
-# ---------------------------------------------------------------- export_inventory_inputs
 
 
 def test_groups_cover_the_requested_datasets() -> None:
+    """Checks the export groups: canonical and baseline per model on L1 and L2, ClassEval on L3."""
     names = [g.name for g in export.groups_for(["m1", "m2"])]
     assert names == [
         "L1_dev_canonical",
@@ -89,6 +112,7 @@ def test_groups_cover_the_requested_datasets() -> None:
 
 
 def test_canonical_rows_use_the_executor_code_and_are_sorted() -> None:
+    """Checks that the canonical rows use the code of the executor and are sorted."""
     problems = [_problem("p2", "mbppplus"), _problem("p1"), _problem("p0", "mbppplus")]
     codes = {"p0": CODE_A, "p1": CODE_B, "p2": CODE_A + "\n# c\n"}
     rows = export.canonical_rows(problems, lambda p: codes[p.problem_key])
@@ -107,6 +131,7 @@ def test_canonical_rows_use_the_executor_code_and_are_sorted() -> None:
 
 
 def test_baseline_rows_keep_sample_fields() -> None:
+    """Checks that the baseline rows keep the fields of the samples, sorted by index."""
     records = [
         {
             "sample_id": f"s{i}",
@@ -127,6 +152,11 @@ def test_baseline_rows_keep_sample_fields() -> None:
 
 
 def test_jsonl_is_deterministic_and_write_skips_identical(tmp_path: Path) -> None:
+    """Checks deterministic JSONL bytes and a write that skips equal files and refuses changes.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     rows = export.canonical_rows([_problem("p1")], lambda p: CODE_A)
     data = export.jsonl_bytes(rows)
     assert data == export.jsonl_bytes(list(rows))
@@ -136,13 +166,19 @@ def test_jsonl_is_deterministic_and_write_skips_identical(tmp_path: Path) -> Non
     assert export.write_if_new(path, data) == "unchanged"
     with pytest.raises(export.ExportError):
         export.write_if_new(path, data + b"{}\n")
-    assert path.read_bytes() == data  # il file esistente non si tocca
+    assert path.read_bytes() == data  # the existing file is not touched
 
 
 def test_export_end_to_end_on_tiny_l1(
     facade: BenchmarkFacade,  # noqa: F811
     tmp_path: Path,
 ) -> None:
+    """Checks the export on a tiny L1: EvalPlus code, all the baseline, manifests, no rewrite.
+
+    Args:
+        facade: Facade on a tiny L1 with the baseline.
+        tmp_path: Temporary directory of the test.
+    """
     facade.run_stage("evalplus_groundtruth")
     store = facade.store
     groups = ["L1_dev_canonical", f"L1_dev_baseline_{MODEL}"]
@@ -156,7 +192,7 @@ def test_export_end_to_end_on_tiny_l1(
     lines = (out / "L1_dev_canonical.jsonl").read_text(encoding="utf-8").splitlines()
     canonical = [json.loads(x) for x in lines]
     assert len(canonical) == len(dev) > 0
-    for row in canonical:  # il codice è quello dell'executor (ground truth di EvalPlus)
+    for row in canonical:  # the code is that of the executor (EvalPlus ground truth)
         test_ref = dev.loc[dev["problem_key"] == row["problem_key"], "test_ref"].item()
         assert row["code"] == gt[test_ref]["canonical_program"]
         assert row["split"] == "dev" and row["source"] == "canonical"
@@ -172,7 +208,7 @@ def test_export_end_to_end_on_tiny_l1(
     assert manifest["input"]["path"] == f"baseline/{MODEL}/L1_python_dev.parquet"
     assert manifest["input"]["sha256"] is not None and manifest["rows"] == len(rows)
 
-    # Seconda esportazione: stessi file (nessuna riscrittura); gruppo sconosciuto: errore.
+    # Second export: same files (no rewrite); unknown group: error.
     before = {p.name: p.read_bytes() for p in out.iterdir()}
     assert export.export(facade.cfg, store, out, [MODEL], groups) == manifests
     assert {p.name: p.read_bytes() for p in out.iterdir()} == before
@@ -183,13 +219,31 @@ def test_export_end_to_end_on_tiny_l1(
 def test_main_builds_the_configuration(
     local_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``main`` compone la configurazione come sul cluster (``stage`` obbligatorio, job 818687)."""
+    """Checks that ``main`` composes the configuration as on the cluster.
+
+    ``stage`` is required there (job 818687).
+
+    Args:
+        local_root: Temporary root of ``paths=local``.
+        tmp_path: Temporary directory of the test.
+        monkeypatch: Pytest fixture used to replace ``export``.
+    """
     calls: list[tuple[Any, ...]] = []
 
     def fake_export(
         cfg: Any, store: Any, out_dir: Path, models: list[str], only: Any, extra: Any = None
     ) -> dict[str, Any]:
-        assert extra is None  # --extra-data solo per il pool allargato
+        """Records the arguments of the export and returns no manifests.
+
+        Args:
+            cfg: Configuration of the run.
+            store: Where the artifacts are read.
+            out_dir: Where the JSONL files would go.
+            models: LLMs whose baselines are exported.
+            only: Groups to export, ``None`` for all.
+            extra: Extra data, only for the enlarged pool.
+        """
+        assert extra is None  # --extra-data only for the enlarged pool
         calls.append((cfg.stage, cfg.paths.artifacts, out_dir, models, only))
         return {}
 
@@ -202,10 +256,15 @@ def test_main_builds_the_configuration(
     assert only is None
 
 
-# ---------------------------------------------------------------- inventory_sites
 
 
 def _input(path: Path, codes: list[tuple[str, str]]) -> None:
+    """Writes an input JSONL with one canonical dev sample per code.
+
+    Args:
+        path: Destination JSONL file.
+        codes: Pairs (dataset, code).
+    """
     lines = []
     for i, (dataset, code) in enumerate(codes):
         rec: dict[str, Any] = {
@@ -225,6 +284,7 @@ def _input(path: Path, codes: list[tuple[str, str]]) -> None:
 
 
 def test_variant_names() -> None:
+    """Checks the names of the inventory variants."""
     assert inv.variant_name("kind", True, False) == "canonical-kind_guards-on_params-off"
     assert inv.variant_name("paper", False, True) == "canonical-paper_guards-off_params-on"
     assert (
@@ -234,12 +294,13 @@ def test_variant_names() -> None:
 
 
 def test_bands_are_the_decided_ones_closed_and_contiguous() -> None:
+    """Checks that the loc and site bands are the decided ones, contiguous and without overlaps."""
     assert inv.LOC_BANDS == ((1, 5), (6, 10), (11, 20), (21, 40), (41, None))
     assert inv.SITE_BANDS == ((1, 7), (8, 12), (13, 19), (20, 31), (32, 55), (56, None))
     for bands in (inv.LOC_BANDS, inv.SITE_BANDS):
         for (_, high), (low, _) in itertools.pairwise(bands):
-            assert low == high + 1  # nessun buco e nessuna sovrapposizione
-        for value in range(1, 200):  # ogni valore positivo sta in esattamente una fascia
+            assert low == high + 1  # no gap and no overlap
+        for value in range(1, 200):  # every positive value is in exactly one band
             assert sum(inv.in_band(value, b) for b in bands) == 1
         assert not any(inv.in_band(0, b) for b in bands)
     assert inv.band_label("loc", (41, None)) == "loc 41+"
@@ -247,7 +308,15 @@ def test_bands_are_the_decided_ones_closed_and_contiguous() -> None:
 
 
 def test_strata_and_rows_outside_bands() -> None:
+    """Checks the strata by dataset and band, and the counts of the rows outside the bands."""
     def row(dataset: str, loc: int, sites: int | None) -> dict[str, Any]:
+        """Returns an inventory row; ``sites=None`` is a sample that could not be parsed.
+
+        Args:
+            dataset: Benchmark of the sample.
+            loc: Lines of code (``loc_bench``).
+            sites: Total number of sites, ``None`` if not parsed.
+        """
         parsed = sites is not None
         return {"dataset": dataset, "loc_bench": loc, "parse_ok": parsed, "n_sites_total": sites}
 
@@ -260,12 +329,17 @@ def test_strata_and_rows_outside_bands() -> None:
     assert [r["n_sites_total"] for r in got["n_sites_total 1-7"]] == [7]
     assert [r["n_sites_total"] for r in got["n_sites_total 8-12"]] == [8]
     assert got["n_sites_total 56+"] == []
-    # loc 0 e 0 siti: fuori da ogni fascia, contati; il campione non analizzato non è un sito 0.
+    # loc 0 and 0 sites: outside every band, counted; the sample not parsed is not 0 sites.
     assert inv.outside_bands(rows) == (1, 1)
 
 
 @needs_library
 def test_inventory_calls_the_library_and_refuses_to_overwrite(tmp_path: Path) -> None:
+    """Checks tables and summaries made by the library, and the refusal to overwrite.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     inputs = tmp_path / "inputs"
     inputs.mkdir()
     _input(inputs / "L1_dev_canonical.jsonl", [("humanevalplus", CODE_A), ("mbppplus", CODE_B)])
@@ -279,7 +353,7 @@ def test_inventory_calls_the_library_and_refuses_to_overwrite(tmp_path: Path) ->
     ]  # fmt: skip
     assert inv.main(argv) == 0
 
-    from multimark.inventory import inventory_code  # importato da LIBRARY
+    from multimark.inventory import inventory_code  # imported from LIBRARY
 
     table = out / "L1_dev_canonical.canonical-kind_guards-on_params-off.csv"
     with table.open(encoding="utf-8", newline="") as fh:
@@ -299,8 +373,8 @@ def test_inventory_calls_the_library_and_refuses_to_overwrite(tmp_path: Path) ->
     assert "rows outside loc bands (loc_bench = 0): 0" in text
     groups = json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))["groups"]
     assert groups["L1_dev_canonical"]["strata"]["loc 1-5"]["n_samples"] == 2
-    assert groups["L1_dev_bad"]["outside_site_bands"] == 0  # non analizzato: non conta
-    assert "parse_errors=1" in text  # il campione non analizzabile è contato a parte
+    assert groups["L1_dev_bad"]["outside_site_bands"] == 0  # not parsed: not counted
+    assert "parse_errors=1" in text  # the sample that cannot be parsed is counted apart
     data = json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))
     assert data["options"] == {
         "canonical": "kind",
@@ -312,7 +386,7 @@ def test_inventory_calls_the_library_and_refuses_to_overwrite(tmp_path: Path) ->
     assert "options: canonical-kind_guards-on_params-off, channels=extended\n" in text
     assert data["groups"]["L1_dev_canonical"]["summary"]["n_parsed"] == 2
 
-    # Stesso ingresso: nessuna riscrittura; ingresso diverso: rifiuto, file intatti.
+    # Same input: no rewrite; different input: refused, files intact.
     assert inv.main(argv) == 0
     before = table.read_bytes()
     _input(inputs / "L1_dev_canonical.jsonl", [("humanevalplus", CODE_B)])
@@ -322,6 +396,11 @@ def test_inventory_calls_the_library_and_refuses_to_overwrite(tmp_path: Path) ->
 
 @needs_library
 def test_include_params_changes_only_the_names_channel(tmp_path: Path) -> None:
+    """Checks that ``--include-params`` changes only the channel of the names.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     inputs = tmp_path / "in.jsonl"
     _input(inputs, [("humanevalplus", CODE_B)])
     base = ["--input", str(inputs), "--out-dir", str(tmp_path), "--library", str(LIBRARY)]
@@ -330,6 +409,11 @@ def test_include_params_changes_only_the_names_channel(tmp_path: Path) -> None:
     assert inv.main([*base, "--include-params"]) == 0
 
     def read(variant: str) -> dict[str, str]:
+        """Returns the rows of the table of a variant.
+
+        Args:
+            variant: Name of the variant, as in the file name.
+        """
         with (tmp_path / f"in.{variant}.csv").open(encoding="utf-8", newline="") as fh:
             return next(csv.DictReader(fh))
 
@@ -344,15 +428,25 @@ MODULE_CODE = "total = 0\nfor x in range(3):\n    total = total + x\nprint(total
 
 @needs_library
 def test_module_level_and_channels_are_passed_to_the_library(tmp_path: Path) -> None:
+    """Checks that ``--module-level`` and ``--channels`` reach the library.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     inputs = tmp_path / "in.jsonl"
     _input(inputs, [("humanevalplus", MODULE_CODE), ("humanevalplus", CODE_B)])
     base = ["--input", str(inputs), "--out-dir", str(tmp_path), "--library", str(LIBRARY)]
     assert inv.main([*base, "--channels", "extended"]) == 0
     assert inv.main([*base, "--channels", "extended", "--module-level", "on"]) == 0
 
-    from multimark.inventory import inventory_code  # importato da LIBRARY
+    from multimark.inventory import inventory_code  # imported from LIBRARY
 
     def read(variant: str) -> list[dict[str, str]]:
+        """Returns the rows of the table of a variant.
+
+        Args:
+            variant: Name of the variant, as in the file name.
+        """
         with (tmp_path / f"in.{variant}.csv").open(encoding="utf-8", newline="") as fh:
             return list(csv.DictReader(fh))
 
@@ -363,7 +457,7 @@ def test_module_level_and_channels_are_passed_to_the_library(tmp_path: Path) -> 
     assert int(on[0]["n_vars_module"]) == expected["n_vars_module"] > 0
     assert on[0]["n_sites_structural"] == off[0]["n_sites_structural"]
 
-    # mcss8 legge solo i canali 1-8: stessa tabella della libreria con channels="mcss8".
+    # mcss8 reads only channels 1-8: same table as the library with channels="mcss8".
     out = tmp_path / "m"
     assert inv.main([*base[:2], "--out-dir", str(out), *base[4:], "--channels", "mcss8"]) == 0
     with (out / "in.canonical-kind_guards-on_params-off.csv").open(encoding="utf-8") as fh:
@@ -376,6 +470,11 @@ def test_module_level_and_channels_are_passed_to_the_library(tmp_path: Path) -> 
 
 
 def test_channels_must_be_explicit(tmp_path: Path) -> None:
+    """Checks that ``--channels`` is required and accepts only the known values.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     with pytest.raises(SystemExit):
         inv.build_parser().parse_args(["--input", "x", "--out-dir", str(tmp_path)])
     with pytest.raises(SystemExit):
@@ -385,12 +484,21 @@ def test_channels_must_be_explicit(tmp_path: Path) -> None:
 
 
 def test_missing_library_is_reported(tmp_path: Path) -> None:
+    """Checks that a missing library points to ``apply_patches.sh multimark``.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     with pytest.raises(inv.InventoryError, match="apply_patches.sh multimark"):
         inv.import_library(tmp_path)
 
 
 def test_variant_names_with_linking_and_name_variant() -> None:
-    """I default della libreria non cambiano i nomi; ``mcss`` della pipeline v1.3.0 sì."""
+    """Checks that the library defaults leave the names unchanged; the ``mcss`` options do not.
+
+    The ``mcss`` options are those of ``PIPELINE_metodo.md`` v1.3.0, the specification of the
+    MultiMark library.
+    """
     base = "canonical-paper_guards-on_params-on_modlevel-on_singleletter-extend_except_loop"
     assert inv.variant_name("paper", True, True, True, "extend_except_loop") == base
     assert (
@@ -405,7 +513,13 @@ COMP_CODE = "def f(n):\n    g = [[] for _ in range(n + 1)]\n    return g\n"
 
 @needs_library
 def test_linking_and_name_variant_are_passed_to_the_library(tmp_path: Path) -> None:
-    """MD20 (``count_3`` non è un sito con V1) e MD23 (``list_comp`` con il legame posizionale)."""
+    """Checks that ``--linking`` and ``--name-variant`` reach the library (MD20 and MD23).
+
+    MD20: ``count_3`` is not a site with V1; MD23: ``list_comp`` with positional linking.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     inputs = tmp_path / "in.jsonl"
     _input(inputs, [("humanevalplus", NAME_CODE), ("humanevalplus", COMP_CODE)])
     base = ["--input", str(inputs), "--out-dir", str(tmp_path), "--library", str(LIBRARY)]
@@ -423,7 +537,7 @@ def test_linking_and_name_variant_are_passed_to_the_library(tmp_path: Path) -> N
             rows[len(extra)] = list(csv.DictReader(fh))
         options = json.loads(summary.read_text(encoding="utf-8"))["options"]
         assert ("linking" in options) == bool(extra) and ("name_variant" in options) == bool(extra)
-    from multimark.inventory import inventory_code  # importato da LIBRARY
+    from multimark.inventory import inventory_code  # imported from LIBRARY
 
     for i, code in enumerate((NAME_CODE, COMP_CODE)):
         for n, kw in ((0, {}), (4, {"linking": "positional", "name_variant": "V1"})):
@@ -434,7 +548,7 @@ def test_linking_and_name_variant_are_passed_to_the_library(tmp_path: Path) -> N
 
 
 def test_variant_names_with_round4_options() -> None:
-    """Opzioni dei giri di P2 di multimark: nel nome solo se diverse dal default."""
+    """Checks that the options of the P2 rounds enter the name only when not default."""
     base = "canonical-kind_guards-on_params-off_modlevel-on"
     assert inv.variant_name("kind", True, False, True) == base
     assert (
@@ -449,6 +563,11 @@ NATURAL_CODE = "def f(x, a):\n    if x < 10:\n        return x < len(a), x + 1\n
 
 @needs_library
 def test_round4_options_are_passed_to_the_library(tmp_path: Path) -> None:
+    """Checks that ``--bits-per-name`` and ``--natural-forms`` reach the library.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     inputs = tmp_path / "in.jsonl"
     _input(inputs, [("humanevalplus", NATURAL_CODE)])
     base = ["--input", str(inputs), "--out-dir", str(tmp_path), "--library", str(LIBRARY)]
@@ -463,7 +582,7 @@ def test_round4_options_are_passed_to_the_library(tmp_path: Path) -> None:
                             "off", "const_left")  # fmt: skip
     with (tmp_path / f"in.{name}.csv").open(encoding="utf-8", newline="") as fh:
         (row,) = list(csv.DictReader(fh))
-    from multimark.inventory import inventory_code  # importato da LIBRARY
+    from multimark.inventory import inventory_code  # imported from LIBRARY
 
     expected = inventory_code(NATURAL_CODE, module_level=True, bits_per_name=2,
                               natural_forms="const_left")  # fmt: skip

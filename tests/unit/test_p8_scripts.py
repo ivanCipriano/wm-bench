@@ -1,11 +1,19 @@
-"""Script di P8 (ADR-020) su dati finti.
+"""P8 scripts (ADR-020) on fake data.
 
-- ``p8_copy_check.py``: confronto della copia con ``git ls-tree -r`` (identica, file diverso, in
-  più, mancante; ``__pycache__`` ignorato) e impronta;
-- ``p8_check_m24.py``: tabelle identiche → IDENTICAL; un byte del codice, un punteggio di
-  ``neg_human`` o una cella mancante → esito negativo;
-- ``p8_plan_snapshot.py compare``: foto uguali → 0; una cella o un hash in più/in meno → 1;
-- ``p8_freeze.py``: ordine dei metodi e rifiuto dei nomi che non sono di P8.
+- ``p8_copy_check.py``: comparison of the copy with ``git ls-tree -r`` (identical, different file,
+  extra, missing; ``__pycache__`` ignored) and fingerprint;
+- ``p8_check_m24.py``: identical tables → IDENTICAL; one byte of the code, one score of
+  ``neg_human`` or a missing cell → negative outcome;
+- ``p8_plan_snapshot.py compare``: equal snapshots → 0; one cell or hash more/less → 1;
+- ``p8_freeze.py``: order of the methods and refusal of names that are not of P8.
+
+Attributes:
+    copy_check: Module ``scripts/p8_copy_check.py``, loaded from its file.
+    check24: Module ``scripts/p8_check_m24.py``, loaded from its file.
+    snap: Module ``scripts/p8_plan_snapshot.py``, loaded from its file.
+    freeze: Module ``scripts/p8_freeze.py``, loaded from its file.
+    MODEL: Generator model of the fake cells.
+    H: ``config_hash`` of the fake cells (B with names, frozen in P6).
 """
 
 from __future__ import annotations
@@ -31,14 +39,23 @@ snap = _load("p8_plan_snapshot")
 freeze = _load("p8_freeze")
 
 
-# ---------------------------------------------------------------- p8_copy_check
 
 
 def _blob(data: bytes) -> str:
+    """Returns the Git blob hash of these bytes.
+
+    Args:
+        data: Raw bytes hashed as Git does.
+    """
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
 def test_copy_check_tree(tmp_path: Path) -> None:
+    """Checks the comparison with the tree listing: identical, different, extra and missing files.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     root = tmp_path / "copy"
     (root / "pkg" / "__pycache__").mkdir(parents=True)
     files = {"pkg/a.py": b"x = 1\n", "README.md": b"r\n"}
@@ -63,29 +80,51 @@ def test_copy_check_tree(tmp_path: Path) -> None:
 
 
 def test_real_listing_parses() -> None:
+    """Checks that the real listing ``tree_3ffc8ff.txt`` has 86 files."""
     from tests.conftest import REPO_ROOT
 
     tree = copy_check.read_tree(REPO_ROOT / "patches" / "multimark_p8" / "tree_3ffc8ff.txt")
     assert len(tree) == 86 and "multimark/codec.py" in tree
 
 
-# ---------------------------------------------------------------- p8_check_m24
 
 
 class FakeStore:
-    """Store in memoria: ``exists``, ``read_table``, ``read_model``."""
+    """Store in memory: ``exists``, ``read_table``, ``read_model``.
+
+    Attributes:
+        tables: Data frames keyed by artifact path.
+        models: Threshold sets keyed by artifact path.
+    """
 
     def __init__(self) -> None:
+        """Starts with no tables and no models."""
         self.tables: dict[str, pd.DataFrame] = {}
         self.models: dict[str, Any] = {}
 
     def exists(self, ref: Any) -> bool:
+        """Tells whether a table or a model is stored at the path of the reference.
+
+        Args:
+            ref: Reference whose path is the key in ``tables`` or ``models``.
+        """
         return str(ref.path) in self.tables or str(ref.path) in self.models
 
     def read_table(self, ref: Any) -> pd.DataFrame:
+        """Returns a copy of the table at the path of the reference.
+
+        Args:
+            ref: Reference whose path is the key in ``tables``.
+        """
         return self.tables[str(ref.path)].copy()
 
     def read_model(self, ref: Any, cls: Any) -> Any:
+        """Returns the model at the path of the reference.
+
+        Args:
+            ref: Reference whose path is the key in ``models``.
+            cls: Class of the model (not used).
+        """
         return self.models[str(ref.path)]
 
 
@@ -94,6 +133,14 @@ MODEL, H = "qwen25_coder_7b", "e52b040770df"
 
 def _det(method: str, ids: list[str], parents: list[str | None], scores: list[float]
          ) -> pd.DataFrame:  # fmt: skip
+    """Returns a detection table; rows with a parent are marked samples of the method.
+
+    Args:
+        method: Method whose name prefixes the marked samples.
+        ids: Identifiers of the samples.
+        parents: Parent of every sample, ``None`` for the negatives.
+        scores: Score of every sample.
+    """
     return pd.DataFrame({
         "sample_id": [f"{method}-{i}" if p else i for i, p in zip(ids, parents, strict=True)],
         "parent_id": parents, "method": method, "status": "OK", "score": scores,
@@ -105,6 +152,12 @@ def _det(method: str, ids: list[str], parents: list[str | None], scores: list[fl
 
 
 def _store(code_p8: str = "def f():\n    return 1\n", neg_score: float = 0.5) -> FakeStore:
+    """Returns a store with the L1 test cells of ``multimark`` and ``multimark_m24``.
+
+    Args:
+        code_p8: Code of the first marked sample of ``multimark_m24``.
+        neg_score: Score of the first ``neg_human`` sample of ``multimark_m24``.
+    """
     st = FakeStore()
     for method in ("multimark", "multimark_m24"):
         code = code_p8 if method == "multimark_m24" else "def f():\n    return 1\n"
@@ -133,10 +186,16 @@ def _store(code_p8: str = "def f():\n    return 1\n", neg_score: float = 0.5) ->
 
 
 def _check(st: FakeStore) -> tuple[list[str], bool]:
+    """Runs the m = 24 check on the store; returns the report lines and the outcome.
+
+    Args:
+        st: Fake store.
+    """
     return check24.run(st, [MODEL], ["L1"], "python", "test", {"B_names": H})
 
 
 def test_check_m24_identical() -> None:
+    """Checks that identical cells give IDENTICAL and the same detections."""
     lines, ok = _check(_store())
     assert ok, "\n".join(lines)
     text = "\n".join(lines)
@@ -151,12 +210,19 @@ def test_check_m24_identical() -> None:
     ],
 )
 def test_check_m24_detects_differences(store: Any, where: str) -> None:
+    """Checks that one byte of code or one score is reported as the first difference.
+
+    Args:
+        store: Function that builds the store with one difference.
+        where: Expected first difference.
+    """
     lines, ok = _check(store())
     assert not ok and where in "\n".join(lines)
     assert lines[-1].startswith("## result: NOT identical")
 
 
 def test_check_m24_missing_cell() -> None:
+    """Checks that a missing cell gives a negative outcome."""
     st = _store()
     del st.tables[str(detection_ref("multimark_m24", MODEL, H, "neg_human", "L1", "python",
                                     "test").path)]  # fmt: skip
@@ -164,15 +230,20 @@ def test_check_m24_missing_cell() -> None:
     assert not ok and any("MISSING" in x for x in lines)
 
 
-# ---------------------------------------------------------------- p8_plan_snapshot
 
 
 def _photo(stages: dict[str, Any]) -> dict[str, Any]:
+    """Returns a plan snapshot with one ``default`` override set.
+
+    Args:
+        stages: Planned cells or error, by stage.
+    """
     return {"methods": ["acw", "multimark"], "sets": {"default": {"overrides": [],
                                                                   "stages": stages}}}  # fmt: skip
 
 
 def test_plan_snapshot_compare() -> None:
+    """Checks the comparison of two plan snapshots: equal, a different cell, a different error."""
     base = {"detect": ["method=acw__config_hash=aaa", "method=acw__config_hash=bbb"],
             "tune": "ERROR ConfigError: x"}  # fmt: skip
     lines, ok = snap.compare(_photo(base), _photo(dict(base)))
@@ -185,6 +256,7 @@ def test_plan_snapshot_compare() -> None:
 
 
 def test_plan_snapshot_methods_exclude_p8() -> None:
+    """Checks that the snapshot covers the existing methods without P8 and the override sets."""
     from bench.domain.enums import P8_METHODS
 
     methods = snap.existing_methods()
@@ -192,10 +264,10 @@ def test_plan_snapshot_methods_exclude_p8() -> None:
     assert set(snap.override_sets()) >= {"default", "posthoc_dev", "posthoc_test"}
 
 
-# ---------------------------------------------------------------- p8_freeze
 
 
 def test_p8_freeze_arguments() -> None:
+    """Checks the order of the P8 methods and the refusal of a method that is not of P8."""
     assert tuple(f"multimark_m{m}" for m in (4, 8, 12, 16, 20, 24)) == freeze.ORDER
     with pytest.raises(SystemExit):
-        freeze.main(["multimark"])  # P6 si congela con freeze_method.py, non qui
+        freeze.main(["multimark"])  # P6 is frozen with freeze_method.py, not here

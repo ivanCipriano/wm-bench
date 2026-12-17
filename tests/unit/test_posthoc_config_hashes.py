@@ -1,12 +1,46 @@
-"""``scripts/posthoc_config_hashes.py``: il commit della libreria entra nel ``config_hash``, così le
-celle del giro di capacità (libreria a4e6972) hanno percorsi diversi da quelle dei giri precedenti
-(475d4cc, 488fb5a), da quelle del giro 4 (0664817) e da quelle del giro P3; gli hash scritti in
-``configs/hpo/multimark.yaml`` (i 2 punti neurali di P3) sono quelli calcolati, e quelli del giro 4
-si ricalcolano dai loro iperparametri (``ROUND4_POINTS``).
+"""``scripts/posthoc_config_hashes.py``: the commit of the library enters the ``config_hash``.
 
-Gli hash dei giri precedenti scritti nei log (per esempio 59a04735824c) non si ricalcolano più:
-da a4e6972 l'adapter passa anche ``names.bits_per_name`` e ``canonical.same_kind``, che entrano
-negli iperparametri nativi."""
+So the cells of the capacity round (library a4e6972) have paths different from those of the earlier
+rounds (475d4cc, 488fb5a), from those of round 4 (0664817) and from those of the P3 round; the
+hashes written in ``configs/hpo/multimark.yaml`` (the 2 neural points of P3) are the computed ones,
+and those of round 4 are recomputed from their hyperparameters (``ROUND4_POINTS``).
+
+The hashes of the earlier rounds written in the logs (for example 59a04735824c) can no longer be
+recomputed: since a4e6972 the adapter also passes ``names.bits_per_name`` and
+``canonical.same_kind``, which enter the native hyperparameters.
+
+``PIPELINE_metodo.md`` below is the specification of the MultiMark library.
+
+Attributes:
+    REPO_ROOT: Folder two levels above this file, where ``scripts/`` is.
+    ROUND2: Library commit of the second round (475d4cc).
+    ROUND3: Library commit of the capacity round (a4e6972).
+    ROUND3_HASHES: Hashes of the capacity round (``scripts/run_p2_round3.sh`` checks them).
+    ROUND3_POINTS: Points of the capacity round (no longer in the grid, which since round 4 has only
+        its own points).
+    MCSSFIX: Library commit of the redo of ``mcss`` with the fixed library (3c47a1f).
+    MCSSFIX_HASHES: Hashes of the redo of ``mcss`` (``scripts/run_p2_mcssfix.sh`` checks them).
+    MCSS_ROUND2: Hash of ``mcss`` in the second round.
+    ROUND4: Library commit of round 4 (``PIPELINE_metodo.md`` v1.3.9 and v1.3.10, 0664817;
+        ``scripts/run_p2_round4.sh`` checks the hashes).
+    ROUND4_HASHES: Hashes of the 12 points of round 4.
+    ROUND4_DEFAULTS: Defaults with the library 0664817: not launched in round 4.
+    _C: Hyperparameters of configuration C.
+    _BASES: Configurations B, C and D of round 4.
+    _VARIANTS: Options added to every base in round 4, by suffix of the label.
+    ROUND4_POINTS: Points of round 4 (no longer in the grid, which since the P3 round has only its 2
+        points).
+    P3: Library commit of the P3 round (``PIPELINE_metodo.md`` v1.3.13, library with the neural
+        proposer; ``scripts/run_p2_p3.sh`` checks the hashes).
+    P3_HASHES: Hashes of the neural B and D of P3.
+    P3_STATIC: Defaults and static B, D with the same library: not launched in the P3 round.
+    P4_POINTS: Points of the P4 round on dev (P4+P5 reduced, v1.3.11 and v1.3.14;
+        ``scripts/run_p4_dev.sh`` checks them), library b2b6c18 with the static proposer: B and D to
+        freeze and 5 ablations with respect to B (§6.3).
+    P4_HASHES: Hashes of the points of P4.
+    P4_MCSS: Hash of the default of ``mcss`` in P4.
+    P4_SAME: Cells already measured with the same embedding (imperceptibility not measured again).
+"""
 
 from __future__ import annotations
 
@@ -23,7 +57,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 ROUND2 = "475d4cc89ca5ef8a8571a0246f4eb4c0d653edf0"
 ROUND3 = "a4e6972b1ee5cc1027cd4fdadf0fd41f67a67d4c"
-# Hash del giro di capacità (scripts/run_p2_round3.sh li controlla).
 ROUND3_HASHES = {
     "mcss": "b521002e09f5",
     "multimark": "3c1bd11758fc",
@@ -37,12 +70,19 @@ ROUND3_HASHES = {
 
 def _hashes(script: object, monkeypatch: pytest.MonkeyPatch, commit: str,
             capsys: pytest.CaptureFixture[str]) -> list[list[str]]:  # fmt: skip
+    """Runs the script with this source commit; returns its output lines split into three fields.
+
+    Args:
+        script: Module ``scripts/posthoc_config_hashes.py``.
+        monkeypatch: Pytest fixture used to replace the source commit.
+        commit: Library commit seen by the adapters.
+        capsys: Pytest fixture that captures stdout and stderr.
+    """
     monkeypatch.setattr(MethodAdapter, "source_commit", lambda self: commit)
     assert script.main(["paths=local"]) == 0  # type: ignore[attr-defined]
     return [line.split(" ", 2) for line in capsys.readouterr().out.splitlines()]
 
 
-# Punti del giro di capacità (non più nella griglia, che dal giro 4 ha solo i suoi 12 punti).
 ROUND3_POINTS = {
     "single_letter": {"names.single_letter": "extend_except_loop"},
     "A": {"canonical.same_kind": "binding_order"},
@@ -55,6 +95,13 @@ ROUND3_POINTS = {
 
 
 def _adapters(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, commit: str) -> tuple[Any, Any]:
+    """Returns the ``mcss`` and ``multimark`` adapters with this library commit.
+
+    Args:
+        monkeypatch: Pytest fixture used to set the environment and the source commit.
+        tmp_path: Temporary directory of the test.
+        commit: Library commit seen by the adapters.
+    """
     from bench.config.builder import load_experiment
     from bench.pipeline.stages.watermark import make_adapter
 
@@ -66,9 +113,15 @@ def _adapters(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, commit: str) -> t
 
 
 def test_round3_hashes_are_recomputed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Gli hash del giro di capacità si ricalcolano identici con la libreria a4e6972 (anche dopo le
-    chiavi di 0664817, che spente non entrano negli iperparametri nativi) e sono diversi da quelli
-    del secondo giro."""
+    """Checks that the capacity round hashes are recomputed identical with the library a4e6972.
+
+    This holds also after the keys of 0664817, which when off do not enter the native
+    hyperparameters; the hashes differ from those of the second round.
+
+    Args:
+        monkeypatch: Pytest fixture used to set the environment and the source commit.
+        tmp_path: Temporary directory of the test.
+    """
     mc, mm = _adapters(monkeypatch, tmp_path, ROUND3)
     got = {"mcss": mc.config_hash({}), "multimark": mm.config_hash({})}
     got.update({k: mm.config_hash(hp) for k, hp in ROUND3_POINTS.items()})
@@ -81,6 +134,13 @@ def test_round3_hashes_are_recomputed(monkeypatch: pytest.MonkeyPatch, tmp_path:
 def test_script_checks_the_commit(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """Checks that the script stops when the library is at another commit.
+
+    Args:
+        monkeypatch: Pytest fixture used to set the environment and the source commit.
+        tmp_path: Temporary directory of the test.
+        capsys: Pytest fixture that captures stdout and stderr.
+    """
     monkeypatch.setenv("WMB_LOCAL_ROOT", str(tmp_path))
     monkeypatch.setenv("SOURCERY_TOKEN", "fake-token-for-tests")
     script = _load("posthoc_config_hashes")
@@ -91,8 +151,14 @@ def test_script_checks_the_commit(
 
 @pytest.mark.parametrize("script_name", ["run_p2_round3.sh", "run_p2_snake_dev.sh"])
 def test_round3_script_checks_the_same_hashes(script_name: str) -> None:
-    """``scripts/run_p2_round3.sh`` e ``scripts/run_p2_snake_dev.sh`` (T1.6 sulle stesse
-    configurazioni) controllano il commit e gli hash di questo test."""
+    """Checks that the round 3 scripts check the commit and the hashes of this test.
+
+    ``scripts/run_p2_round3.sh`` and ``scripts/run_p2_snake_dev.sh`` (T1.6 on the same
+    configurations).
+
+    Args:
+        script_name: Script of ``scripts/`` checked.
+    """
     text = (REPO_ROOT / "scripts" / script_name).read_text(encoding="utf-8")
     assert f"EXPECTED={ROUND3}" in text
     for name, var in (("mcss", "MCSS"), ("multimark", "MM"), ("single_letter", "MM_SL"),
@@ -100,7 +166,6 @@ def test_round3_script_checks_the_same_hashes(script_name: str) -> None:
         assert f"{var}={ROUND3_HASHES[name]}" in text
 
 
-# Rifacimento di mcss con la libreria corretta (scripts/run_p2_mcssfix.sh li controlla).
 MCSSFIX = "3c47a1fee86f4f37535e45aa6ca09787d56881be"
 MCSSFIX_HASHES = {"mcss": "ae63f16de28f", "multimark": "614c0c80c5c5"}
 MCSS_ROUND2 = "1d0c64c5124e"
@@ -109,8 +174,16 @@ MCSS_ROUND2 = "1d0c64c5124e"
 def test_mcssfix_hashes(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Con 3c47a1f cambiano gli hash di mcss **e** di multimark: multimark non si rilancia (il
-    suo nuovo default non deve comparire negli script), mcss sì."""
+    """Checks that with 3c47a1f the hashes of ``mcss`` **and** ``multimark`` change.
+
+    ``multimark`` is not launched again (its new default must not appear in the scripts), ``mcss``
+    is.
+
+    Args:
+        monkeypatch: Pytest fixture used to set the environment and the source commit.
+        tmp_path: Temporary directory of the test.
+        capsys: Pytest fixture that captures stdout and stderr.
+    """
     monkeypatch.setenv("WMB_LOCAL_ROOT", str(tmp_path))
     monkeypatch.setenv("SOURCERY_TOKEN", "fake-token-for-tests")
     script = _load("posthoc_config_hashes")
@@ -120,8 +193,11 @@ def test_mcssfix_hashes(
 
 
 def test_mcssfix_script_launches_only_mcss() -> None:
-    """``scripts/run_p2_mcssfix.sh``: libreria e hash giusti, configurazioni lette con i vecchi
-    hash, ogni invio solo per mcss (``methods=[mcss]``, mai ``hpo.grid``) e solo su dev."""
+    """Checks ``scripts/run_p2_mcssfix.sh``: right library and hashes, only ``mcss``, only dev.
+
+    The configurations are read with the old hashes, and every submission is for ``mcss`` only
+    (``methods=[mcss]``, never ``hpo.grid``).
+    """
     text = (REPO_ROOT / "scripts" / "run_p2_mcssfix.sh").read_text(encoding="utf-8")
     assert f"EXPECTED={MCSSFIX}" in text and f"MCSS_NEW={MCSSFIX_HASHES['mcss']}" in text
     assert f"MCSS={ROUND3_HASHES['mcss']}" in text and f"MCSS_R2={MCSS_ROUND2}" in text
@@ -132,13 +208,12 @@ def test_mcssfix_script_launches_only_mcss() -> None:
     assert re.findall(r'"methods=\[[^\]]*\]"', code) == ['"methods=[mcss]"']
     assert "hpo.grid" not in code and MCSSFIX_HASHES["multimark"] not in text
     assert re.findall(r'"splits=\[[^\]]*\]"', code) == ['"splits=[dev]"']
-    # ogni invio parte da CLEAN, ATTACKED o IMP (tutti derivati da CLEAN)
+    # every submission starts from CLEAN, ATTACKED or IMP (all derived from CLEAN)
     submits = [ln for ln in code.splitlines() if ln.strip().startswith("submit --jobs")]
     assert submits and all(re.search(r'"\$\{(CLEAN|ATTACKED|IMP)\[@\]\}"', s) for s in submits)
     assert 'ATTACKED=("${CLEAN[@]}"' in code and 'IMP=("${CLEAN[@]}"' in code
 
 
-# Giro 4 (pipeline v1.3.9 e v1.3.10, libreria 0664817; scripts/run_p2_round4.sh li controlla).
 ROUND4 = "06648176cee2cf125ae8446381e4049929894cf9"
 ROUND4_HASHES = {
     "B": "a8a296957377", "B_SFX": "042968dc17df", "B_SFX_CL": "317adaa840ee",
@@ -146,11 +221,9 @@ ROUND4_HASHES = {
     "C_SFX_CL": "a8fadfc4757a", "C_SFX_CLZ": "fb24f51f5d15", "D": "b4cd11f13a07",
     "D_SFX": "f4fb209f9226", "D_SFX_CL": "f765c166de34", "D_SFX_CLZ": "cb29e1d7b6b8",
 }  # fmt: skip
-# Default con la libreria 0664817: non si lanciano nel giro 4.
 ROUND4_DEFAULTS = {"mcss": "ef3ec0dfdb26", "multimark": "9f4d71ebe223"}
 
 
-# Punti del giro 4 (non più nella griglia, che dal giro P3 ha solo i suoi 2 punti).
 _C = {"names.single_letter": "extend_except_loop", "canonical.same_kind": "binding_order",
       "names.bits_per_name": 2}  # fmt: skip
 _BASES = {"B": ROUND3_POINTS["B"], "C": _C, "D": {**_C, "names.include_params": True}}
@@ -163,9 +236,15 @@ ROUND4_POINTS = {f"{b}{v}": {**hp, **opt} for b, hp in _BASES.items()
 
 
 def test_round4_hashes_are_recomputed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Gli hash del giro 4 si ricalcolano identici con la libreria 0664817 (anche dopo le chiavi
-    del proponente neurale, che con ``static`` non entrano negli iperparametri nativi); B, C e D
-    con le opzioni spente sono i punti del giro di capacità."""
+    """Checks that the hashes of round 4 are recomputed identical with the library 0664817.
+
+    This holds also after the keys of the neural proposer, which with ``static`` do not enter the
+    native hyperparameters; B, C and D with the options off are the points of the capacity round.
+
+    Args:
+        monkeypatch: Pytest fixture used to set the environment and the source commit.
+        tmp_path: Temporary directory of the test.
+    """
     mc, mm = _adapters(monkeypatch, tmp_path, ROUND4)
     assert {k: mm.config_hash(hp) for k, hp in ROUND4_POINTS.items()} == ROUND4_HASHES
     assert {"mcss": mc.config_hash({}), "multimark": mm.config_hash({})} == ROUND4_DEFAULTS
@@ -175,8 +254,11 @@ def test_round4_hashes_are_recomputed(monkeypatch: pytest.MonkeyPatch, tmp_path:
 
 
 def test_round4_script_launches_only_the_grid() -> None:
-    """``scripts/run_p2_round4.sh``: libreria e hash giusti, solo lo sweep di multimark (mai il
-    default, né mcss), solo su dev; riferimenti letti con gli hash già calcolati."""
+    """Checks ``scripts/run_p2_round4.sh``: right library and hashes, only the ``multimark`` sweep.
+
+    Never the default, nor ``mcss``; only dev; the references are read with the hashes already
+    computed.
+    """
     text = (REPO_ROOT / "scripts" / "run_p2_round4.sh").read_text(encoding="utf-8")
     assert f"EXPECTED={ROUND4}" in text
     for name, h in ROUND4_HASHES.items():
@@ -196,17 +278,22 @@ def test_round4_script_launches_only_the_grid() -> None:
     assert 'ATTACKS="attacks=[T1.4,T1.5,T2.1,T2.4,T4.1,T1.6]"' in code
 
 
-# Giro P3 (pipeline v1.3.13, libreria con il proponente neurale; scripts/run_p2_p3.sh li controlla).
 P3 = "b2b6c18ea5303ab134f84f11d8b1de1c2bb5ec5a"
 P3_HASHES = {"B": "d54101565a0b", "D": "e80cde8924cb"}
-# Default e B, D statici con la stessa libreria: non si lanciano nel giro P3.
 P3_STATIC = {"mcss": "1d3087c73439", "multimark": "36a0251d191f", "B": "e52b040770df",
              "D": "3fed1f1c1e24"}  # fmt: skip
 
 
 def test_p3_hashes_are_recomputed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """I 2 punti di P3 (B e D del giro 4 con ``names.proposer=neural``, non più nella griglia dal
-    giro P4) si ricalcolano identici con la libreria b2b6c18, come i default."""
+    """Checks that the 2 P3 points and the defaults are recomputed identical with b2b6c18.
+
+    They are B and D of round 4 with ``names.proposer=neural``, no longer in the grid since the P4
+    round.
+
+    Args:
+        monkeypatch: Pytest fixture used to set the environment and the source commit.
+        tmp_path: Temporary directory of the test.
+    """
     mc, mm = _adapters(monkeypatch, tmp_path, P3)
     neural = {"names.proposer": "neural"}
     grid = [mm.config_hash({**ROUND4_POINTS[k], **neural}) for k in ("B", "D")]
@@ -219,8 +306,14 @@ def test_p3_hashes_are_recomputed(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
 
 
 def test_p3_neural_keys_in_the_hash(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Modello (repository e snapshot) e ``dtype`` entrano nell'hash; percorso, cache e commit
-    passato allo shim no (il commit c'è già)."""
+    """Checks that model (repository and snapshot) and ``dtype`` enter the hash.
+
+    Path, cache and commit passed to the shim do not (the commit is already there).
+
+    Args:
+        monkeypatch: Pytest fixture used to set the environment and the source commit.
+        tmp_path: Temporary directory of the test.
+    """
     from bench.domain.ids import config_hash as raw_hash
 
     _, mm = _adapters(monkeypatch, tmp_path, P3)
@@ -237,9 +330,11 @@ def test_p3_neural_keys_in_the_hash(monkeypatch: pytest.MonkeyPatch, tmp_path: P
 
 
 def test_p3_script_launches_only_the_grid() -> None:
-    """``scripts/run_p2_p3.sh``: libreria e hash giusti, solo lo sweep di multimark (mai il
-    default, né mcss, né B e D statici con la libreria nuova), solo su dev, inserimento su GPU in
-    un solo job; riferimenti letti con gli hash già calcolati."""
+    """Checks ``scripts/run_p2_p3.sh``: right library and hashes, only the ``multimark`` sweep.
+
+    Never the default, nor ``mcss``, nor static B and D with the new library; only dev; embedding on
+    GPU in a single job; the references are read with the hashes already computed.
+    """
     text = (REPO_ROOT / "scripts" / "run_p2_p3.sh").read_text(encoding="utf-8")
     assert f"EXPECTED={P3}" in text
     assert f"P3_B={P3_HASHES['B']}" in text and f"P3_D={P3_HASHES['D']}" in text
@@ -258,7 +353,7 @@ def test_p3_script_launches_only_the_grid() -> None:
     assert submits and all(re.search(r'"\$\{(CLEAN|ATTACKED|IMP)\[@\]\}"', s) for s in submits)
     assert 'ATTACKED=("${CLEAN[@]}"' in code and 'IMP=("${CLEAN[@]}"' in code
     assert 'ATTACKS="attacks=[T1.4,T1.5,T2.1,T2.4,T4.1,T1.6]"' in code
-    # inserimento: un solo job GPU (B e D in sequenza per cella), regola delle risorse solo lì
+    # embedding: a single GPU job (B and D in sequence per cell), resource rule only there
     gpu = "resources.gpu_methods_by_stage.watermark.multimark=true"
     assert code.count(gpu) == 1
     (wm,) = (s for s in submits if "stage=watermark" in s)
@@ -266,8 +361,6 @@ def test_p3_script_launches_only_the_grid() -> None:
     assert f'GPU_EMBED="{gpu}"' in code
 
 
-# Giro P4 su dev (P4+P5 ridotte, v1.3.11 e v1.3.14; scripts/run_p4_dev.sh li controlla), libreria
-# b2b6c18 con il proponente statico: B e D da congelare e 5 ablazioni rispetto a B (§6.3).
 P4_POINTS = {
     "B": ROUND4_POINTS["B"],
     "D": ROUND4_POINTS["D"],
@@ -281,16 +374,22 @@ P4_HASHES = {"B": "e52b040770df", "D": "3fed1f1c1e24", "V0": "ebeb5a0753cd",
              "V1": "40e5e9455cea", "POS": "271087ba99b6", "MASK": "16de27361bad",
              "PAPER": "65eb9730301a"}  # fmt: skip
 P4_MCSS = "1d3087c73439"
-# Celle già misurate con lo stesso inserimento (impercettibilità non rimisurata).
 P4_SAME = {"mcss": MCSSFIX_HASHES["mcss"], "B": ROUND4_HASHES["B"], "D": ROUND4_HASHES["D"]}
 
 
 def test_p4_grid_hashes(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """La griglia ha B, D e le 5 ablazioni nell'ordine, con gli hash nei commenti; mcss, B e D
-    sono quelli dati dall'utente; le ablazioni cambiano un solo fattore rispetto a B (V0 e V1
-    tornano a 1 bit per nome, l'unico valore ammesso con quelle varianti)."""
+    """Checks that the grid has B, D and the 5 ablations in order, with the hashes in the comments.
+
+    ``mcss``, B and D are those given by the user; the ablations change one factor with respect to B
+    (V0 and V1 go back to 1 bit per name, the only value allowed with those variants).
+
+    Args:
+        monkeypatch: Pytest fixture used to set the environment and the source commit.
+        tmp_path: Temporary directory of the test.
+        capsys: Pytest fixture that captures stdout and stderr.
+    """
     monkeypatch.setenv("WMB_LOCAL_ROOT", str(tmp_path))
     monkeypatch.setenv("SOURCERY_TOKEN", "fake-token-for-tests")
     script = _load("posthoc_config_hashes")
@@ -313,8 +412,14 @@ def test_p4_grid_hashes(
 
 
 def test_hpo_points_filters_the_sweep(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """``hpo.points`` (stringhe, anche da riga di comando) tiene solo quegli hash dello sweep; un
-    hash che non è nella griglia ferma la pianificazione."""
+    """Checks that ``hpo.points`` (strings, also from the command line) keeps only those hashes.
+
+    A hash that is not in the grid stops the planning.
+
+    Args:
+        monkeypatch: Pytest fixture used to set the environment and the source commit.
+        tmp_path: Temporary directory of the test.
+    """
     from bench.config.builder import load_experiment
     from bench.domain.errors import ConfigError
     from bench.pipeline.stage import CellPlanner
@@ -338,9 +443,11 @@ def test_hpo_points_filters_the_sweep(monkeypatch: pytest.MonkeyPatch, tmp_path:
 
 
 def test_p4_script() -> None:
-    """``scripts/run_p4_dev.sh``: libreria e hash giusti, multimark solo come sweep della griglia
-    e mcss solo come default del suo metodo, solo su dev, impercettibilità solo per le ablazioni,
-    attacchi con T1.6 e T2.5, riferimenti letti con gli hash già calcolati."""
+    """Checks ``scripts/run_p4_dev.sh``: library, hashes, ``multimark`` sweep and ``mcss`` default.
+
+    Only dev, imperceptibility only for the ablations, attacks with T1.6 and T2.5, references read
+    with the hashes already computed.
+    """
     text = (REPO_ROOT / "scripts" / "run_p4_dev.sh").read_text(encoding="utf-8")
     assert f"EXPECTED={P3}" in text and f"P4_MCSS={P4_MCSS}" in text
     for name, h in P4_HASHES.items():
@@ -364,18 +471,18 @@ def test_p4_script() -> None:
     allowed = r'"\$\{(CLEAN|CLEAN_MCSS|ATTACKED|ATTACKED_MCSS|IMP)\[@\]\}"'
     others = [s for s in submits if not re.search(allowed, s)]
     assert others == ['        submit --jobs 1 stage=function_pools "languages=[python]"']
-    # impercettibilità solo per le 5 ablazioni, mai per mcss
+    # imperceptibility only for the 5 ablations, never for mcss
     imp = [s for s in submits if "perplexity" in s or "adversarial" in s or "imperceptibility" in s]
     assert len(imp) == 4 and all('"${IMP[@]}"' in s for s in imp)
     assert 'IMP=("${CLEAN[@]}" "attacks=[]" "hpo.points=[$ABLATIONS]")' in code
     assert "ABLATIONS=\"'$P4_V0','$P4_V1','$P4_POS','$P4_MASK','$P4_PAPER'\"" in code
-    # mcss, B e D: impercettibilità dalle celle con lo stesso inserimento, identità controllata
+    # mcss, B and D: imperceptibility from the cells with the same embedding, identity checked
     assert "--same p4_mcss=mcss_new_3c47a1f p4_B=r4_B p4_D=r4_D" in code
     assert P4_SAME == {"mcss": "ae63f16de28f", "B": "a8a296957377", "D": "b4cd11f13a07"}
     assert '--pair "mcss:$P4_MCSS:$MCSS_NEW:p4_mcss"' in code
     assert '--pair "multimark:$P4_B:$R4_B:p4_B"' in code
     assert '--pair "multimark:$P4_D:$R4_D:p4_D"' in code
-    # nessun job di più del limite: ogni fase controlla i posti prima di inviare
+    # no job beyond the limit: every phase checks the free slots before submitting
     phases = re.findall(r"^    ([a-z0-9_]+)\)$", code, flags=re.M)
     assert phases[:5] == ["function_pools", "canonical", "table5", "watermark", "identity"]
     assert 'MAX_JOBS="${MAX_JOBS:-10}"' in code

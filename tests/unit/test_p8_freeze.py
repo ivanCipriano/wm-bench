@@ -1,13 +1,19 @@
-"""Congelamento dei metodi di P8 e controlli sul test (ADR-020), su artefatti finti.
+"""Freeze of the P8 methods and checks on the test split (ADR-020), on fake artifacts.
 
-- ``freeze`` per un metodo di P8: una cella con etichetta per configurazione della campagna, commit
-  e patch della copia ``multimark_p8``, sha256 dei file del metodo, nessuna soglia aggregata;
-  rifiuti (soglia provvisoria, libreria a un altro commit, copia non rifatta dalle patch attuali);
-- ``metrics`` sul test (``_check_test``) accetta le configurazioni congelate di P8 e rifiuta le
-  altre;
-- pianificazione: le celle di test di P8 con ``hpo.grid`` si espandono nelle configurazioni della
-  griglia e non passano dal controllo di P6; quello di ``multimark`` resta com'era (stessi file
-  congelati, griglia rifiutata sul test).
+- ``freeze`` for a P8 method: one labelled cell per campaign configuration, commit and patches of
+  the copy ``multimark_p8``, sha256 of the files of the method, no aggregated threshold; refusals
+  (provisional threshold, library at another commit, copy not rebuilt from the current patches);
+- ``metrics`` on the test split (``_check_test``) accepts the frozen P8 configurations and refuses
+  the others;
+- planning: the P8 test cells with ``hpo.grid`` expand into the configurations of the grid and do
+  not go through the P6 check; that of ``multimark`` stays as it was (same frozen files, grid
+  refused on the test split).
+
+Attributes:
+    MODEL: Generator model of the cells.
+    LANG: Language of the cells.
+    PATCHES: Folder of the patches of ``multimark_p8``.
+    MODELS: The two generator models of the test cells.
 """
 
 from __future__ import annotations
@@ -36,6 +42,7 @@ PATCHES = REPO_ROOT / "patches" / "multimark_p8"
 
 
 def _patches_listing() -> str:
+    """Returns the sha256 listing of the P8 patches, in the format of the patched copy."""
     import hashlib
 
     return "".join(
@@ -46,22 +53,40 @@ def _patches_listing() -> str:
 
 @pytest.fixture
 def p8lib(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fakes the library commit, the patch listing of ``multimark_p8`` and the Sourcery token.
+
+    Args:
+        monkeypatch: Pytest fixture used to replace commit, patch listing and token.
+    """
     monkeypatch.setattr(MethodAdapter, "source_commit", lambda self: LIB)
     monkeypatch.setattr(posthoc_freeze, "patches_sha256", lambda adapter: _patches_listing())
     monkeypatch.setenv("SOURCERY_TOKEN", "fake-token-for-tests")
 
 
 def _cfg(cfg: ExperimentConfig, method: str = "multimark_m4", **over: Any) -> ExperimentConfig:
+    """Returns the configuration of the freeze of a P8 method, with these changes.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        method: One of ``multimark_m4`` … ``multimark_m24``.
+        **over: Fields that replace those of the base configuration.
+    """
     base: dict[str, Any] = dict(stage="freeze", methods=[method], models=[MODEL], languages=[LANG])
     base.update(over)
     return rebuild(cfg, **base)
 
 
 def _campaign(method: str) -> list[str]:
+    """Returns the hashes of the campaign configurations of a P8 method, in order.
+
+    Args:
+        method: One of ``multimark_m4`` … ``multimark_m24``.
+    """
     return [P8_HASHES[method][label] for label in P8_CAMPAIGN_LABELS[method]]
 
 
 def test_patches_folder_has_the_fifteen_patches() -> None:
+    """Checks the 15 patches of ``multimark_p8`` and the tree listing with LF endings."""
     names = sorted(p.name for p in (REPO_ROOT / "patches" / "multimark_p8").glob("*.patch"))
     assert len(names) == 15 and names[0].startswith("0001-") and names[-1].startswith("0015-")
     tree = (REPO_ROOT / "patches" / "multimark_p8" / "tree_3ffc8ff.txt").read_bytes()
@@ -70,6 +95,13 @@ def test_patches_folder_has_the_fifteen_patches() -> None:
 
 @pytest.mark.parametrize("method", ["multimark_m4", "multimark_m24"])
 def test_p8_freeze_record(cfg: ExperimentConfig, p8lib: None, method: str) -> None:
+    """Checks the freeze record of a P8 method: cells, commit, patches, files and no overwrite.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        p8lib: Fixture that fakes library commit, patches of ``multimark_p8`` and Sourcery token.
+        method: P8 method frozen.
+    """
     facade = BenchmarkFacade(_cfg(cfg, method))
     write_dev(facade, method, _campaign(method), aggregated=False)
     assert facade.run_stage("freeze").ran == 1
@@ -102,6 +134,17 @@ def test_p8_freeze_refuses(
     cfg: ExperimentConfig, p8lib: None, monkeypatch: pytest.MonkeyPatch, kwargs: dict[str, Any],
     commit: str, patches: str | None, message: str,
 ) -> None:  # fmt: skip
+    """Checks the refusal of a provisional threshold, of another commit and of stale patches.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        p8lib: Fixture that fakes library commit, patches of ``multimark_p8`` and Sourcery token.
+        monkeypatch: Pytest fixture used to replace commit and patch listing.
+        kwargs: Options of the dev thresholds written.
+        commit: Commit of the library seen by the freeze.
+        patches: Patch listing seen by the freeze; the real one if ``None``.
+        message: Expected error.
+    """
     facade = BenchmarkFacade(_cfg(cfg))
     write_dev(facade, "multimark_m4", _campaign("multimark_m4"), aggregated=False, **kwargs)
     monkeypatch.setattr(MethodAdapter, "source_commit", lambda self: commit)
@@ -113,6 +156,12 @@ def test_p8_freeze_refuses(
 
 
 def test_p8_freeze_needs_every_campaign_threshold(cfg: ExperimentConfig, p8lib: None) -> None:
+    """Checks that the freeze needs the final threshold of every campaign configuration.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        p8lib: Fixture that fakes library commit, patches of ``multimark_p8`` and Sourcery token.
+    """
     facade = BenchmarkFacade(_cfg(cfg))
     write_dev(facade, "multimark_m4", _campaign("multimark_m4")[:3], aggregated=False)
     with pytest.raises(ConfigError, match="no final threshold"):
@@ -120,6 +169,12 @@ def test_p8_freeze_needs_every_campaign_threshold(cfg: ExperimentConfig, p8lib: 
 
 
 def test_metrics_check_test_uses_the_p8_record(cfg: ExperimentConfig, p8lib: None) -> None:
+    """Checks that ``_check_test`` accepts the frozen P8 configurations and refuses the others.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        p8lib: Fixture that fakes library commit, patches of ``multimark_p8`` and Sourcery token.
+    """
     from bench.pipeline.stages.metrics import MetricsStage
 
     method = "multimark_m24"
@@ -132,6 +187,11 @@ def test_metrics_check_test_uses_the_p8_record(cfg: ExperimentConfig, p8lib: Non
     ctx = StageContext(facade.cfg, facade.store, facade.provenance, "metrics", Cell())
 
     def check(h: str) -> None:
+        """Runs ``_check_test`` on the L1 test cell of this configuration.
+
+        Args:
+            h: ``config_hash`` of the configuration.
+        """
         ref = threshold_ref(method, MODEL, LANG, h, FINAL_LEVELS)
         cell = Cell(method=method, model_id=MODEL, language=LANG, level="L1", split="test",
                     config_hash=h)  # fmt: skip
@@ -140,10 +200,16 @@ def test_metrics_check_test_uses_the_p8_record(cfg: ExperimentConfig, p8lib: Non
     for h in _campaign(method):
         check(h)
     with pytest.raises(ConfigError, match="not among the frozen ones"):
-        check(P8_HASHES[method]["B_names"])  # = e52b040770df: a 24 bit si riusa P6
+        check(P8_HASHES[method]["B_names"])  # = e52b040770df: at 24 bits P6 is reused
 
 
 def test_test_cells_of_p8_expand_on_the_grid(cfg: ExperimentConfig, p8lib: None) -> None:
+    """Checks that the P8 test cells expand on the grid and are outside the P6 registry.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        p8lib: Fixture that fakes library commit, patches of ``multimark_p8`` and Sourcery token.
+    """
     from bench.pipeline.stages.detect import DetectStage
 
     method = "multimark_m8"
@@ -152,14 +218,21 @@ def test_test_cells_of_p8_expand_on_the_grid(cfg: ExperimentConfig, p8lib: None)
                    levels=["L1"], splits=["test"], hpo=hpo)  # fmt: skip
     cells = CellPlanner(test).cells_for(DetectStage)
     assert sorted(c.config_hash for c in cells) == sorted(P8_HASHES[method].values())
-    assert plan_cells(test, DetectStage, cells) == cells  # fuori dal registro di P6
+    assert plan_cells(test, DetectStage, cells) == cells  # outside the P6 registry
 
 
 MODELS = ["qwen25_coder_7b", "deepseek_coder_6p7b"]
 
 
 def _test_cfg(cfg: ExperimentConfig, method: str, level: str, **hpo_over: Any) -> ExperimentConfig:
-    """Pianificazione del test come nei blocchi della fase 3 (L1+L2, oppure L3 su ClassEval)."""
+    """Returns the test planning as in the blocks of phase 3 (L1+L2, or L3 on ClassEval).
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        method: Watermarking method planned.
+        level: ``L12`` for L1 and L2, ``L3`` for L3.
+        **hpo_over: Fields that replace those of the HPO configuration.
+    """
     hpo = {**cfg.hpo.model_dump(mode="json"), "use_selected": False, **hpo_over}
     levels = ["L1", "L2"] if level == "L12" else ["L3"]
     extra: dict[str, Any] = {} if level == "L12" else {"posthoc_datasets": ["classeval"]}
@@ -175,8 +248,18 @@ def _test_cfg(cfg: ExperimentConfig, method: str, level: str, **hpo_over: Any) -
 def test_metrics_test_cells_of_p8_expand_per_configuration(
     cfg: ExperimentConfig, p8lib: None, method: str, points: list[str] | None, n12: int, n3: int
 ) -> None:
-    """ADR-020 §7: sul test anche ``metrics`` ha una cella per configurazione della griglia
-    (come watermark, execute e detect), con la soglia di quella configurazione."""
+    """Checks that on the test split ``metrics`` has one cell per grid configuration (ADR-020 §7).
+
+    As for watermark, execute and detect; every cell uses the threshold of its configuration.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        p8lib: Fixture that fakes library commit, patches of ``multimark_p8`` and Sourcery token.
+        method: P8 method planned.
+        points: Configurations requested with ``hpo.points``; all those of the campaign if ``None``.
+        n12: Expected cells on L1 and L2.
+        n3: Expected cells on L3.
+    """
     from bench.pipeline.stages.detect import DetectStage
     from bench.pipeline.stages.metrics import MetricsStage, metrics_ref
     from bench.pipeline.stages.watermark import WatermarkStage
@@ -190,12 +273,12 @@ def test_metrics_test_cells_of_p8_expand_per_configuration(
         stage = MetricsStage(test)
         hashes = sorted({stage.config_hash(c) for c in cells})
         assert hashes == wanted
-        # stesse celle (metodo, modello, livello, configurazione) di watermark e detect
+        # same cells (method, model, level, configuration) as watermark and detect
         key = {(c.model_id, c.level, stage.config_hash(c)) for c in cells}
         for other in (WatermarkStage, DetectStage):
             planned = CellPlanner(test).cells_for(other)
             assert {(c.model_id, c.level, c.config_hash) for c in planned} == key
-        for c in cells:  # la soglia letta e controllata è quella della configurazione della cella
+        for c in cells:  # the threshold read and checked is that of the configuration of the cell
             h = stage.config_hash(c)
             assert stage._refs(c)["threshold"] == threshold_ref(
                 method, str(c.model_id), LANG, h, FINAL_LEVELS
@@ -205,12 +288,18 @@ def test_metrics_test_cells_of_p8_expand_per_configuration(
             ]
 
 
-# promptmark resta fuori: i suoi hash richiedono l'artefatto promptmark_freq (non c'è qui)
+# promptmark stays out: its hashes need the promptmark_freq artifact (not here)
 @pytest.mark.parametrize("method", ["acw", "stone", "mcgmark", "sweet"])
 def test_metrics_test_cells_of_other_methods_unchanged(
     cfg: ExperimentConfig, p8lib: None, method: str
 ) -> None:
-    """Fuori da P8 le celle di test di ``metrics`` non si espandono nello sweep (ADR-017 §5)."""
+    """Checks that outside P8 the ``metrics`` test cells do not expand in the sweep (ADR-017 §5).
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        p8lib: Fixture that fakes library commit, patches of ``multimark_p8`` and Sourcery token.
+        method: ACW, STONE, MCGMark or SWEET.
+    """
     from bench.pipeline.stages.metrics import MetricsStage
 
     plain = CellPlanner(_test_cfg(cfg, method, "L12")).cells_for(MetricsStage)
@@ -223,7 +312,15 @@ def test_metrics_test_cells_of_other_methods_unchanged(
 def test_metrics_test_cells_of_p6_still_refuse_the_grid(
     cfg: ExperimentConfig, p8lib: None, method: str
 ) -> None:
-    """Il registro di P6 rifiuta ancora ``hpo.grid`` sul test (guardia di ``plan_cells``)."""
+    """Checks that the P6 registry still refuses ``hpo.grid`` on the test split.
+
+    The guard is that of ``plan_cells``.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        p8lib: Fixture that fakes library commit, patches of ``multimark_p8`` and Sourcery token.
+        method: Post-hoc method of P6.
+    """
     from bench.pipeline.stages.metrics import MetricsStage
 
     with pytest.raises(ConfigError, match="not allowed on the test split"):
@@ -231,6 +328,7 @@ def test_metrics_test_cells_of_p6_still_refuse_the_grid(
 
 
 def test_p6_guard_files_unchanged() -> None:
+    """Checks that the files checked by the P6 guard of ``multimark`` do not change."""
     files = config_files("multimark")
     assert not any("multimark_m" in f for f in files)
     assert files[:3] == ["method/multimark.yaml", "hpo/multimark.yaml", "freeze/posthoc.yaml"]
