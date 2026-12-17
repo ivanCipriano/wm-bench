@@ -1,4 +1,9 @@
-"""Report della M14 (``bench.report``): raccolta, tabelle, LaTeX, ROC e annotazioni."""
+"""Report of M14 (``bench.report``): collection, tables, LaTeX, ROC and annotations.
+
+Attributes:
+    ANNOTATIONS: Annotations of the report (``configs/report/annotations.yaml``).
+    CAPACITY_VALUES: Capacity metrics written for every method of the thesis store.
+"""
 
 from __future__ import annotations
 
@@ -27,6 +32,13 @@ from bench.report import (
 
 
 def _write(facade: BenchmarkFacade, ref: object, obj: object) -> None:
+    """Writes a table or a model to the store with its manifest.
+
+    Args:
+        facade: Benchmark facade whose store receives the artifact.
+        ref: Where the artifact is written in the store.
+        obj: Data frame or model to write.
+    """
     ctx = StageContext(facade.cfg, facade.store, facade.provenance, "test", Cell())
     manifest = ctx.make_manifest(ref, n_rows_in=None, n_rows_out=None, n_rows_expected=None)  # type: ignore[arg-type]
     if isinstance(obj, pd.DataFrame):
@@ -36,12 +48,19 @@ def _write(facade: BenchmarkFacade, ref: object, obj: object) -> None:
 
 
 def test_roc_points() -> None:
+    """Checks the ROC points of two positives and two negatives."""
     fpr, tpr = roc_points(np.array([3.0, 2.0]), np.array([1.0, 2.0]))
     assert fpr[0] == tpr[0] == 0.0 and fpr[-1] == tpr[-1] == 1.0
     assert list(zip(fpr[1:-1], tpr[1:-1], strict=True)) == [(0.0, 0.5), (0.5, 1.0), (1.0, 1.0)]
 
 
 def test_report_from_artifacts(cfg: ExperimentConfig, tmp_path: Path) -> None:
+    """Checks the report built from a frozen STONE: long table, main tables, LaTeX, D37 and D40.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        tmp_path: Temporary directory of the test.
+    """
     facade = BenchmarkFacade(cfg)
     cell = FrozenCell(model_id="m", language="python", config_hash="h1")
     record = FreezeRecord(method="stone", frozen_at=datetime.now(UTC), levels=list(FINAL_LEVELS),
@@ -67,15 +86,15 @@ def test_report_from_artifacts(cfg: ExperimentConfig, tmp_path: Path) -> None:
     assert set(long.loc[long["level"] == "L1", "source"]) == {"imperceptibility"}
     assert "D37" in long.loc[long["level"] == "L1", "deviations"].iloc[0]
     assert "D37" not in str(long.loc[long["level"] == "L3", "deviations"].iloc[0])
-    assert not (out / "tables" / "main_L1.csv").read_text(encoding="utf-8").strip()  # solo M12
+    assert not (out / "tables" / "main_L1.csv").read_text(encoding="utf-8").strip()  # only M12
     imp_table = pd.read_csv(out / "tables" / "imperceptibility_L1.csv")
     assert imp_table.loc[0, "codebleu"] == "0.800 [0.700, 0.900]"
     assert "figures/imperceptibility_adversarial_L1" in written
     by_ds = pd.read_csv(out / "tables" / "main_L3_by_dataset.csv")
     assert list(by_ds["dataset"]) == ["codesearchnet"] and by_ds["contamination_risk"].all()
-    assert float(by_ds.loc[0, "tpr_at_fpr"]) == 0.4  # senza IC
+    assert float(by_ds.loc[0, "tpr_at_fpr"]) == 0.4  # without CI
     assert long.loc[long["metric"] == "tpr_at_fpr|codesearchnet", "contamination_risk"].all()
-    assert "D40" in long.loc[long["level"] == "L3", "deviations"].iloc[0]  # annotazioni di L3
+    assert "D40" in long.loc[long["level"] == "L3", "deviations"].iloc[0]  # annotations of L3
     main = pd.read_csv(out / "tables" / "main_L3.csv")
     assert main.loc[0, "tpr_at_fpr"] == "0.500 [0.400, 0.600]"
     tex = (out / "tables" / "main_L3.tex").read_text(encoding="utf-8")
@@ -85,6 +104,7 @@ def test_report_from_artifacts(cfg: ExperimentConfig, tmp_path: Path) -> None:
 
 
 def test_annotations_and_empty_tables() -> None:
+    """Checks the scope of the D27, D19 and D37 annotations and the empty tables."""
     notes = load_annotations(config_dir() / "report" / "annotations.yaml")
     d27 = next(a for a in notes if a.deviation == "D27")
     assert d27.applies("promptmark", "L3", None) and not d27.applies("stone", "L3", None)
@@ -99,7 +119,11 @@ def test_annotations_and_empty_tables() -> None:
 
 
 def test_elapsed_counts_each_sample_once(tmp_path: Path) -> None:
-    """Dopo una ripresa lo stesso campione ricompare: vale l'ultima riga."""
+    """Checks that after a resume the same sample appears again and the last row counts.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     path = tmp_path / "results.jsonl"
     lines = [
         '{"item_id": "a", "sample_index": 0, "elapsed_s": 5.0}',
@@ -112,8 +136,12 @@ def test_elapsed_counts_each_sample_once(tmp_path: Path) -> None:
     assert _elapsed(path) == (6.0, 3)
 
 
-# --------------------------------------------------------------------------- post-hoc (P6)
 def _rows(values: dict[str, float]) -> pd.DataFrame:
+    """Returns metric rows with a confidence interval of ±0.1 around each value.
+
+    Args:
+        values: Value of every metric, by name.
+    """
     names = list(values)
     return pd.DataFrame({
         "name": names, "value": [values[n] for n in names],
@@ -123,8 +151,15 @@ def _rows(values: dict[str, float]) -> pd.DataFrame:
 
 
 def _store_with_posthoc(cfg: ExperimentConfig, with_posthoc: bool) -> BenchmarkFacade:
-    """STONE congelato (una configurazione) e, se richiesto, multimark con due configurazioni
-    etichettate; metriche senza attacco (L1, L3), con T1.4 (L1), T2.4k (L2) e T2.5 (L2)."""
+    """Returns a store with STONE frozen (one configuration) and, if asked, ``multimark``.
+
+    ``multimark`` has two labelled configurations; metrics without attack (L1, L3), with T1.4 (L1),
+    T2.4k (L2) and T2.5 (L2).
+
+    Args:
+        cfg: Configuration whose store receives the artifacts.
+        with_posthoc: Whether ``multimark`` is frozen too.
+    """
     from bench.attacks.base import grid_attacks
 
     facade = BenchmarkFacade(cfg)
@@ -150,7 +185,7 @@ def _store_with_posthoc(cfg: ExperimentConfig, with_posthoc: bool) -> BenchmarkF
                 _write(facade, ref, _rows({"tpr_at_fpr": base, "auroc": 0.9, "pass_at_1": 0.7,
                                            "tpr_at_fpr|classeval": base}))  # fmt: skip
             attacked = [("T1.4", t14, "L1"), *[("T2.4k", k, "L2") for k in k_points]]
-            if method == "multimark":  # T2.5 gira solo per i post-hoc (P6)
+            if method == "multimark":  # T2.5 runs only for the post-hoc methods (P6)
                 attacked.append(("T2.5", t25, "L2"))
             for attack_id, ph, level in attacked:
                 ref = metrics_ref(method, "m", h, level, "python", "test", FINAL_LEVELS,
@@ -164,16 +199,33 @@ def _store_with_posthoc(cfg: ExperimentConfig, with_posthoc: bool) -> BenchmarkF
 
 
 def _tables(out: Path) -> dict[str, str]:
+    """Returns the text of every table of a report, by file name.
+
+    Args:
+        out: Report directory containing ``tables/``.
+    """
     return {p.name: p.read_text(encoding="utf-8") for p in sorted((out / "tables").iterdir())}
 
 
 def _with_artifacts(cfg: ExperimentConfig, root: Path) -> ExperimentConfig:
+    """Returns the configuration with the artifacts in another folder.
+
+    Args:
+        cfg: Starting configuration.
+        root: New folder of the artifacts.
+    """
     return cfg.model_copy(update={"paths": cfg.paths.model_copy(update={"artifacts": root})})
 
 
 def test_default_report_ignores_the_posthoc_methods(cfg: ExperimentConfig, tmp_path: Path) -> None:
-    """Senza --with-posthoc il report dei cinque metodi è lo stesso, byte per byte, anche con
-    mcss e multimark congelati nello store (P6)."""
+    """Checks that without --with-posthoc the report of the five methods is the same, byte by byte.
+
+    This holds also with ``mcss`` and ``multimark`` frozen in the store (P6).
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        tmp_path: Temporary directory of the test.
+    """
     annotations = config_dir() / "report" / "annotations.yaml"
     cfg_a, cfg_b = _with_artifacts(cfg, tmp_path / "a"), _with_artifacts(cfg, tmp_path / "b")
     only_five = _store_with_posthoc(cfg_a, with_posthoc=False)
@@ -191,8 +243,15 @@ def test_default_report_ignores_the_posthoc_methods(cfg: ExperimentConfig, tmp_p
 def test_posthoc_report_keeps_the_five_methods_identical(
     cfg: ExperimentConfig, tmp_path: Path
 ) -> None:
-    """Con i post-hoc: colonna label (una riga per configurazione), T2.5 e attacchi su L2; le righe
-    dei cinque metodi sono quelle del report di default, tolta la colonna label."""
+    """Checks the report with the post-hoc methods: label column, T2.5 and attacks on L2.
+
+    There is one row per configuration; the rows of the five methods are those of the default
+    report, without the label column.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        tmp_path: Temporary directory of the test.
+    """
     from bench.report import METHODS, POSTHOC_METHODS
 
     annotations = config_dir() / "report" / "annotations.yaml"
@@ -221,16 +280,21 @@ def test_posthoc_report_keeps_the_five_methods_identical(
     assert "Metodi post-hoc (P6)" in (out_p / "README.md").read_text(encoding="utf-8")
 
 
-# --------------------------------------------------------------------------- tesi: P7.a, capacità
 ANNOTATIONS = config_dir() / "report" / "annotations.yaml"
 CAPACITY_VALUES = {"message_accuracy": 0.2, "bit_accuracy": 0.6, "message_accuracy_detected": 0.9}
 
 
 def _store_for_thesis(cfg: ExperimentConfig, with_p7a_cells: bool) -> BenchmarkFacade:
-    """STONE, MCGMark e PromptMark congelati: metriche senza attacco (L1) e con T1.4 (L1); con
-    ``with_p7a_cells`` anche T1.6 (L1) e T2.5 (L2) per tutti e tre (PromptMark è fuori da P7.a).
-    Le righe di capacità ci sono per tutti, per controllare che il report le mostri solo per
-    MCGMark."""
+    """Returns a store with STONE, MCGMark and PromptMark frozen.
+
+    Metrics without attack (L1) and with T1.4 (L1); with ``with_p7a_cells`` also T1.6 (L1) and T2.5
+    (L2) for all three (PromptMark is outside P7.a). The capacity rows are there for all, to check
+    that the report shows them only for MCGMark.
+
+    Args:
+        cfg: Configuration whose store receives the artifacts.
+        with_p7a_cells: Whether the T1.6 and T2.5 cells are written too.
+    """
     from bench.attacks.base import grid_attacks
 
     facade = BenchmarkFacade(cfg)
@@ -256,8 +320,15 @@ def _store_for_thesis(cfg: ExperimentConfig, with_p7a_cells: bool) -> BenchmarkF
 
 
 def test_p7a_option(cfg: ExperimentConfig, tmp_path: Path) -> None:
-    """Senza l'opzione le celle di P7.a nello store non cambiano niente; con l'opzione entrano solo
-    in metrics_long e in attacks_P7a (ACW, STONE, MCGMark; L1 e L2), il resto è identico."""
+    """Checks the P7.a option: the P7.a cells change nothing without it.
+
+    With the option they enter only metrics_long and attacks_P7a (ACW, STONE, MCGMark; L1 and L2),
+    the rest is identical.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        tmp_path: Temporary directory of the test.
+    """
     cfg_a, cfg_b = _with_artifacts(cfg, tmp_path / "a"), _with_artifacts(cfg, tmp_path / "b")
     without = _store_for_thesis(cfg_a, with_p7a_cells=False)
     with_cells = _store_for_thesis(cfg_b, with_p7a_cells=True)
@@ -266,24 +337,30 @@ def test_p7a_option(cfg: ExperimentConfig, tmp_path: Path) -> None:
     written_b = build_report(with_cells.store, cfg_b, out_b, ANNOTATIONS)
     assert written_a == written_b and _tables(out_a) == _tables(out_b)
     written_p = build_report(with_cells.store, cfg_b, out_p, ANNOTATIONS, p7a=True)
-    assert set(written_p) == {*written_b, "tables/attacks_P7a"}  # nessuna figura in più
+    assert set(written_p) == {*written_b, "tables/attacks_P7a"}  # no extra figure
     same = {k: v for k, v in _tables(out_p).items()
             if not k.startswith(("metrics_long", "attacks_P7a"))}  # fmt: skip
     assert same == {k: v for k, v in _tables(out_b).items() if not k.startswith("metrics_long")}
     long = pd.read_csv(out_p / "tables" / "metrics_long.csv")
     p7 = long[long["attack"].isin(["T1.6", "T2.5"])]
-    assert set(p7["method"]) == {"stone", "mcgmark"}  # PromptMark fuori da P7.a
+    assert set(p7["method"]) == {"stone", "mcgmark"}  # PromptMark outside P7.a
     table = pd.read_csv(out_p / "tables" / "attacks_P7a.csv")
     assert set(zip(table["attack"], table["level"], strict=True)) == {
         ("T1.6", "L1"),
         ("T2.5", "L2"),
     }
     assert set(table["method"]) == {"stone", "mcgmark"}
-    assert "message_accuracy" not in table.columns  # capacità solo con capacity
+    assert "message_accuracy" not in table.columns  # capacity only with capacity
     assert "P7.a (ADR-018" in (out_p / "README.md").read_text(encoding="utf-8")
 
 
 def test_capacity_columns_only_for_mcgmark(cfg: ExperimentConfig, tmp_path: Path) -> None:
+    """Checks that the capacity columns are filled only for MCGMark.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        tmp_path: Temporary directory of the test.
+    """
     from bench.report import CAPACITY_METRICS
 
     facade = _store_for_thesis(cfg, with_p7a_cells=True)
@@ -303,15 +380,20 @@ def test_capacity_columns_only_for_mcgmark(cfg: ExperimentConfig, tmp_path: Path
         assert others[list(CAPACITY_METRICS)].isna().all().all(), name
         base = default.columns if name == "attacks_L1" else table.columns[:-3]
         assert list(table.columns[: len(base)]) == list(base), name
-    # nessuna rilevazione di MCGMark nello store: tabelle della curva vuote, nessuna figura
+    # no MCGMark detection in the store: empty curve tables, no figure
     assert {"tables/capacity_by_sites_mcgmark", "tables/capacity_by_loc_mcgmark"} <= set(written)
     assert not [w for w in written if w.startswith("figures/capacity_")]
     assert "Capacità di MCGMark" in (out / "README.md").read_text(encoding="utf-8")
 
 
 def test_capacity_figures(tmp_path: Path) -> None:
-    """Una figura PDF per (metodo, fascia, livello) con campioni nelle fasce; la curva per
-    ``loc_to_generate`` senza dato non si scrive."""
+    """Checks one PDF figure per (method, band, level) with samples in the bands.
+
+    The curve for ``loc_to_generate`` without data is not written.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     from bench.metrics.capacity_bands import LOC_BANDS, MCGMARK_SITE_BANDS, band_rows
     from bench.report import capacity_figures
     from tests.unit.test_capacity_bands import _table
@@ -332,6 +414,11 @@ def test_capacity_figures(tmp_path: Path) -> None:
 
 
 def test_p7a_is_not_combined_with_the_posthoc_methods(cfg: ExperimentConfig) -> None:
+    """Checks that P7.a and the post-hoc methods cannot be collected together.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+    """
     from bench.report import METHODS, POSTHOC_METHODS, collect
 
     facade = BenchmarkFacade(cfg)
@@ -340,8 +427,14 @@ def test_p7a_is_not_combined_with_the_posthoc_methods(cfg: ExperimentConfig) -> 
 
 
 def test_report_script_never_overwrites_an_out_folder(tmp_path: Path) -> None:
-    """La guardia sta nello script: una cartella --out esistente si rifiuta prima di leggere la
-    configurazione o lo store; il default senza --out resta com'era."""
+    """Checks that the script refuses an existing --out folder before reading anything.
+
+    The guard is in the script, before reading the configuration or the store; the default without
+    --out stays as it was.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     from tests.unit.test_inventory_scripts import _load
 
     script = _load("report")
@@ -359,8 +452,14 @@ def test_report_script_never_overwrites_an_out_folder(tmp_path: Path) -> None:
 
 @pytest.mark.filterwarnings("error::DeprecationWarning")
 def test_error_bars_with_a_single_bar_raise_no_warning(tmp_path: Path) -> None:
-    """Una sola cella d'impercettibilità (una barra per classificatore): con la matrice 2x1 di
-    prima matplotlib dava il DeprecationWarning di NumPy sulla conversione a scalare."""
+    """Checks that a single imperceptibility cell (one bar per classifier) gives no warning.
+
+    With the 2x1 matrix of before, matplotlib gave the NumPy DeprecationWarning on the conversion to
+    scalar.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     from bench.report import _yerr, imperceptibility_figure
 
     assert _yerr([0.6, 0.5], [0.5, float("nan")], [0.8, 0.7]) == [
@@ -378,8 +477,11 @@ def test_error_bars_with_a_single_bar_raise_no_warning(tmp_path: Path) -> None:
 
 
 def test_r6_marks_only_t1_2_javascript_of_sweet() -> None:
-    """R6 (docs/results_notes.md): T1.2 su JavaScript è un attacco nullo; l'annotazione segna solo
-    quelle righe di metriche, senza cambiare valori."""
+    """Checks that R6 marks only the T1.2 JavaScript metric rows of SWEET.
+
+    R6 (``docs/results_notes.md``): T1.2 on JavaScript is a null attack; the annotation marks only
+    those metric rows, without changing values.
+    """
     r6 = next(a for a in load_annotations(ANNOTATIONS) if a.deviation == "R6")
     assert r6.applies("sweet", "L1", "T1.2", "metrics", "javascript")
     assert not r6.applies("sweet", "L1", "T1.2", "metrics", "python")
@@ -391,7 +493,11 @@ def test_r6_marks_only_t1_2_javascript_of_sweet() -> None:
 
 
 def _capture_figures(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
-    """Sostituisce ``save_figure`` e tiene le figure per nome (senza scrivere file)."""
+    """Replaces ``save_figure`` and keeps the figures by name (without writing files).
+
+    Args:
+        monkeypatch: Pytest fixture used to replace ``save_figure``.
+    """
     import bench.report
 
     figures: dict[str, object] = {}
@@ -401,8 +507,15 @@ def _capture_figures(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
 
 
 def test_line_figures_one_panel_per_method(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """k_curve e tpr_vs_intensity: un pannello per metodo, colore per modello, tratto o simbolo
-    per linguaggio, una sola legenda fuori dai pannelli (prima: 20 serie in un pannello)."""
+    """Checks k_curve and tpr_vs_intensity: one panel per method, a single legend.
+
+    Colour per model, line style or marker per language, a single legend outside the panels (before:
+    20 series in one panel).
+
+    Args:
+        monkeypatch: Pytest fixture used to replace ``save_figure``.
+        tmp_path: Temporary directory of the test.
+    """
     from bench.report import line_figures
 
     rows = []
@@ -437,7 +550,7 @@ def test_line_figures_one_panel_per_method(monkeypatch: pytest.MonkeyPatch, tmp_
         labels = [t.get_text() for t in fig.legends[0].get_texts()]  # type: ignore[attr-defined]
         assert labels == ["deepseek", "qwen", "java", "python"], name
     k_lines = figures["k_curve_L2"].axes[0].get_lines()  # type: ignore[attr-defined]
-    assert len(k_lines) == 4  # 2 modelli x 2 linguaggi nel pannello di ACW
+    assert len(k_lines) == 4  # 2 models x 2 languages in the ACW panel
     assert len({ln.get_color() for ln in k_lines}) == 2
     assert len({ln.get_linestyle() for ln in k_lines}) == 2
 
@@ -445,6 +558,12 @@ def test_line_figures_one_panel_per_method(monkeypatch: pytest.MonkeyPatch, tmp_
 def test_capacity_figures_write_n_above_each_point(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    """Checks that the capacity figures write the number of samples above each point.
+
+    Args:
+        monkeypatch: Pytest fixture used to replace ``save_figure``.
+        tmp_path: Temporary directory of the test.
+    """
     from bench.metrics.capacity_bands import MCGMARK_SITE_BANDS, band_rows
     from bench.report import capacity_figures
     from tests.unit.test_capacity_bands import _table
@@ -460,4 +579,4 @@ def test_capacity_figures_write_n_above_each_point(
     fig = figures["capacity_by_sites_mcgmark_L1"]
     for ax in fig.axes:  # type: ignore[attr-defined]
         texts = sorted(t.get_text() for t in ax.texts)
-        assert texts == sorted(["n=2", "n=3", "n=1", "n=1"] * 2)  # 4 fasce x 2 modelli
+        assert texts == sorted(["n=2", "n=3", "n=1", "n=1"] * 2)  # 4 bands x 2 models

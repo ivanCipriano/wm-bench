@@ -1,8 +1,19 @@
-"""``scripts/report_p8.py`` (P8, fase 5) su dati sintetici: decisioni e capacità come
-``metrics``, bootstrap per problema (uguale a ``ratio_interval`` con una parte, stessi problemi per
-la media dei modelli), ΔTPR appaiato, quote, ``nreg_k``, motivi dei fallimenti, siti dei record,
-cambi di Pass@1, FPR sopra l'1%, tabelle, figure, celle della campagna e conteggi dei siti con la
-copia ``multimark_p8`` (se c'è)."""
+"""``scripts/report_p8.py`` (P8, phase 5) on synthetic data.
+
+Decisions and capacity as ``metrics``, bootstrap by problem (equal to ``ratio_interval`` with one
+part, same problems for the mean of the models), paired ΔTPR, shares, ``nreg_k``, failure reasons,
+record sites, Pass@1 changes, FPR above 1%, tables, figures, cells of the campaign and site counts
+with the ``multimark_p8`` copy (if present).
+
+Attributes:
+    LIBRARY_COMMIT: Library commit of the registry (b2b6c18).
+    P8_COPY: Folder of the patched ``multimark_p8`` copy.
+    rp: Module ``scripts/report_p8.py``, loaded from its file.
+    needs_p8_copy: Marker that skips a test when the P8 copy is not built.
+    PROGRAM: Python program with structural sites and names, at module level, in functions and in a
+        method.
+    CHILD: Script run in a separate process with the P8 copy: site counts and codeword lengths.
+"""
 
 from __future__ import annotations
 
@@ -30,6 +41,7 @@ P8_COPY = REPO_ROOT / "build" / "patched" / "multimark_p8"
 
 
 def _load() -> ModuleType:
+    """Loads ``scripts/report_p8.py`` as module ``wmb_report_p8``."""
     spec = importlib.util.spec_from_file_location(
         "wmb_report_p8", REPO_ROOT / "scripts" / "report_p8.py"
     )
@@ -44,7 +56,14 @@ rp = _load()
 
 
 def positives(n_problems: int = 6, per: int = 3, seed: int = 0, m: int = 8) -> pd.DataFrame:
-    """Positivi sintetici: punteggi, stati, inserimento e bit corretti."""
+    """Returns synthetic positives: scores, statuses, embedding and correct bits.
+
+    Args:
+        n_problems: How many problems.
+        per: Samples per problem.
+        seed: Seed of the random generator.
+        m: Message length, upper bound of the correct bits.
+    """
     rng = np.random.default_rng(seed)
     rows = []
     for p in range(n_problems):
@@ -60,8 +79,8 @@ def positives(n_problems: int = 6, per: int = 3, seed: int = 0, m: int = 8) -> p
     return pd.DataFrame(rows)
 
 
-# ---------------------------------------------------------------- funzioni pure
 def test_nreg_available() -> None:
+    """Checks that ``nreg_k`` exists only when ``m`` has enough bits."""
     assert not rp.nreg_available(4, 16)
     assert rp.nreg_available(8, 16)
     assert not rp.nreg_available(12, 1024)
@@ -69,19 +88,21 @@ def test_nreg_available() -> None:
 
 
 def test_hits_and_capacity_follow_metrics() -> None:
+    """Checks that decisions and capacity follow the rules of ``metrics``."""
     t = pd.DataFrame({
         "score": [5.0, 5.0, 1.0, None, 9.0],
         "status": ["OK", "OK", "OK", "FAILED", "OK"],
         "embed_status": ["OK", "FAILED", "PARTIAL", "OK", "PARTIAL"],
         "bits_correct": [8, 8, 3, 8, None],
     })  # fmt: skip
-    assert rp.hits(t, 2.0).tolist() == [1.0, 0.0, 0.0, 0.0, 1.0]  # embed FAILED mai rilevato
+    assert rp.hits(t, 2.0).tolist() == [1.0, 0.0, 0.0, 0.0, 1.0]  # embed FAILED never detected
     full, frac = rp.capacity(t, 8)
-    assert full.tolist() == [1.0, 1.0, 0.0, 0.0, 0.0]  # rilevazione FAILED = 0 bit
+    assert full.tolist() == [1.0, 1.0, 0.0, 0.0, 0.0]  # FAILED detection = 0 bits
     assert frac.tolist() == [1.0, 1.0, 3 / 8, 0.0, 0.0]
 
 
 def test_mean_ci_one_part_equals_ratio_interval() -> None:
+    """Checks that the bootstrap with one part equals ``ratio_interval``."""
     pos = positives(n_problems=9, per=4)
     arrays = rp.clean_arrays(pos, 3.0, 8)
     table = pos.assign(hit=rp.hits(pos, 3.0))
@@ -91,19 +112,21 @@ def test_mean_ci_one_part_equals_ratio_interval() -> None:
 
 
 def test_mean_ci_two_parts_shares_problems() -> None:
+    """Checks the bootstrap of the mean of two parts: shared resamplings, determinism, empty."""
     a = rp.clean_arrays(positives(seed=1), 3.0, 8)
     b = rp.clean_arrays(positives(seed=2), 3.0, 8)
     v, lo, hi = rp.mean_ci([a, b], "hit", 7, 400)
     assert v == pytest.approx((a.value("hit") + b.value("hit")) / 2)
     assert lo <= v <= hi
     same = rp.mean_ci([a, a], "hit", 7, 400)
-    assert same == pytest.approx(rp.mean_ci([a], "hit", 7, 400))  # stessi ricampionamenti
-    assert rp.mean_ci([a, b], "hit", 7, 400) == (v, lo, hi)  # deterministico col seme
+    assert same == pytest.approx(rp.mean_ci([a], "hit", 7, 400))  # same resamplings
+    assert rp.mean_ci([a, b], "hit", 7, 400) == (v, lo, hi)  # deterministic with the seed
     empty = rp.Arrays.of([], {"hit": np.array([])})
     assert all(math.isnan(x) for x in rp.mean_ci([empty], "hit", 1, 10))
 
 
 def test_attacked_arrays_pairs_with_parent() -> None:
+    """Checks that attacked samples are paired with their parent, and the unpaired ones counted."""
     pos = pd.DataFrame({
         "sample_id": ["a", "b", "c"], "problem_key": ["p1", "p1", "p2"],
         "score": [9.0, 9.0, 1.0], "status": ["OK"] * 3, "embed_status": ["OK"] * 3,
@@ -118,12 +141,13 @@ def test_attacked_arrays_pairs_with_parent() -> None:
     assert unpaired == 1
     assert arrays.value("hit") == pytest.approx(2 / 3)
     assert arrays.value("hit_clean") == pytest.approx(2 / 3)
-    assert arrays.value("delta") == pytest.approx(0.0)  # a→x tiene, b→y perso, c→z guadagnato
-    assert arrays.sums["delta"].tolist() == [1.0, -1.0]  # p1: +1 (perdita), p2: −1
+    assert arrays.value("delta") == pytest.approx(0.0)  # a→x kept, b→y lost, c→z gained
+    assert arrays.sums["delta"].tolist() == [1.0, -1.0]  # p1: +1 (loss), p2: −1
     assert arrays.value("full") == pytest.approx(2 / 3)
 
 
 def test_failure_reason_and_structural_records() -> None:
+    """Checks the failure reasons and the count of structural records."""
     assert rp.failure_reason("OK", "{}") is None
     assert rp.failure_reason("FAILED", json.dumps({"reason": "no_sites"})) == "no_sites"
     assert rp.failure_reason("FAILED", json.dumps({"error": "boom\ntrace"})) == "boom"
@@ -136,6 +160,7 @@ def test_failure_reason_and_structural_records() -> None:
 
 
 def test_pass_changes() -> None:
+    """Checks the problems whose Pass@1 changes, with the change in points."""
     ref = pd.DataFrame({"problem_key": ["a", "a", "b", "b"],
                         "status": ["PASSED", "PASSED", "PASSED", "FAILED"]})  # fmt: skip
     test = pd.DataFrame({"problem_key": ["a", "a", "b", "b"],
@@ -146,6 +171,7 @@ def test_pass_changes() -> None:
 
 
 def test_embed_counts_and_fmt() -> None:
+    """Checks the embedding counts and the number formatting."""
     assert rp.embed_counts(pd.DataFrame({"embed_status": ["OK", "OK", "FAILED"]})) == {
         "OK": 2, "PARTIAL": 0, "FAILED": 1,
     }  # fmt: skip
@@ -155,8 +181,14 @@ def test_embed_counts_and_fmt() -> None:
     assert rp.fmt(0.5, None, None) == "0.500"
 
 
-# ---------------------------------------------------------------- righe
 def cell_data(attacked: bool, m: int = 8, seed: int = 0) -> Any:
+    """Returns the data of a synthetic cell, clean or attacked (attacked equal to the parent).
+
+    Args:
+        attacked: Whether the cell is attacked.
+        m: Message length.
+        seed: Passed to ``positives``.
+    """
     pos = positives(seed=seed, m=m)
     metrics = {
         "tpr_at_fpr": (float(rp.hits(pos, 3.0).mean()), 0.1, 0.9, len(pos)),
@@ -176,18 +208,19 @@ def cell_data(attacked: bool, m: int = 8, seed: int = 0) -> Any:
 
 
 def test_model_row_values_and_checks() -> None:
+    """Checks the row of one model: checks against ``metrics``, intervals, shares, ``nreg_k``."""
     d = cell_data(attacked=False)
     row = rp.model_row({"table": rp.CLEAN, "model": "qwen"}, d, 8, 11, 200)
     assert row["check_tpr"] == pytest.approx(0) and row["check_bit"] == pytest.approx(0)
     assert row["check_msg"] == pytest.approx(0)
-    assert (row["tpr_lo"], row["tpr_hi"]) == (0.1, 0.9)  # IC della pipeline
+    assert (row["tpr_lo"], row["tpr_hi"]) == (0.1, 0.9)  # CI of the pipeline
     k, n = d.embed["OK"], sum(d.embed.values())
     assert row["ok"] == pytest.approx(k / n)
     assert (row["ok_lo"], row["ok_hi"]) == pytest.approx(wilson(k, n))
     assert row["tpr_nreg16"] == 0.3 and row["tpr_nreg1024"] == "n/d"  # m = 8
     assert "delta_tpr" not in row
     att = rp.model_row({"table": "T", "model": "qwen"}, cell_data(attacked=True), 8, 11, 200)
-    assert att["delta_tpr"] == pytest.approx(0.0)  # attaccato = genitore
+    assert att["delta_tpr"] == pytest.approx(0.0)  # attacked = parent
     assert att["unpaired"] == 0
     assert att["detect_failed"] == pytest.approx(3 / att["n"])
     low = rp.model_row({"table": rp.CLEAN, "model": "q"}, cell_data(False, m=4), 4, 1, 50)
@@ -195,6 +228,7 @@ def test_model_row_values_and_checks() -> None:
 
 
 def test_mean_row() -> None:
+    """Checks the row of the mean of the models."""
     datas = [cell_data(True, seed=1), cell_data(True, seed=2)]
     rows = [rp.model_row({"table": "T", "model": f"m{i}"}, d, 16, 5, 200)
             for i, d in enumerate(datas)]  # fmt: skip
@@ -203,12 +237,13 @@ def test_mean_row() -> None:
     assert mean["tpr"] == pytest.approx((rows[0]["tpr"] + rows[1]["tpr"]) / 2)
     assert mean["tpr_lo"] <= mean["tpr"] <= mean["tpr_hi"]
     assert mean["ok"] == pytest.approx((rows[0]["ok"] + rows[1]["ok"]) / 2)
-    assert "ok_lo" not in mean  # solo il valore per le quote
+    assert "ok_lo" not in mean  # only the value for the shares
     assert mean["tpr_nreg1024"] == pytest.approx(0.2)
     assert mean["n"] == rows[0]["n"] + rows[1]["n"]
 
 
 def test_above_limit() -> None:
+    """Checks that only the clean model rows with FPR above 1% are listed."""
     rows = pd.DataFrame({
         "table": [rp.CLEAN, rp.CLEAN, rp.CLEAN, "T1.4 x"],
         "model": ["qwen", "deepseek", rp.MEAN, "qwen"],
@@ -217,9 +252,8 @@ def test_above_limit() -> None:
     assert rp.above_limit(rows)["fpr_human"].tolist() == [0.012]
 
 
-# ---------------------------------------------------------------- tabelle e figure
 def synthetic_rows() -> pd.DataFrame:
-    """Righe complete (media e modelli) per tutte le tabelle, configurazioni, m e livelli."""
+    """Returns complete rows (mean and models) for every table, configuration, m and level."""
     rows = []
     rng = np.random.default_rng(3)
     tables = [(rp.CLEAN, None)] + [(p[2], p) for p in rp.POINTS["L12"]]
@@ -244,21 +278,27 @@ def synthetic_rows() -> pd.DataFrame:
 
 
 def test_write_tables(tmp_path: Path) -> None:
+    """Checks the CSV and LaTeX tables, and that the folder is not reused.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     written = rp.write_tables(synthetic_rows(), tmp_path / "tables")
     assert "tables/clean.csv" in written and "tables/attack_T2_1_b_all.csv" in written
     assert (
         "tables/clean_L3_mean.tex" in written
         and "tables/attack_T4_1_rename_true_L2_models.tex" in written
     )
-    assert not (tmp_path / "tables" / "attack_T4_1_rename_true_L3_mean.tex").exists()  # non su L3
+    assert not (tmp_path / "tables" / "attack_T4_1_rename_true_L3_mean.tex").exists()  # not on L3
     tex = (tmp_path / "tables" / "attack_T1_4_natural_r_1_0_L1_mean.tex").read_text("utf-8")
     assert r"$\Delta$TPR" in tex and "2^{-m}" in tex and r"\resizebox" in tex
-    assert "0.100 [0.050, 0.150]" in tex  # ΔTPR con IC
-    with pytest.raises(FileExistsError):  # la cartella non si riusa
+    assert "0.100 [0.050, 0.150]" in tex  # ΔTPR with CI
+    with pytest.raises(FileExistsError):  # the folder is not reused
         rp.write_tables(synthetic_rows(), tmp_path / "tables")
 
 
 def synthetic_sites() -> pd.DataFrame:
+    """Returns synthetic site fractions for every level, m and family."""
     rows = []
     for level in rp.LEVELS:
         for m in rp.MS:
@@ -273,6 +313,11 @@ def synthetic_sites() -> pd.DataFrame:
 
 
 def test_figures_and_sites_latex(tmp_path: Path) -> None:
+    """Checks that every figure is written in PDF and PNG with its caption, and the sites table.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     rows, captions = synthetic_rows(), []
     mcss = pd.DataFrame({"level": ["L1"], "m": [24], "tpr": [0.5], "msg_acc": [0.1]})
     rp.fig_clean(rows, tmp_path, captions, mcss)
@@ -286,12 +331,17 @@ def test_figures_and_sites_latex(tmp_path: Path) -> None:
         for ext in ("pdf", "png"):
             assert (tmp_path / f"{name}.{ext}").stat().st_size > 0, (name, ext)
     assert len(captions) == len(names)
-    assert all("2^−m" in c and "0,5" in c for c in captions)  # livello del caso in ogni didascalia
+    assert all("2^−m" in c and "0,5" in c for c in captions)  # chance level in every caption
     tex = rp.sites_latex(synthetic_sites())
     assert r"N \geq B" in tex and "2^{-m}" in tex
 
 
 def test_readme(tmp_path: Path) -> None:
+    """Checks the README of the report.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     rp.readme(tmp_path, ["tables/clean.csv"], ["- `fig`: x"], "`header`")
     text = (tmp_path / "README.md").read_text("utf-8")
     for needle in ("P6", "T1.4, T1.5, T2.1 e T2.5", "0 bit corretti", "parity_bits", "2^−m"):
@@ -299,17 +349,33 @@ def test_readme(tmp_path: Path) -> None:
 
 
 def test_main_refuses_existing_out(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Checks that ``main`` refuses an existing output folder.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+        capsys: Pytest fixture that captures stdout and stderr.
+    """
     assert rp.main(["--out", str(tmp_path)]) == 1
     assert "already exists" in capsys.readouterr().err
 
 
-# ---------------------------------------------------------------- celle della campagna
 @pytest.fixture
 def commit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fakes the library commit of the registry.
+
+    Args:
+        monkeypatch: Pytest fixture used to replace the source commit.
+    """
     monkeypatch.setattr(MethodAdapter, "source_commit", lambda self: LIBRARY_COMMIT)
 
 
 def test_campaign_cells(cfg: ExperimentConfig, commit: None) -> None:
+    """Checks the 24 cells of the campaign (22 of P8, 2 of P6) and ``B = m + p``.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        commit: Fixture that fakes the library commit.
+    """
     cells = rp.Report(cfg, store=None, n_boot=10).cells()
     assert len(cells) == 24
     p8 = [c for c in cells if c[4] == "P8"]
@@ -319,12 +385,11 @@ def test_campaign_cells(cfg: ExperimentConfig, commit: None) -> None:
         ("B_names", "multimark", "e52b040770df"), ("D_names", "multimark", "3fed1f1c1e24"),
     }  # fmt: skip
     assert {c[1] for c in p8 if c[0] == 24} == {"B_nonames", "D_nonames"}
-    for m in rp.MS:  # B = m + p come la libreria (ADR-020 §1)
+    for m in rp.MS:  # B = m + p as in the library (ADR-020 §1)
         a = make_adapter(cfg, f"multimark_m{m}")
         assert m + (a.PARITY_BITS or 8) == rp.B_OF[m]
 
 
-# ---------------------------------------------------------------- siti con la libreria
 needs_p8_copy = pytest.mark.skipif(
     not (P8_COPY / "multimark" / "codec.py").is_file(),
     reason="build/patched/multimark_p8 not built (scripts/apply_patches.sh multimark_p8)",
@@ -371,6 +436,11 @@ print(json.dumps(res))
 
 @needs_p8_copy
 def test_layout_counts_with_the_p8_copy(cfg: ExperimentConfig) -> None:
+    """Checks the site counts with the P8 copy, in a separate process.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+    """
     from bench.methods.adapters.multimark_p8 import P8_CONFIGS
 
     natives = {}
@@ -391,19 +461,23 @@ def test_layout_counts_with_the_p8_copy(cfg: ExperimentConfig) -> None:
     for m in (4, 24):
         for fam in ("B", "D"):
             struct, bits, funcs = c[f"m{m}_{fam}_nonames"]
-            assert struct == bits > 0  # senza nomi solo siti strutturali
-            assert len(funcs) == 3  # f, C.g, h (MODULE escluso)
+            assert struct == bits > 0  # without names only structural sites
+            assert len(funcs) == 3  # f, C.g, h (MODULE excluded)
             assert all(s == b for s, b in funcs)
-            assert sum(s for s, _ in funcs) <= struct  # i siti di modulo non sono in funzioni
+            assert sum(s for s, _ in funcs) <= struct  # module sites are not in functions
             n_struct, n_bits, funcs_names = c[f"m{m}_{fam}_names"]
-            assert n_struct == struct  # i siti strutturali non dipendono dai nomi
-            assert n_bits > struct  # i nomi aggiungono posizioni
+            assert n_struct == struct  # structural sites do not depend on names
+            assert n_bits > struct  # names add positions
             assert all(b >= s for s, b in funcs_names)
-        assert c[f"m{m}_B_nonames"] == c["m24_B_nonames"]  # i siti non dipendono da m
+        assert c[f"m{m}_B_nonames"] == c["m24_B_nonames"]  # sites do not depend on m
 
 
-# ---------------------------------------------------------------- percorso completo, store finto
 def _unit(*parts: str) -> float:
+    """Returns a deterministic number in [0, 1] from the parts.
+
+    Args:
+        *parts: Strings hashed together.
+    """
     import hashlib
 
     digest = hashlib.sha256("|".join(parts).encode()).hexdigest()
@@ -411,19 +485,40 @@ def _unit(*parts: str) -> float:
 
 
 class FakeStore:
-    """Store in memoria: tabelle generate in modo deterministico dal percorso (sola lettura)."""
+    """Store in memory: tables generated deterministically from the path (read only).
+
+    Attributes:
+        N_PROBLEMS: Problems per cell.
+        PER: Samples per problem.
+    """
 
     N_PROBLEMS, PER = 4, 2
 
     def exists(self, ref: Any) -> bool:
+        """Returns ``True``: every table exists.
+
+        Args:
+            ref: Location in the store (not used).
+        """
         return True
 
     @staticmethod
     def _level(file: str) -> tuple[str, str]:
+        """Returns level and split from the file name of a table.
+
+        Args:
+            file: File name such as ``L1_python_test.parquet``.
+        """
         level, _lang, split = file.removesuffix(".parquet").split("_")
         return level, split
 
     def _parents(self, model: str, level: str) -> list[tuple[str, str]]:
+        """Returns the baseline samples of a model and level, with their problems.
+
+        Args:
+            model: Model identifier, such as ``qwen``.
+            level: ``L1``, ``L2`` or ``L3``.
+        """
         out = []
         for p in range(self.N_PROBLEMS):
             key = f"classeval/ClassEval_{35 if p == 0 else p}" if level == "L3" else f"ds/{p}"
@@ -431,6 +526,15 @@ class FakeStore:
         return out
 
     def detection(self, method: str, model: str, h: str, subject: str, level: str) -> pd.DataFrame:
+        """Returns a deterministic detection table of a subject.
+
+        Args:
+            method: P8 method or ``multimark``.
+            model: Model identifier, such as ``qwen``.
+            h: ``config_hash`` of the cell.
+            subject: ``positives``, a negative subject or ``attacked/<attack>/<hash>``.
+            level: ``L1``, ``L2`` or ``L3``.
+        """
         m = 24 if method == "multimark" else int(method.rsplit("m", 1)[1])
         rows = []
         for i, (parent, key) in enumerate(self._parents(model, level)):
@@ -456,6 +560,16 @@ class FakeStore:
         return pd.DataFrame(rows)
 
     def read_table(self, ref: Any) -> pd.DataFrame:
+        """Returns the table at the path of the reference, generated from the path.
+
+        The kinds are detection, metrics, execution, marked and attacked.
+
+        Args:
+            ref: Reference whose path chooses the table.
+
+        Raises:
+            AssertionError: The path is of another kind.
+        """
         parts = str(ref.path).split("/")
         kind, file = parts[0], parts[-1]
         level, _split = self._level(file)
@@ -514,16 +628,39 @@ def test_end_to_end_with_a_fake_store(
     cfg: ExperimentConfig, commit: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:  # fmt: skip
+    """Checks the whole report on a fake store: rows, checks, Pass@1 changes, FPR and outputs.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        commit: Fixture that fakes the library commit.
+        tmp_path: Temporary directory of the test.
+        monkeypatch: Pytest fixture used to replace the Pass@1 exclusions.
+        capsys: Pytest fixture that captures stdout and stderr.
+    """
     from bench.pipeline.stages.metrics import MetricsStage
 
     class FakeReport(rp.Report):  # type: ignore[misc, name-defined]
+        """Report with fixed threshold, no freeze check and no ``mcss`` reference."""
         def tau(self, method: str, model: str, h: str) -> float:
+            """Returns the fixed threshold 3.0.
+
+            Args:
+                method: Method of the cell (not used).
+                model: Generator model (not used).
+                h: ``config_hash`` of the cell (not used).
+            """
             return 3.0
 
         def check_frozen(self, cells: Any) -> None:
+            """Accepts every cell.
+
+            Args:
+                cells: Cells of the campaign (not used).
+            """
             return None
 
         def mcss_reference(self) -> pd.DataFrame:
+            """Returns an empty ``mcss`` reference."""
             return pd.DataFrame()
 
     monkeypatch.setattr(
@@ -546,7 +683,7 @@ def test_end_to_end_with_a_fake_store(
     assert set(changes["model"]) == {"deepseek"}
     assert "outside the known cases (ClassEval_35, P7.b): none" in log
     assert "IDENTICAL" in log and "DIFFERENT" not in log
-    assert "all m (4,8,12,16,20)" in log  # motivi uguali per ogni m
-    assert len(fpr) == 2 * 24 * 3  # FPR 1,2% in ogni cella pulita
+    assert "all m (4,8,12,16,20)" in log  # same reasons for every m
+    assert len(fpr) == 2 * 24 * 3  # FPR 1.2% in every clean cell
     assert (tmp_path / "out" / "README.md").is_file()
     assert (tmp_path / "out" / "figures" / "fig_d_embed_status.pdf").is_file()

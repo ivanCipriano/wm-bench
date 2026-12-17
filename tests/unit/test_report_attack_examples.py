@@ -1,6 +1,15 @@
-"""``scripts/report_attack_examples.py`` (P6): scelta degli esempi fissata (terzi per righe, seme),
-filtro APPLIED sulle tre versioni, uscite Markdown e LaTeX mai sovrascritte, su uno store finto
-(tabelle generate dal percorso: nessun artefatto vero)."""
+"""``scripts/report_attack_examples.py`` (P6) on a fake store.
+
+Fixed choice of the examples (length thirds, seed), APPLIED filter on the three versions, Markdown
+and LaTeX outputs never overwritten, on a fake store (tables generated from the path: no real
+artifact).
+
+Attributes:
+    ex: Module ``scripts/report_attack_examples.py``, loaded from its file.
+    MODEL: Generator model of the fake cells.
+    HASHES: ``config_hash`` of every (method, label) of the fake freeze records.
+    PROBLEMS: Problems of the fake samples.
+"""
 
 from __future__ import annotations
 
@@ -24,10 +33,20 @@ PROBLEMS = [f"humaneval/{i}" for i in range(9)]
 
 
 def _code(i: int) -> str:
+    """Returns a program of ``i + 1`` assignments.
+
+    Args:
+        i: Index of the problem, which sets the length.
+    """
     return "".join(f"x{j} = {j}\n" for j in range(i + 1))
 
 
 def _ids(level: str) -> list[str]:
+    """Returns the identifiers of the baseline, marked and attacked samples of a level.
+
+    Args:
+        level: ``L1`` or ``L2``.
+    """
     ids = [f"b|{level}|{p}" for p in PROBLEMS]
     for (method, _), h in HASHES.items():
         ids += [f"{kind}|{method}|{h}|{level}|{p}" for kind in ("w", "a") for p in PROBLEMS]
@@ -35,7 +54,11 @@ def _ids(level: str) -> list[str]:
 
 
 def _fake_table(path: str) -> pd.DataFrame:
-    """Tabelle finte dal percorso dell'artefatto (stesse colonne lette dallo script)."""
+    """Returns a fake table from the path of the artifact (same columns read by the script).
+
+    Args:
+        path: Path of the artifact, relative to the store.
+    """
     parts = path.split("/")
     level = parts[-1].split("_")[0]
     rows: list[dict[str, Any]] = []
@@ -64,6 +87,11 @@ def _fake_table(path: str) -> pd.DataFrame:
 
 
 def _record(method: str) -> FreezeRecord:
+    """Returns the fake freeze record of a method, with its labelled cells.
+
+    Args:
+        method: ``mcss`` or ``multimark``.
+    """
     cells = [FrozenCell(model_id=MODEL, language="python", label=label, config_hash=h)
              for (m, label), h in HASHES.items() if m == method]  # fmt: skip
     return FreezeRecord(
@@ -73,17 +101,19 @@ def _record(method: str) -> FreezeRecord:
 
 
 def test_choose_is_fixed_by_length_thirds_and_seed() -> None:
+    """Checks that the choice of examples depends only on length thirds, label and seed."""
     lengths = {(MODEL, f"p{i}", 0): i for i in range(9)}
     picked = ex.choose(lengths, "T1.1", 3)
     assert [s for s, _ in picked] == ["corto", "medio", "lungo"]
     assert [lengths[k] < 3 for _, k in picked] == [True, False, False]
     assert 3 <= lengths[picked[1][1]] < 6 and lengths[picked[2][1]] >= 6
-    assert picked == ex.choose(dict(reversed(list(lengths.items()))), "T1.1", 3)  # ordine
+    assert picked == ex.choose(dict(reversed(list(lengths.items()))), "T1.1", 3)  # order
     assert [s for s, _ in ex.choose(lengths, "mark L2", 2)] == ["corto", "lungo"]
     assert ex.choose({}, "x", 3) == [] and len(ex.choose({(MODEL, "p", 0): 1}, "x", 3)) == 1
 
 
 def test_tex_escape_and_listing_guard() -> None:
+    """Checks the LaTeX escaping and the refusal of code that closes the listing."""
     assert ex.tex_escape("a_b & 50% #1") == r"a\_b \& 50\% \#1"
     assert "\\end{lstlisting}" in ex.listing("x = 1\n", "Python", "t")
     with pytest.raises(ValueError):
@@ -91,6 +121,12 @@ def test_tex_escape_and_listing_guard() -> None:
 
 
 def test_report_end_to_end_on_a_fake_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Checks the whole report on a fake store: titles, filters, LaTeX files, no overwrite.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+        monkeypatch: Pytest fixture used to replace freeze, reader, configuration and ``sys.argv``.
+    """
     monkeypatch.setattr(ex, "load_freeze", lambda store, method, key_id="k1": _record(method))
     monkeypatch.setattr(ex.Reader, "table", lambda self, ref: _fake_table(str(ref.path)))
     monkeypatch.setattr(ex.Reader, "threshold", lambda self, m, model, h, key_id="k1": 1.5)
@@ -106,7 +142,7 @@ def test_report_end_to_end_on_a_fake_store(tmp_path: Path, monkeypatch: pytest.M
     assert sum(t.startswith("### L2 ") for t in titles) == 2
     for label, *_ in ex.ATTACKS:
         assert sum(t.startswith(f"### {label} ") for t in titles) == 3, label
-    assert "humaneval/0 " not in text.split("## Attacchi")[1]  # mcss UNCHANGED: escluso
+    assert "humaneval/0 " not in text.split("## Attacchi")[1]  # mcss UNCHANGED: excluded
     assert "2.000 (rilevato)" in text and "1.000 (non rilevato)" in text
     assert "0.500 (non rilevato)" in text and "PASSED 3/3" in text
     assert "punteggio dopo (k2)" in text and "Parametri del punto: `{'k': 2}`" in text
@@ -115,4 +151,4 @@ def test_report_end_to_end_on_a_fake_store(tmp_path: Path, monkeypatch: pytest.M
     sample = (tex / "attack_T1-4-natural-r-1-0_corto.tex").read_text(encoding="utf-8")
     assert sample.count("\\begin{lstlisting}") == 9 and "\\begin{tabular}" in sample
     before = text
-    assert ex.main() == 1 and md.read_text(encoding="utf-8") == before  # mai sovrascritto
+    assert ex.main() == 1 and md.read_text(encoding="utf-8") == before  # never overwritten

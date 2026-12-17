@@ -1,6 +1,15 @@
-"""``scripts/report_p4.py`` e ``scripts/check_embed_identity.py`` (giro P4 su dev): identità
-dell'inserimento, ablazioni affiancate a B, T2.5 per punto e per metodo, lettura a 8 e 16 bit
-dalla curva in K, impercettibilità letta dalle celle con lo stesso inserimento; misure finte."""
+"""``scripts/report_p4.py`` and ``scripts/check_embed_identity.py`` (P4 round on dev).
+
+Identity of the embedding, ablations next to B, T2.5 per point and per method, reading at 8 and 16
+bits from the curve in K, imperceptibility read from the cells with the same embedding; fake
+measures.
+
+Attributes:
+    script: Module ``scripts/report_p4.py``, loaded from its file.
+    cei: Module ``scripts/check_embed_identity.py``, loaded from its file.
+    Config: Configuration class of ``report_p4``.
+    COND: Conditions of the fake report: no attack, T1.4, T1.6 and T2.5.
+"""
 
 from __future__ import annotations
 
@@ -20,16 +29,22 @@ cei = _load("check_embed_identity")
 Config = script.Config
 
 
-# ---------------------------------------------------------------------- identità
 def _marked(codes: dict[str, str], status: str = "OK") -> pd.DataFrame:
+    """Returns a marked table with these codes, all with the same status.
+
+    Args:
+        codes: Code of every sample, by parent.
+        status: Embedding status of every sample.
+    """
     return pd.DataFrame({"parent_id": list(codes), "code": list(codes.values()),
                          "embed_status": [status] * len(codes),
                          "expected_message": ["0" * 24] * len(codes)})  # fmt: skip
 
 
 def test_compare_identical_and_different() -> None:
+    """Checks the comparison of two marked tables: identical, different code, missing, status."""
     a = _marked({"p1": "x = 1\n", "p2": "y = 2\n"})
-    same = cei.compare(a, a.iloc[::-1].reset_index(drop=True))  # ordine diverso: si appaia
+    same = cei.compare(a, a.iloc[::-1].reset_index(drop=True))  # different order: paired
     assert same["identical"] and same["sha_new"] == same["sha_old"] and same["common"] == 2
     diff = cei.compare(a, _marked({"p1": "x = 1\n", "p2": "y = 3\n"}))
     assert not diff["identical"] and diff["same_code"] == 1 and diff["first_diff"] == "p2"
@@ -40,6 +55,7 @@ def test_compare_identical_and_different() -> None:
 
 
 def test_identity_run_with_store() -> None:
+    """Checks the identity check on a fake store, a missing cell and a malformed pair."""
     from bench.pipeline.stages.watermark import watermarked_ref
 
     pair = cei.Pair.parse("multimark:e52b040770df:a8a296957377:B")
@@ -58,13 +74,18 @@ def test_identity_run_with_store() -> None:
 
 
 def test_identity_main(tmp_path: Path) -> None:
+    """Checks that the identity check refuses an existing report.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     existing = tmp_path / "log.txt"
     existing.write_text("x", encoding="utf-8")
     assert cei.main(["--pair", "mcss:a:b", "--report", str(existing)]) == 1
 
 
-# ---------------------------------------------------------------------- misure per cella
 def test_attack_detail_stats() -> None:
+    """Checks the statistics of the attack details, also on an empty table."""
     t = pd.DataFrame({"attack_status": ["APPLIED", "APPLIED", "TOOL_ERROR"],
                       "attack_detail": [json.dumps({"added_loc": 4}), json.dumps({"added_loc": 8}),
                                         json.dumps({"error": "x"})]})  # fmt: skip
@@ -75,8 +96,9 @@ def test_attack_detail_stats() -> None:
 
 
 def test_bits_stats_are_points_of_the_curve() -> None:
+    """Checks that the 8- and 16-bit readings are points of the curve in K."""
     cap = script.rad._capacity()
-    # p = 1e-6: rilevato fino a K = 2^8 e 2^16 (p·K ≈ 0,066 > 0,01 per 2^16), non a 2^24
+    # p = 1e-6: detected up to K = 2^8 and 2^16 (p·K ≈ 0.066 > 0.01 for 2^16), not at 2^24
     t = pd.DataFrame({"score": [6.0, 6.0, 1.0, None], "status": ["OK"] * 3 + ["FAILED"],
                       "embed_status": ["OK"] * 4, "n_sites": [40, 40, 10, 0]})  # fmt: skip
     stats = script.bits_stats(t, cap, cap.SITE_BANDS)
@@ -90,12 +112,17 @@ def test_bits_stats_are_points_of_the_curve() -> None:
     assert [b for b, _ in script.BITS_K] == [24, 8, 16, 24]
 
 
-# ---------------------------------------------------------------------- sezioni
 COND = ["no attack", "T1.4 ratio=1.0 name_kind=natural", "T1.6 caps=convert",
         "T2.5 n=2 position=around"]  # fmt: skip
 
 
 def _p4(items: list[Any], tpr: dict[str, dict[str, float]]) -> Any:
+    """Returns a P4 report built without reading the store, with these points and TPRs.
+
+    Args:
+        items: Fake data of every configuration.
+        tpr: Calibrated TPR of every label, by condition.
+    """
     rep = object.__new__(script.P4)
     rep.configs = [d.config for d in items]
     rep.data = {d.config.name: d for d in items}
@@ -112,10 +139,27 @@ def _p4(items: list[Any], tpr: dict[str, dict[str, float]]) -> Any:
                                    for c in CELLS}}  # fmt: skip
 
     class _R3:
+        """Round 3 report reduced to its conditions.
+
+        Attributes:
+            conditions: Conditions of round 3.
+        """
         conditions = COND[:2]
 
     class _Point:
+        """Extra attack point with label and attack.
+
+        Attributes:
+            label: Condition text, such as ``T1.6 caps=convert``.
+            attack_id: Identifier such as ``T2.5``.
+        """
         def __init__(self, label: str, attack_id: str) -> None:
+            """Keeps label and attack.
+
+            Args:
+                label: Condition text, such as ``T1.6 caps=convert``.
+                attack_id: Identifier such as ``T2.5``.
+            """
             self.label, self.attack_id = label, attack_id
 
     rep.r3 = _R3()
@@ -124,6 +168,7 @@ def _p4(items: list[Any], tpr: dict[str, dict[str, float]]) -> Any:
 
 
 def test_ablation_section_next_to_b() -> None:
+    """Checks the ablation section next to B: differences, logreg AUROC and no ablations."""
     items = [_data("B", "multimark", 0.34, 0.70), _data("B_V0", "multimark", 0.30, 0.62),
              _data("B_mask_off", "multimark", 0.35, 0.71)]  # fmt: skip
     tpr = {"B": dict(zip(COND, (0.9, 0.5, 0.6, 0.7), strict=True)),
@@ -143,18 +188,25 @@ def test_ablation_section_next_to_b() -> None:
 
 
 def test_t25_section_per_point_and_method() -> None:
+    """Checks the T2.5 section: ``mcss`` first, differences and added lines on average."""
     items = [_data("mcss", "mcss", 0.9, 0.9), _data("B", "multimark", 0.34, 0.70)]
     tpr = {"mcss": dict(zip(COND, (0.95, 0.1, 0.2, 0.9), strict=True)),
            "B": dict(zip(COND, (0.9, 0.5, 0.6, 0.7), strict=True))}  # fmt: skip
     rep = _p4(items, tpr)
     lines = rep.t25_section([items[1].config, items[0].config])
     rows = [ln for ln in lines if "mean of the cells" in ln]
-    assert rows[0].split()[0] == "mcss" and rows[1].split()[0] == "multimark"  # mcss prima
+    assert rows[0].split()[0] == "mcss" and rows[1].split()[0] == "multimark"  # mcss first
     assert "0.900" in rows[0] and "-0.050" in rows[0] and "-0.200" in rows[1]
-    assert any("12.000" in ln for ln in lines)  # righe aggiunte in media
+    assert any("12.000" in ln for ln in lines)  # lines added on average
 
 
 def test_borrowed_and_main_checks(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Checks the borrowed imperceptibility lines and the refusals of ``main``.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+        capsys: Pytest fixture that captures stdout and stderr.
+    """
     rep = object.__new__(script.P4)
     rep.same = {"B e52b040770df": "r4_B a8a296957377"}
     assert "identity verified" in rep.borrowed_lines(True)[0]
@@ -174,6 +226,7 @@ def test_borrowed_and_main_checks(tmp_path: Path, capsys: pytest.CaptureFixture[
 
 
 def test_resolve_labels_default_t25() -> None:
+    """Checks that T2.5 covers ``mcss``, B and ablations by default, and the ``--same`` pairs."""
     args = script.parse_args(["--config", "mcss:aaaaaaaaaaaa:mcss_new_3c47a1f", "--config",
                               "multimark:bbbbbbbbbbbb:multimark", "--config",
                               "multimark:cccccccccccc:B", "--config", "mcss:dddddddddddd:mcss",
@@ -186,8 +239,11 @@ def test_resolve_labels_default_t25() -> None:
 
 
 def test_one_bit_ablations_also_next_to_the_base() -> None:
-    """V0 e V1 girano a 1 bit per nome: oltre che a B si affiancano alla base multimark (V2, 1 bit
-    per nome), con le differenze dalla base."""
+    """Checks that V0 and V1 are also placed next to the base ``multimark``.
+
+    V0 and V1 run at 1 bit per name: besides B they are placed next to the base ``multimark`` (V2, 1
+    bit per name), with the differences from the base.
+    """
     items = [_data("multimark", "multimark", 0.40, 0.66), _data("B", "multimark", 0.34, 0.70),
              _data("B_V0", "multimark", 0.30, 0.62), _data("B_V1", "multimark", 0.20, 0.80),
              _data("B_mask_off", "multimark", 0.35, 0.71)]  # fmt: skip

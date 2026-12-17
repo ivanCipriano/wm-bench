@@ -1,5 +1,11 @@
-"""``scripts/report_attacks_dev.py``: ordine dei punti (17 scelti, poi gli altri) e misure per
-fascia di siti (soglia calibrata, soglia teorica, ``bit_accuracy``, attribuzione sbagliata)."""
+"""``scripts/report_attacks_dev.py``: order of the points and measures by band of sites.
+
+The order is the 17 chosen points, then the others; the measures are calibrated threshold,
+theoretical threshold, ``bit_accuracy`` and wrong attribution.
+
+Attributes:
+    script: Module ``scripts/report_attacks_dev.py``, loaded from its file.
+"""
 
 from __future__ import annotations
 
@@ -16,6 +22,7 @@ script = _load("report_attacks_dev")
 
 
 def test_points_chosen_first_then_the_rest_of_the_full_grids() -> None:
+    """Checks that the 17 chosen points come first, then the 6 others of the full grids."""
     points = script.attack_points("python")
     assert len(points) == 23
     chosen = [p for p in points if p.chosen is not None]
@@ -32,14 +39,26 @@ def test_points_chosen_first_then_the_rest_of_the_full_grids() -> None:
 
 
 class FakeAdapter:
+    """Fake adapter with one secondary score read from ``extra``.
+
+    Attributes:
+        secondary_scores: Secondary scores of the method.
+    """
     secondary_scores: ClassVar[dict[str, str]] = {"nreg16": "x"}
 
     @staticmethod
     def secondary_score(name: str, extra: dict[str, Any]) -> float | None:
+        """Returns ``score_<name>`` from ``extra``, or ``None``.
+
+        Args:
+            name: Name of the secondary score.
+            extra: Additional data of the detection.
+        """
         return extra.get(f"score_{name}")
 
 
 def test_band_stats_by_sites() -> None:
+    """Checks TPR, bit accuracy and wrong attribution by band of sites."""
     rows = [  # (n_sites, score, status, bits, best, expected)
         (10, 3.0, "OK", 24, "a", "a"),
         (10, 1.5, "OK", 12, "b", "a"),
@@ -64,15 +83,20 @@ def test_band_stats_by_sites() -> None:
     assert stats["all"]["tpr_2"] == pytest.approx(2 / 5)
     assert stats["8-12"]["tpr_2"] == pytest.approx(1 / 2)
     assert stats["8-12"]["bit_acc"] == pytest.approx((1 + 0.5) / 2)
-    assert stats["8-12"]["wa_nreg16"] == pytest.approx(1 / 2)  # "b" invece di "a"
-    assert stats["32-55"]["bit_acc"] == pytest.approx(1 / 2)  # FAILED = 0 bit
+    assert stats["8-12"]["wa_nreg16"] == pytest.approx(1 / 2)  # "b" instead of "a"
+    assert stats["32-55"]["bit_acc"] == pytest.approx(1 / 2)  # FAILED = 0 bits
     assert stats["32-55"]["wa_nreg16"] == 0.0
     assert stats["n_sites=0/none"]["n"] == 1
-    assert math.isnan(stats["n_sites=0/none"]["wa_nreg16"])  # nessun rilevato con best
+    assert math.isnan(stats["n_sites=0/none"]["wa_nreg16"])  # no detected sample with best
     assert stats["1-7"]["n"] == 0
 
 
 def test_config_parse_and_refusals(tmp_path: Any) -> None:
+    """Checks the parsing of ``--config`` and the refusal of an existing report and of test.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     c = script.Config.parse("multimark:59a04735824c:base")
     assert (c.method, c.config_hash, c.label, c.name) == (
         "multimark",
