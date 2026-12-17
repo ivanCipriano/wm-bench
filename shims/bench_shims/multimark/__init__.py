@@ -1,1 +1,5 @@
-"""Shim di ``multimark`` (PIPELINE_metodo.md di multimark, P2): vedi ``shim_base.PosthocShim``."""
+"""Shim of ``multimark``; the common class is ``shim_base.PosthocShim``.
+
+``multimark`` follows phase P2 of ``PIPELINE_metodo.md``, the specification of the MultiMark library
+(``third_party/multimark``).
+"""

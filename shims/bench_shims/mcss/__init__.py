@@ -1,2 +1,5 @@
-"""Shim di ``mcss`` (PIPELINE_metodo.md di multimark, P2, §4): la classe comune è
-``bench_shims.multimark.shim_base.PosthocShim``."""
+"""Shim of ``mcss``; the common class is ``bench_shims.multimark.shim_base.PosthocShim``.
+
+``mcss`` follows phase P2 and §4 of ``PIPELINE_metodo.md``, the specification of the MultiMark
+library (``third_party/multimark``).
+"""

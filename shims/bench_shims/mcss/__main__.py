@@ -1,5 +1,7 @@
-"""Punto d'ingresso dello shim di ``mcss`` (``python -m bench_shims.mcss``). Compatibile con
-Python 3.9."""
+"""Entry point of the shim of ``mcss`` (``python -m bench_shims.mcss``).
+
+Compatible with Python 3.9.
+"""
 
 from __future__ import annotations
 
@@ -8,8 +10,15 @@ from bench_shims.multimark.shim_base import PosthocShim
 
 
 class McssShim(PosthocShim):
-    """Reimplementazione di MCSS (profilo mcss negli iperparametri dell'adapter, §3.11, §4).
-    ``method = "mcss"``: esche ``mcss-registry`` e ``native_decision`` di §4.2 punto 5."""
+    """Reimplementation of MCSS with the multimark library.
+
+    The mcss profile is in the hyperparameters of the adapter (§3.11 and §4 of
+    ``PIPELINE_metodo.md``, the specification of the MultiMark library). ``method = "mcss"`` gives
+    the decoys ``mcss-registry`` and the ``native_decision`` of point 5 of §4.2.
+
+    Attributes:
+        method: Name of the method, used for the profile and the decoy label.
+    """
 
     method = "mcss"
 
