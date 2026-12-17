@@ -1,24 +1,27 @@
-"""T3.1 ri-marcatura con una chiave diversa (SPEC §12; ADR-014 §3; decisioni dell'utente del 27
-ottobre 2026).
+"""T3.1 re-marking with a different key (SPEC §12; ADR-014 §3; user decisions of 27 October 2026).
 
-Il codice finale deriva da quello marcato con k1 (interpretazione dello SPEC, ADR-014 §3.1):
+The final code derives from the code marked with k1 (interpretation of the SPEC, ADR-014 §3.1):
 
-- **metodi in generazione** (``PromptEmbedder``): il generatore dello stesso metodo, con la
-  configurazione congelata e la chiave ``key_id`` (k2), riscrive il campione marcato con i testi
-  approvati di T2.2(a) (``system.txt`` e ``conservative.txt``, SHA-256 fra i parametri). Decoding
-  di generazione del metodo e del livello (la fase attack lo passa in :class:`MethodSetup`), un
-  campione per campione marcato, seme dall'RNG del campione (SPEC §18); il messaggio atteso
-  (MCGMark) è quello del campione marcato. Codice estratto con la regola D4;
-- **metodi post-hoc** (``CodeEmbedder``, ACW): il metodo riapplicato con k2 al codice marcato;
-  per mcss e multimark (P6) anche ``PARTIAL`` è un inserimento riuscito e ``FAILED`` con
-  ``no_sites`` è ``UNCHANGED`` (``_post_hoc_multibit``).
+- **generation-time methods** (``PromptEmbedder``): the generator of the same method, with the
+  frozen configuration and the key ``key_id`` (k2), rewrites the marked sample with the approved
+  texts of T2.2(a) (``system.txt`` and ``conservative.txt``, their sha256 among the parameters).
+  Generation decoding of the method and of the level (the stage ``attack`` passes it in
+  :class:`MethodSetup`), one sample per marked sample, seed from the RNG of the sample (SPEC
+  §18); the expected message (MCGMark) is the one of the marked sample. Code extracted with rule
+  D4;
+- **post-hoc methods** (``CodeEmbedder``, ACW): the method applied again with k2 to the marked
+  code; for mcss and multimark (P6) ``PARTIAL`` is also a successful embedding and ``FAILED``
+  with ``no_sites`` is ``UNCHANGED`` (``_post_hoc_multibit``).
 
-**Stati:** ``APPLIED`` se il codice cambia; ``UNCHANGED`` se resta uguale (ACW: nessuna regola di
-k2 lo modifica); ``TOOL_ERROR`` con il codice marcato se generazione o estrazione falliscono (I1,
-I5); ``NOT_APPLICABLE`` per i linguaggi che il metodo non supporta. Il dettaglio registra lo stato
-d'inserimento del worker (``embed_status``), le misure d'inserimento e, per ACW, le regole di k2
-(``rules``) e quelle che hanno modificato il campione (``applicable_rules``), per la
-sovrapposizione con il sottoinsieme di k1.
+**Statuses:** ``APPLIED`` if the code changes; ``UNCHANGED`` if it stays the same (ACW: no rule
+of k2 changes it); ``TOOL_ERROR`` with the marked code if generation or extraction fail (I1,
+I5); ``NOT_APPLICABLE`` for the languages that the method does not support. The detail records
+the embedding status of the worker (``embed_status``), the embedding measures and, for ACW, the
+rules of k2 (``rules``) and those that changed the sample (``applicable_rules``), for the
+overlap with the subset of k1.
+
+Attributes:
+    SEED_MODULUS: Upper bound (excluded) of the seeds drawn for the worker.
 """
 
 from __future__ import annotations
@@ -47,7 +50,15 @@ SEED_MODULUS = 2**31
 
 @ATTACKS.register("T3.1")
 class RemarkAttack(Attack):
-    """T3.1: parametri in ``configs/attack/t3_1_remark.yaml``."""
+    """T3.1: parameters in ``configs/attack/t3_1_remark.yaml``.
+
+    Attributes:
+        attack_id: ID of the attack.
+        group: Group of the attack.
+        requires_gpu: The attack needs a GPU.
+        needs_method: The attack uses the generator of the method.
+        extractor: Extractor of the code from the raw output (rule D4).
+    """
 
     attack_id: ClassVar[str] = "T3.1"
     group: ClassVar[str] = "T3"
@@ -55,6 +66,14 @@ class RemarkAttack(Attack):
     needs_method: ClassVar[bool] = True
 
     def __init__(self, params: dict[str, Any]) -> None:
+        """Initializes the attack and checks the parameters.
+
+        Args:
+            params: ``key_id``, ``system_sha256`` and ``prompt_sha256``.
+
+        Raises:
+            ConfigError: If a parameter is missing or ``key_id`` is ``k1``.
+        """
         super().__init__(params)
         missing = [k for k in ("key_id", "system_sha256", "prompt_sha256") if k not in self.params]
         if missing:
@@ -65,15 +84,21 @@ class RemarkAttack(Attack):
 
     @property
     def key_id(self) -> str:
+        """Key of the re-marking (k2)."""
         return str(self.params["key_id"])
 
     def prompts(self) -> tuple[str, str]:
-        """System prompt e template di T2.2(a) (con il controllo dello SHA-256)."""
+        """Loads the system prompt and the template of T2.2(a), checking their sha256.
+
+        Returns:
+            The system prompt and the template.
+        """
         system = load_prompt("system", str(self.params["system_sha256"]))
         template = load_prompt("conservative", str(self.params["prompt_sha256"]))
         return system, template
 
     def manifest_extra(self) -> dict[str, Any]:
+        """Returns the key and the sha256 of the prompts, for the manifest of the cell."""
         return {
             "key_id": self.key_id,
             "prompts_sha256": {
@@ -83,6 +108,11 @@ class RemarkAttack(Attack):
         }
 
     def apply(self, code: str, language: Language, ctx: AttackContext) -> AttackOutcome:
+        """Not available: T3.1 needs the generator of the method.
+
+        Raises:
+            ConfigError: Always; the stage must call :meth:`apply_with_method`.
+        """
         raise ConfigError("T3.1 needs the method generator (apply_with_method)")
 
     def apply_with_method(
@@ -92,6 +122,18 @@ class RemarkAttack(Attack):
         ctxs: Sequence[AttackContext],
         setup: MethodSetup,
     ) -> list[AttackOutcome]:
+        """Re-marks the marked samples with k2.
+
+        Args:
+            parents: Marked samples.
+            language: Language of the samples.
+            ctxs: Contexts of the samples, in the same order.
+            setup: Generator of the method.
+
+        Returns:
+            The outcomes, in the same order; ``NOT_APPLICABLE`` for every sample if the method
+            does not support the language.
+        """
         adapter = setup.adapter
         if not adapter.supports(language):
             return [AttackOutcome(p.code, AttackStatus.NOT_APPLICABLE, {}) for p in parents]
@@ -102,8 +144,17 @@ class RemarkAttack(Attack):
         return self._regenerate(parents, language, ctxs, setup)
 
     def _post_hoc(self, parents: Sequence[Any], setup: MethodSetup) -> list[AttackOutcome]:
-        """ACW: riapplicazione con k2 al codice marcato con k1 (mcss e multimark:
-        :meth:`_post_hoc_multibit`)."""
+        """Applies a post-hoc method again with k2 to the code marked with k1.
+
+        ACW is handled here; mcss and multimark go to :meth:`_post_hoc_multibit`.
+
+        Args:
+            parents: Marked samples.
+            setup: Generator of the method.
+
+        Returns:
+            The outcomes, in the order of ``parents``.
+        """
         todo = [p for p in parents if p.code.strip()]
         run = setup.adapter.embed_from_code(
             todo, setup.hp, setup.model, self.key_id, setup.run_dir, setup.device
@@ -139,14 +190,21 @@ class RemarkAttack(Attack):
 
     @staticmethod
     def _post_hoc_multibit(parent: Any, res: WorkerResult | None) -> AttackOutcome:
-        """mcss e multimark (P6): riapplicazione con k2, con gli stati della libreria (§3.9).
+        """Builds the outcome of mcss and multimark (P6) re-marked with k2 (library statuses §3.9).
 
-        ``PARTIAL`` (meno siti dei 24 bit) è un inserimento riuscito, come nella fase watermark
-        (``PosthocMultibitAdapter.embed_from_code``): ``APPLIED`` se il codice cambia. ``FAILED``
-        con motivo ``no_sites`` non ha niente da rimarcare: ``UNCHANGED`` (come ACW senza regole).
-        Gli altri ``FAILED`` (``syntax_error``, ``rewrite_mismatch``, eccezioni) sono
-        ``TOOL_ERROR``. Correzione del 26 novembre 2026 (docs/deviations.md, P6): prima solo
-        ``OK`` contava come riuscito e quasi tutti i campioni finivano in ``TOOL_ERROR``.
+        ``PARTIAL`` (fewer sites than the 24 bits) is a successful embedding, as in the stage
+        watermark (``PosthocMultibitAdapter.embed_from_code``): ``APPLIED`` if the code changes.
+        ``FAILED`` with reason ``no_sites`` has nothing to re-mark: ``UNCHANGED`` (as ACW without
+        rules). The other ``FAILED`` (``syntax_error``, ``rewrite_mismatch``, exceptions) are
+        ``TOOL_ERROR``. Fix of 26 November 2026 (docs/deviations.md, P6): before, only ``OK``
+        counted as successful and almost all the samples ended in ``TOOL_ERROR``.
+
+        Args:
+            parent: Marked sample.
+            res: Result of the worker for the sample, or ``None``.
+
+        Returns:
+            The outcome.
         """
         if not parent.code.strip():
             return AttackOutcome(parent.code, AttackStatus.UNCHANGED, {"empty": True})
@@ -172,7 +230,17 @@ class RemarkAttack(Attack):
         ctxs: Sequence[AttackContext],
         setup: MethodSetup,
     ) -> list[AttackOutcome]:
-        """Metodi in generazione: riscrittura del campione marcato con il generatore e k2."""
+        """Rewrites the marked samples with the generator of the method and k2.
+
+        Args:
+            parents: Marked samples.
+            language: Language of the samples.
+            ctxs: Contexts of the samples, in the same order.
+            setup: Generator of the method.
+
+        Returns:
+            The outcomes, in the order of ``parents``.
+        """
         system, template = self.prompts()
         items: list[WorkerItem] = []
         for parent, ctx in zip(parents, ctxs, strict=True):
@@ -204,6 +272,16 @@ class RemarkAttack(Attack):
         return [self._finish(parent, found.get(parent.sample_id), setup) for parent in parents]
 
     def _finish(self, parent: Any, res: WorkerResult | None, setup: MethodSetup) -> AttackOutcome:
+        """Builds the outcome of a rewritten sample, extracting its code.
+
+        Args:
+            parent: Marked sample.
+            res: Result of the worker for the sample, or ``None``.
+            setup: Generator of the method.
+
+        Returns:
+            The outcome; ``TOOL_ERROR`` if the embedding failed or the extraction failed.
+        """
         if not parent.code.strip():
             return AttackOutcome(parent.code, AttackStatus.UNCHANGED, {"empty": True})
         if res is None:

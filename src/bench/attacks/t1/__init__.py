@@ -1,5 +1,7 @@
-"""Attacchi T1 (trasformazioni che preservano la semantica); l'import popola
-``bench.registry.ATTACKS`` (import espliciti, SPEC §7.1)."""
+"""T1 attacks: semantics-preserving transformations.
+
+Importing this package fills ``bench.registry.ATTACKS`` (explicit imports, SPEC §7.1).
+"""
 
 from bench.attacks.t1 import comments, local_edits, rename, snake_case, tooling
 

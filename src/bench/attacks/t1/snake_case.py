@@ -1,47 +1,57 @@
-"""T1.6 nomi uniformati in ``snake_case`` (PEP 8; ADR-018, PIPELINE di multimark §5.5).
+"""T1.6 names made uniform in ``snake_case`` (PEP 8; ADR-018, multimark PIPELINE §5.5).
 
-Solo Python (``NOT_APPLICABLE`` sugli altri linguaggi); deterministico (non usa l'RNG). Griglia
-``caps ∈ {convert, keep}`` (decisione dell'utente del 19 novembre 2026):
+Python only (``NOT_APPLICABLE`` on the other languages); deterministic (it does not use the
+RNG). Grid ``caps ∈ {convert, keep}`` (decision of the user of 19 November 2026):
 
-- ``convert``: tutto in ``snake_case``, costanti di modulo comprese (§5.5);
-- ``keep``: i nomi **di modulo** in ``ALL_CAPS`` (nucleo senza minuscole e con almeno una
-  lettera: ``MOD``, ``N``, ``MAX_N``) restano invariati, come chiede PEP 8 per le costanti; i nomi
-  in ``ALL_CAPS`` dentro le funzioni si convertono comunque.
+- ``convert``: everything in ``snake_case``, module constants included (§5.5);
+- ``keep``: the **module** names in ``ALL_CAPS`` (a core with no lower-case letter and at least
+  one letter: ``MOD``, ``N``, ``MAX_N``) stay unchanged, as PEP 8 asks for constants; the names
+  in ``ALL_CAPS`` inside the functions are converted anyway.
 
-**Candidati.**
+**Candidates.**
 
-- Scope di funzione (lambda comprese): gli stessi di T1.4 (``rename.python_candidates``: variabili
-  locali e parametri, con le stesse esclusioni: ``self``, ``cls``, dunder, ``entry_point``, nomi
-  in ``global``/``nonlocal``, nomi usati come argomento con nome, funzioni con ``locals``,
-  ``vars``, ``eval``, ``exec``).
-- Nomi di modulo (scostamento da §5.5, che riprende i candidati di T1.4; ADR-018): i nomi legati
-  a livello di modulo solo da nomi (niente ``def``, ``class``, ``import``), con le esclusioni (h)
-  e (i) di §3.6.1: nessun nome che compare in un'istruzione ``global`` o ``nonlocal``, in
-  ``__all__``, usato come argomento con nome, ``self``, ``cls``, dunder o ``entry_point``; nessun
-  nome di modulo se il file usa ``globals``, ``locals``, ``vars``, ``eval`` o ``exec`` (in
-  qualunque punto: regola prudente). La rinomina copre tutte le occorrenze, comprese le letture
-  dentro funzioni e classi (``ScopeProvider``).
-- Variabili delle comprehension e attributi di classe: mai (come T1.4 e §3.6.1).
+- Function scopes (lambdas included): the same as T1.4 (``rename.python_candidates``: local
+  variables and parameters, with the same exclusions: ``self``, ``cls``, dunders,
+  ``entry_point``, names in ``global``/``nonlocal``, names used as keyword arguments, functions
+  with ``locals``, ``vars``, ``eval``, ``exec``).
+- Module names (a departure from §5.5, which takes the candidates of T1.4; ADR-018): the names
+  bound at module level only by names (no ``def``, ``class``, ``import``), with the exclusions
+  (h) and (i) of §3.6.1: no name that appears in a ``global`` or ``nonlocal`` statement or in
+  ``__all__``, is used as a keyword argument, or is ``self``, ``cls``, a dunder or the
+  ``entry_point``; no module name at all if the file uses ``globals``, ``locals``, ``vars``,
+  ``eval`` or ``exec`` (anywhere: a prudent rule). The rename covers all the occurrences,
+  including the reads inside functions and classes (``ScopeProvider``).
+- Comprehension variables and class attributes: never (as in T1.4 and §3.6.1).
 
-**Conversione.** ``norm(n)`` di §3.6.2, identica a ``multimark.names.normalize_name``: segmenti
-(su ``_``, sui cambi minuscolo→maiuscolo e sulle sequenze di maiuscole seguite da minuscola) in
-minuscolo uniti da ``_``. Gli ``_`` iniziali e finali si conservano e si converte solo il nucleo
-(``_tmpVal`` → ``_tmp_val``, ``list_`` resta ``list_``). Nomi già in ``snake_case``
-(``norm(n) == n``), nuclei vuoti e nuclei con caratteri fuori da ``[A-Za-z0-9_]``: invariati.
+**Conversion.** ``norm(n)`` of §3.6.2, identical to ``multimark.names.normalize_name``: the
+segments (split on ``_``, on lower→upper case changes and on runs of capitals followed by a
+lower-case letter), in lower case, joined by ``_``. Leading and trailing ``_`` are kept and only
+the core is converted (``_tmpVal`` → ``_tmp_val``, ``list_`` stays ``list_``). Names already in
+``snake_case`` (``norm(n) == n``), empty cores and cores with characters outside
+``[A-Za-z0-9_]``: unchanged.
 
-**Collisioni.** Un nome originale ha un solo nome nuovo in tutto il file (stessa rinomina in ogni
-scope: una rinomina coerente non cambia le relazioni fra i nomi). Se ``norm(n)`` è già una parola
-del file (anche in stringhe e commenti, come T1.4), una parola riservata, un builtin o il nome
-nuovo di un altro nome, si prova ``norm(n) + "_1"``, poi ``"_2"`` e così via (``n_collisions``).
-I nomi si assegnano nell'ordine della prima occorrenza: con ``maxVal`` e ``MaxVal`` il primo
-diventa ``max_val``, il secondo ``max_val_1``; con ``N`` e ``n`` (``n`` resta) ``N`` diventa
-``n_1``.
+**Collisions.** An original name has a single new name in the whole file (the same rename in
+every scope: a consistent rename does not change the relations between names). If ``norm(n)``
+is already a word of the file (also in strings and comments, as in T1.4), a reserved word, a
+builtin or the new name of another name, ``norm(n) + "_1"`` is tried, then ``"_2"`` and so on
+(``n_collisions``). Names are assigned in the order of their first occurrence: with ``maxVal``
+and ``MaxVal`` the first becomes ``max_val``, the second ``max_val_1``; with ``N`` and ``n``
+(``n`` stays) ``N`` becomes ``n_1``.
 
-**Esiti.** ``APPLIED`` con almeno una rinomina, altrimenti ``UNCHANGED``; ``TOOL_ERROR`` con il
-codice originale se l'ingresso o l'uscita non passano ``ast.parse``. ``attack_detail``:
-``n_candidates`` (funzione + modulo), ``n_module`` (candidati di modulo), ``n_renamed``,
-``n_module_renamed``, ``n_collisions``, ``n_caps_kept`` (nomi di modulo in ``ALL_CAPS`` lasciati
-con ``caps=keep`` che sarebbero cambiati), ``n_occurrences``.
+**Outcomes.** ``APPLIED`` with at least one rename, otherwise ``UNCHANGED``; ``TOOL_ERROR`` with
+the original code if the input or the output do not pass ``ast.parse``. ``attack_detail``:
+``n_candidates`` (function + module), ``n_module`` (module candidates), ``n_renamed``,
+``n_module_renamed``, ``n_collisions``, ``n_caps_kept`` (module names in ``ALL_CAPS`` left with
+``caps=keep`` that would have changed), ``n_occurrences``.
+
+Attributes:
+    _SEGMENT: Pattern of the segments of §3.6.2, the same expression as
+        ``multimark.names._SEGMENT`` (a test compares it with the library).
+    _CORE: Splits a name into leading underscores, core and trailing underscores.
+    _ASCII_CORE: Pattern of a core that can be converted.
+    _PY_DYNAMIC_MODULE: Calls that exclude every module name (``globals``, ``locals``, ``vars``,
+        ``eval``, ``exec``).
+    CAPS_MODES: Allowed values of the parameter ``caps``.
 """
 
 from __future__ import annotations
@@ -58,7 +68,6 @@ from bench.domain.enums import Language
 from bench.domain.errors import ConfigError
 from bench.registry import ATTACKS
 
-# §3.6.2: stessa espressione di ``multimark.names._SEGMENT`` (test di confronto con la libreria).
 _SEGMENT = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z0-9]+|[A-Z]+[0-9]*|[0-9]+")
 _CORE = re.compile(r"^(_*)(.*?)(_*)$", re.DOTALL)
 _ASCII_CORE = re.compile(r"[A-Za-z0-9_]+")
@@ -67,7 +76,14 @@ CAPS_MODES = ("convert", "keep")
 
 
 def norm(name: str) -> str:
-    """``norm(n)`` di §3.6.2: segmenti in minuscolo uniti da ``_`` (toglie gli ``_`` ai bordi)."""
+    """Computes ``norm(n)`` of §3.6.2.
+
+    Args:
+        name: Identifier.
+
+    Returns:
+        The segments in lower case joined by ``_``; the underscores at the edges are dropped.
+    """
     out: list[str] = []
     for part in name.split("_"):
         out.extend(_SEGMENT.findall(part))
@@ -75,8 +91,15 @@ def norm(name: str) -> str:
 
 
 def snake_name(name: str) -> str:
-    """Nome in ``snake_case`` con gli ``_`` iniziali e finali conservati; il nome stesso se il
-    nucleo è vuoto o ha caratteri fuori da ``[A-Za-z0-9_]``."""
+    """Converts a name to ``snake_case``, keeping leading and trailing underscores.
+
+    Args:
+        name: Identifier.
+
+    Returns:
+        The converted name; the name itself if its core is empty, has characters outside
+        ``[A-Za-z0-9_]`` or converts to nothing.
+    """
     match = _CORE.match(name)
     assert match is not None
     lead, core, trail = match.groups()
@@ -87,13 +110,20 @@ def snake_name(name: str) -> str:
 
 
 def is_all_caps(name: str) -> bool:
-    """Nucleo con almeno una lettera e nessuna minuscola (``MOD``, ``N``, ``MAX_N``, ``INF2``)."""
+    """Tells whether a name is in ``ALL_CAPS`` (``MOD``, ``N``, ``MAX_N``, ``INF2``).
+
+    Args:
+        name: Identifier.
+
+    Returns:
+        ``True`` if the core has at least one letter and no lower-case letter.
+    """
     core = name.strip("_")
     return any(c.isalpha() for c in core) and not any(c.islower() for c in core)
 
 
 def _all_names(tree: ast.Module) -> set[str]:
-    """Stringhe di ``__all__`` (assegnato, annotato o esteso a livello di modulo)."""
+    """Returns the strings of ``__all__`` (assigned, annotated or extended in the module)."""
     out: set[str] = set()
     for node in ast.walk(tree):
         targets: list[ast.expr] = []
@@ -111,7 +141,21 @@ def _all_names(tree: ast.Module) -> set[str]:
 
 
 def module_candidates(code: str, entry_point: str | None) -> list[Candidate]:
-    """Nomi di modulo rinominabili (esclusioni (h) e (i) di §3.6.1, vedi la docstring)."""
+    """Lists the module names that can be renamed (exclusions (h) and (i) of §3.6.1).
+
+    See the module docstring for the rules.
+
+    Args:
+        code: Python code.
+        entry_point: Name of the entry point, which is never renamed.
+
+    Returns:
+        The candidates, sorted by name, with function ``0`` (the module); empty if the code uses
+        ``globals``, ``locals``, ``vars``, ``eval`` or ``exec``.
+
+    Raises:
+        SyntaxError: If the code does not parse.
+    """
     import libcst as cst
     from libcst.metadata import GlobalScope, MetadataWrapper, PositionProvider, ScopeProvider
 
@@ -132,6 +176,7 @@ def module_candidates(code: str, entry_point: str | None) -> list[Candidate]:
         line_starts.append(line_starts[-1] + len(line))
 
     def span(node: Any) -> tuple[int, int]:
+        """Returns the character offsets of a node in ``code``."""
         rng = positions[node]
         return (
             line_starts[rng.start.line - 1] + rng.start.column,
@@ -157,12 +202,23 @@ def module_candidates(code: str, entry_point: str | None) -> list[Candidate]:
             continue
         spans = _python_spans(assignments, span)
         if spans:
-            out.append(Candidate(name, 0, spans))  # funzione 0 = modulo
+            out.append(Candidate(name, 0, spans))
     return out
 
 
 def _rewrite(code: str, renames: list[tuple[Candidate, str]]) -> str:
-    """Applica le rinomine; uno stesso intervallo con due nomi nuovi diversi è un errore."""
+    """Applies the renames to the code.
+
+    Args:
+        code: Python code.
+        renames: Candidates with their new names.
+
+    Returns:
+        The renamed code.
+
+    Raises:
+        ValueError: If the same span gets two different new names, or two spans overlap.
+    """
     edits: dict[tuple[int, int], str] = {}
     for cand, new in renames:
         for s in cand.spans:
@@ -180,18 +236,43 @@ def _rewrite(code: str, renames: list[tuple[Candidate, str]]) -> str:
 
 @ATTACKS.register("T1.6")
 class SnakeCaseAttack(Attack):
-    """T1.6: variabili locali, parametri e nomi di modulo in ``snake_case``."""
+    """T1.6: local variables, parameters and module names in ``snake_case``.
+
+    Attributes:
+        attack_id: ID of the attack.
+        group: Group of the attack.
+        supported_languages: Python only.
+    """
 
     attack_id: ClassVar[str] = "T1.6"
     group: ClassVar[str] = "T1"
     supported_languages: ClassVar[frozenset[Language]] = frozenset({Language.PYTHON})
 
     def __init__(self, params: dict[str, Any]) -> None:
+        """Initializes the attack and checks the parameters.
+
+        Args:
+            params: ``caps``.
+
+        Raises:
+            ConfigError: If ``caps`` is not ``convert`` or ``keep``.
+        """
         super().__init__(params)
         if self.params.get("caps") not in CAPS_MODES:
             raise ConfigError(f"T1.6: caps must be one of {CAPS_MODES}")
 
     def apply(self, code: str, language: Language, ctx: AttackContext) -> AttackOutcome:
+        """Converts the candidates of a sample to ``snake_case``.
+
+        Args:
+            code: Code of the sample.
+            language: Language.
+            ctx: Context of the attack (problem of the sample).
+
+        Returns:
+            The outcome; ``TOOL_ERROR`` with the original code if the code does not parse before
+            or after, or if two renames clash on the same span.
+        """
         entry = ctx.problem.entry_point if ctx.problem is not None else None
         try:
             local = python_candidates(code, entry)
@@ -200,7 +281,7 @@ class SnakeCaseAttack(Attack):
             return tool_error(code, f"SyntaxError: {exc}", {"n_candidates": 0})
         candidates = sorted([*local, *module], key=lambda c: (c.first, c.function, c.name))
         blocked = identifiers_in(code) | reserved_names(Language.PYTHON)
-        given: dict[str, str] = {}  # nome originale -> nome nuovo (uno per file)
+        given: dict[str, str] = {}
         renames: list[tuple[Candidate, str]] = []
         collisions = caps_kept = module_renamed = 0
         for cand in candidates:

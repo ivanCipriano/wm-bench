@@ -1,34 +1,39 @@
-"""T2.5 diluizione: funzioni umane aggiunte al file (ADR-018 §4; PIPELINE di multimark §5.5).
+"""T2.5 dilution: human functions added to the file (ADR-018 §4; multimark PIPELINE §5.5).
 
-Solo Python (``NOT_APPLICABLE`` sugli altri linguaggi), livello di file. Per ogni campione si
-estraggono ``n`` funzioni distinte dalla raccolta della fase ``function_pools`` con l'RNG
-dell'attacco (``sample_rng``, SPEC §18) e si aggiungono a livello di modulo; non vengono chiamate.
+Python only (``NOT_APPLICABLE`` on the other languages), file level. For every sample, ``n``
+distinct functions are drawn from the pool of the stage ``function_pools`` with the RNG of the
+attack (``sample_rng``, SPEC §18) and added at module level; they are never called.
 
-**Posizione** (``position``):
+**Position** (``position``):
 
-- ``before``: dopo la parte iniziale del file fatta di docstring del modulo e ``import``
-  (``from __future__`` compreso), quindi prima della prima istruzione che non è un ``import``
-  (al più la prima definizione); senza ``import`` né docstring, in testa al file;
-- ``after``: in coda al file;
-- ``around``: le prime ``ceil(n/2)`` prima, le altre dopo.
+- ``before``: after the initial part of the file made of the module docstring and the
+  ``import`` statements (``from __future__`` included), so before the first statement that is
+  not an ``import`` (at most the first definition); with neither ``import`` nor docstring, at
+  the top of the file;
+- ``after``: at the end of the file;
+- ``around``: the first ``ceil(n/2)`` before, the others after.
 
-Ogni funzione aggiunta è separata dal resto da due righe vuote (PEP 8).
+Every added function is separated from the rest by two blank lines (PEP 8).
 
-**Collisioni.** Se il nome di una funzione aggiunta è già una parola del file (anche in stringhe e
-commenti, come T1.4 e T1.6), una parola riservata o un builtin, oppure il nome di un'altra
-funzione aggiunta, la ``def`` si rinomina in ``<nome>_ext<k>`` con il primo ``k = 1, 2, …``
-libero. Basta rinominare la ``def``: le funzioni della raccolta non sono ricorsive. Con i
-builtin si evita che una funzione aggiunta prima del codice ne cambi il comportamento (per
-esempio una ``def sorted`` in testa al file).
+**Collisions.** If the name of an added function is already a word of the file (also in strings
+and comments, as in T1.4 and T1.6), a reserved word or a builtin, or the name of another added
+function, its ``def`` is renamed to ``<name>_ext<k>`` with the first free ``k = 1, 2, …``.
+Renaming the ``def`` is enough: the functions of the pool are not recursive. Checking the
+builtins prevents a function added before the code from changing its behaviour (for example a
+``def sorted`` at the top of the file).
 
-**Esiti.** ``APPLIED``; codice vuoto ``NOT_APPLICABLE`` (§5.5); ``TOOL_ERROR`` con il codice
-originale se l'ingresso o l'uscita non passano ``ast.parse``. ``attack_detail``: ``n_inserted``,
-``names`` (nomi delle funzioni aggiunte, dopo le rinomine), ``position``, ``added_loc`` (righe di
-codice aggiunte, come ``n_loc`` della raccolta), ``function_ids`` (indici nella raccolta),
-``n_renamed`` (``def`` rinominate per collisione).
+**Outcomes.** ``APPLIED``; empty code ``NOT_APPLICABLE`` (§5.5); ``TOOL_ERROR`` with the original
+code if the input or the output do not pass ``ast.parse``. ``attack_detail``: ``n_inserted``,
+``names`` (names of the added functions, after the renames), ``position``, ``added_loc`` (added
+lines of code, as ``n_loc`` of the pool), ``function_ids`` (indices in the pool), ``n_renamed``
+(``def`` renamed because of a collision).
 
-Griglia (decisione G di §7 e dell'utente del 23 novembre 2026): ``(n, position)`` ∈
-``{(1, before), (2, around), (4, around)}``; (2, around) è la cella di §6.3 e §6.4.
+Grid (decision G of §7 and of the user of 23 November 2026): ``(n, position)`` ∈
+``{(1, before), (2, around), (4, around)}``; (2, around) is the cell of §6.3 and §6.4.
+
+Attributes:
+    POSITIONS: Allowed values of the parameter ``position``.
+    _DEF_NAME: Pattern of the first ``def`` of a function and its name.
 """
 
 from __future__ import annotations
@@ -50,8 +55,15 @@ _DEF_NAME = re.compile(r"^(\s*(?:async\s+)?def\s+)([A-Za-z_][A-Za-z0-9_]*)", re.
 
 
 def insertion_line(tree: ast.Module) -> int:
-    """Numero di righe del file prima del punto ``before``: fine della parte iniziale fatta di
-    docstring del modulo e ``import`` (0 = in testa)."""
+    """Returns the number of lines of the file before the ``before`` insertion point.
+
+    Args:
+        tree: Parsed module.
+
+    Returns:
+        The last line of the initial part made of the module docstring and the ``import``
+        statements; 0 for the top of the file.
+    """
     end = 0
     for i, stmt in enumerate(tree.body):
         docstring = (
@@ -67,16 +79,35 @@ def insertion_line(tree: ast.Module) -> int:
 
 
 def rename_def(code: str, new: str) -> str:
-    """Rinomina la ``def`` più esterna della funzione (la prima)."""
+    """Renames the outermost ``def`` of a function (the first one).
+
+    Args:
+        code: Code of the function.
+        new: New name.
+
+    Returns:
+        The renamed code.
+    """
     return _DEF_NAME.sub(lambda m: m.group(1) + new, code, count=1)
 
 
 def _block(functions: list[str]) -> str:
+    """Joins functions, each ending with one newline, separated by two blank lines."""
     return "\n\n".join(f.rstrip("\n") + "\n" for f in functions)
 
 
 def dilute(code: str, functions: list[str], position: str, tree: ast.Module) -> str:
-    """Codice con ``functions`` inserite in ``position`` (vedi la docstring del modulo)."""
+    """Inserts functions into the code (see the module docstring).
+
+    Args:
+        code: Code of the sample.
+        functions: Functions to insert.
+        position: ``before``, ``after`` or ``around``.
+        tree: Parsed ``code``.
+
+    Returns:
+        The diluted code.
+    """
     n_before = {"before": len(functions), "after": 0}.get(position, math.ceil(len(functions) / 2))
     head, tail = functions[:n_before], functions[n_before:]
     lines = code.splitlines(keepends=True)
@@ -99,7 +130,14 @@ def dilute(code: str, functions: list[str], position: str, tree: ast.Module) -> 
 
 @ATTACKS.register("T2.5")
 class DilutionAttack(Attack):
-    """T2.5: ``n`` funzioni umane aggiunte a livello di modulo, mai chiamate."""
+    """T2.5: ``n`` human functions added at module level, never called.
+
+    Attributes:
+        attack_id: ID of the attack.
+        group: Group of the attack.
+        supported_languages: Python only.
+        needs_function_pool: The attack uses the function pool.
+    """
 
     attack_id: ClassVar[str] = "T2.5"
     group: ClassVar[str] = "T2"
@@ -107,6 +145,15 @@ class DilutionAttack(Attack):
     needs_function_pool: ClassVar[bool] = True
 
     def __init__(self, params: dict[str, Any]) -> None:
+        """Initializes the attack and checks the parameters.
+
+        Args:
+            params: ``n`` and ``position``.
+
+        Raises:
+            ConfigError: If ``n`` is not a positive integer or ``position`` is not one of
+                ``POSITIONS``.
+        """
         super().__init__(params)
         n, position = self.params.get("n"), self.params.get("position")
         if not isinstance(n, int) or isinstance(n, bool) or n < 1:
@@ -115,11 +162,35 @@ class DilutionAttack(Attack):
             raise ConfigError(f"T2.5: position must be one of {POSITIONS}, got {position!r}")
 
     def safe_apply(self, code: str, language: Language, ctx: AttackContext) -> AttackOutcome:
+        """Runs ``apply`` as the base class does, but empty code is ``NOT_APPLICABLE`` (§5.5).
+
+        Args:
+            code: Code of the sample.
+            language: Language.
+            ctx: Context of the attack.
+
+        Returns:
+            The outcome.
+        """
         if self.supports(language) and not code.strip():
             return AttackOutcome(code, AttackStatus.NOT_APPLICABLE, {"reason": "empty_code"})
         return super().safe_apply(code, language, ctx)
 
     def apply(self, code: str, language: Language, ctx: AttackContext) -> AttackOutcome:
+        """Adds ``n`` functions of the pool to a sample.
+
+        Args:
+            code: Code of the sample.
+            language: Language.
+            ctx: Context of the attack (seeded generator, function pool).
+
+        Returns:
+            The outcome; ``TOOL_ERROR`` with the original code if the code does not parse before
+            or after.
+
+        Raises:
+            ConfigError: If the pool has fewer than ``n`` functions.
+        """
         pool = ctx.pools.functions
         n, position = int(self.params["n"]), str(self.params["position"])
         if len(pool) < n:
