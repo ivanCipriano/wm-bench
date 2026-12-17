@@ -1,50 +1,68 @@
-"""Adapter di ``multimark`` e base comune con ``mcss`` (PIPELINE_metodo.md di multimark, P2).
+"""Adapter of ``multimark`` and the base shared with ``mcss`` (multimark PIPELINE_metodo.md, P2).
 
-Entrambi i metodi sono profili della stessa libreria ``multimark`` (submodule
-``third_party/multimark``, copia ``build/patched/multimark`` senza patch). Sono post-hoc
-(``CodeEmbedder``): marcano il codice estratto dei campioni della baseline e rilevano con il
-messaggio atteso. Audit: ``docs/audit/multimark.md`` e ``docs/audit/mcss.md``.
+Both methods are profiles of the same library ``multimark`` (submodule ``third_party/multimark``,
+copy ``build/patched/multimark`` without patches). They are post-hoc (``CodeEmbedder``): they mark
+the extracted code of the baseline samples and detect with the expected message. Audit:
+``docs/audit/multimark.md`` and ``docs/audit/mcss.md``.
 
-- **Iperparametri** (§3.11, nomi del protocollo → nomi della libreria, 1:1): ``t``, ``linking``,
+- **Hyperparameters** (§3.11, protocol names → library names, 1:1): ``t``, ``linking``,
   ``mask``, ``canonical``, ``names.variant``, ``names.proposer``, ``names.include_params``,
   ``channels``, ``names.module_level``, ``code.matrix``, ``names.single_letter``,
-  ``names.bits_per_name``, ``canonical.same_kind`` (libreria a4e6972, v1.3.2),
-  ``canonical.natural_forms``, ``names.suffix_by_type`` (libreria 0664817, v1.3.9, MD29 e MD30),
+  ``names.bits_per_name``, ``canonical.same_kind`` (library a4e6972, v1.3.2),
+  ``canonical.natural_forms``, ``names.suffix_by_type`` (library 0664817, v1.3.9, MD29 and MD30),
   ``voting``, ``channel_weights``.
-  - ``canonical.natural_forms`` e ``names.suffix_by_type`` entrano negli iperparametri nativi (e
-    nel ``config_hash``) solo se diversi da ``off``: con le opzioni spente gli hash calcolati con
-    lo stesso commit della libreria restano quelli di prima e la libreria usa i suoi default.
-  - Solo per ``multimark``: ``mcss`` le fissa a ``off`` (``FIXED``) e rifiuta ogni altro valore.
-  - Una configurazione indica solo le chiavi che cambiano rispetto al profilo del metodo
-    (``PROFILE``); le altre restano quelle del profilo.
-  - ``message_bits`` = 24 lo fissa l'adapter.
-  - ``registry_seed`` = ``global_seed`` va allo shim per le esche del registro (§3.10.1) ma
-    **non** entra nel ``config_hash`` (§3.11).
-  - ``names.proposer=neural`` (libreria b2b6c18, P3, MD31): solo per ``multimark``
-    (``mcss`` lo fissa a ``static``) e solo con ``names.variant`` V2 o V2b. Il modello dei nomi è
-    ``NEURAL_MODEL`` del catalogo dei modelli (``Qwen/Qwen2.5-Coder-1.5B-Instruct``, decisione J
-    di v1.3.13). Solo con il proponente neurale gli iperparametri nativi hanno in più
-    ``names_neural_model`` (repository e snapshot) e ``names_neural_dtype``, che entrano nel
-    ``config_hash``, e ``names_neural_path`` (snapshot locale passata a ``NeuralProposer``),
-    ``names_neural_cache`` (cache su disco delle risposte, condivisa fra le configurazioni) e
-    ``names_neural_library`` (commit della libreria, per la chiave della cache), che non ci
-    entrano: con ``static`` gli hash restano quelli di prima. ``names.proposer`` c'era già.
-  - Con il proponente neurale l'inserimento va su GPU (``gpu_for_embed``, ``embed_device``); la
-    rilevazione no (il bit si legge dal nome).
-- **Messaggio** (§3.7): 24 bit, ``derive_seed(global_seed, "<metodo>-msg", problem_key,
-  language, model_id, sample_index)``, come ``mcgmark.message_bits``.
-  - Per i positivi il messaggio va allo shim nell'item dell'inserimento e resta nel campione
-    marcato (``expected_message``).
-  - Per i negativi viene dagli identificativi (``message_for``).
-- **Stati dell'inserimento** (§3.9): ``OK`` se N ≥ B, ``PARTIAL`` se 0 < N < B, ``FAILED``
-  altrimenti.
-  - ``PARTIAL`` è un positivo a tutti gli effetti, quindi il codice marcato è quello dello shim.
-  - Con ``FAILED`` il codice resta quello della baseline, come per ACW.
-- **Rilevazione** (§3.10):
-  - punteggio principale: ``-log10 P[Bin(N, 1/2) ≥ A]`` con ``N_reg = 1``;
-  - secondari ``nreg16``, ``nreg1024`` (registro di esche) e ``decode`` (``bits_correct / 24``);
-  - ``bits_correct`` da ``extra`` (ADR-017 §1);
-  - ``decoded_message`` = decodifica aperta.
+  - ``canonical.natural_forms`` and ``names.suffix_by_type`` enter the native hyperparameters
+    (and the ``config_hash``) only when different from ``off``: with the options off, the hashes
+    computed with the same library commit stay the earlier ones and the library uses its
+    defaults.
+  - For ``multimark`` only: ``mcss`` fixes them to ``off`` (``FIXED``) and refuses any other
+    value.
+  - A configuration gives only the keys that change with respect to the profile of the method
+    (``PROFILE``); the others stay those of the profile.
+  - ``message_bits`` = 24 is fixed by the adapter.
+  - ``registry_seed`` = ``global_seed`` goes to the shim for the decoys of the registry
+    (§3.10.1) but does **not** enter the ``config_hash`` (§3.11).
+  - ``names.proposer=neural`` (library b2b6c18, P3, MD31): for ``multimark`` only (``mcss``
+    fixes it to ``static``) and only with ``names.variant`` V2 or V2b. The names model is
+    ``NEURAL_MODEL`` of the model catalog (``Qwen/Qwen2.5-Coder-1.5B-Instruct``, decision J of
+    v1.3.13). Only with the neural proposer the native hyperparameters also have
+    ``names_neural_model`` (repository and snapshot) and ``names_neural_dtype``, which enter the
+    ``config_hash``, and ``names_neural_path`` (local snapshot passed to ``NeuralProposer``),
+    ``names_neural_cache`` (on-disk cache of the answers, shared by the configurations) and
+    ``names_neural_library`` (commit of the library, for the cache key), which do not: with
+    ``static`` the hashes stay the earlier ones. ``names.proposer`` already existed.
+  - With the neural proposer the embedding runs on GPU (``gpu_for_embed``, ``embed_device``);
+    the detection does not (the bit is read from the name).
+- **Message** (§3.7): 24 bits, ``derive_seed(global_seed, "<method>-msg", problem_key,
+  language, model_id, sample_index)``, as ``mcgmark.message_bits``.
+  - For the positives the message goes to the shim in the embedding item and stays in the
+    marked sample (``expected_message``).
+  - For the negatives it comes from their identifiers (``message_for``).
+- **Embedding statuses** (§3.9): ``OK`` if N ≥ B, ``PARTIAL`` if 0 < N < B, ``FAILED``
+  otherwise.
+  - ``PARTIAL`` is a positive in every respect, so the marked code is the one of the shim.
+  - With ``FAILED`` the code stays the one of the baseline, as for ACW.
+- **Detection** (§3.10):
+  - main score: ``-log10 P[Bin(N, 1/2) ≥ A]`` with ``N_reg = 1``;
+  - secondary scores ``nreg16``, ``nreg1024`` (registry of decoys) and ``decode``
+    (``bits_correct / 24``);
+  - ``bits_correct`` from ``extra`` (ADR-017 §1);
+  - ``decoded_message`` = open decoding.
+
+Attributes:
+    MESSAGE_BITS: Bits of the message (§3.7, §0.3): 24 against the 12 of MCGMark (D1).
+    CHOICES: Allowed values (§3.11), copied from the library (``multimark.config``) so that
+        bench-core does not import it; ``tests/unit/test_posthoc_adapters.py`` compares them
+        with those of the library.
+    NATIVE_NAMES: Protocol names → fields of ``multimark.config.Config`` (1:1, §3.11).
+    NOT_HASHED: Native keys that do not enter the ``config_hash`` (§3.11): the global seed is
+        constant; the path of the names model, the cache folder and the library commit depend on
+        the machine or are already in the hash (the commit).
+    NEURAL_MODEL: Model of the neural proposer (P3, decision J of v1.3.13): key of
+        ``models_catalog``.
+    PROPOSER_VARIANTS: Name variants that use the proposer (V0, V1 and V1b do not).
+    OMITTED_WHEN_OFF: Options of library 0664817 (MD29, MD30): in the native hyperparameters
+        only when not ``off``.
 """
 
 from __future__ import annotations
@@ -66,9 +84,7 @@ from bench.methods.base import CodeEmbedder, Detector, EmbedRun
 from bench.methods.worker_client import WorkerRun
 from bench.registry import METHODS
 
-MESSAGE_BITS = 24  # §3.7, §0.3: 24 bit contro i 12 di MCGMark (D1)
-# Valori ammessi (§3.11), copiati dalla libreria (``multimark.config``) per non importarla in
-# bench-core; ``tests/unit/test_posthoc_adapters.py`` li confronta con quelli della libreria.
+MESSAGE_BITS = 24
 CHOICES: dict[str, tuple[Any, ...]] = {
     "t": (0, 2, 4, 8),
     "linking": ("function_channel", "function_single_run", "positional"),
@@ -87,7 +103,6 @@ CHOICES: dict[str, tuple[Any, ...]] = {
     "names.suffix_by_type": ("off", "on"),
     "voting": ("simple", "weighted", "weighted_erasure"),
 }
-# Nomi del protocollo → campi di ``multimark.config.Config`` (1:1, §3.11).
 NATIVE_NAMES: dict[str, str] = {
     "t": "t",
     "linking": "linking",
@@ -107,21 +122,25 @@ NATIVE_NAMES: dict[str, str] = {
     "voting": "voting",
     "channel_weights": "channel_weights",
 }
-# Chiavi native che non entrano nel config_hash (§3.11): il global_seed è costante; percorso del
-# modello dei nomi, cartella della cache e commit della libreria dipendono dalla macchina o sono già
-# nell'hash (il commit).
 NOT_HASHED = ("registry_seed", "names_neural_path", "names_neural_cache", "names_neural_library")
-# Modello del proponente neurale (P3, decisione J di v1.3.13): chiave di ``models_catalog``.
 NEURAL_MODEL = "qwen25_coder_1p5b"
-# Varianti dei nomi che usano il proponente (con V0, V1 e V1b non si usa).
 PROPOSER_VARIANTS = ("V2", "V2b")
-# Opzioni della libreria 0664817 (MD29, MD30): negli iperparametri nativi solo se non ``off``.
 OMITTED_WHEN_OFF = ("canonical.natural_forms", "names.suffix_by_type")
 
 
 def flatten(hp: Mapping[str, Any], prefix: str = "") -> dict[str, Any]:
-    """``{"names": {"variant": "V2"}}`` → ``{"names.variant": "V2"}`` (le configurazioni YAML
-    possono usare chiavi annidate o puntate)."""
+    """Flattens nested keys into dotted keys.
+
+    ``{"names": {"variant": "V2"}}`` → ``{"names.variant": "V2"}``: the YAML configurations may
+    use nested or dotted keys.
+
+    Args:
+        hp: Hyperparameters, possibly nested.
+        prefix: Prefix of the keys, used by the recursion.
+
+    Returns:
+        The flat hyperparameters.
+    """
     out: dict[str, Any] = {}
     for key, value in hp.items():
         name = f"{prefix}{key}"
@@ -140,16 +159,36 @@ def message_bits(
     model_id: str,
     index: int | None,
 ) -> str:
-    """Messaggio atteso di 24 bit (§3.7), anche per i negativi, dai loro identificativi."""
+    """Derives the expected 24-bit message (§3.7), also for the negatives, from their ids.
+
+    Args:
+        global_seed: Global seed.
+        method: Method (``mcss`` or ``multimark``).
+        problem_key: Problem.
+        language: Language.
+        model_id: Model.
+        index: Index of the sample, or ``None``.
+
+    Returns:
+        The message as a string of 24 bits.
+    """
     value = derive_seed(global_seed, f"{method}-msg", problem_key, language, model_id, index)
     return format(value % (2**MESSAGE_BITS), f"0{MESSAGE_BITS}b")
 
 
 class PosthocMultibitAdapter(CodeEmbedder, Detector):
-    """Base di ``mcss`` e ``multimark``: stessa libreria, profili diversi (``PROFILE``)."""
+    """Base of ``mcss`` and ``multimark``: same library, different profiles (``PROFILE``).
+
+    Attributes:
+        gpu_for_embed: Whether the embedding may use the GPU: only with
+            ``names.proposer=neural`` (``embed_device``).
+        secondary_scores: Secondary scores and their fields in ``extra``.
+        PROFILE: Hyperparameters of the profile of the method.
+        FIXED: Keys that the method does not let change (the value must be the one of the
+            profile).
+    """
 
     family: ClassVar[MethodFamily] = MethodFamily.POST_HOC
-    # Se l'inserimento può usare la GPU: solo con names.proposer=neural (``embed_device``).
     gpu_for_embed: ClassVar[bool] = False
     gpu_for_detect: ClassVar[bool] = False
     message_bits: ClassVar[int | None] = MESSAGE_BITS
@@ -159,14 +198,27 @@ class PosthocMultibitAdapter(CodeEmbedder, Detector):
         "decode": "score_decode",
     }
     PROFILE: ClassVar[dict[str, Any]] = {}
-    # Chiavi che il metodo non lascia cambiare (valore obbligato = quello del profilo).
     FIXED: ClassVar[tuple[str, ...]] = ()
 
     _embed_messages: dict[str, str | None] | None = None
 
-    # ------------------------------------------------------------------ iperparametri
     def to_native_hparams(self, hp: dict[str, Any]) -> dict[str, Any]:
-        """Profilo del metodo con le chiavi di ``hp`` al posto delle sue (§3.11), validato."""
+        """Maps the protocol hyperparameters to the native ones (§3.11).
+
+        The keys of ``hp`` replace those of the profile; the result is validated.
+
+        Args:
+            hp: Protocol hyperparameters (only the keys that differ from the profile).
+
+        Returns:
+            The native hyperparameters, with ``message_bits``, ``registry_seed`` and, with the
+            neural proposer, the ``names_neural_*`` keys.
+
+        Raises:
+            ConfigError: If a key is unknown, a value is not allowed, a constraint between keys
+                is violated, ``voting`` other than ``simple`` has no ``channel_weights``,
+                ``channel_weights`` is not a path, or the neural model is missing.
+        """
         given = flatten(hp)
         unknown = sorted(set(given) - set(NATIVE_NAMES))
         if unknown:
@@ -196,7 +248,14 @@ class PosthocMultibitAdapter(CodeEmbedder, Detector):
         return native
 
     def _check_choices(self, merged: dict[str, Any]) -> None:
-        """Valori ammessi e vincoli fra le chiavi (§3.11, MD27–MD31)."""
+        """Checks the allowed values and the constraints between keys (§3.11, MD27–MD31).
+
+        Args:
+            merged: Hyperparameters of the profile with those of the configuration.
+
+        Raises:
+            ConfigError: At the first value or constraint that is not respected.
+        """
         for key, allowed in CHOICES.items():
             value = merged[key]
             ok = value in allowed and (isinstance(value, bool) == isinstance(allowed[0], bool))
@@ -219,7 +278,11 @@ class PosthocMultibitAdapter(CodeEmbedder, Detector):
             raise ConfigError(f"{self.name}: names.proposer=neural requires names.variant V2/V2b")
 
     def neural_model(self) -> ModelSpec:
-        """Modello del proponente neurale dal catalogo (``NEURAL_MODEL``)."""
+        """Returns the model of the neural proposer from the catalog (``NEURAL_MODEL``).
+
+        Raises:
+            ConfigError: If the model is not in ``models_catalog``.
+        """
         spec = self.cfg.models_catalog.get(NEURAL_MODEL)
         if spec is None:
             raise ConfigError(
@@ -228,37 +291,56 @@ class PosthocMultibitAdapter(CodeEmbedder, Detector):
         return spec
 
     def neural_cache_dir(self) -> Path:
-        """Cache su disco delle risposte del modello dei nomi (shim, ``neural_cache.py``): una
-        sola per tutte le configurazioni, perché la chiave contiene lotto, modello, prompt e
-        parametri di generazione."""
+        """Returns the on-disk cache of the answers of the names model (shim, ``neural_cache.py``).
+
+        A single cache serves all the configurations, because its key contains batch, model,
+        prompt and generation parameters.
+        """
         return Path(self.cfg.paths.artifacts) / "_cache" / "multimark_neural_names"
 
     def embed_device(self, hp: dict[str, Any]) -> str:
-        """Dispositivo dell'inserimento: ``cuda:0`` con il proponente neurale, altrimenti CPU."""
+        """Returns the embedding device: ``cuda:0`` with the neural proposer, otherwise ``cpu``."""
         neural = {**self.PROFILE, **flatten(hp)}["names.proposer"] == "neural"
         return "cuda:0" if neural else "cpu"
 
     def config_hash(self, hp: dict[str, Any]) -> str:
-        """Hash degli iperparametri nativi senza ``registry_seed`` (§3.11) + contratto e commit."""
+        """Hashes the native hyperparameters except ``NOT_HASHED`` (§3.11), plus contract, commit.
+
+        Args:
+            hp: Protocol hyperparameters.
+
+        Returns:
+            The configuration hash.
+        """
         native = {k: v for k, v in self.to_native_hparams(hp).items() if k not in NOT_HASHED}
         return config_hash(native, self.source_commit())
 
-    # ------------------------------------------------------------------ messaggi
     def message_for(
         self, model: ModelSpec, problem_key: str, language: str, index: int | None
     ) -> str | None:
+        """Returns the expected message of an item (see :func:`message_bits`)."""
         return message_bits(
             self.cfg.global_seed, self.name, problem_key, language, model.model_id, index
         )
 
     def _parent_message(self, model: ModelSpec, parent: CodeSample) -> str | None:
+        """Returns the expected message of a baseline sample to be marked."""
         return self.message_for(
             model, parent.problem_key, str(parent.language), parent.sample_index
         )
 
-    # ------------------------------------------------------------------ inserimento
     def run_worker(self, request: WorkerRequest, items: Sequence[WorkerItem]) -> WorkerRun:
-        """Negli item dell'inserimento il messaggio del campione (``CodeEmbedder`` non lo mette)."""
+        """Runs the worker, adding the message of the sample to the embedding items.
+
+        ``CodeEmbedder`` does not put it there.
+
+        Args:
+            request: Request to the worker.
+            items: Items of the request.
+
+        Returns:
+            The run of the worker.
+        """
         if request.op == WorkerOp.EMBED and self._embed_messages is not None:
             messages = self._embed_messages
             items = [dataclasses.replace(it, expected_message=messages[it.item_id]) for it in items]
@@ -273,9 +355,24 @@ class PosthocMultibitAdapter(CodeEmbedder, Detector):
         run_dir: Path,
         device: str = "cpu",
     ) -> EmbedRun:
-        """Come ``CodeEmbedder.embed_from_code`` con il messaggio atteso nei campioni marcati e il
-        codice dello shim anche per gli inserimenti ``PARTIAL`` (§3.9: sono positivi). Con il
-        proponente neurale il worker usa la GPU (``embed_device``)."""
+        """Marks the code of baseline samples, as ``CodeEmbedder.embed_from_code`` does.
+
+        In addition, the marked samples carry the expected message and the ``PARTIAL``
+        embeddings also take the code of the shim (§3.9: they are positives). With the neural
+        proposer the worker uses the GPU (``embed_device``). Samples without a worker result
+        (unsupported language: ``NOT_APPLICABLE``) get no message.
+
+        Args:
+            samples: Baseline samples.
+            hp: Protocol hyperparameters.
+            model: Generator model of the samples.
+            key_id: Key.
+            run_dir: Work folder of the worker.
+            device: Device, replaced by ``embed_device`` when that is not the CPU.
+
+        Returns:
+            The run, with the updated samples.
+        """
         if self.embed_device(hp) != "cpu":
             device = self.embed_device(hp)
         self._embed_messages = {s.sample_id: self._parent_message(model, s) for s in samples}
@@ -287,7 +384,7 @@ class PosthocMultibitAdapter(CodeEmbedder, Detector):
         out: list[CodeSample] = []
         for parent, sample in zip(samples, run.samples, strict=True):
             result = found.get(parent.sample_id)
-            if result is None:  # linguaggio non supportato: NOT_APPLICABLE, nessun messaggio
+            if result is None:
                 out.append(sample)
                 continue
             update: dict[str, Any] = {"expected_message": self._parent_message(model, parent)}
@@ -296,10 +393,19 @@ class PosthocMultibitAdapter(CodeEmbedder, Detector):
             out.append(sample.model_copy(update=update))
         return dataclasses.replace(run, samples=out)
 
-    # ------------------------------------------------------------------ rilevazione
     def bits_correct(self, result: WorkerResult) -> int | None:
-        """Bit del messaggio giusti dalla decodifica aperta (``extra["bits_correct"]``, §3.10;
-        con decodifica ambigua i bit decisi dal voto, decisione L di §7)."""
+        """Returns the correct bits of the message from the open decoding (§3.10).
+
+        The value is ``extra["bits_correct"]``; with an ambiguous decoding, the bits decided by
+        the vote (decision L of §7).
+
+        Args:
+            result: Result of the worker.
+
+        Returns:
+            The number of correct bits, or ``None`` if the status is not ``OK`` or the value is
+            missing.
+        """
         if result.status != "OK":
             return None
         value = (result.extra or {}).get("bits_correct")
@@ -308,26 +414,42 @@ class PosthocMultibitAdapter(CodeEmbedder, Detector):
 
 @METHODS.register("multimark")
 class MultimarkAdapter(PosthocMultibitAdapter):
-    """MultiMark, configurazione di base (§0.1, §3.11; proponente statico, neurale da P3)."""
+    """MultiMark, base configuration (§0.1, §3.11; static proposer, neural from P3).
+
+    Attributes:
+        gpu_for_embed: ``True``, used only with ``names.proposer=neural`` (``embed_device``).
+        PROFILE: Hyperparameters of the profile. Notes on some of them:
+
+            - ``names.proposer``: ``neural`` in P3 (MD31), two points of the P3 round;
+            - ``names.include_params``: decision C (closed on 13 November);
+            - ``names.module_level``: decision O, closed with ``True`` (v1.3.1);
+            - ``code.matrix``: MD18, passed the check of §3.8;
+            - ``names.single_letter``: decision R in P5;
+            - ``names.bits_per_name``: MD27, 2 only in the ablation (v1.3.2);
+            - ``canonical.same_kind``: MD28, ``binding_order`` only in the ablation (v1.3.2);
+            - ``canonical.natural_forms``: MD29, ``const_left`` / ``const_left_zero`` in round
+              4 (v1.3.9);
+            - ``names.suffix_by_type``: MD30 (v1.3.9).
+    """
 
     name: ClassVar[str] = "multimark"
-    gpu_for_embed: ClassVar[bool] = True  # solo con names.proposer=neural (embed_device)
+    gpu_for_embed: ClassVar[bool] = True
     PROFILE: ClassVar[dict[str, Any]] = {
         "t": 2,
         "linking": "function_channel",
         "mask": "on",
         "canonical": "kind",
         "names.variant": "V2",
-        "names.proposer": "static",  # neural in P3 (MD31): due punti del giro P3
-        "names.include_params": False,  # decisione C (chiusa il 13 novembre)
+        "names.proposer": "static",
+        "names.include_params": False,
         "channels": "extended",
-        "names.module_level": True,  # decisione O, chiusa con true (v1.3.1)
-        "code.matrix": "dmin4",  # MD18, superato il controllo di §3.8
-        "names.single_letter": "exclude",  # decisione R in P5
-        "names.bits_per_name": 1,  # MD27: 2 solo nell'ablazione (v1.3.2)
-        "canonical.same_kind": "off",  # MD28: binding_order solo nell'ablazione (v1.3.2)
-        "canonical.natural_forms": "off",  # MD29: const_left / const_left_zero nel giro 4 (v1.3.9)
-        "names.suffix_by_type": "off",  # MD30 (v1.3.9)
+        "names.module_level": True,
+        "code.matrix": "dmin4",
+        "names.single_letter": "exclude",
+        "names.bits_per_name": 1,
+        "canonical.same_kind": "off",
+        "canonical.natural_forms": "off",
+        "names.suffix_by_type": "off",
         "voting": "simple",
         "channel_weights": None,
     }

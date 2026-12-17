@@ -1,7 +1,7 @@
-"""Adapter concreti; l'import di questo pacchetto popola ``bench.registry.METHODS``.
+"""Concrete adapters; importing this package fills ``bench.registry.METHODS``.
 
-Import espliciti (SPEC §7.1). STONE (Milestone 5); SWEET, MCGMark, PromptMark, ACW (Milestone 6);
-``mcss`` e ``multimark`` (PIPELINE_metodo.md di multimark, P2); i sei metodi di P8
+Explicit imports (SPEC §7.1). STONE (Milestone 5); SWEET, MCGMark, PromptMark, ACW (Milestone 6);
+``mcss`` and ``multimark`` (multimark PIPELINE_metodo.md, P2); the six P8 methods
 ``multimark_m4``…``multimark_m24`` (ADR-020).
 """
 

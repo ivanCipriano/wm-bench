@@ -1,39 +1,58 @@
-"""Adapter dei metodi di P8 (ADR-020): MultiMark con messaggi di m bit, un metodo per lunghezza.
+"""Adapters of the P8 methods (ADR-020): MultiMark with m-bit messages, one method per length.
 
-Esperimento sulla lunghezza del messaggio (decisioni dell'utente del 10 dicembre 2026). Coppie
-(bit di messaggio m, bit di controllo p) e matrice del codice compatto:
+Experiment on the length of the message (decisions of the user of 10 December 2026). Pairs
+(message bits m, parity bits p) and matrix of the compact code:
 
 ==========================  ====  ==================  ===========  ====
-metodo                      m     ``parity_bits``     matrice      B
+method                      m     ``parity_bits``     matrix       B
 ==========================  ====  ==================  ===========  ====
 ``multimark_m4``            4     2                   ``maxdist``  6
 ``multimark_m8``            8     4                   ``maxdist``  12
 ``multimark_m12``           12    6                   ``dmin4``    18
-``multimark_m16``           16    omesso (4t = 8)     ``dmin4``    24
-``multimark_m20``           20    omesso (4t = 8)     ``dmin4``    28
-``multimark_m24``           24    omesso (4t = 8)     ``dmin4``    32
+``multimark_m16``           16    omitted (4t = 8)    ``dmin4``    24
+``multimark_m20``           20    omitted (4t = 8)    ``dmin4``    28
+``multimark_m24``           24    omitted (4t = 8)    ``dmin4``    32
 ==========================  ====  ==================  ===========  ====
 
-Un metodo per lunghezza perché metriche, report e negativi leggono la lunghezza del messaggio dal
-metodo (``Detector.message_bits``, ``Detector.message_for`` senza la configurazione): così
-``metrics.py``, ``detect.py`` e ``report.py`` restano come sono.
+One method per length because metrics, reports and negatives read the length of the message from
+the method (``Detector.message_bits``, ``Detector.message_for`` without the configuration): this
+way ``metrics.py``, ``detect.py`` and ``report.py`` stay as they are.
 
-Cosa cambia rispetto a ``multimark`` (``MultimarkAdapter``, che non si tocca):
+What changes with respect to ``multimark`` (``MultimarkAdapter``, which is not touched):
 
-- **libreria**: copia separata ``build/patched/multimark_p8`` (submodule b2b6c18 più
-  ``patches/multimark_p8``, identica a 3ffc8ff), con ``Config.parity_bits`` e la matrice
-  ``maxdist``; la copia di P6 (``build/patched/multimark``) resta quella congelata;
-- **semi identici a P6**: chiave ``derive_seed(global_seed, "wm-key", "multimark", key_id)`` e
-  messaggio atteso = ultime m cifre del messaggio di 24 bit di ``multimark``, cioè
-  ``derive_seed(global_seed, "multimark-msg", ...) % 2**m``; gli shim hanno
-  ``method = "multimark"``, quindi anche le esche (``multimark-registry``) sono quelle di P6;
-- **iperparametri nativi**: quelli di ``multimark`` più ``message_bits = m`` e, solo se il metodo
-  lo indica, ``parity_bits``. Con ``parity_bits`` omesso (m = 16, 20, 24) la libreria usa 4t = 8,
-  lo stesso percorso di codice di P6: a m = 24 B e D con i nomi hanno gli stessi nativi, quindi lo
-  stesso ``config_hash`` di P6 (e52b040770df, 3fed1f1c1e24), in celle di un altro metodo;
-- **valori fissati**: ``code.matrix`` (quella della tabella), ``t`` (2) e ``names.proposer``
-  (static). ``maxdist`` è ammessa solo qui: ``CHOICES`` di ``multimark.py`` resta quello della
-  libreria b2b6c18.
+- **library**: a separate copy ``build/patched/multimark_p8`` (submodule b2b6c18 plus
+  ``patches/multimark_p8``, identical to 3ffc8ff), with ``Config.parity_bits`` and the matrix
+  ``maxdist``; the P6 copy (``build/patched/multimark``) stays the frozen one;
+- **seeds identical to P6**: key ``derive_seed(global_seed, "wm-key", "multimark", key_id)`` and
+  expected message = last m digits of the 24-bit message of ``multimark``, that is
+  ``derive_seed(global_seed, "multimark-msg", ...) % 2**m``; the shims have
+  ``method = "multimark"``, so the decoys (``multimark-registry``) are also those of P6;
+- **native hyperparameters**: those of ``multimark`` plus ``message_bits = m`` and, only if the
+  method gives it, ``parity_bits``. With ``parity_bits`` omitted (m = 16, 20, 24) the library
+  uses 4t = 8, the same code path as P6: at m = 24, B and D with names have the same native
+  hyperparameters, hence the same ``config_hash`` as P6 (e52b040770df, 3fed1f1c1e24), in cells
+  of another method;
+- **fixed values**: ``code.matrix`` (the one of the table), ``t`` (2) and ``names.proposer``
+  (static). ``maxdist`` is allowed only here: ``CHOICES`` of ``multimark.py`` stays the one of
+  library b2b6c18.
+
+Attributes:
+    SEED_METHOD: Method name in the seeds of key, message and decoys: the P6 one.
+    P8_MATRICES: Matrices of the P8 copy (``multimark.codec.ALL_MATRICES`` at 3ffc8ff).
+    P8_LENGTHS: m → (``parity_bits``, ``code.matrix``); ``parity_bits`` ``None`` means 4t = 8
+        (the P6 behaviour).
+    P8_CONFIGS: Configurations of every length (keys of the grid
+        ``configs/hpo/multimark_m*.yaml``, protocol names). B and D with names are those frozen
+        in P6 (e52b040770df, 3fed1f1c1e24 at 24 bits); without names: V0, with
+        ``names.bits_per_name`` back to 1 (2 needs V2) and, for D, only
+        ``canonical.same_kind=binding_order`` (``names.single_letter`` and
+        ``names.include_params`` do not matter with V0).
+    P8_CAMPAIGN_LABELS: Labels of the campaign per method (22 configurations): at 24 bits, B and
+        D with names are those of P6 (their results are reused); in the grid of
+        ``multimark_m24`` they stay only for the 24-bit check (``scripts/p8_check_m24.py``), to
+        be selected with ``hpo.points``.
+    P8_CHECK_LABELS: Labels of the 24-bit check of ``multimark_m24``, equal to P6.
+    P8_ADAPTERS: Method name → adapter class of the P8 methods.
 """
 
 from __future__ import annotations
@@ -47,11 +66,8 @@ from bench.methods.adapters.multimark import MultimarkAdapter, message_bits
 from bench.methods.base import KEY_MODULUS
 from bench.registry import METHODS
 
-# Nome di metodo nei semi di chiave, messaggio ed esche: quello di P6.
 SEED_METHOD = "multimark"
-# Matrici della copia di P8 (``multimark.codec.ALL_MATRICES`` a 3ffc8ff).
 P8_MATRICES = ("random", "dmin4", "maxdist")
-# m -> (parity_bits, code.matrix); parity_bits None = 4t = 8 (comportamento di P6).
 P8_LENGTHS: dict[int, tuple[int | None, str]] = {
     4: (2, "maxdist"),
     8: (4, "maxdist"),
@@ -61,10 +77,6 @@ P8_LENGTHS: dict[int, tuple[int | None, str]] = {
     24: (None, "dmin4"),
 }
 
-# Configurazioni di ogni lunghezza (chiavi della griglia configs/hpo/multimark_m*.yaml, nomi del
-# protocollo). B e D con i nomi sono quelle congelate in P6 (e52b040770df, 3fed1f1c1e24 a 24 bit);
-# senza nomi: V0, con names.bits_per_name di nuovo a 1 (2 richiede V2) e, per D, solo
-# canonical.same_kind=binding_order (names.single_letter e names.include_params non contano con V0).
 P8_CONFIGS: dict[str, dict[str, Any]] = {
     "B_names": {"names.bits_per_name": 2},
     "B_nonames": {"names.variant": "V0"},
@@ -76,36 +88,51 @@ P8_CONFIGS: dict[str, dict[str, Any]] = {
     },
     "D_nonames": {"names.variant": "V0", "canonical.same_kind": "binding_order"},
 }
-# Etichette della campagna per metodo (22 configurazioni): a 24 bit B e D con i nomi sono quelli di
-# P6 (si riusano i risultati); nella griglia di multimark_m24 restano solo per il controllo a 24 bit
-# (scripts/p8_check_m24.py), da selezionare con hpo.points.
 P8_CAMPAIGN_LABELS: dict[str, tuple[str, ...]] = {
     **{f"multimark_m{m}": tuple(P8_CONFIGS) for m in (4, 8, 12, 16, 20)},
     "multimark_m24": ("B_nonames", "D_nonames"),
 }
-P8_CHECK_LABELS: tuple[str, ...] = ("B_names", "D_names")  # multimark_m24, uguali a P6
+P8_CHECK_LABELS: tuple[str, ...] = ("B_names", "D_names")
 
 
 def _profile(matrix: str) -> dict[str, Any]:
-    """Profilo di ``multimark`` con la matrice della lunghezza."""
+    """Returns the profile of ``multimark`` with the matrix of the length."""
     return {**MultimarkAdapter.PROFILE, "code.matrix": matrix}
 
 
 class MultimarkP8Adapter(MultimarkAdapter):
-    """Base dei metodi di P8: MultiMark con ``message_bits`` e ``parity_bits`` del metodo."""
+    """Base of the P8 methods: MultiMark with the method's ``message_bits`` and ``parity_bits``.
+
+    Attributes:
+        gpu_for_embed: ``False``: ``names.proposer`` is fixed to ``static``.
+        message_bits: Bits of the message.
+        PARITY_BITS: Parity bits (``Config.parity_bits``); ``None`` means 4t and is omitted from
+            the native hyperparameters.
+        FIXED: Keys that cannot change; ``code.matrix`` is checked apart
+            (:meth:`_check_choices`), because ``maxdist`` is not in ``CHOICES``.
+    """
 
     name: ClassVar[str] = ""
-    gpu_for_embed: ClassVar[bool] = False  # names.proposer fissato a static
+    gpu_for_embed: ClassVar[bool] = False
     message_bits: ClassVar[int | None] = None
-    # Bit di controllo (``Config.parity_bits``); None = 4t, omesso dagli iperparametri nativi.
     PARITY_BITS: ClassVar[int | None] = None
-    # code.matrix si controlla a parte (_check_choices): maxdist non è in CHOICES.
     FIXED: ClassVar[tuple[str, ...]] = ("t", "names.proposer")
 
-    # ------------------------------------------------------------------ iperparametri
     def to_native_hparams(self, hp: dict[str, Any]) -> dict[str, Any]:
-        """Nativi di ``multimark`` con ``message_bits`` del metodo e, se indicato,
-        ``parity_bits``."""
+        """Maps the protocol hyperparameters to the native ones of ``multimark``.
+
+        ``message_bits`` is the one of the method, and ``parity_bits`` is added if the method
+        gives it.
+
+        Args:
+            hp: Protocol hyperparameters.
+
+        Returns:
+            The native hyperparameters.
+
+        Raises:
+            ConfigError: As in ``multimark``, or if ``message_bits`` is not a positive integer.
+        """
         native = super().to_native_hparams(hp)
         if not isinstance(self.message_bits, int) or self.message_bits <= 0:
             raise ConfigError(f"{self.name}: message_bits must be a positive integer")
@@ -115,8 +142,18 @@ class MultimarkP8Adapter(MultimarkAdapter):
         return native
 
     def _check_choices(self, merged: dict[str, Any]) -> None:
-        """``code.matrix`` fissata alla matrice del metodo (anche ``maxdist``, che non è in
-        ``CHOICES``); il resto come ``multimark``, con una matrice ammessa al suo posto."""
+        """Checks the values as ``multimark`` does, with ``code.matrix`` fixed to the method's.
+
+        The matrix of the method may be ``maxdist``, which is not in ``CHOICES``; the other keys
+        are checked by ``multimark`` with an allowed matrix in its place.
+
+        Args:
+            merged: Hyperparameters of the profile with those of the configuration.
+
+        Raises:
+            ConfigError: If the matrix is not a P8 matrix or not the one of the method, or as in
+                ``multimark``.
+        """
         matrix = merged["code.matrix"]
         if matrix not in P8_MATRICES:
             raise ConfigError(f"{self.name}: code.matrix must be one of {list(P8_MATRICES)}")
@@ -126,15 +163,31 @@ class MultimarkP8Adapter(MultimarkAdapter):
             )
         super()._check_choices({**merged, "code.matrix": "dmin4"})
 
-    # ------------------------------------------------------------------ semi
     def key(self, key_id: str) -> int:
-        """Chiave di ``multimark`` (SPEC §9.6 con il nome di metodo di P6)."""
+        """Returns the key of ``multimark`` (SPEC §9.6 with the P6 method name).
+
+        Args:
+            key_id: Key.
+
+        Returns:
+            The numeric key.
+        """
         return derive_seed(self.cfg.global_seed, "wm-key", SEED_METHOD, key_id) % KEY_MODULUS
 
     def message_for(
         self, model: ModelSpec, problem_key: str, language: str, index: int | None
     ) -> str | None:
-        """Ultime m cifre del messaggio di 24 bit di ``multimark`` (= valore % 2**m)."""
+        """Returns the last m digits of the 24-bit message of ``multimark`` (= value % 2**m).
+
+        Args:
+            model: Generator model.
+            problem_key: Problem.
+            language: Language.
+            index: Index of the sample, or ``None``.
+
+        Returns:
+            The message as a string of m bits.
+        """
         assert isinstance(self.message_bits, int)
         full = message_bits(
             self.cfg.global_seed, SEED_METHOD, problem_key, language, model.model_id, index
@@ -144,7 +197,7 @@ class MultimarkP8Adapter(MultimarkAdapter):
 
 @METHODS.register("multimark_m4")
 class MultimarkM4Adapter(MultimarkP8Adapter):
-    """MultiMark con messaggi di 4 bit (P8, ADR-020)."""
+    """MultiMark with 4-bit messages (P8, ADR-020)."""
 
     name: ClassVar[str] = "multimark_m4"
     message_bits: ClassVar[int | None] = 4
@@ -154,7 +207,7 @@ class MultimarkM4Adapter(MultimarkP8Adapter):
 
 @METHODS.register("multimark_m8")
 class MultimarkM8Adapter(MultimarkP8Adapter):
-    """MultiMark con messaggi di 8 bit (P8, ADR-020)."""
+    """MultiMark with 8-bit messages (P8, ADR-020)."""
 
     name: ClassVar[str] = "multimark_m8"
     message_bits: ClassVar[int | None] = 8
@@ -164,7 +217,7 @@ class MultimarkM8Adapter(MultimarkP8Adapter):
 
 @METHODS.register("multimark_m12")
 class MultimarkM12Adapter(MultimarkP8Adapter):
-    """MultiMark con messaggi di 12 bit (P8, ADR-020)."""
+    """MultiMark with 12-bit messages (P8, ADR-020)."""
 
     name: ClassVar[str] = "multimark_m12"
     message_bits: ClassVar[int | None] = 12
@@ -174,31 +227,31 @@ class MultimarkM12Adapter(MultimarkP8Adapter):
 
 @METHODS.register("multimark_m16")
 class MultimarkM16Adapter(MultimarkP8Adapter):
-    """MultiMark con messaggi di 16 bit (P8, ADR-020)."""
+    """MultiMark with 16-bit messages (P8, ADR-020)."""
 
     name: ClassVar[str] = "multimark_m16"
     message_bits: ClassVar[int | None] = 16
-    PARITY_BITS: ClassVar[int | None] = None  # 4t = 8, come P6
+    PARITY_BITS: ClassVar[int | None] = None
     PROFILE: ClassVar[dict[str, Any]] = _profile("dmin4")
 
 
 @METHODS.register("multimark_m20")
 class MultimarkM20Adapter(MultimarkP8Adapter):
-    """MultiMark con messaggi di 20 bit (P8, ADR-020)."""
+    """MultiMark with 20-bit messages (P8, ADR-020)."""
 
     name: ClassVar[str] = "multimark_m20"
     message_bits: ClassVar[int | None] = 20
-    PARITY_BITS: ClassVar[int | None] = None  # 4t = 8, come P6
+    PARITY_BITS: ClassVar[int | None] = None
     PROFILE: ClassVar[dict[str, Any]] = _profile("dmin4")
 
 
 @METHODS.register("multimark_m24")
 class MultimarkM24Adapter(MultimarkP8Adapter):
-    """MultiMark con messaggi di 24 bit (P8, ADR-020)."""
+    """MultiMark with 24-bit messages (P8, ADR-020)."""
 
     name: ClassVar[str] = "multimark_m24"
     message_bits: ClassVar[int | None] = 24
-    PARITY_BITS: ClassVar[int | None] = None  # 4t = 8, come P6
+    PARITY_BITS: ClassVar[int | None] = None
     PROFILE: ClassVar[dict[str, Any]] = _profile("dmin4")
 
 

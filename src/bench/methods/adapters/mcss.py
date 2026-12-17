@@ -1,11 +1,12 @@
-"""Adapter di ``mcss``: reimplementazione di Multi-Channel Spread-Spectrum (Choi, Gao, Duan, 2026;
-arXiv 2607.06009v1) come profilo della libreria ``multimark`` (PIPELINE_metodo.md di multimark,
-§4; audit ``docs/audit/mcss.md``).
+"""Adapter of ``mcss``: Multi-Channel Spread-Spectrum reimplemented as a ``multimark`` profile.
 
-Stessa base di ``multimark`` (``PosthocMultibitAdapter``): post-hoc, 24 bit, solo Python, stesso
-punteggio per la calibrazione all'1% (§4.2 punto 5: MCSS non ha un punteggio continuo). Il profilo
-è quello di §3.11, colonna ``mcss``; le deviazioni dal paper sono in §4.2 e nell'audit. Griglia di
-``t``: solo 2 (decisione E di §7).
+MCSS is by Choi, Gao and Duan (2026; arXiv 2607.06009v1); the reimplementation follows multimark
+PIPELINE_metodo.md §4 and the audit ``docs/audit/mcss.md``.
+
+Same base as ``multimark`` (``PosthocMultibitAdapter``): post-hoc, 24 bits, Python only, same
+score for the calibration at 1% (§4.2 point 5: MCSS has no continuous score). The profile is the
+one of §3.11, column ``mcss``; the deviations from the paper are in §4.2 and in the audit. Grid of
+``t``: 2 only (decision E of §7).
 """
 
 from __future__ import annotations
@@ -18,7 +19,27 @@ from bench.registry import METHODS
 
 @METHODS.register("mcss")
 class McssAdapter(PosthocMultibitAdapter):
-    """MCSS: legame posizionale, niente maschera, forme canoniche del paper, nomi V1 (4 stili)."""
+    """MCSS: positional linking, no mask, canonical forms of the paper, V1 names (4 styles).
+
+    Attributes:
+        name: Name of the method.
+        PROFILE: Fixed parameters of the profile. Notes on some of them:
+
+            - ``names.proposer``: not used by V1 (styles); fixed (MD31);
+            - ``names.include_params``: §4.2 point 8;
+            - ``names.module_level``: §3.6.1, always true for mcss;
+            - ``code.matrix``: MD18, fidelity to the paper, "random by construction";
+            - ``names.single_letter``: §4.2 point 9, outcome of v1.2.7 (MD19);
+            - ``names.bits_per_name``: one name, one style (v1.3.2, MD27);
+            - ``canonical.same_kind``: forms of the paper (v1.3.2, MD28);
+            - ``canonical.natural_forms`` and ``names.suffix_by_type``: multimark only (v1.3.9,
+              MD29 and MD30); fixed.
+
+        FIXED: Parameters that cannot be changed. MD29 and MD30 are multimark options, never
+            active with the mcss profile (the library refuses them with ``canonical=paper``; the
+            adapter refuses them even if ``canonical`` changed). MD31: the neural proposer is
+            for multimark only (V1 uses no candidates), so it stays ``static``.
+    """
 
     name: ClassVar[str] = "mcss"
     PROFILE: ClassVar[dict[str, Any]] = {
@@ -27,22 +48,19 @@ class McssAdapter(PosthocMultibitAdapter):
         "mask": "off",
         "canonical": "paper",
         "names.variant": "V1",
-        "names.proposer": "static",  # non usato da V1 (stili): fissato (MD31)
-        "names.include_params": True,  # §4.2 punto 8
+        "names.proposer": "static",
+        "names.include_params": True,
         "channels": "mcss8",
-        "names.module_level": True,  # §3.6.1: true per mcss in ogni caso
-        "code.matrix": "random",  # MD18: fedeltà, «random by construction»
-        "names.single_letter": "extend_except_loop",  # §4.2 punto 9, esito v1.2.7 (MD19)
-        "names.bits_per_name": 1,  # un nome, uno stile (v1.3.2, MD27)
-        "canonical.same_kind": "off",  # forme del paper (v1.3.2, MD28)
-        "canonical.natural_forms": "off",  # solo multimark (v1.3.9, MD29): fissato
-        "names.suffix_by_type": "off",  # solo multimark (v1.3.9, MD30): fissato
+        "names.module_level": True,
+        "code.matrix": "random",
+        "names.single_letter": "extend_except_loop",
+        "names.bits_per_name": 1,
+        "canonical.same_kind": "off",
+        "canonical.natural_forms": "off",
+        "names.suffix_by_type": "off",
         "voting": "simple",
         "channel_weights": None,
     }
-    # MD29, MD30: opzioni di multimark, mai attive con il profilo mcss (la libreria le rifiuta
-    # con canonical=paper; l'adapter le rifiuta anche se si cambiasse canonical). MD31: il
-    # proponente neurale è solo di multimark (V1 non usa candidati), quindi resta static.
     FIXED: ClassVar[tuple[str, ...]] = (
         "canonical.natural_forms",
         "names.suffix_by_type",

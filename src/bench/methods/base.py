@@ -1,10 +1,18 @@
-"""Adapter dei metodi (SPEC §7.2; ADR-008).
+"""Adapters of the methods (SPEC §7.2; ADR-008).
 
-``MethodAdapter`` è il Template Method comune: costruisce la ``WorkerRequest`` e gli
-item, invoca il worker tramite ``WorkerClient``, verifica I1 e normalizza gli stati. Le
-sottoclassi dichiarano capacità e traduzione degli iperparametri (dall'audit, SPEC §9.0).
-Per i linguaggi non supportati l'adapter **non** invoca il worker: produce righe
-``NOT_APPLICABLE`` (SPEC §7.2).
+``MethodAdapter`` is the common Template Method: it builds the ``WorkerRequest`` and the items,
+calls the worker through ``WorkerClient``, checks I1 and normalizes the statuses. The subclasses
+declare capabilities and the translation of the hyperparameters (from the audit, SPEC §9.0). For
+the unsupported languages the adapter does **not** call the worker: it produces
+``NOT_APPLICABLE`` rows (SPEC §7.2).
+
+Attributes:
+    logger: Logger of the module.
+    KEY_MODULUS: Modulus of the secret keys (SPEC §9.6).
+    EMBED_COLUMNS: Additional columns of the marked samples (besides ``CodeSample``), ``None``
+        when the method does not measure them: eligible sites used and generated tokens
+        (MCGMark); iterations of the loop, retries for watermark strength and for correctness,
+        example tests run (PromptMark).
 """
 
 from __future__ import annotations
@@ -37,7 +45,15 @@ KEY_MODULUS = 2**31
 
 
 def merge_runs(runs: Sequence[WorkerRun]) -> WorkerRun:
-    """Un'unica ``WorkerRun`` da più invocazioni (gruppi di decoding, D40); una sola: identica."""
+    """Merges several worker runs (decoding groups, D40) into one.
+
+    Args:
+        runs: Runs of the worker, at least one.
+
+    Returns:
+        The single run itself, or a run with all the results, the summed counters, the log of
+        the first run and the merged ``extra``.
+    """
     if len(runs) == 1:
         return runs[0]
     extra: dict[str, Any] = {}
@@ -54,21 +70,27 @@ def merge_runs(runs: Sequence[WorkerRun]) -> WorkerRun:
 
 @dataclass(frozen=True)
 class EmbedRun:
-    """Campioni marcati di una chiamata ``embed_from_prompts`` e diagnostica del worker."""
+    """Marked samples of an ``embed_from_prompts`` call and diagnostics of the worker.
+
+    Attributes:
+        samples: Marked samples.
+        worker: Run of the worker, or ``None`` if it was not called.
+        native_hparams: Native hyperparameters used.
+        request: Request to the worker as a dictionary, or ``None``.
+        metrics: Embedding measures per sample (order of ``samples``), columns
+            ``EMBED_COLUMNS``.
+        replayed_from: Candidates rebuilt from a trajectory (PromptMark, ADR-009): hash of the
+            trajectory.
+    """
 
     samples: list[CodeSample]
     worker: WorkerRun | None
     native_hparams: dict[str, Any]
     request: dict[str, Any] | None
-    # Misure per campione dell'inserimento (ordine di ``samples``), colonne ``EMBED_COLUMNS``.
     metrics: list[dict[str, Any]] = dataclasses.field(default_factory=list)
-    # Candidati ricostruiti da una traiettoria (PromptMark, ADR-009): hash della traiettoria.
     replayed_from: str | None = None
 
 
-# Colonne aggiuntive dei campioni marcati (oltre a ``CodeSample``), ``None`` se il metodo non le
-# misura: siti idonei usati e token generati (MCGMark); iterazioni del ciclo, ripetizioni per forza
-# del watermark e per correttezza, test di esempio eseguiti (PromptMark).
 EMBED_COLUMNS = (
     "n_sites",
     "n_generated_tokens",
@@ -80,12 +102,17 @@ EMBED_COLUMNS = (
 
 
 class MethodAdapter(ABC):
-    """Adapter di un metodo (SPEC §7.2).
+    """Adapter of a method (SPEC §7.2).
 
-    Args:
-        method_cfg: configurazione statica del metodo (``configs/method/<nome>.yaml``).
-        cfg: configurazione dell'esperimento (seme globale, prompt, decoding).
-        worker: client dei worker.
+    Attributes:
+        name: Name of the method.
+        family: Family of the method.
+        gpu_for_embed: Whether the embedding needs a GPU.
+        gpu_for_detect: Whether the detection needs a GPU.
+        secrets: Names of the secrets passed to the worker.
+        method_cfg: Static configuration of the method.
+        cfg: Configuration of the experiment.
+        worker: Client of the workers.
     """
 
     name: ClassVar[str]
@@ -97,71 +124,110 @@ class MethodAdapter(ABC):
     def __init__(
         self, method_cfg: MethodConfig, cfg: ExperimentConfig, worker: WorkerClient
     ) -> None:
+        """Initializes the adapter.
+
+        Args:
+            method_cfg: Static configuration of the method (``configs/method/<name>.yaml``).
+            cfg: Configuration of the experiment (global seed, prompts, decoding).
+            worker: Client of the workers.
+
+        Raises:
+            ConfigError: If ``method_cfg`` belongs to another method.
+        """
         if method_cfg.name != self.name:
             raise ConfigError(f"adapter {self.name} got config of {method_cfg.name}")
         self.method_cfg = method_cfg
         self.cfg = cfg
         self.worker = worker
 
-    # ------------------------------------------------------------------ capacità
     @property
     def supported_languages(self) -> frozenset[Language]:
-        """Linguaggi supportati (audit); tutti se la configurazione non li restringe."""
+        """Supported languages (audit); all of them if the configuration does not restrict them."""
         langs = self.method_cfg.supported_languages
         return frozenset(Language) if langs is None else frozenset(langs)
 
     def supports(self, language: Language | str) -> bool:
-        """``True`` se il metodo si applica al linguaggio."""
+        """Tells whether the method applies to a language."""
         return Language(str(language)) in self.supported_languages
 
     @property
     def env_name(self) -> str:
-        """Ambiente del worker (``configs/envs/envs.yaml``)."""
+        """Environment of the worker (``configs/envs/envs.yaml``)."""
         return self.method_cfg.env
 
     def source(self) -> MethodSource:
-        """Copia patchata del metodo e cartella da mettere nel ``PYTHONPATH``."""
+        """Returns the patched copy of the method and the folder to put in ``PYTHONPATH``."""
         root = repo_root() / self.method_cfg.patched_dir
         sub = self.method_cfg.patched_subdir
         return MethodSource(pythonpath=root / sub if sub else root, root=root)
 
     def source_commit(self) -> str:
-        """Commit del submodule della copia patchata (``build/patched/<metodo>.source_commit``).
+        """Returns the submodule commit of the patched copy of the method.
+
+        Returns:
+            The commit, read from ``build/patched/<method>.source_commit``.
 
         Raises:
-            ConfigError: se la copia patchata non esiste (``scripts/apply_patches.sh``).
+            ConfigError: If the patched copy does not exist (``scripts/apply_patches.sh``); for
+                ``mcss`` the message names the copy shared with multimark.
         """
         path = Path(f"{self.source().root}.source_commit")
         if not path.is_file():
-            copy = self.source().root.name  # mcss: copia condivisa di multimark
+            copy = self.source().root.name
             raise ConfigError(f"{path} not found: run scripts/apply_patches.sh {copy}")
         return path.read_text(encoding="utf-8").strip()
 
-    # ------------------------------------------------------------------ iperparametri
     def default_hparams(self) -> dict[str, Any]:
-        """Configurazione di default (nomi del protocollo), usata fino all'HPO."""
+        """Returns the default configuration (protocol names), used until the HPO."""
         return dict(self.method_cfg.default_hparams)
 
     @abstractmethod
     def to_native_hparams(self, hp: dict[str, Any]) -> dict[str, Any]:
-        """Nomi del protocollo → nomi del repository (dall'audit)."""
+        """Maps the protocol hyperparameters to the native names of the repository (from the audit).
+
+        Args:
+            hp: Protocol hyperparameters.
+
+        Returns:
+            The native hyperparameters.
+        """
 
     def config_hash(self, hp: dict[str, Any]) -> str:
-        """Hash della configurazione effettiva (iperparametri nativi + contratto + commit)."""
+        """Hashes the effective configuration (native hyperparameters + contract + commit).
+
+        Args:
+            hp: Protocol hyperparameters.
+
+        Returns:
+            The configuration hash.
+        """
         return config_hash(self.to_native_hparams(hp), self.source_commit())
 
     def twin_hparams(self, hp: dict[str, Any]) -> dict[str, Any]:
-        """Iperparametri che contano per la baseline gemella (default: tutti). I metodi con
-        iperparametri che agiscono solo sul watermark li tolgono, così ogni configurazione usa la
-        stessa gemella (MCGMark: ``outlier_scale``, D32)."""
+        """Returns the hyperparameters that matter for the twin baseline (by default all of them).
+
+        The methods with hyperparameters that act only on the watermark drop them, so that every
+        configuration uses the same twin (MCGMark: ``outlier_scale``, D32).
+
+        Args:
+            hp: Protocol hyperparameters.
+
+        Returns:
+            The hyperparameters of the twin.
+        """
         return dict(hp)
 
     def key(self, key_id: str) -> int:
-        """Chiave segreta (SPEC §9.6): ``derive_seed(global_seed, "wm-key", metodo, key_id)``
-        modulo ``2**31``."""
+        """Derives the secret key (SPEC §9.6).
+
+        Args:
+            key_id: Key.
+
+        Returns:
+            ``derive_seed(global_seed, "wm-key", method, key_id)`` modulo ``2**31``.
+        """
         return derive_seed(self.cfg.global_seed, "wm-key", self.name, key_id) % KEY_MODULUS
 
-    # ------------------------------------------------------------------ worker
     def build_request(
         self,
         op: str,
@@ -173,7 +239,21 @@ class MethodAdapter(ABC):
         run_dir: Path,
         device: str,
     ) -> WorkerRequest:
-        """``WorkerRequest`` con percorsi stabili in ``run_dir`` (ripresa)."""
+        """Builds the ``WorkerRequest``, with stable paths in ``run_dir`` (for resuming).
+
+        Args:
+            op: Operation of the worker.
+            model: Model.
+            hp: Protocol hyperparameters.
+            key_id: Key.
+            decoding: Decoding parameters.
+            system_prompt: System prompt.
+            run_dir: Work folder of the worker.
+            device: Device.
+
+        Returns:
+            The request.
+        """
         return WorkerRequest(
             schema_version=SCHEMA_VERSION,
             op=op,
@@ -193,33 +273,46 @@ class MethodAdapter(ABC):
         )
 
     def run_worker(self, request: WorkerRequest, items: Sequence[WorkerItem]) -> WorkerRun:
-        """Invoca il worker del metodo (Template Method, passo comune)."""
+        """Calls the worker of the method (Template Method, common step).
+
+        Args:
+            request: Request to the worker.
+            items: Items of the request.
+
+        Returns:
+            The run of the worker.
+        """
         return self.worker.run(
             self.env_name, self.name, request, items, source=self.source(), secrets=self.secrets
         )
 
     def introspect(self) -> dict[str, Any]:
-        """Versioni dell'ambiente del worker, per il manifest."""
+        """Returns the versions of the environment of the worker, for the manifest."""
         return self.worker.introspect(self.env_name, self.name, self.source())
 
 
 class PromptEmbedder(MethodAdapter):
-    """Metodi che inseriscono il watermark durante la generazione (logit o prompt)."""
+    """Methods that embed the watermark during the generation (logits or prompt).
 
-    # Metodi che generano un campione alla volta (es. MCGMark, che non supporta più sequenze per
-    # volta): un item per campione, con seme proprio (D9: accoppiamento con la baseline per
-    # problema). Gli altri: un item per problema con n campioni e il seme della baseline.
+    Attributes:
+        one_sample_per_item: Whether the method generates one sample at a time (for example
+            MCGMark, which does not support several sequences at once): one item per sample,
+            with its own seed (D9: pairing with the baseline per problem). The others: one item
+            per problem with n samples and the seed of the baseline.
+        twin_baseline: Whether the method has a twin baseline (for example MCGMark with the
+            prefill of the fence): same worker, same prompt, same seeds, watermark off (stage
+            ``generate_baseline_twin``).
+    """
+
     one_sample_per_item: ClassVar[bool] = False
-    # Metodi con una baseline gemella (es. MCGMark con il prefill della fence): stesso worker,
-    # stesso prompt, stessi semi, watermark disattivato (fase ``generate_baseline_twin``).
     twin_baseline: ClassVar[bool] = False
 
     def seed_scheme(self) -> str:
-        """Schema dei semi registrato nel manifest: ``per_problem`` o ``per_sample``."""
+        """Returns the seed scheme recorded in the manifest: ``per_problem`` or ``per_sample``."""
         return "per_sample" if self.one_sample_per_item else "per_problem"
 
     def sample_seed(self, model: ModelSpec, problem: Problem, index: int) -> int:
-        """Seme del campione ``index`` (schema ``per_sample``)."""
+        """Derives the seed of the sample ``index`` (scheme ``per_sample``)."""
         return derive_seed(
             self.cfg.global_seed,
             "gen",
@@ -230,18 +323,33 @@ class PromptEmbedder(MethodAdapter):
         )
 
     def expected_message(self, model: ModelSpec, problem: Problem, index: int) -> str | None:
-        """Messaggio atteso del campione (solo metodi multi-bit)."""
+        """Returns the expected message of a sample (multi-bit methods only; ``None`` here)."""
         return None
 
     def embed_metrics(self, result: WorkerResult | None) -> dict[str, Any]:
-        """Valori di ``EMBED_COLUMNS`` dal risultato del worker (``None`` se non misurati)."""
+        """Returns the values of ``EMBED_COLUMNS`` from a worker result (``None`` if not measured).
+
+        Args:
+            result: Result of the worker, or ``None``.
+
+        Returns:
+            Column → value.
+        """
         extra = result.extra if result is not None else {}
         return {name: extra.get(name) for name in EMBED_COLUMNS}
 
     def request_hparams(self, problems: Sequence[Problem]) -> dict[str, Any]:
-        """Parametri nativi in più che dipendono dai problemi (es. dal livello), non dalla
-        configurazione: entrano nella richiesta al worker e nel manifest, **non** nel
-        ``config_hash``, così la stessa configurazione ha lo stesso hash su tutti i livelli."""
+        """Returns extra native parameters that depend on the problems, not on the configuration.
+
+        For example on the level. They enter the request to the worker and the manifest, **not**
+        the ``config_hash``, so the same configuration has the same hash on all the levels.
+
+        Args:
+            problems: Problems of the request.
+
+        Returns:
+            The extra parameters; none here.
+        """
         return {}
 
     def embed_from_prompts(
@@ -259,16 +367,35 @@ class PromptEmbedder(MethodAdapter):
         watermark: bool = True,
         decoding_by_dataset: dict[str, dict[str, Any]] | None = None,
     ) -> EmbedRun:
-        """N campioni marcati per problema, con codice estratto (regola unica D4).
+        """Generates N marked samples per problem, with the extracted code (single rule D4).
 
-        I problemi di linguaggi non supportati danno N righe ``NOT_APPLICABLE`` senza worker.
-        Con ``watermark=False`` (solo metodi con ``twin_baseline``) il worker genera la baseline
-        gemella: stessa pipeline del metodo con il watermark disattivato (``hparams.watermark``),
-        campioni ``llm_baseline`` con ``method`` valorizzato.
+        The problems of unsupported languages give N ``NOT_APPLICABLE`` rows without the worker.
+        With ``watermark=False`` (only methods with ``twin_baseline``) the worker generates the
+        twin baseline: the same pipeline of the method with the watermark off
+        (``hparams.watermark``), ``llm_baseline`` samples with ``method`` set.
 
-        ``decoding_by_dataset`` dà il decoding dei dataset che non usano quello della cella (D40:
-        ClassEval con 2.048 token): i loro problemi vanno al worker in un'invocazione a parte, con
-        la sua cartella ``run_dir/decoding_<dataset>`` (ripresa), e i risultati si uniscono.
+        Args:
+            problems: Problems.
+            hp: Protocol hyperparameters.
+            model: Generator model.
+            key_id: Key.
+            decoding: Decoding of the cell.
+            n: Samples per problem.
+            prompts: Builder of the prompts.
+            run_dir: Work folder of the worker.
+            device: Device.
+            extractor: Code extractor; ``FencedCodeExtractor`` by default.
+            watermark: ``False`` for the twin baseline.
+            decoding_by_dataset: Decoding of the datasets that do not use the one of the cell
+                (D40: ClassEval with 2,048 tokens): their problems go to the worker in a separate
+                call, with its own folder ``run_dir/decoding_<dataset>`` (for resuming), and the
+                results are merged.
+
+        Returns:
+            The marked samples with the diagnostics.
+
+        Raises:
+            ConfigError: If ``watermark`` is false and the method has no twin baseline.
         """
         if not watermark and not self.twin_baseline:
             raise ConfigError(f"{self.name} has no twin baseline")
@@ -303,7 +430,7 @@ class PromptEmbedder(MethodAdapter):
                 group_dir,
                 device,
             )
-            if native != request.hparams:  # gemella o parametri del livello
+            if native != request.hparams:
                 request = dataclasses.replace(request, hparams=native)
             if request_dict is None or dataset is None:
                 request_dict = request.to_dict()
@@ -337,9 +464,25 @@ class PromptEmbedder(MethodAdapter):
         run_dir: Path,
         device: str = "cuda:0",
     ) -> WorkerRun:
-        """Generazione marcata da messaggi dati (T3.1, ADR-014 §3): un campione per item
-        (``n = 1``), con la chiave ``key_id`` e la configurazione ``hp``; i parametri del livello
-        (:meth:`request_hparams`) vengono da ``problems``. Ritorna i risultati grezzi del worker."""
+        """Generates marked code from given messages (T3.1, ADR-014 §3).
+
+        One sample per item (``n = 1``), with the key ``key_id`` and the configuration ``hp``;
+        the parameters of the level (:meth:`request_hparams`) come from ``problems``.
+
+        Args:
+            items: Items of the worker.
+            problems: Problems of the items.
+            hp: Protocol hyperparameters.
+            model: Generator model.
+            key_id: Key.
+            decoding: Decoding parameters.
+            system_prompt: System prompt.
+            run_dir: Work folder of the worker.
+            device: Device.
+
+        Returns:
+            The raw run of the worker.
+        """
         native = {**self.to_native_hparams(hp), **self.request_hparams(problems)}
         request = self.build_request(
             WorkerOp.EMBED,
@@ -356,7 +499,17 @@ class PromptEmbedder(MethodAdapter):
         return self.run_worker(request, list(items))
 
     def _seed_function(self, problems: Sequence[Problem], model: ModelSpec) -> Any:
-        """Seme di un campione: del campione (un campione per item) o del problema."""
+        """Returns the function that gives the seed of a sample.
+
+        The seed is the one of the sample (one sample per item) or the one of the problem.
+
+        Args:
+            problems: Problems.
+            model: Generator model.
+
+        Returns:
+            A function ``(problem, index) -> seed``.
+        """
         problem_seeds = {
             p.problem_key: generation_seed(
                 self.cfg.global_seed, model.model_id, p.problem_key, p.language
@@ -365,6 +518,7 @@ class PromptEmbedder(MethodAdapter):
         }
 
         def seed_of(problem: Problem, index: int) -> int:
+            """Returns the seed of the sample ``index`` of ``problem``."""
             if self.one_sample_per_item:
                 return self.sample_seed(model, problem, index)
             return problem_seeds[problem.problem_key]
@@ -382,9 +536,22 @@ class PromptEmbedder(MethodAdapter):
         extractor: CodeExtractor | None = None,
         watermark: bool = True,
     ) -> tuple[list[CodeSample], list[dict[str, Any]]]:
-        """Campioni e misure d'inserimento dai risultati del worker per ``(problema, indice)``.
+        """Builds samples and embedding measures from the worker results.
 
-        Un problema senza risultati (linguaggio non supportato) dà N righe ``NOT_APPLICABLE``.
+        A problem without results (unsupported language) gives N ``NOT_APPLICABLE`` rows.
+
+        Args:
+            problems: Problems.
+            results: Worker results by ``(problem, index)``.
+            hp: Protocol hyperparameters.
+            model: Generator model.
+            key_id: Key.
+            n: Samples per problem.
+            extractor: Code extractor; ``FencedCodeExtractor`` by default.
+            watermark: ``False`` for the twin baseline.
+
+        Returns:
+            The samples and their measures, in the same order.
         """
         extractor = extractor or FencedCodeExtractor()
         cfg_hash = self.config_hash(hp)
@@ -395,7 +562,7 @@ class PromptEmbedder(MethodAdapter):
             for index in range(n):
                 found = results.get((problem.problem_key, index))
                 metrics.append(self.embed_metrics(found))
-                if found is None:  # linguaggio non supportato
+                if found is None:
                     status, raw = EmbedStatus.NOT_APPLICABLE, None
                 else:
                     status, raw = found.status, found.raw_output
@@ -422,7 +589,7 @@ class PromptEmbedder(MethodAdapter):
         return samples, metrics
 
     def _index_results(self, worker_run: WorkerRun) -> dict[tuple[str, int], WorkerResult]:
-        """Risultati del worker per ``(problem_key, sample_index)``."""
+        """Indexes the results of the worker by ``(problem_key, sample_index)``."""
         results: dict[tuple[str, int], WorkerResult] = {}
         for worker_result in worker_run.results:
             if self.one_sample_per_item:
@@ -441,7 +608,18 @@ class PromptEmbedder(MethodAdapter):
         n: int,
         seed_of: Any,
     ) -> list[WorkerItem]:
-        """Item del worker: uno per problema (n campioni) o uno per campione."""
+        """Builds the items of the worker: one per problem (n samples) or one per sample.
+
+        Args:
+            problems: Problems.
+            model: Generator model.
+            prompts: Builder of the prompts.
+            n: Samples per problem.
+            seed_of: Function ``(problem, index) -> seed``.
+
+        Returns:
+            The items.
+        """
         items: list[WorkerItem] = []
         for p in problems:
             messages = prompts.build(p)
@@ -489,8 +667,28 @@ class PromptEmbedder(MethodAdapter):
         expected_message: str | None = None,
         watermark: bool = True,
     ) -> CodeSample:
-        # Baseline gemella: sorgente baseline, metodo e configurazione per distinguerla dalla
-        # baseline normale, nessuna chiave.
+        """Builds a generated sample.
+
+        The twin baseline has the baseline source, method and configuration to tell it apart
+        from the normal baseline, and no key.
+
+        Args:
+            problem: Problem.
+            model: Generator model.
+            cfg_hash: Configuration hash.
+            key_id: Key.
+            index: Index of the sample.
+            seed: Seed of the sample.
+            raw: Raw output, if any.
+            code: Extracted code.
+            ok: Whether the extraction succeeded.
+            status: Embedding status.
+            expected_message: Expected message, if any.
+            watermark: ``False`` for the twin baseline.
+
+        Returns:
+            The sample.
+        """
         source = Source.LLM_WATERMARKED if watermark else Source.LLM_BASELINE
         key = key_id if watermark else None
         embed_status = status if watermark or status != EmbedStatus.OK else None
@@ -532,7 +730,16 @@ class PromptEmbedder(MethodAdapter):
 
 @dataclass(frozen=True)
 class DetectInput:
-    """Codice da valutare: identità, linguaggio e contesto di condizionamento (SPEC §9.1)."""
+    """Code to evaluate: identity, language and conditioning context (SPEC §9.1).
+
+    Attributes:
+        item_id: Identifier of the item.
+        language: Language.
+        code: Code.
+        prompt_messages: Messages of the prompt, if the detection uses them.
+        context_prompt: Conditioning context, if any.
+        expected_message: Expected message, if any.
+    """
 
     item_id: str
     language: str
@@ -543,11 +750,11 @@ class DetectInput:
 
 
 class CodeEmbedder(MethodAdapter):
-    """Metodi post-hoc che marcano codice esistente (SPEC §7.2; ACW).
+    """Post-hoc methods that mark existing code (SPEC §7.2; ACW).
 
-    L'input sono i campioni della baseline (§9.2): un item per campione, con il codice estratto;
-    l'output è un campione ``llm_watermarked`` per ogni campione della baseline, con ``parent_id``
-    uguale al campione di partenza.
+    The input is the baseline samples (§9.2): one item per sample, with the extracted code; the
+    output is one ``llm_watermarked`` sample per baseline sample, with ``parent_id`` equal to the
+    starting sample.
     """
 
     def embed_from_code(
@@ -559,8 +766,23 @@ class CodeEmbedder(MethodAdapter):
         run_dir: Path,
         device: str = "cpu",
     ) -> EmbedRun:
-        """Un campione marcato per campione della baseline; ``NOT_APPLICABLE`` senza worker per i
-        linguaggi non supportati."""
+        """Marks the code of baseline samples, one marked sample per baseline sample.
+
+        Unsupported languages give ``NOT_APPLICABLE`` without the worker. When the embedding
+        fails (for example ACW with no applicable rule) the output code is the starting code,
+        which counts for Pass@1 (I2 for the TPR).
+
+        Args:
+            samples: Baseline samples.
+            hp: Protocol hyperparameters.
+            model: Generator model of the samples.
+            key_id: Key.
+            run_dir: Work folder of the worker.
+            device: Device.
+
+        Returns:
+            The marked samples with the diagnostics.
+        """
         native = self.to_native_hparams(hp)
         cfg_hash = self.config_hash(hp)
         supported = [s for s in samples if self.supports(s.language)]
@@ -590,13 +812,11 @@ class CodeEmbedder(MethodAdapter):
         for parent in samples:
             found = results.get(parent.sample_id)
             status = EmbedStatus.NOT_APPLICABLE if found is None else found.status
-            if found is None:  # linguaggio non supportato
+            if found is None:
                 code = ""
             elif status == EmbedStatus.OK:
                 code = found.code or ""
             else:
-                # Inserimento non riuscito (es. ACW: nessuna regola applicabile): il codice in
-                # uscita dal metodo è quello di partenza, che conta per Pass@1 (I2 per il TPR).
                 code = parent.code
             metrics.append(self.embed_metrics(found))
             out.append(
@@ -645,52 +865,88 @@ class CodeEmbedder(MethodAdapter):
         )
 
     def embed_metrics(self, result: WorkerResult | None) -> dict[str, Any]:
-        """Valori di ``EMBED_COLUMNS`` dal risultato del worker (``None`` se non misurati)."""
+        """Returns the values of ``EMBED_COLUMNS`` from a worker result (``None`` if not measured).
+
+        Args:
+            result: Result of the worker, or ``None``.
+
+        Returns:
+            Column → value.
+        """
         extra = result.extra if result is not None else {}
         return {name: extra.get(name) for name in EMBED_COLUMNS}
 
     def seed_scheme(self) -> str:
-        """Nessuna generazione: il seme è quello del campione della baseline."""
+        """Returns ``baseline``: no generation, the seed is the one of the baseline sample."""
         return "baseline"
 
 
 class Detector(MethodAdapter):
-    """Metodi con rilevazione (tutti): un punteggio per codice, più alto = più marcato."""
+    """Methods with detection (all of them): one score per code, higher = more marked.
 
-    # Punteggi secondari (varianti del paper, regola delle discrepanze in
-    # docs/decisions/method-integration-rules.md): nome → chiave di ``DetectionRecord.extra``.
-    # Ognuno ha la sua soglia (fase calibrate) e le sue metriche ``tpr_at_fpr_<nome>`` e
-    # ``auroc_<nome>`` (fase metrics).
+    Attributes:
+        secondary_scores: Secondary scores (variants of the paper, discrepancy rule in
+            ``docs/decisions/method-integration-rules.md``): name → key of
+            ``DetectionRecord.extra``. Each has its own threshold (stage ``calibrate``) and its
+            own metrics ``tpr_at_fpr_<name>`` and ``auroc_<name>`` (stage ``metrics``).
+        primary_score: Main score taken from ``DetectionRecord.extra`` instead of the native
+            score of the code (second case of the discrepancy rule, for example STONE, D16). The
+            native score stays available as a secondary score named ``native_score_name``.
+            ``None`` means native.
+        native_score_name: Name of the native score when it is secondary.
+        message_bits: Length of the message of the multi-bit methods (ADR-017 §2): MCGMark 12
+            (D1), ``mcss`` and ``multimark`` 24; ``None`` for the methods without a message.
+    """
+
     secondary_scores: ClassVar[dict[str, str]] = {}
-    # Punteggio principale preso da ``DetectionRecord.extra`` invece che dal punteggio nativo del
-    # codice (secondo caso della regola delle discrepanze, es. STONE, D16). Il punteggio nativo
-    # resta disponibile come secondario con il nome ``native_score_name``. ``None`` = nativo.
     primary_score: ClassVar[str | None] = None
     native_score_name: ClassVar[str] = "native"
-    # Lunghezza del messaggio dei metodi multi-bit (ADR-017 §2): MCGMark 12 (D1), ``mcss`` e
-    # ``multimark`` 24; ``None`` per i metodi senza messaggio.
     message_bits: ClassVar[int | None] = None
 
     def secondary_score(self, name: str, extra: dict[str, Any]) -> float | None:
-        """Punteggio secondario dall'``extra`` di una rilevazione (più alto = più marcato)."""
+        """Returns a secondary score from the ``extra`` of a detection (higher = more marked).
+
+        Args:
+            name: Name of the secondary score.
+            extra: ``extra`` of the detection.
+
+        Returns:
+            The score, or ``None`` if missing.
+        """
         value = extra.get(self.secondary_scores[name])
         return None if value is None else float(value)
 
     def message_for(
         self, model: ModelSpec, problem_key: str, language: str, index: int | None
     ) -> str | None:
-        """Messaggio atteso di un codice qualunque (anche negativo) dai suoi identificativi;
-        ``None`` per i metodi senza messaggio (MCGMark lo ridefinisce, SPEC §9.5)."""
+        """Returns the expected message of any code (also a negative) from its identifiers.
+
+        ``None`` for the methods without a message (MCGMark overrides it, SPEC §9.5).
+
+        Args:
+            model: Generator model.
+            problem_key: Problem.
+            language: Language.
+            index: Index of the sample, or ``None``.
+
+        Returns:
+            The message, or ``None``.
+        """
         return None
 
     def bits_correct(self, result: WorkerResult) -> int | None:
-        """Bit del messaggio decodificati correttamente (colonna ``bits_correct`` della fase
-        ``detect``, ADR-017 §1).
+        """Returns the bits of the message decoded correctly (column ``bits_correct``, ADR-017 §1).
 
-        Default (il comportamento di prima, MCGMark, D1): ``None`` se mancano il messaggio
-        decodificato o il punteggio, altrimenti il punteggio, che è il numero di bit uguali al
-        messaggio atteso. I metodi con un punteggio che non conta bit (``mcss``, ``multimark``) lo
-        ridefiniscono leggendo ``extra["bits_correct"]``.
+        Default (the earlier behaviour, MCGMark, D1): ``None`` if the decoded message or the
+        score is missing, otherwise the score, which is the number of bits equal to the expected
+        message. The methods whose score does not count bits (``mcss``, ``multimark``) override
+        it by reading ``extra["bits_correct"]``.
+
+        Args:
+            result: Result of the worker (stage ``detect``).
+
+        Returns:
+            The number of correct bits, or ``None``.
         """
         if result.decoded_message is None or result.score is None:
             return None
@@ -706,9 +962,21 @@ class Detector(MethodAdapter):
         run_dir: Path,
         device: str = "cuda:0",
     ) -> list[WorkerResult]:
-        """Un ``WorkerResult`` per input, nell'ordine dato (I1).
+        """Detects the watermark in the given codes.
 
-        I linguaggi non supportati danno ``NOT_APPLICABLE`` senza invocare il worker.
+        The unsupported languages give ``NOT_APPLICABLE`` without calling the worker.
+
+        Args:
+            inputs: Codes to evaluate.
+            hp: Protocol hyperparameters.
+            model: Model.
+            key_id: Key.
+            decoding: Decoding parameters.
+            run_dir: Work folder of the worker.
+            device: Device.
+
+        Returns:
+            One ``WorkerResult`` per input, in the given order (I1).
         """
         supported = [x for x in inputs if self.supports(x.language)]
         found: dict[str, WorkerResult] = {}
