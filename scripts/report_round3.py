@@ -1,49 +1,70 @@
-"""Giro di capacità su sviluppo (pipeline di multimark v1.3.4): criterio di scelta e curva in K.
+"""Capacity round on dev (multimark pipeline v1.3.4): choice criterion and curve in K.
 
-Per ogni configurazione (``--config metodo:hash[:etichetta]``: ``mcss``, ``multimark`` base e i
-punti di sviluppo di ``configs/hpo/multimark.yaml``), su L1 e L2 dev e per ogni modello, lo
-script legge gli artefatti delle fasi ``detect``, ``calibrate`` e ``metrics`` e stampa:
+The pipeline is ``PIPELINE_metodo.md``, the specification of the MultiMark library, and v1.x.y are
+its versions; P5 is one of its phases. For every configuration (``--config method:hash[:label]``:
+``mcss``, ``multimark`` base and the dev points of ``configs/hpo/multimark.yaml``), on L1 and L2 dev
+and for every model, the script reads the artifacts of the ``detect``, ``calibrate`` and ``metrics``
+stages and prints:
 
-1. **TPR per condizione di S e per fascia di siti.** S = {senza attacco, T1.4 natural r = 1,0,
-   T1.4 random r = 0,5, T1.5 k = 5, T2.1 b = all, T2.4 p = 0,5, T4.1 rename = true} (``S``). Le
-   griglie degli attacchi si lanciano intere (la pipeline non sceglie singoli punti); qui si
-   usano solo i punti di S. Per fascia di ``n_sites`` (fasce di ``scripts/report_capacity.py``;
-   per gli attaccati vale ``n_sites`` del genitore): ``tpr_cal`` con la soglia calibrata della
-   configurazione (``thresholds/.../L1L2/<hash>``) e ``tpr_2`` con la soglia teorica fissa
-   ``score >= 2`` (p ≤ 0,01), con la decisione della fase ``metrics``
+1. **TPR per condition of S and per site band.** S = {no attack, T1.4 natural r = 1.0, T1.4 random r
+   = 0.5, T1.5 k = 5, T2.1 b = all, T2.4 p = 0.5, T4.1 rename = true} (``S``). The attack grids are
+   run whole (the pipeline does not choose single points); here only the points of S are used. Per
+   band of ``n_sites`` (bands of ``scripts/report_capacity.py``; for the attacked samples
+   ``n_sites`` of the parent applies): ``tpr_cal`` with the calibrated threshold of the
+   configuration (``thresholds/.../L1L2/<hash>``) and ``tpr_2`` with the fixed theoretical threshold
+   ``score >= 2`` (p ≤ 0.01), with the decision of the ``metrics`` stage
    (``bench.metrics.calibration.detected``).
-2. **Criterio di scelta (v1.3.3, aggregazione di v1.3.4).** Per ogni configurazione la media su
-   S del TPR alla soglia calibrata; il TPR di ogni condizione è la **media semplice delle quattro
-   celle** modello × livello (L1 e L2 pesano uguale, qualunque sia il numero di campioni).
-   Vincoli:
-   - ``ΔPass@1`` (``delta_pass_at_1_pp`` della fase ``metrics``, baseline − marcato, in punti
-     percentuali) ≤ 3 su ogni cella (modello, livello) senza attacco;
-   - FPR su codice umano (``neg_human``) alla soglia teorica ≤ 1% su ogni livello (i due modelli
-     insieme; si stampano anche i valori per modello);
-   - impercettibilità (``adversarial_logreg``): si misura in P5, qui ``n/d``.
-   **Rinomine**: numero medio di nomi rinominati per campione, da ``n_renamed`` negli ``extra``
-   dell'inserimento (``_runs/watermark/<metodo>/<modello>/<hash>/<livello>_<ling>_<split>/
-   results.jsonl``; inserimento ``FAILED`` o senza il campo = 0: il codice resta quello della
-   baseline), media delle quattro celle come per il TPR. A parità entro 0,01 dalla prima
-   configurazione che rispetta i vincoli vince quella con meno rinomine: la classifica mette
-   prima il gruppo in parità ordinato per rinomine, poi le altre.
-3. **Curva di attribuzione in K (§5.11)** per le configurazioni di ``--curve`` (default:
-   ``mcss``, ``multimark``, ``C``), sui marcati senza attacco e sotto T1.4 natural r = 1,0
-   (``CURVE_POINT``, v1.3.4): con p = 10^(−score) (il punteggio
-   principale è il p-value esatto P[Bin(N, 1/2) ≥ A] di ``(A, N)``), ``score_K = −log10(1 − (1 −
-   p)^K)`` (Šidák) e TPR con ``score_K >= 2`` per K ∈ {1, 16, 256, 4.096, 65.536, 2^20, 2^24},
-   per fascia di siti. Controllo con le esche vere: per K = 16 e K = 1.024 la frazione dei
-   campioni in cui il candidato migliore del registro (``best_nreg<K>``) è il messaggio atteso e
-   la correzione di Šidák del suo punteggio (``score_nreg<K>``) è ≥ 2; lo scarto dalla curva si
-   stampa e si segna con ``!`` se supera 0,05.
+2. **Choice criterion (v1.3.3, aggregation of v1.3.4).** For every configuration the mean over S of
+   the TPR at the calibrated threshold; the TPR of every condition is the **simple mean of the four
+   cells** model × level (L1 and L2 weigh the same, whatever the number of samples). Constraints:
+   - ``ΔPass@1`` (``delta_pass_at_1_pp`` of the ``metrics`` stage, baseline − marked, in percentage
+     points) ≤ 3 on every cell (model, level) without attack;
+   - FPR on human code (``neg_human``) at the theoretical threshold ≤ 1% on every level (the two
+     models together; the values per model are also printed);
+   - imperceptibility (``adversarial_logreg``): measured in P5, here ``n/d``.
+   **Renamings**: mean number of renamed names per sample, from ``n_renamed`` in the ``extra`` of
+   the embedding (``_runs/watermark/<method>/<model>/<hash>/<level>_<lang>_<split>/results.jsonl``;
+   ``FAILED`` embedding or without the field = 0: the code stays that of the baseline), mean of the
+   four cells as for the TPR. On a tie within 0.01 from the first configuration that respects the
+   constraints the one with fewer renamings wins: the ranking puts first the tie group sorted by
+   renamings, then the others.
+3. **Attribution curve in K (§5.11)** for the configurations of ``--curve`` (default: ``mcss``,
+   ``multimark``, ``C``), on the marked samples without attack and under T1.4 natural r = 1.0
+   (``CURVE_POINT``, v1.3.4): with p = 10^(−score) (the main score is the exact p-value P[Bin(N,
+   1/2) ≥ A] of ``(A, N)``), ``score_K = −log10(1 − (1 − p)^K)`` (Šidák) and TPR with ``score_K >=
+   2`` for K ∈ {1, 16, 256, 4,096, 65,536, 2^20, 2^24}, per site band. Check with the real decoys:
+   for K = 16 and K = 1,024 the fraction of the samples in which the best candidate of the registry
+   (``best_nreg<K>``) is the expected message and the Šidák correction of its score
+   (``score_nreg<K>``) is ≥ 2; the gap from the curve is printed and marked with ``!`` if it exceeds
+   0.05.
 
-Gira in **bench-core**, solo lettura degli artefatti::
+It runs in **bench-core**, reading the artifacts only::
 
     python scripts/report_round3.py --config mcss:<hash>:mcss \\
         --config multimark:<hash>:multimark --config multimark:<hash>:C ... \\
-        [--curve mcss multimark C] [--levels L1 L2] [--report FILE] [override Hydra ...]
+        [--curve mcss multimark C] [--levels L1 L2] [--report FILE] [Hydra overrides ...]
 
-``--report`` non deve esistere (i log non si sovrascrivono); ``--split test`` non è ammesso.
+``--report`` must not exist (logs are never overwritten); ``--split test`` is not allowed.
+
+Attributes:
+    REPO_ROOT: Root of the repository, parent of the ``scripts`` folder.
+    THEORETICAL_THRESHOLD: Fixed theoretical threshold on the score (p ≤ 0.01).
+    DELTA_PASS_MAX_PP: Constraint on ``ΔPass@1``, in percentage points.
+    FPR_MAX: Constraint on the FPR on human code at the theoretical threshold.
+    TIE: Tie on the mean over S, decided by the renamings.
+    CONTROL_GAP: Gap of the decoy check from the curve above which ``!`` is printed.
+    ATTACKS: Attacks run (whole grids), in the order of the report.
+    S: Points of the set S of v1.3.3, in the order of the report.
+    NO_ATTACK: Label of the condition without attack.
+    K_VALUES: Registry sizes K of the curve.
+    CONTROL_K: Registry sizes of the decoy check.
+    DEFAULT_CURVE: Configurations of the curve in K when ``--curve`` is not given.
+    CURVE_POINT: Attacked condition of the curve in K (v1.3.4), besides the marked samples without
+        attack.
+    EMBEDDED: Embedding statuses that count the renamings.
+    rad: Module ``report_attacks_dev.py``, loaded from its file.
+    Config: ``report_attacks_dev.Config``: a configuration given with ``--config``.
+    _v: ``report_attacks_dev._v``: formats a rate.
 """
 
 from __future__ import annotations
@@ -68,7 +89,6 @@ DELTA_PASS_MAX_PP = 3.0
 FPR_MAX = 0.01
 TIE = 0.01
 CONTROL_GAP = 0.05
-# Attacchi lanciati (griglie intere) e punti dell'insieme S di v1.3.3, nell'ordine del report.
 ATTACKS = ("T1.4", "T1.5", "T2.1", "T2.4", "T4.1")
 S: tuple[tuple[str, dict[str, Any]], ...] = (
     ("T1.4", {"ratio": 1.0, "name_kind": "natural"}),
@@ -82,13 +102,16 @@ NO_ATTACK = "no attack"
 K_VALUES = (1, 16, 256, 4096, 65536, 2**20, 2**24)
 CONTROL_K = (16, 1024)
 DEFAULT_CURVE = ("mcss", "multimark", "C")
-# Condizione attaccata della curva in K (v1.3.4), oltre ai marcati senza attacco.
 CURVE_POINT = ("T1.4", {"ratio": 1.0, "name_kind": "natural"})
 EMBEDDED = ("OK", "PARTIAL")
 
 
 def _load(name: str) -> Any:
-    """Uno script di ``scripts/`` come modulo (registrato in ``sys.modules`` per le dataclass)."""
+    """Returns a script of ``scripts/`` as a module (in ``sys.modules``, for the dataclasses).
+
+    Args:
+        name: File name of the script, without ``.py``.
+    """
     if name in sys.modules:
         return sys.modules[name]
     spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / f"{name}.py")
@@ -105,7 +128,11 @@ _v = rad._v
 
 
 def s_points(language: str) -> list[Any]:
-    """I punti di S nelle griglie degli attacchi, nell'ordine di ``S``."""
+    """Returns the points of S in the attack grids, in the order of ``S``.
+
+    Args:
+        language: Language of the cells, whose attack grids hold the points of S.
+    """
     points = rad.attack_points(language, ATTACKS)
     out = []
     for attack_id, match in S:
@@ -119,7 +146,12 @@ def s_points(language: str) -> list[Any]:
 
 
 def sidak(score: float, k: int) -> float:
-    """``−log10(1 − (1 − p)^K)`` con p = 10^(−score) (§5.11), stabile per p piccolo."""
+    """Returns ``−log10(1 − (1 − p)^K)`` with p = 10^(−score) (§5.11), stable for small p.
+
+    Args:
+        score: Main score ``-log10 p``.
+        k: Registry size K.
+    """
     if math.isnan(score):
         return math.nan
     if k == 1:
@@ -132,10 +164,23 @@ def sidak(score: float, k: int) -> float:
 
 
 def _extras(table: pd.DataFrame) -> list[dict[str, Any]]:
+    """Returns the decoded ``extra_json`` of every row (empty dictionary if missing).
+
+    Args:
+        table: Detection table of a cell (``score``, ``status``, ``extra_json``).
+    """
     return [json.loads(r) if isinstance(r, str) and r else {} for r in table["extra_json"]]
 
 
 def _detected(score: float, status: Any, embed: Any, threshold: float) -> bool:
+    """Returns the decision of the ``metrics`` stage (``bench.metrics.calibration.detected``).
+
+    Args:
+        score: Score of the sample (NaN if missing).
+        status: Detection status of the sample (for example ``OK``).
+        embed: Embedding status.
+        threshold: Detection threshold on the score (calibrated, or 2).
+    """
     from bench.metrics.calibration import detected
 
     return bool(detected(None if math.isnan(score) else score, str(status),
@@ -143,14 +188,33 @@ def _detected(score: float, status: Any, embed: Any, threshold: float) -> bool:
 
 
 def _band_series(table: pd.DataFrame, cap: Any, bands: Sequence[Any]) -> pd.Series:
+    """Returns the site band of every row (``None`` outside the bands).
+
+    Args:
+        table: Detection table with ``n_sites``.
+        cap: Module ``report_capacity.py``, with the band functions.
+        bands: Site bands (``SITE_BANDS``).
+    """
     return pd.Series([cap.band_of(v, bands) for v in table["n_sites"]], dtype=object)
 
 
 def band_labels(cap: Any, bands: Sequence[Any]) -> list[str]:
+    """Returns the band labels: ``all``, the bands, ``n_sites=0/none``.
+
+    Args:
+        cap: Module ``report_capacity.py``, with the band functions.
+        bands: Site bands (``SITE_BANDS``).
+    """
     return ["all", *(cap.band_label(b) for b in bands), "n_sites=0/none"]
 
 
 def _select(band: pd.Series, label: str) -> pd.Series:
+    """Returns the mask of the rows of a band label.
+
+    Args:
+        band: Band of every row.
+        label: Band label (or ``all``, ``n_sites=0/none``).
+    """
     if label == "all":
         return pd.Series(True, index=band.index)
     if label == "n_sites=0/none":
@@ -159,8 +223,15 @@ def _select(band: pd.Series, label: str) -> pd.Series:
 
 
 def curve_stats(table: pd.DataFrame, cap: Any, bands: Sequence[Any]) -> dict[str, dict[str, float]]:
-    """Per fascia: ``n``, TPR con ``score_K >= 2`` per ogni K e controllo con le esche
-    (``dec<K>``) per K in ``CONTROL_K``."""
+    """Returns, per band, ``n``, the TPR with ``score_K >= 2`` for every K and the decoy check.
+
+    The decoy check (``dec<K>``) is computed for K in ``CONTROL_K``.
+
+    Args:
+        table: Detection table with ``n_sites``.
+        cap: Module ``report_capacity.py``, with the band functions.
+        bands: Site bands (``SITE_BANDS``).
+    """
     t = table.reset_index(drop=True)
     scores = pd.to_numeric(t["score"], errors="coerce").astype(float)
     extras = _extras(t)
@@ -200,12 +271,23 @@ def curve_stats(table: pd.DataFrame, cap: Any, bands: Sequence[Any]) -> dict[str
 
 @dataclass
 class CellMean:
-    """Media semplice di un valore sulle celle (modello, livello): ogni cella pesa uguale."""
+    """Simple mean of a value over the cells (model, level): every cell weighs the same.
+
+    Attributes:
+        values: Values of the cells that have one.
+        missing: Cells without a value.
+    """
 
     values: list[float] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
 
     def add(self, value: float, where: str) -> None:
+        """Adds the value of a cell (NaN is recorded as missing).
+
+        Args:
+            value: Rate measured in the cell (NaN if missing).
+            where: Cell label ``<model> <level>``, recorded when the value is missing.
+        """
         if math.isnan(value):
             self.missing.append(where)
         else:
@@ -213,14 +295,21 @@ class CellMean:
 
     @property
     def rate(self) -> float:
+        """Mean of the values; NaN if a cell is missing or there are none."""
         if not self.values or self.missing:
             return math.nan
         return sum(self.values) / len(self.values)
 
 
 def renames_per_sample(run_dir: Path) -> tuple[float, int]:
-    """(media di ``n_renamed`` per campione, campioni) dai ``results.jsonl`` dell'inserimento;
-    inserimento non riuscito o campo assente = 0. ``(nan, 0)`` se il file manca."""
+    """Returns (mean ``n_renamed`` per sample, samples) from the ``results.jsonl`` of the embedding.
+
+    An embedding that did not succeed, or without the field, counts 0. ``(nan, 0)`` if the file is
+    missing.
+
+    Args:
+        run_dir: Work folder of the watermark worker of the cell.
+    """
     path = run_dir / "results.jsonl"
     if not path.is_file():
         return math.nan, 0
@@ -237,6 +326,12 @@ def renames_per_sample(run_dir: Path) -> tuple[float, int]:
 
 
 def _rate(table: pd.DataFrame, threshold: float) -> tuple[int, int]:
+    """Returns (detected, samples) at the threshold, with the decision of the ``metrics`` stage.
+
+    Args:
+        table: Detection table of a cell (``score``, ``status``, ``extra_json``).
+        threshold: Detection threshold on the score (calibrated, or 2).
+    """
     scores = pd.to_numeric(table["score"], errors="coerce").astype(float)
     embed = table["embed_status"] if "embed_status" in table else [None] * len(table)
     hits = sum(_detected(s, st, e, threshold)
@@ -245,9 +340,28 @@ def _rate(table: pd.DataFrame, threshold: float) -> tuple[int, int]:
 
 
 class Round3:
-    """Legge gli artefatti (``report_attacks_dev.Reporter``) e accumula il criterio."""
+    """Reads the artifacts (``report_attacks_dev.Reporter``) and accumulates the criterion.
+
+    Attributes:
+        rep: ``report_attacks_dev.Reporter`` that reads the artifacts.
+        configs: Configurations of the report.
+        points: Points of S in the attack grids.
+        conditions: Conditions of the report: no attack, then the points of S.
+        pooled: :class:`CellMean` of the TPR per configuration and condition.
+        renames: :class:`CellMean` of the renamings per configuration.
+        renames_cells: Renamings and samples per configuration and cell.
+        delta_pass: ``ΔPass@1`` per configuration and cell.
+        fpr: (level, detected, samples) of the FPR on human code per configuration and model.
+    """
 
     def __init__(self, rep: Any, configs: Sequence[Any], points: Sequence[Any]) -> None:
+        """Initializes the report with empty means.
+
+        Args:
+            rep: ``report_attacks_dev.Reporter`` that reads the artifacts.
+            configs: Configurations of the report.
+            points: Points of S in the attack grids.
+        """
         self.rep = rep
         self.configs = list(configs)
         self.points = list(points)
@@ -259,6 +373,16 @@ class Round3:
         self.fpr: dict[str, dict[str, list[tuple[str, int, int]]]] = {c.name: {} for c in configs}
 
     def metric(self, c: Any, model: str, level: str, lang: str, split: str, name: str) -> float:
+        """Returns a metric of a cell from the ``metrics`` stage (NaN if missing).
+
+        Args:
+            c: Configuration of the cell.
+            model: Generator model of the cell.
+            level: Data level of the cell.
+            lang: Language of the cell.
+            split: Data split of the cell (``dev``).
+            name: Name of the metric (for example ``delta_pass_at_1_pp``).
+        """
         from bench.pipeline.stages.metrics import metrics_ref
 
         ref = metrics_ref(c.method, model, c.config_hash, level, lang, split, self.rep.t_levels)
@@ -269,6 +393,15 @@ class Round3:
         return float(rows["value"].iloc[0]) if len(rows) else math.nan
 
     def fpr_human(self, c: Any, model: str, level: str, lang: str, split: str) -> tuple[int, int]:
+        """Returns (detected, samples) of ``neg_human`` at the theoretical threshold, or (0, 0).
+
+        Args:
+            c: Configuration of the cell.
+            model: Generator model of the cell.
+            level: Data level of the cell.
+            lang: Language of the cell.
+            split: Data split of the cell (``dev``).
+        """
         from bench.pipeline.stages.detect import detection_ref
 
         ref = detection_ref(c.method, model, c.config_hash, "neg_human", level, lang, split)
@@ -277,21 +410,36 @@ class Round3:
         return _rate(self.rep.store.read_table(ref), THEORETICAL_THRESHOLD)
 
     def run_dir(self, c: Any, model: str, level: str, lang: str, split: str) -> Path:
-        """Cartella del worker dell'inserimento (``WatermarkStage``)."""
+        """Returns the work folder of the embedding worker (``WatermarkStage``).
+
+        Args:
+            c: Configuration of the cell.
+            model: Generator model of the cell.
+            level: Data level of the cell.
+            lang: Language of the cell.
+            split: Data split of the cell (``dev``).
+        """
         root = Path(self.rep.cfg.paths.artifacts)
         cell = f"{level}_{lang}_{split}"
         out: Path = root / "_runs" / "watermark" / str(c.method) / model / str(c.config_hash) / cell
         return out
 
     def cell_block(self, model: str, level: str, lang: str, split: str) -> list[str]:
-        """Tabelle di S per una cella (modello, livello); accumula criterio e vincoli."""
+        """Returns the S tables of a cell (model, level) and accumulates criterion and constraints.
+
+        Args:
+            model: Generator model of the cell.
+            level: Data level of the cell.
+            lang: Language of the cell.
+            split: Data split of the cell (``dev``).
+        """
         rep = self.rep
         cells = []
         lines: list[str] = []
         for c in self.configs:
             try:
                 cells.append(rep.cell(c, model, level, lang, split))
-            except Exception as exc:  # cella mancante: si segnala e si va avanti
+            except Exception as exc:  # missing cell: reported, and the report goes on
                 lines.append(f"  {c.name}: missing clean cell ({type(exc).__name__}: {exc})")
                 for cond in self.conditions:
                     self.pooled[c.name][cond].missing.append(f"{model} {level}")
@@ -337,7 +485,7 @@ class Round3:
         return out
 
     def criterion_lines(self) -> list[str]:
-        """Media su S, vincoli e classifica (sezione 2 della docstring)."""
+        """Returns the mean over S, the constraints and the ranking (section 2)."""
         rows = []
         for c in self.configs:
             rates = [self.pooled[c.name][cond].rate for cond in self.conditions]
@@ -399,9 +547,14 @@ class Round3:
 
 
 def ranking(rows: Sequence[tuple[Any, ...]]) -> list[tuple[Any, float, float, bool]]:
-    """(config, mean_S, rinomine, in parità) delle configurazioni che rispettano i vincoli: prima
-    il gruppo entro ``TIE`` dalla media migliore, ordinato per rinomine (poi per media), poi le
-    altre per media decrescente."""
+    """Returns (config, mean_S, renamings, tied) of the configurations that respect the constraints.
+
+    First the group within ``TIE`` of the best mean, sorted by renamings (then by mean), then the
+    others by decreasing mean.
+
+    Args:
+        rows: (config, mean_S, conditions, ΔPass@1, FPR, valid, renamings) per configuration.
+    """
     valid = sorted((r for r in rows if r[5] and not math.isnan(r[1])), key=lambda r: -r[1])
     if not valid:
         return []
@@ -415,8 +568,19 @@ def ranking(rows: Sequence[tuple[Any, ...]]) -> list[tuple[Any, float, float, bo
 
 def curve_lines(rep: Any, cells: Sequence[Any], model: str, level: str, lang: str,
                 split: str, point: Any = None) -> list[str]:  # fmt: skip
-    """Curva in K (§5.11) e controllo con le esche, per fascia di siti; con ``point`` sui
-    campioni attaccati di quel punto (``n_sites`` del genitore)."""
+    """Returns the curve in K (§5.11) and the decoy check, per site band.
+
+    With ``point`` the curve is on the attacked samples of that point (``n_sites`` of the parent).
+
+    Args:
+        rep: ``report_attacks_dev.Reporter`` that reads the artifacts.
+        cells: Configurations of the curve.
+        model: Generator model of the cell.
+        level: Data level of the cell.
+        lang: Language of the cell.
+        split: Data split of the cell (``dev``).
+        point: Attack point (``None``: marked samples without attack).
+    """
     ks = "".join(f"{f'2^{int(math.log2(k))}' if k > 1 else 'K=1':>9}" for k in K_VALUES)
     ctrl = "".join(f"{f'K{k}':>8}{f'dec{k}':>8}{'gap':>8}" for k in CONTROL_K)
     what = "marked without attack" if point is None else f"{point.label} [{point.params_hash}]"
@@ -425,7 +589,7 @@ def curve_lines(rep: Any, cells: Sequence[Any], model: str, level: str, lang: st
     for d in cells:
         try:
             table = rep.table(rep.info(d.config, model, level, lang, split, point))
-        except Exception as exc:  # rilevazione mancante: si segnala
+        except Exception as exc:  # missing detection: reported
             out.append(f"  {d.config.name:<34}no detection ({type(exc).__name__})")
             continue
         stats = curve_stats(table, rep.cap, rep.bands)
@@ -446,6 +610,11 @@ def curve_lines(rep: Any, cells: Sequence[Any], model: str, level: str, lang: st
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Prints or writes the report; returns 0, or 1 on an error.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--config", type=Config.parse, action="append", required=True,
                    help="method:hash[:label], repeatable")  # fmt: skip
@@ -501,7 +670,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             for c in curve_configs:
                 try:
                     cells.append(rep.cell(c, model, level, args.language, args.split))
-                except Exception as exc:  # cella mancante: si segnala nella curva
+                except Exception as exc:  # missing cell: reported in the curve
                     curves.append(f"  {c.name} {model} {level}: missing ({type(exc).__name__})")
             curves += curve_lines(rep, cells, model, level, args.language, args.split)
             curves += curve_lines(rep, cells, model, level, args.language, args.split, curve_point)

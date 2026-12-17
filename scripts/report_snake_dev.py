@@ -1,34 +1,48 @@
-"""T1.6 (nomi in ``snake_case``, ADR-018) su sviluppo, sulle configurazioni del giro di capacità.
+"""T1.6 (names in ``snake_case``, ADR-018) on dev, on the configurations of the capacity round.
 
-Per ogni configurazione (``--config metodo:hash[:etichetta]``: ``mcss``, ``multimark`` base e i
-punti di sviluppo di ``configs/hpo/multimark.yaml``), su L1 e L2 dev e per ogni modello, lo
-script legge gli artefatti delle fasi ``attack``, ``detect``, ``calibrate`` e ``metrics`` e
-stampa, **in righe separate per i due punti** ``caps=convert`` e ``caps=keep`` (decisione
-dell'utente del 19 novembre 2026: con un solo punto ``convert`` il confronto favorirebbe
-multimark, i cui nomi non portano lo stile):
+T1.6 is the style attack of the benchmark; PIPELINE is ``PIPELINE_metodo.md``, the specification of
+the MultiMark library, and §P3 its section on phase P3. For every configuration (``--config
+method:hash[:label]``: ``mcss``, ``multimark`` base and the dev points of
+``configs/hpo/multimark.yaml``), on L1 and L2 dev and for every model, the script reads the
+artifacts of the ``attack``, ``detect``, ``calibrate`` and ``metrics`` stages and prints, **in
+separate rows for the two points** ``caps=convert`` and ``caps=keep`` (decision of the user of 19
+November 2026: with only the ``convert`` point the comparison would favour multimark, whose names do
+not carry the style):
 
-1. **TPR per fascia di siti** (fasce di ``scripts/report_capacity.py``; per gli attaccati vale
-   ``n_sites`` del genitore): ``tpr_cal`` con la soglia calibrata nel giro di capacità
-   (``thresholds/.../L1L2/<hash>``: **nessuna nuova calibrazione**) e ``tpr_2`` con la soglia
-   teorica ``score >= 2``, con la differenza ``Δ`` dai marcati senza attacco (stessi campioni).
-2. **Riepilogo** per configurazione e punto, media semplice delle quattro celle modello × livello
-   (come il criterio del giro di capacità): ``tpr_cal``, ``tpr_2`` e le loro ``Δ``; ``changed``
-   (frazione dei campioni applicabili con codice cambiato); per campione applicabile le medie di
-   ``n_renamed``, ``n_caps_kept`` e ``n_collisions`` di ``attack_detail``; ``ren/cand``
-   (rinominati sui candidati, somme della cella); ``Δscore%`` (variazione relativa del punteggio
-   principale medio, attaccato contro genitore, sulle coppie con entrambi i punteggi);
-   ``ΔPass@1`` (attaccato − marcato, in punti percentuali, dalla fase ``metrics``).
-3. **Attesi di PIPELINE §P3** (solo riportati, non sono vincoli): per ``multimark`` T1.6 non
-   cambia il punteggio principale di più dello 0,5% in media (invarianza della V2 allo stile:
-   ``|Δscore%| <= 0,5``); per ``mcss`` ``changed`` e ``ren/cand`` sono la frazione delle variabili
-   che portano uno stile diverso da ``snake_case``.
+1. **TPR per site band** (bands of ``scripts/report_capacity.py``; for the attacked samples
+   ``n_sites`` of the parent applies): ``tpr_cal`` with the threshold calibrated in the capacity
+   round (``thresholds/.../L1L2/<hash>``: **no new calibration**) and ``tpr_2`` with the theoretical
+   threshold ``score >= 2``, with the difference ``Δ`` from the marked samples without attack (same
+   samples).
+2. **Summary** per configuration and point, simple mean of the four cells model × level (as the
+   criterion of the capacity round): ``tpr_cal``, ``tpr_2`` and their ``Δ``; ``changed`` (fraction
+   of the applicable samples with changed code); per applicable sample the means of ``n_renamed``,
+   ``n_caps_kept`` and ``n_collisions`` of ``attack_detail``; ``ren/cand`` (renamed over candidates,
+   sums of the cell); ``Δscore%`` (relative change of the mean main score, attacked against parent,
+   on the pairs with both scores); ``ΔPass@1`` (attacked − marked, in percentage points, from the
+   ``metrics`` stage).
+3. **Expectations of PIPELINE §P3** (only reported, they are not constraints): for ``multimark``
+   T1.6 does not change the main score by more than 0.5% on average (invariance of V2 to the style:
+   ``|Δscore%| <= 0.5``); for ``mcss`` ``changed`` and ``ren/cand`` are the fraction of the
+   variables that carry a style other than ``snake_case``.
 
-Gira in **bench-core**, solo lettura degli artefatti::
+It runs in **bench-core**, reading the artifacts only::
 
     python scripts/report_snake_dev.py --config mcss:<hash>:mcss \\
         --config multimark:<hash>:multimark ... [--levels L1 L2] [--report FILE] [override ...]
 
-``--report`` non deve esistere (i log non si sovrascrivono); ``--split test`` non è ammesso.
+``--report`` must not exist (logs are never overwritten); ``--split test`` is not allowed.
+
+Attributes:
+    REPO_ROOT: Root of the repository, parent of the ``scripts`` folder.
+    ATTACK: Attack of the report (T1.6).
+    SCORE_SHIFT_MAX: PIPELINE §P3 expectation for multimark: mean change of the score at most 0.5%.
+    DETAIL_KEYS: Counters of ``attack_detail`` averaged per applicable sample.
+    r3: Module ``report_round3.py``, loaded from its file.
+    rad: Module ``report_attacks_dev.py``, as loaded by ``r3``.
+    Config: ``report_attacks_dev.Config``: a configuration given with ``--config``.
+    CellMean: ``report_round3.CellMean``: running mean over the cells.
+    _v: ``report_attacks_dev._v``: formats a rate.
 """
 
 from __future__ import annotations
@@ -48,12 +62,16 @@ import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ATTACK = "T1.6"
-SCORE_SHIFT_MAX = 0.005  # PIPELINE §P3: multimark, variazione media del punteggio <= 0,5%
+SCORE_SHIFT_MAX = 0.005
 DETAIL_KEYS = ("n_renamed", "n_caps_kept", "n_collisions")
 
 
 def _load(name: str) -> Any:
-    """Uno script di ``scripts/`` come modulo (registrato in ``sys.modules`` per le dataclass)."""
+    """Returns a script of ``scripts/`` as a module (in ``sys.modules``, for the dataclasses).
+
+    Args:
+        name: File name of the script, without ``.py``.
+    """
     if name in sys.modules:
         return sys.modules[name]
     spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / f"{name}.py")
@@ -72,8 +90,14 @@ _v = rad._v
 
 
 def detail_stats(samples: pd.DataFrame) -> dict[str, float]:
-    """Misure dai campioni attaccati (``attacked_ref``): ``changed``, medie per campione
-    applicabile dei contatori di ``attack_detail`` e ``ren_cand``."""
+    """Returns the measures of the attacked samples (``attacked_ref``).
+
+    They are ``changed``, the means per applicable sample of the counters of ``attack_detail`` and
+    ``ren_cand``.
+
+    Args:
+        samples: Attacked samples of a cell.
+    """
     t = samples[samples["attack_status"] != "NOT_APPLICABLE"]
     n = len(t)
     out: dict[str, float] = {"n": float(n)}
@@ -91,8 +115,16 @@ def detail_stats(samples: pd.DataFrame) -> dict[str, float]:
 
 
 def score_shift(clean: pd.DataFrame, attacked: pd.DataFrame, parents: dict[str, str]) -> float:
-    """Variazione relativa del punteggio principale medio, attaccato contro genitore, sulle
-    coppie in cui entrambi i punteggi sono finiti (``nan`` se nessuna o media del genitore 0)."""
+    """Returns the relative change of the mean main score, attacked against parent.
+
+    It is computed on the pairs where both scores are finite (``nan`` if there are none or the mean
+    of the parent is 0).
+
+    Args:
+        clean: Detection of the marked samples.
+        attacked: Detection of the attacked samples.
+        parents: Parent ``sample_id`` of every attacked sample.
+    """
     base = dict(zip(clean["sample_id"],
                     pd.to_numeric(clean["score"], errors="coerce"), strict=True))  # fmt: skip
     pairs = []
@@ -109,12 +141,27 @@ def score_shift(clean: pd.DataFrame, attacked: pd.DataFrame, parents: dict[str, 
 
 
 class SnakeReport:
-    """Legge gli artefatti (``report_attacks_dev.Reporter``) e accumula il riepilogo."""
+    """Reads the artifacts (``report_attacks_dev.Reporter``) and accumulates the summary.
+
+    Attributes:
+        COLUMNS: Measures of the summary, in column order.
+        rep: ``report_attacks_dev.Reporter`` that reads the artifacts.
+        configs: Configurations of the report.
+        points: The two attack points (``caps=convert`` and ``caps=keep``).
+        summary: Running mean of every measure per (configuration, point).
+    """
 
     COLUMNS = ("tpr_cal", "d_cal", "tpr_2", "d_2", "changed", "n_renamed", "n_caps_kept",
                "n_collisions", "ren_cand", "score_shift", "d_pass")  # fmt: skip
 
     def __init__(self, rep: Any, configs: Sequence[Any], points: Sequence[Any]) -> None:
+        """Starts an empty summary for every configuration and point.
+
+        Args:
+            rep: ``report_attacks_dev.Reporter`` that reads the artifacts.
+            configs: Configurations of the report.
+            points: The two attack points.
+        """
         self.rep = rep
         self.configs = list(configs)
         self.points = list(points)
@@ -125,6 +172,17 @@ class SnakeReport:
 
     def metric(self, c: Any, model: str, level: str, lang: str, split: str, name: str,
                attack: tuple[str, str] | None = None) -> float:  # fmt: skip
+        """Returns a metric of a cell from the ``metrics`` stage (NaN if missing).
+
+        Args:
+            c: Configuration of the cell.
+            model: Generator model of the cell.
+            level: Data level of the cell.
+            lang: Language of the cell.
+            split: Data split of the cell (``dev``).
+            name: Name of the metric (for example ``pass_at_1``).
+            attack: (attack, params_hash) of an attacked cell (``None`` without attack).
+        """
         from bench.pipeline.stages.metrics import metrics_ref
 
         ref = metrics_ref(c.method, model, c.config_hash, level, lang, split, self.rep.t_levels,
@@ -137,7 +195,16 @@ class SnakeReport:
 
     def extras(self, d: Any, point: Any, model: str, level: str, lang: str,
                split: str) -> dict[str, float]:  # fmt: skip
-        """Misure di ``attack_detail``, spostamento del punteggio e ΔPass@1 di una cella."""
+        """Returns the ``attack_detail`` measures, the score shift and ΔPass@1 of a cell.
+
+        Args:
+            d: Cell data of a configuration.
+            point: T1.6 attack point (``caps=convert`` or ``caps=keep``).
+            model: Generator model of the cell.
+            level: Data level of the cell.
+            lang: Language of the cell.
+            split: Data split of the cell (``dev``).
+        """
         from bench.pipeline.stages.attack import attacked_ref
 
         rep, c = self.rep, d.config
@@ -152,7 +219,7 @@ class SnakeReport:
             clean = rep.table(rep.info(c, model, level, lang, split))
             attacked = rep.table(rep.info(c, model, level, lang, split, point))
             out["score_shift"] = score_shift(clean, attacked, parents)
-        except Exception:  # rilevazione mancante: nan
+        except Exception:  # detection missing: nan
             out["score_shift"] = math.nan
         p_clean = self.metric(c, model, level, lang, split, "pass_at_1")
         p_att = self.metric(c, model, level, lang, split, "pass_at_1",
@@ -161,13 +228,21 @@ class SnakeReport:
         return out
 
     def cell_block(self, model: str, level: str, lang: str, split: str) -> list[str]:
+        """Returns the lines of one model and level and adds its values to the summary.
+
+        Args:
+            model: Generator model of the cell.
+            level: Data level of the cell.
+            lang: Language of the cell.
+            split: Data split of the cell (``dev``).
+        """
         rep = self.rep
         where = f"{model} {level}"
         cells, lines = [], []
         for c in self.configs:
             try:
                 cells.append(rep.cell(c, model, level, lang, split))
-            except Exception as exc:  # cella mancante: si segnala e si va avanti
+            except Exception as exc:  # missing cell: reported, and the report goes on
                 lines.append(f"  {c.name}: missing clean cell ({type(exc).__name__}: {exc})")
                 for p in self.points:
                     for acc in self.summary[(c.name, p.label)].values():
@@ -212,6 +287,7 @@ class SnakeReport:
         return out
 
     def summary_lines(self) -> list[str]:
+        """Returns the summary lines and the PIPELINE §P3 expectations."""
         head = ("  " + f"{'config':<34}{'point':<20}" + f"{'tpr_cal':>9}{'Δ':>8}{'tpr_2':>9}"
                 f"{'Δ':>8}{'changed':>9}{'ren/smp':>9}{'caps_kept':>10}{'collis':>8}"
                 f"{'ren/cand':>10}{'Δscore%':>9}{'ΔPass@1':>9}")  # fmt: skip
@@ -253,14 +329,30 @@ class SnakeReport:
 
 
 def _signed(x: float, digits: int = 3) -> str:
+    """Formats a value with its sign, ``-`` if it is missing or NaN.
+
+    Args:
+        x: Difference to print.
+        digits: Decimals printed (3 for TPR differences, 2 for ΔPass@1).
+    """
     return "-" if x is None or math.isnan(x) else f"{x:+.{digits}f}"
 
 
 def _pct(x: float) -> str:
+    """Formats a fraction as a signed percentage with 2 decimals, ``-`` if missing or NaN.
+
+    Args:
+        x: Fraction to print.
+    """
     return "-" if x is None or math.isnan(x) else f"{100 * x:+.2f}"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Prints or writes the report; returns 0, or 1 on an error.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--config", type=Config.parse, action="append", required=True,
                    help="method:hash[:label], repeatable")  # fmt: skip

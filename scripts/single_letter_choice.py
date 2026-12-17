@@ -1,28 +1,36 @@
-"""Scelta di ``names.single_letter`` per ``mcss`` con i dati (PIPELINE v1.2.6 §4.2 punto 9).
+"""Choice of ``names.single_letter`` for ``mcss`` from the data (PIPELINE v1.2.6 §4.2 point 9).
 
-Regola della pipeline (§4.2 punto 9): fra le letture ``exclude``, ``extend_except_loop`` ed
-``extend_all``, per ``mcss`` si sceglie quella con il rapporto siti strutturali / variabili sui file
-della fascia 32–39 bit più vicino a 0,92 (Tabella 3 di MCSS); a parità entro 0,05, quella con la
-media di variabili più vicina a 11,9. Esito e numeri vanno poi in ``docs/audit/mcss.md``.
+PIPELINE is ``PIPELINE_metodo.md``, the specification of the MultiMark library. Rule of the pipeline
+(§4.2 point 9): among the readings ``exclude``, ``extend_except_loop`` and ``extend_all``, for
+``mcss`` the one is chosen whose structural sites / variables ratio on the files of the 32–39 bit
+band is closest to 0.92 (Table 3 of the MCSS paper); on a tie within 0.05, the one whose mean number
+of variables is closest to 11.9. Outcome and numbers then go into ``docs/audit/mcss.md``.
 
-Per ogni lettura si usa la sua tabella ``mcss_mod`` del pool (``inventory_sites.py --channels mcss8
---canonical paper --include-params --module-level on [--single-letter ...]``); i file ammessi sono
-quelli della selezione (``select_mcss_selftest.eligible``: niente ``split == "test"``, niente
-problemi nello stesso cluster di un problema di test, niente errori di parsing) e la fascia è
-``select_mcss_selftest.in_band`` sulla tabella della lettura (``n_bits_v1`` cambia con la lettura,
-quindi cambiano anche i file della fascia). Il rapporto è quello delle medie, come in
-``mcss_band_detail.py``. «A parità entro 0,05» si legge così: restano in gara le letture la cui
-distanza |rapporto − 0,92| supera la minima di al più 0,05; fra queste vince la media di variabili
-più vicina a 11,9 (a parità ulteriore, l'ordine delle letture qui sopra).
+For every reading its ``mcss_mod`` table of the pool is used (``inventory_sites.py --channels mcss8
+--canonical paper --include-params --module-level on [--single-letter ...]``); the eligible files
+are those of the selection (``select_mcss_selftest.eligible``: no ``split == "test"``, no problems
+in the same cluster as a test problem, no parse errors) and the band is
+``select_mcss_selftest.in_band`` on the table of the reading (``n_bits_v1`` changes with the
+reading, so the files of the band change too). The ratio is that of the means, as in
+``mcss_band_detail.py``. «On a tie within 0.05» reads as follows: the readings whose distance |ratio
+− 0.92| exceeds the smallest one by at most 0.05 stay in the race; among them the mean number of
+variables closest to 11.9 wins (on a further tie, the order of the readings above).
 
-Gira nell'ambiente **posthoc** (libreria standard e ``bench_contracts``, tramite
-``select_mcss_selftest``). Il riepilogo va su stdout o in ``--report`` (che non deve esistere).
+It runs in the **posthoc** environment (standard library and ``bench_contracts``, through
+``select_mcss_selftest``). The summary goes to stdout or to ``--report`` (which must not exist).
 
-Uso::
+Usage::
 
     <posthoc>/bin/python scripts/single_letter_choice.py --pool L2_codenet_pool_extra.jsonl \\
         --table exclude=T.csv --table extend_except_loop=T2.csv --table extend_all=T3.csv \\
         [--test-clusters POOL.test_clusters.json] [--report REP.txt]
+
+Attributes:
+    MODES: Readings of ``names.single_letter``, in the order of §4.2 point 9.
+    RATIO_TARGET: Target structural/variables ratio: Table 3 of MCSS, 10.9 / 11.9, rounded as in
+        §4.2 point 9.
+    VARS_TARGET: Target mean number of variables (11.9, Table 3 of MCSS).
+    TIE: Tolerance of the tie on the distance from the target ratio.
 """
 
 from __future__ import annotations
@@ -34,13 +42,13 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # select_mcss_selftest accanto
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # select_mcss_selftest is next to it
 import mcss_band_detail as detail
 import select_mcss_selftest as sel
 
-MODES = ("exclude", "extend_except_loop", "extend_all")  # ordine di §4.2 punto 9
-RATIO_TARGET = 0.92  # Tabella 3 di MCSS: 10,9 / 11,9, arrotondato come in §4.2 punto 9
-VARS_TARGET = sel.PAPER_VARS  # 11,9
+MODES = ("exclude", "extend_except_loop", "extend_all")
+RATIO_TARGET = 0.92
+VARS_TARGET = sel.PAPER_VARS
 TIE = 0.05
 
 
@@ -49,7 +57,13 @@ def band_stats(
     table: dict[str, dict[str, str]],
     cluster_pids: set[str],
 ) -> dict[str, Any]:
-    """File, problemi e medie della fascia 32-39 della lettura (file ammessi della selezione)."""
+    """Returns files, problems and means of the 32-39 band of a reading (eligible files only).
+
+    Args:
+        pool: Rows of the CodeNet pool by ``sample_id``.
+        table: Rows of the ``mcss_mod`` table of the reading by ``sample_id``.
+        cluster_pids: Test problems and problems in the same cluster as a test problem.
+    """
     ids, _ = sel.eligible(pool, table, cluster_pids)
     band = sel.in_band(table, ids)
     rows = [table[s] for s in band]
@@ -67,10 +81,13 @@ def band_stats(
 
 
 def choose(stats: Mapping[str, Mapping[str, Any]]) -> tuple[str | None, list[str]]:
-    """``(lettura scelta, letture alla pari)`` secondo la regola (vedi docstring del modulo).
+    """Returns ``(chosen reading, tied readings)`` according to the rule (see the module docstring).
 
-    Le letture senza file in fascia (rapporto non definito) non concorrono; se nessuna concorre,
+    The readings without files in the band (ratio not defined) do not compete; if none competes,
     ``(None, [])``.
+
+    Args:
+        stats: Band statistics of every reading (:func:`band_stats`).
     """
     order = [m for m in MODES if m in stats] + sorted(set(stats) - set(MODES))
     valid = [m for m in order if not math.isnan(stats[m]["ratio"])]
@@ -84,7 +101,11 @@ def choose(stats: Mapping[str, Mapping[str, Any]]) -> tuple[str | None, list[str
 
 
 def report(stats: Mapping[str, Mapping[str, Any]]) -> str:
-    """Testo del riepilogo: regola, numeri per lettura, esito."""
+    """Returns the text of the summary: rule, numbers per reading, outcome.
+
+    Args:
+        stats: Band statistics of every reading (:func:`band_stats`).
+    """
     chosen, tied = choose(stats)
     width = 28
     modes = list(stats)
@@ -135,6 +156,14 @@ def report(stats: Mapping[str, Mapping[str, Any]]) -> str:
 
 
 def _table_arg(value: str) -> tuple[str, Path]:
+    """Parses a ``--table`` value ``MODE=PATH``.
+
+    Args:
+        value: Value given on the command line.
+
+    Raises:
+        argparse.ArgumentTypeError: If the value is not ``MODE=PATH`` with a known mode.
+    """
     mode, sep, path = value.partition("=")
     if not sep or mode not in MODES or not path:
         raise argparse.ArgumentTypeError(f"expected MODE=PATH with MODE in {MODES}: {value!r}")
@@ -142,6 +171,11 @@ def _table_arg(value: str) -> tuple[str, Path]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Writes the choice; returns 0, or 1 on a ``SelectionError``.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--pool", required=True, type=Path, help="L2_codenet_pool[_extra].jsonl")
     p.add_argument("--table", required=True, action="append", type=_table_arg,

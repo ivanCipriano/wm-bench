@@ -1,36 +1,50 @@
-"""Mette da parte gli artefatti T3.1 sul test di ``mcss`` e ``multimark`` calcolati prima della
-correzione del 26 novembre 2026 (``RemarkAttack._post_hoc_multibit``; docs/deviations.md, P6).
+"""Sets aside the T3.1 test artifacts of ``mcss`` and ``multimark`` made before a fix.
 
-Uso (con bench-core, nodo di login, nessun job):
-    python scripts/set_aside_t3_1_posthoc.py                           # stampa soltanto (v1)
-    python scripts/set_aside_t3_1_posthoc.py --apply                   # rinomina (v1)
-    python scripts/set_aside_t3_1_posthoc.py --stage detect [--apply]  # rilevazione della v2
+The fix of 26 November 2026 is in ``RemarkAttack._post_hoc_multibit``; see the P6 rows of
+``docs/deviations.md``. T3.1 is the re-marking attack of the benchmark and P6 a phase of
+``PIPELINE_metodo.md``, the specification of the MultiMark library.
 
-Prima della correzione T3.1 trattava come errore lo stato ``PARTIAL`` della libreria (inserimento
-riuscito con meno siti dei 24 bit) e quasi tutti i campioni finivano in ``TOOL_ERROR`` con il
-codice marcato con k1. L'hash di T3.1 non cambia (``version`` e ``catalog_version`` restano 1: il
-cambio varrebbe per tutti i metodi e ``configs/attack/t3_1_remark.yaml`` è congelato), quindi i
-risultati vecchi si spostano accanto con un suffisso e le catene rifanno le celle mancanti.
+Usage (with bench-core, login node, no job):
+    python scripts/set_aside_t3_1_posthoc.py                           # print only (v1)
+    python scripts/set_aside_t3_1_posthoc.py --apply                   # rename (v1)
+    python scripts/set_aside_t3_1_posthoc.py --stage detect [--apply]  # detection of v2
 
-``--stage all`` (default, v1): per ogni cella congelata (L1, python, test; per ``multimark`` le due
-configurazioni) gli artefatti che dipendono dal codice attaccato: ``attacked``, ``execution`` degli
-attaccati, ``detection`` con k1 e con k2 degli attaccati, metriche T3.1 e metriche della
-ri-marcatura, con il suffisso ``.v1_partial_bug``.
+Before the fix T3.1 treated the ``PARTIAL`` status of the library (embedding succeeded with fewer
+sites than the 24 bits) as an error, and almost all the samples ended in ``TOOL_ERROR`` with the
+code marked with k1. The hash of T3.1 does not change (``version`` and ``catalog_version`` stay 1:
+the change would apply to all the methods and ``configs/attack/t3_1_remark.yaml`` is frozen), so the
+old results are moved next to themselves with a suffix and the chains redo the missing cells.
 
-``--stage detect`` (v2): la rilevazione della v2 aveva ripreso i punteggi della v1 dalla cartella
-di lavoro del worker (``_runs/detect/...``), perché la ripresa riconosce gli item solo
-dall'``item_id`` e gli id dei campioni attaccati non dipendono dal codice (docs/deviations.md, P6).
-Con il suffisso ``.v2_stale_detect`` si spostano la ``detection`` con k1 e con k2 degli attaccati,
-le metriche T3.1 e della ri-marcatura e le due cartelle di lavoro della rilevazione degli attaccati
-(k1 e k2). Attacco ed esecuzione della v2 restano: l'attacco ha ripreso risultati del worker
-calcolati sullo stesso input (codice marcato con k1, chiave k2, stesso seme), l'esecuzione è
-ripartita da zero perché il suo file di ripresa controlla gli sha256 degli input.
+``--stage all`` (default, v1): for every frozen cell (L1, python, test; for ``multimark`` the two
+configurations) the artifacts that depend on the attacked code: ``attacked``, ``execution`` of the
+attacked samples, ``detection`` with k1 and with k2 of the attacked samples, T3.1 metrics and
+metrics of the re-marking, with the suffix ``.v1_partial_bug``.
 
-Dati e manifest diventano ``<file><suffisso>`` e ``<manifest><suffisso>``, le cartelle
-``<cartella><suffisso>``: nessun file si cancella, nessuno si sovrascrive (se una destinazione
-esiste lo script si ferma prima di spostare). Restano sempre dove sono la rilevazione con k2 su dev
-e sul test non attaccato, le soglie di k2 e il loro congelamento (non dipendono dal codice
-attaccato) e la cartella di lavoro dell'attacco in ``_runs/attack/``.
+``--stage detect`` (v2): the detection of v2 had resumed the scores of v1 from the work folder of
+the worker (``_runs/detect/...``), because the resume recognizes the items only by ``item_id`` and
+the ids of the attacked samples do not depend on the code (P6 rows of ``docs/deviations.md``). With
+the suffix ``.v2_stale_detect`` the script moves the ``detection`` with k1 and with k2 of the
+attacked samples, the T3.1 and re-marking metrics and the two work folders of the detection of the
+attacked samples (k1 and k2). Attack and execution of v2 stay: the attack resumed worker results
+computed on the same input (code marked with k1, key k2, same seed), the execution started again
+from zero because its resume file checks the sha256 of the inputs.
+
+Data and manifest become ``<file><suffix>`` and ``<manifest><suffix>``, the folders
+``<folder><suffix>``: no file is deleted, none is overwritten (if a destination exists the script
+stops before moving). These always stay where they are: the detection with k2 on dev and on the
+unattacked test, the k2 thresholds and their freeze (they do not depend on the attacked code) and
+the work folder of the attack in ``_runs/attack/``.
+
+Attributes:
+    METHODS: Post-hoc methods whose artifacts are set aside.
+    ATTACK: Attack whose artifacts are set aside (T3.1).
+    LEVEL: Data level of the T3.1 cells.
+    LANGUAGE: Language of the T3.1 cells.
+    SPLIT: Split of the T3.1 cells.
+    SUFFIX: Suffix of the v1 artifacts.
+    SUFFIXES: Suffix by ``--stage``.
+    FIRST: Index of the first artifact of ``t3_1_refs`` (in order) per stage: all of them, or from
+        the detection on.
 """
 
 from __future__ import annotations
@@ -56,12 +70,16 @@ METHODS = ("mcss", "multimark")
 ATTACK, LEVEL, LANGUAGE, SPLIT = "T3.1", "L1", "python", "test"
 SUFFIX = ".v1_partial_bug"
 SUFFIXES = {"all": SUFFIX, "detect": ".v2_stale_detect"}
-# Primo artefatto di ``t3_1_refs`` (in ordine) per fase: tutti, o dalla rilevazione in poi.
 FIRST = {"all": 0, "detect": 2}
 
 
 def frozen_cells(store: ArtifactStore, method: str) -> list[tuple[str, str, str]]:
-    """(nome, modello, config_hash) delle celle congelate di L1 python."""
+    """Returns (name, model, config_hash) of the frozen L1 python cells.
+
+    Args:
+        store: Store of the artifacts (``paths.artifacts`` of the cluster).
+        method: Name of the post-hoc method (``mcss`` or ``multimark``).
+    """
     record = load_freeze(store, method)
     if record is None:
         raise SystemExit(f"##### {method}: NOT FROZEN")
@@ -77,8 +95,15 @@ def frozen_cells(store: ArtifactStore, method: str) -> list[tuple[str, str, str]
 def t3_1_refs(
     store: ArtifactStore, method: str, stage: str = "all"
 ) -> list[tuple[str, ArtifactRef]]:
-    """(nome della cella, riferimento) degli artefatti T3.1 sul test delle celle congelate
-    (``stage="detect"``: dalla rilevazione in poi)."""
+    """Returns (cell name, reference) of the T3.1 test artifacts of the frozen cells.
+
+    With ``stage="detect"`` only from the detection on.
+
+    Args:
+        store: Store of the artifacts (``paths.artifacts`` of the cluster).
+        method: Name of the post-hoc method (``mcss`` or ``multimark``).
+        stage: ``all`` (v1) or ``detect`` (v2).
+    """
     ((params_hash, _),) = grid_attacks(ATTACK).items()
     subject = attacked_subject(ATTACK, params_hash)
     attack = (ATTACK, params_hash)
@@ -103,8 +128,15 @@ def t3_1_refs(
 
 
 def detect_run_dirs(store: ArtifactStore, method: str) -> list[tuple[str, Path]]:
-    """Cartelle di lavoro del worker della rilevazione degli attaccati, con k1 e con k2 (come in
-    ``DetectStage.run``: ``_runs/detect/<metodo>/<modello>/<config>/[k2/]<soggetto>/<cella>``)."""
+    """Returns the work folders of the detection of the attacked samples, with k1 and k2.
+
+    They are built as in ``DetectStage.run``:
+    ``_runs/detect/<method>/<model>/<config>/[k2/]<subject>/<cell>``.
+
+    Args:
+        store: Store of the artifacts (``paths.artifacts`` of the cluster).
+        method: Name of the post-hoc method (``mcss`` or ``multimark``).
+    """
     ((params_hash, _),) = grid_attacks(ATTACK).items()
     subject = attacked_subject(ATTACK, params_hash)
     out = []
@@ -116,12 +148,19 @@ def detect_run_dirs(store: ArtifactStore, method: str) -> list[tuple[str, Path]]
 
 
 def moves(store: ArtifactStore, ref: ArtifactRef, suffix: str = SUFFIX) -> list[tuple[Path, Path]]:
-    """Coppie (sorgente, destinazione) di dati e manifest che esistono."""
+    """Returns the (source, destination) pairs of the data and manifest files that exist.
+
+    Args:
+        store: Store of the artifacts (``paths.artifacts`` of the cluster).
+        ref: Reference of the artifact to set aside.
+        suffix: Suffix added to the file names.
+    """
     files = (store.path_of(ref), store.manifest_of(ref))
     return [(src, src.with_name(src.name + suffix)) for src in files if src.is_file()]
 
 
 def main() -> int:
+    """Prints (or with ``--apply`` makes) the moves; returns 0, or 1 if a destination exists."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--apply", action="store_true", help="rename (default: print only)")
     parser.add_argument("--methods", nargs="+", default=list(METHODS), choices=METHODS)

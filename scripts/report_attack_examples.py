@@ -1,41 +1,58 @@
-"""Esempi di codice per la tesi dal test di P6 di ``mcss`` e ``multimark``, in sola lettura.
+"""Code examples for the thesis from the P6 test of ``mcss`` and ``multimark``, read only.
 
-Uso (con bench-core; srun su CPU, nessuna GPU):
+Usage (with bench-core; srun on CPU, no GPU)::
+
     python scripts/report_attack_examples.py \\
         --md docs/milestone_logs/P6_examples_test.md --tex-dir $WMB/report_p6/examples
 
-Nessun nuovo calcolo: legge dallo store gli artefatti del test (baseline, marcati, attaccati,
-rilevazione, esecuzione) e le soglie congelate (controllate contro lo sha256 del congelamento,
-come la fase metrics); non scrive niente nello store. Le due uscite non devono esistere: nessun
-file si sovrascrive.
+P6 is a phase of ``PIPELINE_metodo.md``, the specification of the MultiMark library; I3 is invariant
+I3 of the benchmark. No new computation: the script reads from the store the artifacts of the test
+(baseline, marked, attacked, detection, execution) and the frozen thresholds (checked against the
+sha256 of the freeze, as the metrics stage); it writes nothing in the store. The two outputs must
+not exist: no file is overwritten.
 
-Le tre versioni sono le configurazioni congelate ``mcss`` main, ``multimark`` prudent e
-``multimark`` high_capacity (linguaggio python, i due modelli).
+The three versions are the frozen configurations ``mcss`` main, ``multimark`` prudent and
+``multimark`` high_capacity (language python, the two models).
 
-- **Marchio**: 3 esempi di L1 test e 2 di L2 test. Per ogni versione: codice originale della
-  baseline (non marcato), codice marcato, diff, stato dell'inserimento, siti (``n_sites``),
-  punteggio dell'originale (``neg_llm``) e del marcato (``positives``) con la soglia congelata e
-  test passati.
-- **Attacchi**: un punto per attacco (``ATTACKS``), 3 esempi ciascuno. Per ogni versione: codice
-  marcato, codice attaccato, diff, stato dell'attacco, punteggio prima e dopo con la soglia
-  congelata (rilevato sì/no), test passati prima e dopo, 1-CodeBLEU; per T3.1 anche il punteggio
-  dopo con k2 e la soglia di k2 congelata.
+- **Mark**: 3 examples of L1 test and 2 of L2 test. For every version: original code of the baseline
+  (not marked), marked code, diff, embedding status, sites (``n_sites``), score of the original
+  (``neg_llm``) and of the marked code (``positives``) with the frozen threshold, and passed tests.
+- **Attacks**: one point per attack (``ATTACKS``), 3 examples each. For every version: marked code,
+  attacked code, diff, attack status, score before and after with the frozen threshold (detected
+  yes/no), passed tests before and after, 1-CodeBLEU; for T3.1 also the score after with k2 and the
+  frozen threshold of k2.
 
-**Scelta degli esempi** (fissata prima di guardarli, stampata in testa al Markdown): un esempio è
-una terna (modello, problema, indice del campione) presente in tutte e tre le versioni; si tengono
-solo le terne con codice marcato diverso dall'originale (marchio: inserimento ``OK``/``PARTIAL``)
-o con stato ``APPLIED`` (attacchi) in **tutte e tre** le versioni. Le terne si ordinano per numero
-di righe del codice originale della baseline (comune alle tre versioni; a parità, per terna) e si
-dividono in tre terzi (corto, medio, lungo); in ogni terzo si sceglie la terna con il valore più
-basso di ``derive_seed(SEED, etichetta, modello, problema, indice)``. Con due esempi (marchio L2):
-corto e lungo.
+**Choice of the examples** (fixed before looking at them, printed at the top of the Markdown): an
+example is a triple (model, problem, sample index) present in all three versions; only the triples
+with marked code different from the original (mark: embedding ``OK``/``PARTIAL``) or with status
+``APPLIED`` (attacks) in **all three** versions are kept. The triples are sorted by the number of
+lines of the original code of the baseline (common to the three versions; on a tie, by triple) and
+split into three thirds (short, medium, long); in every third the triple with the lowest value of
+``derive_seed(SEED, label, model, problem, index)`` is chosen. With two examples (mark L2): short
+and long.
 
-**Rilevato**: ``bench.metrics.calibration.detected`` (punteggio >= soglia, rilevazione riuscita,
-inserimento non ``FAILED``), con la soglia ``thresholds/.../L1L2/<config>.json`` della cella.
+**Detected**: ``bench.metrics.calibration.detected`` (score >= threshold, detection succeeded,
+embedding not ``FAILED``), with the threshold ``thresholds/.../L1L2/<config>.json`` of the cell.
 
-**LaTeX**: un ``.tex`` per esempio con ambienti ``lstlisting`` (codice marcato, attaccato e diff)
-e una tabella delle misure, più ``preamble.tex`` con lo stile ``wmb`` e il linguaggio ``wmbdiff``
-da includere nel preambolo della tesi (``\\input{preamble.tex}``).
+**LaTeX**: one ``.tex`` per example with ``lstlisting`` environments (marked, attacked and diff
+code) and a table of the measures, plus ``preamble.tex`` with the ``wmb`` style and the ``wmbdiff``
+language to include in the preamble of the thesis (``\\input{preamble.tex}``).
+
+Attributes:
+    SEED: Seed of the choice of the examples.
+    LANGUAGE: Language of the frozen cells read (``python``).
+    SPLIT: Data split of the examples.
+    VERSIONS: (method, frozen label) of the three versions.
+    SIZES: Labels of the three thirds (short, medium, long), printed in Italian.
+    MARK_LEVELS: (level, number of examples) of the mark section.
+    ATTACKS: (label, attack, filter on the parameters of the point, level) per attack.
+    POINT_KEYS: Parameters that tell the points apart (the others are ``fixed`` in the grids: rules,
+        prompts, ...).
+    MARK_HEAD: Header of the table of the mark examples.
+    RULE: Rule of the choice of the examples, printed at the top of the Markdown.
+    Key: Triple (model, problem, sample index) of an example.
+    TEX_SPECIAL: LaTeX escape of the special characters.
+    PREAMBLE: Content of ``preamble.tex``.
 """
 
 from __future__ import annotations
@@ -73,7 +90,6 @@ LANGUAGE, SPLIT = "python", "test"
 VERSIONS = (("mcss", "main"), ("multimark", "prudent"), ("multimark", "high_capacity"))
 SIZES = ("corto", "medio", "lungo")
 MARK_LEVELS = (("L1", 3), ("L2", 2))
-# (etichetta, attacco, filtro sui parametri del punto, livello)
 ATTACKS: tuple[tuple[str, str, dict[str, Any], str], ...] = (
     ("T1.1", "T1.1", {}, "L1"),
     ("T1.2", "T1.2", {}, "L1"),
@@ -92,7 +108,6 @@ ATTACKS: tuple[tuple[str, str, dict[str, Any], str], ...] = (
     ("T3.1", "T3.1", {}, "L1"),
     ("T4.1 rename", "T4.1", {"rename": True}, "L1"),
 )
-# Parametri che distinguono i punti (gli altri sono ``fixed`` delle griglie: regole, prompt, ...).
 POINT_KEYS = ("mode", "density", "ratio", "name_kind", "k", "caps", "b", "variant", "p", "n",
               "position", "key_id", "rename")  # fmt: skip
 MARK_HEAD = ("versione", "inserimento", "siti", "punteggio originale", "punteggio marcato",
@@ -105,12 +120,17 @@ RULE = (
     "indice) minimo"
 )
 
-Key = tuple[str, str, int]  # (modello, problema, indice del campione)
+Key = tuple[str, str, int]
 
 
-# --------------------------------------------------------------------------- scelta
 def choose(lengths: dict[Key, int], label: str, n: int) -> list[tuple[str, Key]]:
-    """Esempi (taglia, terna) secondo ``RULE``: terzi per righe, poi seme minimo nel terzo."""
+    """Returns the examples (size, triple) according to ``RULE``: thirds by lines, then lowest seed.
+
+    Args:
+        lengths: Lines of the original code of every candidate triple.
+        label: Label of the section, which enters the seed.
+        n: Number of examples (3, or 2 for short and long only).
+    """
     ranked = sorted(lengths, key=lambda k: (lengths[k], k))
     if not ranked:
         return []
@@ -121,7 +141,7 @@ def choose(lengths: dict[Key, int], label: str, n: int) -> list[tuple[str, Key]]
     wanted = tuple(range(parts)) if n == parts else (0, parts - 1)
     out: list[tuple[str, Key]] = []
     for i in wanted:
-        group = thirds[i] or ranked  # meno di tre candidati: dal totale
+        group = thirds[i] or ranked  # fewer than three candidates: from the whole set
         best = min(group, key=lambda k: (derive_seed(SEED, label, *k), k))
         if best not in [k for _, k in out]:
             out.append((SIZES[i], best))
@@ -129,43 +149,81 @@ def choose(lengths: dict[Key, int], label: str, n: int) -> list[tuple[str, Key]]
 
 
 def n_lines(code: str) -> int:
+    """Returns the number of lines of a code.
+
+    Args:
+        code: Source code of a sample.
+    """
     return len(code.splitlines())
 
 
 def unified(before: str, after: str, a: str, b: str) -> str:
+    """Returns the unified diff of two codes.
+
+    Args:
+        before: Code before the change.
+        after: Code after the change.
+        a: Label of ``before`` in the diff.
+        b: Label of ``after`` in the diff.
+    """
     lines = difflib.unified_diff(before.splitlines(), after.splitlines(), a, b, lineterm="")
     return "\n".join(lines)
 
 
-# --------------------------------------------------------------------------- dati
 @dataclass
 class Version:
-    """Tabelle di una versione (metodo, etichetta) su un livello, per modello."""
+    """Tables of a version (method, label) on a level, per model.
+
+    Attributes:
+        method: Name of the post-hoc method (``mcss`` or ``multimark``).
+        label: Frozen label of the version (for example ``prudent``).
+        level: Data level of the tables.
+        hashes: Model -> ``config_hash``.
+        tau: Model -> frozen threshold (k1).
+        baseline: Baseline rows per triple, with detection (``neg_llm``) and execution.
+        marked: Marked rows per triple, with detection (``positives``) and execution.
+    """
 
     method: str
     label: str
     level: str
-    hashes: dict[str, str]  # modello -> config_hash
-    tau: dict[str, float]  # modello -> soglia congelata (k1)
+    hashes: dict[str, str]
+    tau: dict[str, float]
     baseline: dict[Key, dict[str, Any]] = field(default_factory=dict)
     marked: dict[Key, dict[str, Any]] = field(default_factory=dict)
 
     @property
     def name(self) -> str:
+        """Method and label, as printed in the examples."""
         return f"{self.method} {self.label}"
 
 
 class Reader:
-    """Letture dallo store (nessuna scrittura), con le soglie congelate controllate."""
+    """Reads from the store (no writing), with the frozen thresholds checked.
+
+    Attributes:
+        store: Store of the artifacts read.
+        problems: Reading problems, printed at the top of the Markdown.
+    """
 
     def __init__(self, store: ArtifactStore) -> None:
+        """Starts with no problems and an empty table cache.
+
+        Args:
+            store: Store of the artifacts read.
+        """
         self.store = store
         self.problems: list[str] = []
         self._cache: dict[str, pd.DataFrame | None] = {}
 
     def table(self, ref: Any) -> pd.DataFrame | None:
-        """Tabella dello store, ``None`` (e un problema annotato) se manca. Le tabelle degli
-        attaccati si leggono una volta sola e non restano in memoria."""
+        """Returns a table of the store, or ``None`` (with a problem noted) if it is missing.
+
+        The tables of the attacked samples are read once and do not stay in memory.
+
+        Args:
+            ref: Artifact reference (path and schema) in the store.
+        """
         path = str(ref.path)
         if path in self._cache:
             return self._cache[path]
@@ -179,16 +237,36 @@ class Reader:
         return table
 
     def rows(self, ref: Any) -> list[dict[str, Any]]:
+        """Returns the rows of a table as dictionaries (empty if the table is missing).
+
+        Args:
+            ref: Artifact reference (path and schema) in the store.
+        """
         table = self.table(ref)
         if table is None:
             return []
         return [{str(k): v for k, v in r.items()} for r in table.to_dict(orient="records")]
 
     def by_id(self, ref: Any) -> dict[str, dict[str, Any]]:
+        """Returns the rows of a table by ``sample_id``.
+
+        Args:
+            ref: Artifact reference (path and schema) in the store.
+        """
         return {str(r["sample_id"]): r for r in self.rows(ref)}
 
     def threshold(self, method: str, model: str, cfg_hash: str, key_id: str = "k1") -> float:
-        """Soglia congelata (I3): sha256 uguale a quello del congelamento, altrimenti errore."""
+        """Returns the frozen threshold (I3): its sha256 must equal that of the freeze.
+
+        Args:
+            method: Name of the post-hoc method.
+            model: Generator model of the cell.
+            cfg_hash: ``config_hash`` of the frozen configuration.
+            key_id: Key of the detection (``k1``, or ``k2`` for T3.1).
+
+        Raises:
+            SystemExit: If the threshold is not frozen or its sha256 differs.
+        """
         record = load_freeze(self.store, method, key_id)
         frozen = record.cell(model, LANGUAGE, cfg_hash) if record is not None else None
         ref = threshold_ref(method, model, LANGUAGE, cfg_hash, FINAL_LEVELS, key_id)
@@ -197,6 +275,16 @@ class Reader:
         return float(self.store.read_model(ref, ThresholdSet).threshold)
 
     def version(self, method: str, label: str, level: str) -> Version:
+        """Returns the tables of a frozen version on a level.
+
+        Args:
+            method: Name of the post-hoc method.
+            label: Frozen label of the version.
+            level: Data level (L1 or L2 test).
+
+        Raises:
+            SystemExit: If the method is not frozen or has no frozen python cell.
+        """
         record = load_freeze(self.store, method)
         if record is None:
             raise SystemExit(f"##### {method}: NOT FROZEN")
@@ -223,7 +311,13 @@ class Reader:
         return v
 
     def attacked(self, v: Version, attack_id: str, params_hash: str) -> dict[Key, dict[str, Any]]:
-        """Righe attaccate per terna, con rilevazione (k1; k2 per T3.1) ed esecuzione."""
+        """Returns the attacked rows per triple, with detection (k1; k2 for T3.1) and execution.
+
+        Args:
+            v: Version of the attacked samples.
+            attack_id: Attack identifier (for example ``T1.4``).
+            params_hash: Hash of the parameters of the attack point.
+        """
         out: dict[Key, dict[str, Any]] = {}
         subject = attacked_subject(attack_id, params_hash)
         for model, h in v.hashes.items():
@@ -250,13 +344,27 @@ class Reader:
 
 
 def _with(cell: Cell, **changes: Any) -> Cell:
+    """Returns a copy of the cell with some fields changed.
+
+    Args:
+        cell: Cell of the examples, changed in ``source`` for the execution reference.
+        **changes: Fields to change.
+    """
     from dataclasses import replace
 
     return replace(cell, **changes)
 
 
 def point(attack_id: str, wanted: dict[str, Any]) -> tuple[str, dict[str, Any]]:
-    """(params_hash, parametri) dell'unico punto della griglia che rispetta il filtro."""
+    """Returns (params_hash, parameters) of the only grid point that matches the filter.
+
+    Args:
+        attack_id: Attack identifier (for example ``T1.4``).
+        wanted: Parameters the point must have.
+
+    Raises:
+        SystemExit: If the filter matches no point or more than one.
+    """
     found = [
         (h, a.params)
         for h, a in grid_attacks(attack_id).items()
@@ -267,13 +375,22 @@ def point(attack_id: str, wanted: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     return found[0]
 
 
-# --------------------------------------------------------------------------- misure
 def _num(value: Any) -> float | None:
+    """Returns a float, or ``None`` for a missing value.
+
+    Args:
+        value: Value read from a table.
+    """
     return None if value is None or pd.isna(value) else float(value)
 
 
 def decision(det: dict[str, Any] | None, tau: float) -> tuple[float | None, bool]:
-    """Punteggio e decisione (``detected``) di una riga di rilevazione."""
+    """Returns the score and the decision (``detected``) of a detection row.
+
+    Args:
+        det: Detection row (``None`` if missing: not detected).
+        tau: Frozen threshold of the cell.
+    """
     if det is None:
         return None, False
     score = _num(det.get("score"))
@@ -283,6 +400,11 @@ def decision(det: dict[str, Any] | None, tau: float) -> tuple[float | None, bool
 
 
 def tests(ex: dict[str, Any] | None) -> str:
+    """Returns the execution status with passed/total tests, ``—`` if missing.
+
+    Args:
+        ex: Execution row of the sample.
+    """
     if ex is None:
         return "—"
     passed, total = _num(ex.get("n_passed")), _num(ex.get("n_tests"))
@@ -291,23 +413,38 @@ def tests(ex: dict[str, Any] | None) -> str:
 
 
 def score_text(score: float | None, hit: bool) -> str:
+    """Returns the score with the decision, in Italian as the rest of the output.
+
+    Args:
+        score: Score of the sample (``None`` if missing).
+        hit: Whether the sample is detected.
+    """
     return "—" if score is None else f"{score:.3f} ({'rilevato' if hit else 'non rilevato'})"
 
 
-# --------------------------------------------------------------------------- Markdown
 def fence(code: str, lang: str) -> str:
+    """Returns a Markdown code block (``~~~~`` if the code contains a triple backtick).
+
+    Args:
+        code: Original, marked or attacked code, or a diff.
+        lang: Language of the block.
+    """
     mark = "~~~~" if "```" in code else "```"
     return f"{mark}{lang}\n{code.rstrip()}\n{mark}\n"
 
 
 def md_table(rows: Sequence[tuple[str, ...]]) -> str:
+    """Returns a Markdown table.
+
+    Args:
+        rows: Table rows, the header first.
+    """
     head, *body = rows
     out = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     out += ["| " + " | ".join(r) + " |" for r in body]
     return "\n".join(out) + "\n"
 
 
-# --------------------------------------------------------------------------- LaTeX
 TEX_SPECIAL = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#",
                "_": r"\_", "{": r"\{", "}": r"\}", "~": r"\textasciitilde{}",
                "^": r"\textasciicircum{}"}  # fmt: skip
@@ -326,10 +463,25 @@ PREAMBLE = r"""% Stile di scripts/report_attack_examples.py (pacchetti listings,
 
 
 def tex_escape(text: str) -> str:
+    """Returns the text with the LaTeX special characters escaped.
+
+    Args:
+        text: Cell of a table or caption of a listing.
+    """
     return "".join(TEX_SPECIAL.get(ch, ch) for ch in text)
 
 
 def listing(code: str, language: str, caption: str) -> str:
+    """Returns an ``lstlisting`` environment with the ``wmb`` style.
+
+    Args:
+        code: Original, marked or attacked code, or a diff.
+        language: ``listings`` language (``Python`` or ``wmbdiff``).
+        caption: Title of the example, version and kind of code.
+
+    Raises:
+        ValueError: If the code contains ``\\end{lstlisting}``.
+    """
     if r"\end{lstlisting}" in code:
         raise ValueError("code contains \\end{lstlisting}")
     options = f"style=wmb, language={language}, caption={{{tex_escape(caption)}}}"
@@ -337,6 +489,11 @@ def listing(code: str, language: str, caption: str) -> str:
 
 
 def tex_table(rows: Sequence[tuple[str, ...]]) -> str:
+    """Returns a LaTeX table.
+
+    Args:
+        rows: Table rows, the header first.
+    """
     head, *body = rows
     cols = "l" * len(head)
     lines = [" & ".join(tex_escape(c) for c in r) + r" \\" for r in body]
@@ -349,13 +506,23 @@ def tex_table(rows: Sequence[tuple[str, ...]]) -> str:
 
 
 def slug(text: str) -> str:
+    """Returns the text with every run of non-alphanumeric characters replaced by ``-``.
+
+    Args:
+        text: Label of an attack.
+    """
     return re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-")
 
 
-# --------------------------------------------------------------------------- sezioni
 @dataclass
 class Example:
-    """Un esempio: testo Markdown e file LaTeX."""
+    """An example: Markdown text and LaTeX file.
+
+    Attributes:
+        md: Markdown text of the example.
+        tex_name: File name in ``--tex-dir`` (for example ``mark_L1_corto.tex``).
+        tex: Content of the ``.tex`` file.
+    """
 
     md: str
     tex_name: str
@@ -363,6 +530,13 @@ class Example:
 
 
 def mark_examples(versions: list[Version], level: str, n: int) -> tuple[str, list[Example]]:
+    """Returns the head line and the mark examples of a level.
+
+    Args:
+        versions: The three versions on the level of the examples.
+        level: Data level of the examples.
+        n: Examples to choose (3, or 2 for short and long only).
+    """
     keys = set.intersection(*(set(v.marked) for v in versions))
     ok = {
         k: n_lines(str(versions[0].baseline[k]["code"]))
@@ -407,6 +581,15 @@ def mark_examples(versions: list[Version], level: str, n: int) -> tuple[str, lis
 def attack_examples(
     versions: list[Version], reader: Reader, label: str, attack_id: str, params_hash: str
 ) -> tuple[str, list[Example]]:
+    """Returns the head line and the examples of an attack point.
+
+    Args:
+        versions: The three versions on the level of the examples.
+        reader: Reader of the store, for the attacked rows and the k2 threshold.
+        label: Label of the attack point (for example ``T1.5 k=5``).
+        attack_id: Attack identifier (for example ``T3.1``).
+        params_hash: Hash of the parameters of the attack point.
+    """
     rows_by_v = [reader.attacked(v, attack_id, params_hash) for v in versions]
     keys = set.intersection(*(set(r) for r in rows_by_v)) if rows_by_v else set()
     base = versions[0].baseline
@@ -457,8 +640,12 @@ def attack_examples(
     return head, out
 
 
-# --------------------------------------------------------------------------- main
 def main() -> int:
+    """Writes the Markdown and the LaTeX files.
+
+    Returns:
+        0; 1 if an output already exists; 2 if there were reading problems.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--md", required=True, help="Markdown output (must not exist)")
     parser.add_argument("--tex-dir", required=True, help="LaTeX folder (must not exist)")

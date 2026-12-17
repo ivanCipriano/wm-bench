@@ -1,40 +1,49 @@
-"""Robustezza su sviluppo prima di P3: i metodi a confronto per attacco, per fascia di siti.
+"""Robustness on dev before P3: the methods compared per attack, per site band.
 
-Per ogni configurazione (``--config metodo:hash[:etichetta]``, per esempio i quattro del secondo
-giro di P2: ``mcss``, ``multimark`` base e i due punti di sviluppo), modello, livello e punto della
-griglia di ogni attacco di ``ATTACKS`` (``configs/attack/*.yaml``), lo script confronta i
-campioni attaccati con i marcati senza attacco della stessa cella. Le fasce di ``n_sites`` sono
-quelle di ``scripts/report_capacity.py``; per gli attaccati vale ``n_sites`` del genitore, quindi
-le due popolazioni di una fascia sono le stesse (I1). Per fascia stampa:
+P2 and P3 are phases of ``PIPELINE_metodo.md``, the specification of the MultiMark library; I1 is
+invariant I1 of the benchmark. For every configuration (``--config method:hash[:label]``, for
+example the four of the second round of P2: ``mcss``, ``multimark`` base and the two dev points),
+model, level and grid point of every attack of ``ATTACKS`` (``configs/attack/*.yaml``), the script
+compares the attacked samples with the marked samples without attack of the same cell. The bands of
+``n_sites`` are those of ``scripts/report_capacity.py``; for the attacked samples ``n_sites`` of the
+parent applies, so the two populations of a band are the same (I1). Per band it prints:
 
 - ``n``;
-- ``tpr_cal``: TPR con la soglia calibrata nel secondo giro (``thresholds/.../<livelli>/<hash>``:
-  **nessuna nuova calibrazione**);
-- ``tpr_2``: TPR con la soglia teorica fissa ``score >= 2`` (p ≤ 0,01, come
+- ``tpr_cal``: TPR with the threshold calibrated in the second round
+  (``thresholds/.../<levels>/<hash>``: **no new calibration**);
+- ``tpr_2``: TPR with the fixed theoretical threshold ``score >= 2`` (p ≤ 0.01, as
   ``scripts/report_metrics.py``);
-- ``bit_acc``: ``bit_accuracy`` (rilevazione non ``OK`` = 0 bit, come la fase ``metrics``);
-- ``wa_<nome>``: ``wrong_attribution_rate_<nome>`` per ogni punteggio secondario con il messaggio
-  scelto (``best_<nome>``, ADR-017 §3): frazione dei rilevati con la soglia secondaria della cella
-  il cui messaggio scelto non è quello atteso (``-`` se nessuno è rilevato);
-- per ognuna la differenza ``Δ`` rispetto al caso senza attacchi (attaccato − marcato).
+- ``bit_acc``: ``bit_accuracy`` (detection not ``OK`` = 0 bits, as the ``metrics`` stage);
+- ``wa_<name>``: ``wrong_attribution_rate_<name>`` for every secondary score with the chosen message
+  (``best_<name>``, ADR-017 §3): fraction of the samples detected with the secondary threshold of
+  the cell whose chosen message is not the expected one (``-`` if none is detected);
+- for each, the difference ``Δ`` from the case without attacks (attacked − marked).
 
-Le stesse decisioni della fase ``metrics`` (``bench.metrics.calibration.detected``), senza
-intervalli: gli intervalli (bootstrap per problema e Wilson) sono quelli della fase ``metrics``,
-che lo script riporta alla fine di ogni attacco per tutti i campioni (``metrics_L1L2/`` senza
-attacco e ``.../attacked/<attacco>/<params>/``).
+The same decisions as the ``metrics`` stage (``bench.metrics.calibration.detected``), without
+intervals: the intervals (bootstrap per problem and Wilson) are those of the ``metrics`` stage,
+which the script reports at the end of every attack for all the samples (``metrics_L1L2/`` without
+attack and ``.../attacked/<attack>/<params>/``).
 
-Ordine: prima i 17 punti scelti per il controllo (``CHOSEN``: rinomina, formattazione, modifiche
-locali, aggiunta e rimozione di righe; decisioni dell'utente del 18 novembre 2026), poi gli altri
-punti delle griglie lanciate per intero. Per T1.4 anche il TPR al variare di ``r``, separato fra
-nomi ``random`` e ``natural``.
+Order: first the 17 points chosen for the check (``CHOSEN``: renaming, formatting, local changes,
+addition and removal of lines; decisions of the user of 18 November 2026), then the other points of
+the grids run whole. For T1.4 also the TPR as ``r`` varies, split between ``random`` and ``natural``
+names.
 
-Gira in **bench-core**, solo lettura degli artefatti::
+It runs in **bench-core**, reading the artifacts only::
 
     python scripts/report_attacks_dev.py --config mcss:1d0c64c5124e \\
         --config multimark:59a04735824c:base [--levels L1 L2] [--models M ...] \\
-        [--report FILE] [override Hydra ...]
+        [--report FILE] [Hydra overrides ...]
 
-``--report`` non deve esistere (i log non si sovrascrivono).
+``--report`` must not exist (logs are never overwritten).
+
+Attributes:
+    REPO_ROOT: Root of the repository, parent of the ``scripts`` folder.
+    THEORETICAL_THRESHOLD: Fixed theoretical threshold on the score (p ≤ 0.01).
+    ATTACKS: Attacks of the campaign (whole grids of ``configs/attack/*.yaml``).
+    CHOSEN: The 17 chosen points, in the order of the report: (attack, parameters the point must
+        have).
+    RATIOS: Values of ``ratio`` of the T1.4 curve.
 """
 
 from __future__ import annotations
@@ -55,9 +64,7 @@ import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 THEORETICAL_THRESHOLD = 2.0
-# Attacchi della campagna (griglie intere di configs/attack/*.yaml).
 ATTACKS = ("T1.4", "T1.1", "T1.2", "T4.1", "T1.5", "T2.1", "T1.3", "T2.4")
-# I 17 punti scelti, nell'ordine del report: (attacco, parametri che il punto deve avere).
 CHOSEN: tuple[tuple[str, dict[str, Any]], ...] = (
     ("T1.4", {"ratio": 0.5, "name_kind": "random"}),
     ("T1.4", {"ratio": 0.5, "name_kind": "natural"}),
@@ -81,7 +88,7 @@ RATIOS = (0.25, 0.5, 0.75, 1.0)
 
 
 def _capacity() -> Any:
-    """``scripts/report_capacity.py`` (fasce e tabella della cella)."""
+    """Returns ``scripts/report_capacity.py`` as a module (bands and table of the cell)."""
     spec = importlib.util.spec_from_file_location("report_capacity", REPO_ROOT / "scripts" /
                                                   "report_capacity.py")  # fmt: skip
     assert spec is not None and spec.loader is not None
@@ -92,7 +99,13 @@ def _capacity() -> Any:
 
 @dataclass(frozen=True)
 class Config:
-    """Una configurazione da confrontare."""
+    """A configuration to compare.
+
+    Attributes:
+        method: Name of the post-hoc method (for example ``mcss`` or ``multimark``).
+        config_hash: ``config_hash`` of the method configuration.
+        label: Label printed in the report (the method name if not given).
+    """
 
     method: str
     config_hash: str
@@ -100,6 +113,14 @@ class Config:
 
     @classmethod
     def parse(cls, text: str) -> Config:
+        """Parses ``method:hash[:label]`` (the type of ``--config``).
+
+        Args:
+            text: Command-line value, for example ``multimark:59a04735824c:base``.
+
+        Raises:
+            argparse.ArgumentTypeError: If the value does not have two or three non-empty parts.
+        """
         parts = text.split(":")
         if not 2 <= len(parts) <= 3 or not all(parts):  # noqa: PLR2004
             raise argparse.ArgumentTypeError(f"--config {text!r}: expected method:hash[:label]")
@@ -107,28 +128,46 @@ class Config:
 
     @property
     def name(self) -> str:
+        """Label and ``config_hash``, as printed in the report."""
         return f"{self.label} {self.config_hash}"
 
 
 @dataclass(frozen=True)
 class Point:
-    """Un punto della griglia di un attacco."""
+    """A point of the grid of an attack.
+
+    Attributes:
+        attack_id: Attack identifier (for example ``T1.4``).
+        params_hash: Hash of the parameters of the point.
+        params: Parameters of the point.
+        label: Attack and varying parameters, as printed in the report.
+        chosen: Position in ``CHOSEN``, ``None`` for the other points.
+    """
 
     attack_id: str
     params_hash: str
     params: dict[str, Any]
     label: str
-    chosen: int | None  # posizione in CHOSEN, None per gli altri
+    chosen: int | None
 
 
 def varying_keys(points: Sequence[dict[str, Any]]) -> list[str]:
-    """Parametri che cambiano fra i punti della griglia (gli altri sono fissi)."""
+    """Returns the parameters that change across the grid points (the others are fixed).
+
+    Args:
+        points: Parameters of every grid point.
+    """
     keys = sorted({k for p in points for k in p})
     return [k for k in keys if len({json.dumps(p.get(k), default=str) for p in points}) > 1]
 
 
 def attack_points(language: str, attacks: Sequence[str] = ATTACKS) -> list[Point]:
-    """Punti delle griglie: prima quelli di ``CHOSEN`` nel loro ordine, poi gli altri."""
+    """Returns the grid points: first those of ``CHOSEN`` in their order, then the others.
+
+    Args:
+        language: Language of the cells, for the attack grids.
+        attacks: Attacks whose grids are read.
+    """
     from bench.attacks.base import attack_grid, grid_attacks
 
     points: list[Point] = []
@@ -149,6 +188,12 @@ def attack_points(language: str, attacks: Sequence[str] = ATTACKS) -> list[Point
 
 
 def _hits(table: pd.DataFrame, threshold: float) -> list[bool]:
+    """Returns the decision of the ``metrics`` stage for every row at the threshold.
+
+    Args:
+        table: Detection table of a cell (``score``, ``status``, ``embed_status``).
+        threshold: Detection threshold on the score (calibrated, or 2).
+    """
     from bench.metrics.calibration import detected
 
     return [
@@ -165,7 +210,12 @@ def _hits(table: pd.DataFrame, threshold: float) -> list[bool]:
 
 
 def secondary_names(table: pd.DataFrame, adapter: Any) -> list[str]:
-    """Punteggi secondari con il messaggio scelto (``best_<nome>``) in qualche riga."""
+    """Returns the secondary scores with the chosen message (``best_<name>``) in some row.
+
+    Args:
+        table: Detection table of a cell, with ``extra_json``.
+        adapter: Adapter of the method, which lists its secondary scores.
+    """
     extras = [json.loads(r) if isinstance(r, str) and r else {} for r in table["extra_json"]]
     return [n for n in adapter.secondary_scores if any(f"best_{n}" in e for e in extras)]
 
@@ -178,7 +228,16 @@ def band_stats(
     secondary: dict[str, float],
     bands: Sequence[tuple[int, int | None]],
 ) -> dict[str, dict[str, float]]:
-    """Misure per fascia di ``n_sites`` (più ``all``): vedi la docstring del modulo."""
+    """Returns the measures per band of ``n_sites`` (plus ``all``): see the module docstring.
+
+    Args:
+        table: Detection table of a cell with the expected message.
+        message_bits: Bits of the message of the method.
+        tau: Calibrated threshold of the main score.
+        adapter: Adapter of the method, which decodes the secondary scores.
+        secondary: Calibrated threshold of every secondary score.
+        bands: Site bands (``report_capacity.SITE_BANDS``).
+    """
     from bench.pipeline.stages.calibrate import with_secondary
 
     cap = _capacity()
@@ -221,16 +280,36 @@ def band_stats(
 
 
 def _v(x: float) -> str:
+    """Formats a value with 3 decimals, ``-`` if it is missing or NaN.
+
+    Args:
+        x: Rate or mean to print (TPR, bit accuracy, metric value).
+    """
     return "-" if x is None or math.isnan(x) else f"{x:.3f}"
 
 
 def _d(x: float, ref: float) -> str:
+    """Formats the signed difference ``x - ref``, ``-`` if one of the two is missing.
+
+    Args:
+        x: Measure on the attacked samples.
+        ref: Value without attack.
+    """
     return "-" if any(v is None or math.isnan(v) for v in (x, ref)) else f"{x - ref:+.3f}"
 
 
 @dataclass
 class CellData:
-    """Misure senza attacco di una configurazione in una cella (modello, livello)."""
+    """Measures without attack of a configuration in a cell (model, level).
+
+    Attributes:
+        config: Configuration of the cell.
+        adapter: Adapter of the method, which decodes the secondary scores.
+        bits: Bits of the message of the method.
+        tau: Calibrated threshold of the main score.
+        secondary: Calibrated threshold of every secondary score.
+        clean: :func:`band_stats` of the marked samples without attack.
+    """
 
     config: Config
     adapter: Any
@@ -241,9 +320,26 @@ class CellData:
 
 
 class Reporter:
-    """Legge gli artefatti e scrive le righe del report."""
+    """Reads the artifacts and writes the lines of the report.
+
+    Attributes:
+        cfg: Configuration of the experiment.
+        configs: Configurations of the report.
+        t_levels: Levels of the calibration (for example ``L1 L2``).
+        stage: ``MetricsStage``, for the adapters and the message bits.
+        store: Store of the artifacts read.
+        cap: Module ``report_capacity.py``.
+        bands: Site bands (``report_capacity.SITE_BANDS``).
+    """
 
     def __init__(self, cfg: Any, configs: Sequence[Config], t_levels: Sequence[str]) -> None:
+        """Opens the artifact store and the ``metrics`` stage.
+
+        Args:
+            cfg: Configuration of the experiment (``paths.artifacts``).
+            configs: Configurations of the report.
+            t_levels: Levels whose samples calibrated the thresholds (for example ``L1 L2``).
+        """
         from bench.pipeline.stages.metrics import MetricsStage
         from bench.store.artifact_store import ArtifactStore
 
@@ -257,6 +353,16 @@ class Reporter:
 
     def info(self, c: Config, model: str, level: str, lang: str, split: str,
              point: Point | None = None) -> dict[str, Any]:  # fmt: skip
+        """Returns the description of a cell, with the attack point if given.
+
+        Args:
+            c: Configuration of the cell.
+            model: Generator model of the cell.
+            level: Data level of the cell.
+            lang: Language of the cell.
+            split: Data split of the cell (``dev``).
+            point: Attack point (``None`` without attack).
+        """
         base = {"method": c.method, "model_id": model, "config_hash": c.config_hash,
                 "level": level, "language": lang, "split": split}  # fmt: skip
         if point is not None:
@@ -264,8 +370,14 @@ class Reporter:
         return base
 
     def table(self, info: dict[str, Any]) -> pd.DataFrame:
-        """Tabella della cella (``report_capacity.cell_table``) con il messaggio atteso dei
-        campioni (``expected``: marcati o attaccati, per ``sample_id``, come in ``metrics``)."""
+        """Returns the table of the cell (``report_capacity.cell_table``) with the expected message.
+
+        The expected message of the samples (``expected``: marked or attacked, per ``sample_id``) is
+        the same as in ``metrics``.
+
+        Args:
+            info: Description of the cell (:meth:`info`).
+        """
         from bench.pipeline.stages.attack import attacked_ref
         from bench.pipeline.stages.watermark import watermarked_ref
 
@@ -283,6 +395,15 @@ class Reporter:
         return out
 
     def cell(self, c: Config, model: str, level: str, lang: str, split: str) -> CellData:
+        """Returns the measures without attack of a configuration in a cell.
+
+        Args:
+            c: Configuration of the cell.
+            model: Generator model of the cell.
+            level: Data level of the cell.
+            lang: Language of the cell.
+            split: Data split of the cell (``dev``).
+        """
         from bench.domain.models import ThresholdSet
         from bench.pipeline.stages.calibrate import threshold_ref
 
@@ -303,6 +424,16 @@ class Reporter:
 
     def attacked(self, d: CellData, point: Point, model: str, level: str, lang: str,
                  split: str) -> dict[str, dict[str, float]] | None:  # fmt: skip
+        """Returns :func:`band_stats` of the attacked samples of a point (``None`` if missing).
+
+        Args:
+            d: Measures without attack of the cell.
+            point: Grid point of the attack (:class:`Point`).
+            model: Generator model of the cell.
+            level: Data level of the cell.
+            lang: Language of the cell.
+            split: Data split of the cell (``dev``).
+        """
         from bench.pipeline.stages.attack import attacked_subject
         from bench.pipeline.stages.detect import detection_ref
 
@@ -317,13 +448,24 @@ class Reporter:
 
     def metric_lines(self, d: CellData, point: Point, model: str, level: str, lang: str,
                      split: str) -> list[str]:  # fmt: skip
-        """Valori della fase ``metrics`` (tutti i campioni, con l'intervallo): marcati, poi
-        attaccati."""
+        """Returns the values of the ``metrics`` stage, marked then attacked.
+
+        They cover all the samples and carry the interval.
+
+        Args:
+            d: Measures without attack of the cell.
+            point: Grid point of the attack (:class:`Point`).
+            model: Generator model of the cell.
+            level: Data level of the cell.
+            lang: Language of the cell.
+            split: Data split of the cell (``dev``).
+        """
         from bench.pipeline.stages.metrics import metrics_ref
 
         c = d.config
 
         def read(attack: tuple[str, str] | None) -> dict[str, Any]:
+            """Returns the metrics of the cell by name (empty if missing)."""
             ref = metrics_ref(c.method, model, c.config_hash, level, lang, split, self.t_levels,
                               attack)  # fmt: skip
             if not self.store.exists(ref):
@@ -339,6 +481,7 @@ class Reporter:
                  "changed_fraction", "pass_at_1"]  # fmt: skip
 
         def fmt(r: dict[str, Any] | None) -> str:
+            """Formats a metric with its interval, ``-`` if missing."""
             if not r:
                 return "-"
             return f"{_v(r['value'])} [{_v(r['ci_low'])},{_v(r['ci_high'])}]"
@@ -349,7 +492,14 @@ class Reporter:
 
 def point_table(rep: Reporter, cells: Sequence[CellData], point: Point,
                 where: tuple[str, str, str, str]) -> list[str]:  # fmt: skip
-    """Tabella di un punto: configurazioni × fasce, con le differenze dal caso senza attacchi."""
+    """Returns the table of a point: configurations × bands, with the differences from no attack.
+
+    Args:
+        rep: Reader of the artifacts.
+        cells: Measures without attack of every configuration in the cell.
+        point: Grid point of the attack (:class:`Point`).
+        where: (model, level, language, split) of the cell.
+    """
     model, level, lang, split = where
     names = sorted({n for d in cells for n in d.secondary})
     cols = ["tpr_cal", "tpr_2", "bit_acc", *(f"wa_{n}" for n in names)]
@@ -377,7 +527,14 @@ def point_table(rep: Reporter, cells: Sequence[CellData], point: Point,
 
 def rename_curve(rep: Reporter, cells: Sequence[CellData], points: Sequence[Point],
                  where: tuple[str, str, str, str]) -> list[str]:  # fmt: skip
-    """T1.4: TPR (tutti i campioni) al variare di r, separato fra nomi random e natural."""
+    """Returns, for T1.4, the TPR (all the samples) as r varies, for random and natural names.
+
+    Args:
+        rep: Reader of the artifacts.
+        cells: Measures without attack of every configuration in the cell.
+        points: Grid points of T1.4.
+        where: (model, level, language, split) of the cell.
+    """
     model, level, lang, split = where
     lines = [f"### T1.4 TPR by r (all samples)  {model} {level} {lang} {split}"]
     theoretical = f"theoretical threshold score >= {THEORETICAL_THRESHOLD:g}"
@@ -400,6 +557,11 @@ def rename_curve(rep: Reporter, cells: Sequence[CellData], points: Sequence[Poin
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Prints or writes the report; returns 0, or 1 on an error.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--config", type=Config.parse, action="append", required=True,
                    help="method:hash[:label], repeatable")  # fmt: skip

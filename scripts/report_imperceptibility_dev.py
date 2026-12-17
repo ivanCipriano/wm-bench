@@ -1,38 +1,51 @@
-"""Impercettibilità su sviluppo di mcss e multimark (pipeline di multimark v1.3.5).
+"""Imperceptibility on dev of mcss and multimark (multimark pipeline v1.3.5).
 
-Legge le uscite delle fasi dell'impercettibilità (ADR-015; sweep su sviluppo, ADR-017 §7) per le
-configurazioni ``--config metodo:hash[:etichetta]`` su L1 e L2 dev e per ogni modello, e stampa:
+The pipeline is ``PIPELINE_metodo.md``, the specification of the MultiMark library, and v1.x.y are
+its versions; D numbers are rows of ``docs/deviations.md``. The script reads the outputs of the
+imperceptibility stages (ADR-015; sweep on dev, ADR-017 §7) for the configurations ``--config
+method:hash[:label]`` on L1 and L2 dev and for every model, and prints:
 
-1. **Classificatori e misure accoppiate** (``metrics_imperceptibility``):
-   - ``adversarial_logreg``: AUROC out-of-fold con IC (misura del **vincolo** di v1.3.3: AUROC non
-     peggiore di 0,10 rispetto a ``multimark`` base, ``--base``) e differenza dalla base;
-   - ``adversarial_unixcoder``: stessa misura in una colonna separata, **secondaria** (non entra
-     nel vincolo);
-   - per entrambi, l'AUROC sui soli marcati con codice cambiato (``chg``), dalle stesse predizioni
-     out-of-fold, senza riaddestrare (un inserimento ``FAILED`` lascia il codice della baseline e
-     sposta l'AUROC verso 0,5); senza intervallo;
-   - CodeBLEU (contro ogni baseline dello stesso problema), CodeBLEU − variabilità naturale,
-     CodeBLEU esatta (contro il campione da cui deriva), ΔNLL (differenza delle medie per problema
-     ed esatta).
-2. **Modifiche al codice** (ogni marcato contro il campione della baseline da cui deriva,
-   ``parent_id``), su tutti i campioni e sui soli campioni con codice cambiato:
-   - frazione di identificatori distinti dell'originale (nodi ``identifier`` di tree-sitter) che
-     non compaiono più nel marcato (campioni senza identificatori esclusi da questa media);
-   - numero medio assoluto di identificatori cambiati per campione, accanto ai nomi rinominati
-     per campione dello spareggio (``n_renamed`` dell'inserimento, ``report_round3``);
-   - distanza di Levenshtein media sui caratteri e normalizzata sulla lunghezza dell'originale.
-   Gli inserimenti falliti hanno il codice della baseline: contano 0. Campioni con codice vuoto
-   esclusi (D37).
-3. **Vincolo di v1.3.3** per configurazione: massimo su (modello, livello) della differenza di AUROC
-   di ``adversarial_logreg`` dalla base, ``ok`` se ≤ 0,10; per la decisione R anche la differenza
-   del punto ``--r-point`` su L2 (limite 0,05).
+1. **Classifiers and paired measures** (``metrics_imperceptibility``):
+   - ``adversarial_logreg``: out-of-fold AUROC with CI (measure of the **constraint** of v1.3.3:
+     AUROC not worse by more than 0.10 than ``multimark`` base, ``--base``) and difference from the
+     base;
+   - ``adversarial_unixcoder``: same measure in a separate column, **secondary** (it does not enter
+     the constraint);
+   - for both, the AUROC on the marked samples with changed code only (``chg``), from the same
+     out-of-fold predictions, without retraining (a ``FAILED`` embedding leaves the baseline code
+     and moves the AUROC towards 0.5); without an interval;
+   - CodeBLEU (against every baseline of the same problem), CodeBLEU − natural variability, exact
+     CodeBLEU (against the sample it derives from), ΔNLL (difference of the means per problem, and
+     exact).
+2. **Changes to the code** (every marked sample against the baseline sample it derives from,
+   ``parent_id``), on all the samples and on the samples with changed code only:
+   - fraction of the distinct identifiers of the original (tree-sitter ``identifier`` nodes) that no
+     longer appear in the marked sample (samples without identifiers excluded from this mean);
+   - mean absolute number of changed identifiers per sample, next to the names renamed per sample by
+     the tie-break (``n_renamed`` of the embedding, ``report_round3``);
+   - mean Levenshtein distance on the characters, and normalized on the length of the original.
+   Failed embeddings have the baseline code: they count 0. Samples with empty code excluded (D37).
+3. **Constraint of v1.3.3** per configuration: maximum over (model, level) of the AUROC difference
+   of ``adversarial_logreg`` from the base, ``ok`` if ≤ 0.10; for decision R also the difference of
+   the ``--r-point`` point on L2 (limit 0.05).
 
-Gira in **bench-core**, solo lettura, solo sviluppo::
+It runs in **bench-core**, read only, dev only::
 
     python scripts/report_imperceptibility_dev.py --config mcss:<hash>:mcss \\
         --config multimark:<hash>:multimark ... [--levels L1 L2] [--report FILE] [override ...]
 
-``--report`` non deve esistere (i log non si sovrascrivono); ``--split test`` non è ammesso.
+``--report`` must not exist (logs are never overwritten); ``--split test`` is not allowed.
+
+Attributes:
+    REPO_ROOT: Root of the repository, parent of the ``scripts`` folder.
+    LOGREG_MAX_DELTA: Constraint of v1.3.3 on the AUROC difference of ``adversarial_logreg``.
+    R_MAX_DELTA: Limit of decision R (§7 of the pipeline).
+    VARIANTS: Adversarial classifiers and their role (constraint or secondary).
+    PAIRED: Paired measures printed per configuration.
+    EDIT_COLS: Measures of the changes to the code.
+    r3: Module ``report_round3.py``, loaded from its file.
+    Config: ``report_attacks_dev.Config``: a configuration given with ``--config``.
+    _v: ``report_attacks_dev._v``: formats a rate.
 """
 
 from __future__ import annotations
@@ -50,8 +63,8 @@ from typing import Any
 import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-LOGREG_MAX_DELTA = 0.10  # vincolo di v1.3.3
-R_MAX_DELTA = 0.05  # decisione R (§7 della pipeline)
+LOGREG_MAX_DELTA = 0.10
+R_MAX_DELTA = 0.05
 VARIANTS = (("logreg", "constraint"), ("unixcoder", "secondary"))
 PAIRED = ("codebleu", "codebleu_minus_natural", "codebleu_exact", "delta_nll_mean",
           "delta_nll_exact")  # fmt: skip
@@ -59,7 +72,11 @@ EDIT_COLS = ("ident_frac", "ident_abs", "lev", "lev_norm")
 
 
 def _load(name: str) -> Any:
-    """Uno script di ``scripts/`` come modulo (registrato in ``sys.modules`` per le dataclass)."""
+    """Returns a script of ``scripts/`` as a module (in ``sys.modules``, for the dataclasses).
+
+    Args:
+        name: File name of the script, without ``.py``.
+    """
     if name in sys.modules:
         return sys.modules[name]
     spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / f"{name}.py")
@@ -76,11 +93,18 @@ _v = r3.rad._v
 
 
 def levenshtein(a: str, b: str) -> int:
-    """Distanza di Levenshtein sui caratteri, algoritmo bit-parallelo di Myers/Hyyrö con gli
-    interi di Python (righe intere in un intero): O(len(a) · len(b) / 64) in pratica."""
+    """Returns the Levenshtein distance on the characters.
+
+    Bit-parallel algorithm of Myers/Hyyrö with Python integers (whole rows in one integer): O(len(a)
+    · len(b) / 64) in practice.
+
+    Args:
+        a: Original code.
+        b: Marked code.
+    """
     if a == b:
         return 0
-    start = 0  # prefisso e suffisso comuni non cambiano la distanza
+    start = 0  # common prefix and suffix do not change the distance
     while start < min(len(a), len(b)) and a[start] == b[start]:
         start += 1
     end = 0
@@ -116,7 +140,13 @@ def levenshtein(a: str, b: str) -> int:
 
 
 def identifiers(code: str, language: str, parsers: Any = None) -> set[str]:
-    """Nomi distinti dei nodi ``identifier`` di tree-sitter."""
+    """Returns the distinct names of the tree-sitter ``identifier`` nodes.
+
+    Args:
+        code: Original or marked code of a sample.
+        language: Language of the code (``python``), which picks the tree-sitter grammar.
+        parsers: Parser cache (a new one if ``None``).
+    """
     from bench.domain.enums import Language
     from bench.lang.parsers import default_parsers
 
@@ -132,8 +162,16 @@ def identifiers(code: str, language: str, parsers: Any = None) -> set[str]:
 
 
 def edit_table(marked: pd.DataFrame, baseline: pd.DataFrame, language: str) -> pd.DataFrame:
-    """Per ogni marcato non vuoto con l'originale non vuoto: ``changed``, misure di
-    ``EDIT_COLS`` (``ident_frac`` NaN se l'originale non ha identificatori)."""
+    """Returns ``changed`` and the edit measures of every non-empty marked sample.
+
+    The original must not be empty either. The measures are those of ``EDIT_COLS`` (``ident_frac``
+    NaN if the original has no identifiers).
+
+    Args:
+        marked: Marked samples of a cell.
+        baseline: Baseline samples of the same cell.
+        language: Language of the cell, which picks the tree-sitter grammar.
+    """
     from bench.metrics.imperceptibility import is_empty
 
     original: dict[str, Any] = {
@@ -161,7 +199,11 @@ def edit_table(marked: pd.DataFrame, baseline: pd.DataFrame, language: str) -> p
 
 
 def edit_summary(table: pd.DataFrame) -> dict[str, dict[str, float]]:
-    """Medie di ``EDIT_COLS`` su tutti i campioni (``all``) e sui soli cambiati (``changed``)."""
+    """Returns the means of ``EDIT_COLS`` on all the samples (``all``) and on the changed ones only.
+
+    Args:
+        table: Rows of :func:`edit_table`.
+    """
     out: dict[str, dict[str, float]] = {}
     for label, part in (("all", table), ("changed", table[table["changed"].astype(bool)])):
         row: dict[str, float] = {"n": float(len(part))}
@@ -173,7 +215,12 @@ def edit_summary(table: pd.DataFrame) -> dict[str, dict[str, float]]:
 
 
 def changed_auroc(oof: pd.DataFrame, changed: set[str]) -> float:
-    """AUROC out-of-fold con i soli positivi a codice cambiato (negativi tutti)."""
+    """Returns the out-of-fold AUROC with only the positives with changed code (all the negatives).
+
+    Args:
+        oof: Out-of-fold predictions of a classifier.
+        changed: ``sample_id`` of the marked samples with changed code.
+    """
     from bench.metrics.stats import auroc
 
     pos = oof[(oof["label"] == 1) & oof["sample_id"].astype(str).isin(changed)]["score"]
@@ -184,16 +231,34 @@ def changed_auroc(oof: pd.DataFrame, changed: set[str]) -> float:
 
 
 class Reader:
-    """Artefatti di una cella (configurazione, modello, livello)."""
+    """Artifacts of a cell (configuration, model, level).
+
+    Attributes:
+        cfg: Configuration of the experiment.
+        store: Store of the artifacts read.
+    """
 
     def __init__(self, cfg: Any) -> None:
+        """Opens the artifact store of the configuration.
+
+        Args:
+            cfg: Configuration of the experiment (``paths.artifacts``).
+        """
         from bench.store.artifact_store import ArtifactStore
 
         self.cfg = cfg
         self.store = ArtifactStore(Path(cfg.paths.artifacts))
 
     def cell(self, c: Any, model: str, level: str, lang: str, split: str) -> dict[str, Any]:
-        """Misure di una cella; chiavi mancanti se l'artefatto non c'è."""
+        """Returns the measures of a cell; keys are missing if the artifact is not there.
+
+        Args:
+            c: Configuration of the cell.
+            model: Generator model of the cell.
+            level: Data level of the cell.
+            lang: Language of the cell.
+            split: Data split of the cell (``dev``).
+        """
         from bench.pipeline.stages.generate_baseline import baseline_ref
         from bench.pipeline.stages.imperceptibility import adversarial_ref, imperceptibility_ref
         from bench.pipeline.stages.watermark import watermarked_ref
@@ -222,11 +287,23 @@ class Reader:
 
 
 def _metric(d: dict[str, Any], name: str) -> float:
+    """Returns the value of a metric of a cell (NaN if missing).
+
+    Args:
+        d: Measures of a cell.
+        name: Metric name in ``metrics_imperceptibility`` (for example ``codebleu``).
+    """
     row = d.get("metrics", {}).get(name)
     return math.nan if row is None or row["value"] is None else float(row["value"])
 
 
 def _ci(d: dict[str, Any], name: str) -> str:
+    """Returns a metric with its interval, ``-`` if missing.
+
+    Args:
+        d: Measures of a cell.
+        name: Metric name in ``metrics_imperceptibility`` (for example ``codebleu``).
+    """
     row = d.get("metrics", {}).get(name)
     if row is None:
         return "-"
@@ -235,7 +312,15 @@ def _ci(d: dict[str, Any], name: str) -> str:
 
 def cell_lines(configs: Sequence[Any], data: dict[str, dict[str, Any]], base: str, model: str,
                level: str) -> list[str]:  # fmt: skip
-    """Tabelle di una cella (modello, livello)."""
+    """Returns the tables of a cell (model, level).
+
+    Args:
+        configs: Configurations of the report (``--config``).
+        data: Measures of every configuration in the cell.
+        base: Name of the base configuration (``--base``).
+        model: Generator model of the cell.
+        level: Data level of the cell.
+    """
     base_auc = {v: _metric(data.get(base, {}), f"adversarial_{v}_auroc_oof") for v, _ in VARIANTS}
     out = [f"## {model} {level}", "### classifiers (AUROC out-of-fold; chg = changed code only)",
            f"  {'config':<34}{'logreg [CI] (constraint)':>28}{'Δbase':>8}{'chg':>8}"
@@ -274,7 +359,14 @@ def cell_lines(configs: Sequence[Any], data: dict[str, dict[str, Any]], base: st
 
 def constraint_lines(configs: Sequence[Any], cells: dict[tuple[str, str], dict[str, Any]],
                      base: str, r_point: str | None) -> list[str]:  # fmt: skip
-    """Vincolo di v1.3.3 su ``adversarial_logreg`` e decisione R (sezione 3)."""
+    """Returns the constraint of v1.3.3 on ``adversarial_logreg`` and decision R (section 3).
+
+    Args:
+        configs: Configurations of the report (``--config``).
+        cells: Measures of every configuration per (model, level).
+        base: Name of the base configuration (``--base``).
+        r_point: Configuration of decision R (``--r-point``), if any.
+    """
     name = "adversarial_logreg_auroc_oof"
     out = ["## constraint of v1.3.3: adversarial_logreg AUROC <= base + "
            f"{LOGREG_MAX_DELTA:g} on every cell (unixcoder is secondary, not in the constraint)",
@@ -306,6 +398,11 @@ def constraint_lines(configs: Sequence[Any], cells: dict[tuple[str, str], dict[s
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Prints or writes the report; returns 0, or 1 on an error.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--config", type=Config.parse, action="append", required=True,
                    help="method:hash[:label], repeatable")  # fmt: skip

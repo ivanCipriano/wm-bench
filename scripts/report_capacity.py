@@ -1,46 +1,47 @@
-"""Capacità per numero di siti e per lunghezza del problema (PIPELINE di multimark §5.6, P2).
+"""Capacity by number of sites and by problem length (§5.6 of ``PIPELINE_metodo.md``, P2).
 
-Versione da riga di comando, per i controlli su dev. La funzione ``capacity_by_sites`` di
-``src/bench/report.py`` (ADR-020) arriva con P3. Per i metodi multi-bit (MCGMark, ``mcss``,
-``multimark``) e per ogni cella senza attacco o con attacco già rilevata, lo script fa tre cose:
+``PIPELINE_metodo.md`` is the specification of the MultiMark library, PIPELINE for short, and P2 and
+P3 are its phases. Command-line version, for the checks on dev. The function ``capacity_by_sites``
+of ``src/bench/report.py`` (ADR-020) comes with P3. For the multi-bit methods (MCGMark, ``mcss``,
+``multimark``) and for every cell without an attack or with an attack already detected, the script
+does three things:
 
-1. Unisce, per campione:
-   - la rilevazione (positivi o attaccati);
-   - ``n_sites`` del campione marcato (per gli attaccati, quello del genitore); per MCGMark
-     ``n_sites`` sono le posizioni marcate;
-   - l'esecuzione (``PASSED``);
-   - ``loc_to_generate`` del problema.
-2. Raggruppa i campioni per fascia di ``n_sites``: ``[1–7], [8–12], [13–19], [20–31], [32–55],
-   [56+]``, cioè i confini della tabella di §3.10.3 e della fascia D32 di MCSS. I campioni con
-   ``n_sites`` pari a 0 o mancante si contano a parte.
-3. Per fascia calcola:
+1. It joins, per sample:
+   - the detection (positives or attacked samples);
+   - ``n_sites`` of the marked sample (for the attacked samples, that of the parent); for MCGMark
+     ``n_sites`` are the marked positions;
+   - the execution (``PASSED``);
+   - ``loc_to_generate`` of the problem.
+2. It groups the samples by band of ``n_sites``: ``[1–7], [8–12], [13–19], [20–31], [32–55],
+   [56+]``, that is the bounds of the table of §3.10.3 and of the D32 band (32-39 bits) of the MCSS
+   paper. Samples with ``n_sites`` equal to 0 or missing are counted apart.
+3. Per band it computes:
    - ``n``;
-   - ``tpr_at_fpr`` con la soglia della cella (``thresholds/``, quelle definitive con
-     ``--levels L1 L2``);
-   - ``message_accuracy``: tutti i bit giusti, con rilevazione ``FAILED`` = 0 bit, come la fase
-     ``metrics``;
+   - ``tpr_at_fpr`` with the threshold of the cell (``thresholds/``, the final ones with ``--levels
+     L1 L2``);
+   - ``message_accuracy``: all the bits right, with a ``FAILED`` detection = 0 bits, as the
+     ``metrics`` stage;
    - ``bit_accuracy``;
    - ``pass_at_1``.
 
-   Proporzioni con l'IC di Wilson; ``bit_accuracy`` con il bootstrap per problema della fase
-   ``metrics``.
+   Proportions with the Wilson CI; ``bit_accuracy`` with the per-problem bootstrap of the
+   ``metrics`` stage.
 
-Lo stesso si fa per fascia di ``loc_to_generate`` (1–5, 6–10, 11–20, 21–40, 41+, le fasce
-dell'inventario).
+The same is done per band of ``loc_to_generate`` (1–5, 6–10, 11–20, 21–40, 41+, the bands of the
+inventory).
 
-Uscite in ``--out-dir`` (default ``<artifacts>/_runs/diagnostics/capacity/<config_hash>``; fino
-al primo giro di P2 il default era la cartella ``capacity`` senza l'hash, e lì restano le tabelle
-di quel giro): ``capacity_by_sites_<metodo>_<modello>_<livello>[_<attacco>_<params>].csv`` e
-``capacity_by_loc_…csv``. Una tabella che esiste già con lo stesso contenuto non si riscrive; con
-contenuto diverso lo script si ferma senza toccarla (il nome non contiene l'hash della
-configurazione: due giri con la stessa cartella si scontrerebbero). Il riepilogo va su stdout o
-in ``--report`` (che non deve esistere).
-Gira in **bench-core**, solo lettura degli artefatti.
+Outputs in ``--out-dir`` (default ``<artifacts>/_runs/diagnostics/capacity/<config_hash>``; up to
+the first round of P2 the default was the ``capacity`` folder without the hash, and the tables of
+that round stay there): ``capacity_by_sites_<method>_<model>_<level>[_<attack>_<params>].csv`` and
+``capacity_by_loc_…csv``. A table that already exists with the same content is not rewritten; with a
+different content the script stops without touching it (the name does not contain the hash of the
+configuration: two rounds with the same folder would clash). The summary goes to stdout or to
+``--report`` (which must not exist). It runs in **bench-core**, reading the artifacts only.
 
-Uso::
+Usage::
 
     python scripts/report_capacity.py --method multimark [--models M ...] [--levels L1 L2] \\
-        [--split dev] [--language python] [--attacks] [--report FILE] [override Hydra ...]
+        [--split dev] [--language python] [--attacks] [--report FILE] [Hydra overrides ...]
 """
 
 from __future__ import annotations
@@ -56,8 +57,8 @@ from typing import Any
 
 import pandas as pd
 
-# Fasce e tabella della cella: in bench.metrics.capacity_bands dal 28 novembre 2026 (usate anche
-# dal report, opzione capacity); nomi riesportati per gli script che caricano questo file.
+# Bands and cell table: in bench.metrics.capacity_bands since 28 November 2026 (also used
+# by the report, capacity option); the names are re-exported for the scripts that load this file.
 from bench.metrics.capacity_bands import (  # noqa: F401
     LOC_BANDS,
     N_RESAMPLES,
@@ -70,7 +71,13 @@ from bench.metrics.capacity_bands import (  # noqa: F401
 
 
 def _fmt(row: dict[str, Any]) -> str:
+    """Returns the summary line of a band: band, ``n`` and the four measures with their intervals.
+
+    Args:
+        row: Row of a band (``band_rows``).
+    """
     def f(name: str) -> str:
+        """Formats one measure with its interval, right-aligned."""
         v = row[name]
         if isinstance(v, float) and math.isnan(v):
             return f"{'-':>22}"
@@ -81,14 +88,18 @@ def _fmt(row: dict[str, Any]) -> str:
 
 
 class CapacityError(RuntimeError):
-    """Tabella già presente con contenuto diverso."""
+    """Table already present with a different content."""
 
 
 def write_table(path: Path, rows: list[dict[str, Any]]) -> None:
-    """Scrive la tabella; la lascia com'è se c'è già uguale.
+    """Writes the table; leaves it as it is if it is already there and equal.
+
+    Args:
+        path: CSV of the table.
+        rows: One row per band, with ``n`` and the measures with their intervals.
 
     Raises:
-        CapacityError: se esiste con contenuto diverso (non si sovrascrive).
+        CapacityError: If it exists with a different content (it is not overwritten).
     """
     data = pd.DataFrame(rows).to_csv(index=False).encode("utf-8")
     if path.exists():
@@ -102,7 +113,19 @@ def write_table(path: Path, rows: list[dict[str, Any]]) -> None:
 def report_cell(
     store: Any, info: dict[str, Any], message_bits: int, tau: float, seed: int, out_dir: Path
 ) -> list[str]:
-    """Tabelle per fascia di siti e di ``loc_to_generate`` di una cella; righe del riepilogo."""
+    """Writes the tables of a cell by site band and by ``loc_to_generate`` band.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        info: Cell (method, model, config, level, language, split and any attack).
+        message_bits: Bits of the message of the method.
+        tau: Threshold of the cell.
+        seed: Seed of the bootstrap of the cell.
+        out_dir: Folder where the CSV tables of the cell are written.
+
+    Returns:
+        The summary lines of the cell.
+    """
     table = cell_table(store, info)
     name = f"{info['method']}_{info['model_id']}_{info['level']}_{info['language']}_{info['split']}"
     if info.get("attack_id"):
@@ -121,13 +144,28 @@ def report_cell(
 
 def attacked_cells(store_root: Path, method: str, model: str, h: str, level: str, lang: str,
                    split: str) -> list[tuple[str, str]]:  # fmt: skip
-    """(attacco, params_hash) con una rilevazione degli attaccati nella cella."""
+    """Returns (attack, params_hash) of every detection of attacked samples in the cell.
+
+    Args:
+        store_root: Root of the artifact store, where ``detection/`` is searched.
+        method: Name of the multi-bit method.
+        model: Generator model of the cell.
+        h: ``config_hash`` of the cell.
+        level: Data level of the cell.
+        lang: Language of the cell.
+        split: Data split of the cell (``dev`` or ``test``).
+    """
     base = store_root / "detection" / method / model / h / "attacked"
     found = sorted(base.glob(f"*/*/{level}_{lang}_{split}.parquet")) if base.is_dir() else []
     return [(p.parent.parent.name, p.parent.name) for p in found]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Writes the capacity tables and the summary; returns 0, or 1 on an error.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--method", required=True)
     p.add_argument("--models", nargs="+", help="default: models of the configuration")

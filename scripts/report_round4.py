@@ -1,42 +1,56 @@
-"""Giro 4 su sviluppo (pipeline di multimark v1.3.9 e v1.3.10): i due punti di lavoro.
+"""Round 4 on dev (multimark pipeline v1.3.9 and v1.3.10): the two working points.
 
-Per ogni configurazione (``--config metodo:hash[:etichetta]``: i 12 punti del giro 4, ``mcss``
-``ae63f16de28f`` e le 7 configurazioni del giro di capacità come riferimento), su L1 e L2 dev e per
-ogni modello, lo script legge gli artefatti già prodotti e stampa:
+The pipeline is ``PIPELINE_metodo.md``, the specification of the MultiMark library, and v1.x.y are
+its versions; MD numbers are the deviations from the MCSS paper listed in ``docs/audit/mcss.md``.
+For every configuration (``--config method:hash[:label]``: the 12 points of round 4, ``mcss``
+``ae63f16de28f`` and the 7 configurations of the capacity round as a reference), on L1 and L2 dev
+and for every model, the script reads the artifacts already produced and prints:
 
-1. **Configurazione prudente** (criterio di v1.3.3, aggregazione di v1.3.4): media su S del TPR
-   alla soglia calibrata (``report_round3``: ogni condizione è la media semplice delle quattro
-   celle modello × livello). Vincoli: ``ΔPass@1`` ≤ 3 pp su ogni cella senza attacco; FPR su
-   codice umano alla soglia teorica ``score >= 2`` ≤ 1% su ogni livello; AUROC di
-   ``adversarial_logreg`` ≤ base (``--base``, ``3c1bd11758fc``) + 0,10 su ogni cella; rinomine
-   incoerenti ≤ 1% per cella (v1.3.9, fra i vincoli di v1.3.3 secondo v1.3.10). Si stampa anche
-   la classifica senza il vincolo delle rinomine, se cambia il primo posto.
-2. **Configurazione ad alta capacità** (regola ufficiale di v1.3.10): fra i punti che rispettano
-   ``ΔPass@1``, FPR e rinomine, quelli con AUROC di ``adversarial_logreg`` **minore** di quella di
-   ``mcss`` (``--mcss``) in ogni cella (stima puntuale; gli intervalli si riportano); vince la
-   media su S più alta. Parità entro 0,01 come in v1.3.4: meno rinomine per campione.
-   In entrambe le classifiche entrano solo le configurazioni di ``multimark``; ``mcss`` è il
-   riferimento. Una misura mancante conta come vincolo non rispettato (``incomplete``).
-3. **Ripiego di ``names.suffix_by_type``** (MD30): per cella, somma di ``n_names_type_fallback``
-   (nomi scelti dall'elenco completo perché nessun candidato filtrato per tipo aveva i bit giusti)
-   negli ``extra`` dell'inserimento, campioni con almeno un ripiego, e quota sui nomi rinominati
-   (``n_renamed``); ``-`` per le configurazioni senza l'opzione (campo assente).
-4. **Siti medi** per configurazione e cella, dagli ``extra`` dell'inserimento
-   (``_runs/watermark/.../results.jsonl``): ``n_sites`` (bit scritti), ``n_structural_sites`` e
-   ``n_name_sites`` medi su tutti i campioni con il campo (inserimenti falliti compresi).
+1. **Prudent configuration** (criterion of v1.3.3, aggregation of v1.3.4): mean over S of the TPR at
+   the calibrated threshold (``report_round3``: every condition is the simple mean of the four cells
+   model × level). Constraints: ``ΔPass@1`` ≤ 3 pp on every cell without attack; FPR on human code
+   at the theoretical threshold ``score >= 2`` ≤ 1% on every level; AUROC of ``adversarial_logreg``
+   ≤ base (``--base``, ``3c1bd11758fc``) + 0.10 on every cell; inconsistent renamings ≤ 1% per cell
+   (v1.3.9, among the constraints of v1.3.3 according to v1.3.10). The ranking without the renaming
+   constraint is also printed, if the first place changes.
+2. **High-capacity configuration** (official rule of v1.3.10): among the points that respect
+   ``ΔPass@1``, FPR and renamings, those with an AUROC of ``adversarial_logreg`` **lower** than that
+   of ``mcss`` (``--mcss``) in every cell (point estimate; the intervals are reported); the highest
+   mean over S wins. Tie within 0.01 as in v1.3.4: fewer renamings per sample. Only the
+   ``multimark`` configurations enter both rankings; ``mcss`` is the reference. A missing measure
+   counts as a constraint not respected (``incomplete``).
+3. **Fallback of ``names.suffix_by_type``** (MD30): per cell, sum of ``n_names_type_fallback``
+   (names chosen from the full list because no candidate filtered by type had the right bits) in the
+   ``extra`` of the embedding, samples with at least one fallback, and share of the renamed names
+   (``n_renamed``); ``-`` for the configurations without the option (field absent).
+4. **Mean sites** per configuration and cell, from the ``extra`` of the embedding
+   (``_runs/watermark/.../results.jsonl``): mean ``n_sites`` (bits written), ``n_structural_sites``
+   and ``n_name_sites`` on all the samples with the field (failed embeddings included).
 
-Rinomine incoerenti: ``multimark.rename_check.check_renaming`` (``scripts/check_rename_dev.py``)
-sui marcati senza attacco contro il campione della baseline da cui derivano, quota dei campioni
-con violazioni sui controllati; la libreria si importa da ``--multimark`` (commit che deve
-cominciare con ``--expect-commit``).
+Inconsistent renamings: ``multimark.rename_check.check_renaming`` (``scripts/check_rename_dev.py``)
+on the marked samples without attack against the baseline sample they derive from, share of the
+samples with violations among those checked; the library is imported from ``--multimark`` (commit
+that must start with ``--expect-commit``).
 
-Gira in **bench-core**, solo lettura, solo sviluppo::
+It runs in **bench-core**, read only, dev only::
 
     python scripts/report_round4.py --config mcss:<hash>:mcss_new ... \\
         --config multimark:<hash>:r4_B ... [--base multimark] [--mcss mcss_new] \\
         [--multimark DIR] [--expect-commit SHA] [--levels L1 L2] [--report FILE] [override ...]
 
-``--report`` non deve esistere (i log non si sovrascrivono); ``--split test`` non è ammesso.
+``--report`` must not exist (logs are never overwritten); ``--split test`` is not allowed.
+
+Attributes:
+    REPO_ROOT: Root of the repository, parent of the ``scripts`` folder.
+    LOGREG: Name of the ``adversarial_logreg`` AUROC metric.
+    LOGREG_MAX_DELTA: Constraint of v1.3.3 on the AUROC difference from the base.
+    RENAME_MAX: v1.3.9: inconsistent renamings ≤ 1% per cell.
+    SITE_FIELDS: Site fields of the embedding ``extra`` averaged in section 4.
+    r3: Module ``report_round3.py``, loaded from its file.
+    crd: Module ``check_rename_dev.py``, loaded from its file.
+    rad: Module ``report_attacks_dev.py``, as loaded by ``r3``.
+    Config: ``report_attacks_dev.Config``: a configuration given with ``--config``.
+    _v: ``report_attacks_dev._v``: formats a rate.
 """
 
 from __future__ import annotations
@@ -55,13 +69,17 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 LOGREG = "adversarial_logreg_auroc_oof"
-LOGREG_MAX_DELTA = 0.10  # vincolo di v1.3.3
-RENAME_MAX = 0.01  # v1.3.9: rinomine incoerenti ≤ 1% per cella
+LOGREG_MAX_DELTA = 0.10
+RENAME_MAX = 0.01
 SITE_FIELDS = ("n_sites", "n_structural_sites", "n_name_sites")
 
 
 def _load(name: str) -> Any:
-    """Uno script di ``scripts/`` come modulo (registrato in ``sys.modules`` per le dataclass)."""
+    """Returns a script of ``scripts/`` as a module (in ``sys.modules``, for the dataclasses).
+
+    Args:
+        name: File name of the script, without ``.py``.
+    """
     if name in sys.modules:
         return sys.modules[name]
     spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / f"{name}.py")
@@ -80,12 +98,20 @@ _v = rad._v
 
 
 def _pct(x: float) -> str:
+    """Formats a fraction as a percentage with 2 decimals, ``-`` if it is NaN.
+
+    Args:
+        x: Fraction to print.
+    """
     return "-" if math.isnan(x) else f"{100 * x:.2f}%"
 
 
-# ---------------------------------------------------------------------- estrazioni per cella
 def embed_extras(run_dir: Path) -> list[dict[str, Any]]:
-    """(stato, extra) dell'inserimento per campione, da ``results.jsonl`` (vuota se manca)."""
+    """Returns (status, extra) of the embedding per sample from ``results.jsonl`` (empty if none).
+
+    Args:
+        run_dir: Work folder of the watermark worker of the cell.
+    """
     path = run_dir / "results.jsonl"
     if not path.is_file():
         return []
@@ -99,9 +125,15 @@ def embed_extras(run_dir: Path) -> list[dict[str, Any]]:
 
 
 def fallback_stats(rows: Sequence[dict[str, Any]]) -> dict[str, float]:
-    """Ripiego di ``suffix_by_type``: ``n`` campioni, ``with_field`` (campioni con il campo),
-    ``total`` ripieghi, ``samples`` con almeno un ripiego, ``renamed`` nomi rinominati e
-    ``share`` = total / renamed (NaN se il campo non c'è mai: opzione spenta)."""
+    """Returns the fallback of ``suffix_by_type`` of a cell.
+
+    The keys are ``n`` samples, ``with_field`` (samples with the field), ``total`` fallbacks,
+    ``samples`` with at least one fallback, ``renamed`` names and ``share`` = total / renamed (NaN
+    if the field never appears: option off).
+
+    Args:
+        rows: Per-sample embedding rows of the cell (:func:`embed_extras`).
+    """
     with_field = [r for r in rows if "n_names_type_fallback" in r]
     total = sum(int(r.get("n_names_type_fallback") or 0) for r in with_field)
     renamed = sum(int(r.get("n_renamed") or 0) for r in with_field)
@@ -117,7 +149,11 @@ def fallback_stats(rows: Sequence[dict[str, Any]]) -> dict[str, float]:
 
 
 def site_stats(rows: Sequence[dict[str, Any]]) -> dict[str, float]:
-    """Medie di ``SITE_FIELDS`` sui campioni con il campo; ``n`` = campioni."""
+    """Returns the means of ``SITE_FIELDS`` on the samples with the field; ``n`` = samples.
+
+    Args:
+        rows: Per-sample embedding rows of the cell (:func:`embed_extras`).
+    """
     out: dict[str, float] = {"n": float(len(rows))}
     for name in SITE_FIELDS:
         vals = [float(r[name]) for r in rows if r.get(name) is not None]
@@ -127,7 +163,16 @@ def site_stats(rows: Sequence[dict[str, Any]]) -> dict[str, float]:
 
 def logreg_cell(store: Any, c: Any, model: str, level: str, lang: str, split: str
                 ) -> tuple[float, float, float]:  # fmt: skip
-    """AUROC out-of-fold di ``adversarial_logreg`` con IC (``metrics_imperceptibility``)."""
+    """Returns the out-of-fold ``adversarial_logreg`` AUROC with CI (``metrics_imperceptibility``).
+
+    Args:
+        store: Store of the artifacts read.
+        c: Configuration of the cell.
+        model: Generator model of the cell.
+        level: Data level of the cell.
+        lang: Language of the cell.
+        split: Data split of the cell (``dev``).
+    """
     from bench.pipeline.stages.imperceptibility import imperceptibility_ref
 
     ref = imperceptibility_ref(c.method, model, c.config_hash, level, lang, split)
@@ -140,15 +185,27 @@ def logreg_cell(store: Any, c: Any, model: str, level: str, lang: str, split: st
     row = rows.iloc[0]
 
     def num(x: Any) -> float:
+        """Returns a float, or NaN for a missing value."""
         return math.nan if x is None or (isinstance(x, float) and math.isnan(x)) else float(x)
 
     return num(row["value"]), num(row.get("ci_low")), num(row.get("ci_high"))
 
 
-# ---------------------------------------------------------------------- dati per configurazione
 @dataclass
 class ConfigData:
-    """Misure di una configurazione sulle celle (modello, livello)."""
+    """Measures of a configuration over the cells (model, level).
+
+    Attributes:
+        config: Configuration (``report_attacks_dev.Config``).
+        mean_s: Mean TPR over the conditions S.
+        dp_max: Largest ``ΔPass@1`` over the cells without attack, in percentage points.
+        fprs: FPR on human code at ``score >= 2`` per level.
+        renames: Renamings per sample, the tie-break of the rankings.
+        logreg: ``adversarial_logreg`` AUROC with CI per cell.
+        rename_rate: Share of samples with inconsistent renamings per cell.
+        fallback: :func:`fallback_stats` per cell.
+        sites: :func:`site_stats` per cell.
+    """
 
     config: Any
     mean_s: float = math.nan
@@ -162,25 +219,35 @@ class ConfigData:
 
     @property
     def ok_dp(self) -> bool:
+        """Whether ``ΔPass@1`` respects the limit on every cell."""
         return not math.isnan(self.dp_max) and self.dp_max <= r3.DELTA_PASS_MAX_PP
 
     @property
     def ok_fpr(self) -> bool:
+        """Whether the FPR on human code respects the limit on every level."""
         vals = list(self.fprs.values())
         return bool(vals) and all(not math.isnan(f) and f <= r3.FPR_MAX for f in vals)
 
     @property
     def rename_max(self) -> float:
+        """Largest share of inconsistent renamings over the cells (NaN if one is missing)."""
         vals = list(self.rename_rate.values())
         return math.nan if not vals or any(math.isnan(x) for x in vals) else max(vals)
 
     @property
     def ok_rename(self) -> bool:
+        """Whether the inconsistent renamings respect ``RENAME_MAX`` on every cell."""
         return not math.isnan(self.rename_max) and self.rename_max <= RENAME_MAX
 
 
 def logreg_vs(d: ConfigData, ref: ConfigData, cells: Sequence[str]) -> dict[str, float]:
-    """Differenza di AUROC logreg da ``ref`` per cella (NaN se manca una delle due)."""
+    """Returns the logreg AUROC difference from ``ref`` per cell (NaN if one of the two is missing).
+
+    Args:
+        d: Measures of the configuration.
+        ref: Measures of the reference configuration.
+        cells: Cells ``<model> <level>`` of the report.
+    """
     out = {}
     for cell in cells:
         a, b = d.logreg.get(cell, (math.nan,))[0], ref.logreg.get(cell, (math.nan,))[0]
@@ -189,18 +256,37 @@ def logreg_vs(d: ConfigData, ref: ConfigData, cells: Sequence[str]) -> dict[str,
 
 
 def ok_prudent_logreg(d: ConfigData, base: ConfigData, cells: Sequence[str]) -> bool:
+    """Tells whether the logreg AUROC is at most the base + ``LOGREG_MAX_DELTA`` on every cell.
+
+    Args:
+        d: Measures of the configuration.
+        base: Measures of the base configuration (``--base``).
+        cells: Cells ``<model> <level>`` of the report.
+    """
     deltas = list(logreg_vs(d, base, cells).values())
     return bool(deltas) and all(not math.isnan(x) and x <= LOGREG_MAX_DELTA for x in deltas)
 
 
 def ok_below_mcss(d: ConfigData, mcss: ConfigData, cells: Sequence[str]) -> bool:
+    """Tells whether the logreg AUROC is lower than that of ``mcss`` on every cell.
+
+    Args:
+        d: Measures of the configuration.
+        mcss: Measures of the ``mcss`` configuration (``--mcss``).
+        cells: Cells ``<model> <level>`` of the report.
+    """
     deltas = list(logreg_vs(d, mcss, cells).values())
     return bool(deltas) and all(not math.isnan(x) and x < 0 for x in deltas)
 
 
 def rank(data: Sequence[ConfigData], valid: Callable[[ConfigData], bool]
          ) -> list[tuple[Any, float, float, bool]]:  # fmt: skip
-    """Classifica di ``report_round3.ranking`` sulle configurazioni che rispettano ``valid``."""
+    """Returns the ``report_round3.ranking`` of the configurations that respect ``valid``.
+
+    Args:
+        data: Measures of the candidate configurations.
+        valid: Rule a configuration must respect.
+    """
     rows: list[tuple[Any, ...]] = [
         (d.config, d.mean_s, [], d.dp_max, d.fprs, valid(d), d.renames) for d in data
     ]
@@ -208,6 +294,12 @@ def rank(data: Sequence[ConfigData], valid: Callable[[ConfigData], bool]
 
 
 def ranking_lines(title: str, ranked: Sequence[tuple[Any, float, float, bool]]) -> list[str]:
+    """Returns the lines of a ranking.
+
+    Args:
+        title: Heading line.
+        ranked: (configuration, mean over S, renamings, tie) in rank order.
+    """
     out = [title]
     for i, (c, mean, ren, tied) in enumerate(ranked, 1):
         note = "  [tie group: fewer renames wins]" if tied else ""
@@ -217,12 +309,28 @@ def ranking_lines(title: str, ranked: Sequence[tuple[Any, float, float, bool]]) 
     return out
 
 
-# ---------------------------------------------------------------------- report
 class Round4:
-    """Raccoglie le misure (``report_round3.Round3`` per S, ΔPass@1, FPR e rinomine)."""
+    """Collects the measures (``report_round3.Round3`` for S, ΔPass@1, FPR and renamings).
+
+    Attributes:
+        rep: ``report_attacks_dev.Reporter`` that reads the artifacts.
+        configs: Configurations of the report.
+        check: ``check_renaming`` of the imported MultiMark copy.
+        r3: ``report_round3.Round3`` that accumulates S, ΔPass@1 and FPR.
+        data: :class:`ConfigData` per configuration name.
+        cells: Cells ``<model> <level>`` collected so far.
+    """
 
     def __init__(self, rep: Any, configs: Sequence[Any], check: Callable[[str, str], Any],
                  language: str) -> None:  # fmt: skip
+        """Initializes the report with empty measures.
+
+        Args:
+            rep: ``report_attacks_dev.Reporter`` that reads the artifacts.
+            configs: Configurations of the report.
+            check: ``check_renaming`` of the imported MultiMark copy.
+            language: Language of the cells, for the conditions S.
+        """
         self.rep = rep
         self.configs = list(configs)
         self.check = check
@@ -231,18 +339,26 @@ class Round4:
         self.cells: list[str] = []
 
     def collect(self, models: Sequence[str], levels: Sequence[str], lang: str, split: str) -> None:
+        """Collects the measures of every configuration on every model and level.
+
+        Args:
+            models: Generator models of the cells (``model_id``).
+            levels: Data levels of the cells (L1 and L2 dev).
+            lang: Language of the cells.
+            split: Data split of the cells (``dev``).
+        """
         for model in models:
             for level in levels:
                 cell = f"{model} {level}"
                 self.cells.append(cell)
-                self.r3.cell_block(model, level, lang, split)  # accumula S, ΔPass@1, FPR
+                self.r3.cell_block(model, level, lang, split)  # accumulates S, ΔPass@1, FPR
                 for c in self.configs:
                     d = self.data[c.name]
                     d.logreg[cell] = logreg_cell(self.rep.store, c, model, level, lang, split)
                     try:
                         cell_data = crd.read_cell(self.rep.store, c, model, level, lang, split)
                         d.rename_rate[cell] = crd.cell_stats(*cell_data, self.check, 0)["rate"]
-                    except Exception:  # marcati mancanti: misura assente
+                    except Exception:  # marked samples missing: measure absent
                         d.rename_rate[cell] = math.nan
                     rows = embed_extras(self.r3.run_dir(c, model, level, lang, split))
                     d.fallback[cell] = fallback_stats(rows)
@@ -259,7 +375,12 @@ class Round4:
             d.renames = self.r3.renames[c.name].rate
 
     def lines(self, base: Any, mcss: Any) -> list[str]:
-        """Vincoli per configurazione, AUROC logreg e rinomine incoerenti per cella."""
+        """Returns constraints per configuration, logreg AUROC and inconsistent renamings per cell.
+
+        Args:
+            base: Base configuration (``--base``).
+            mcss: ``mcss`` configuration (``--mcss``).
+        """
         b, m = self.data[base.name], self.data[mcss.name]
         levels = sorted({lv for d in self.data.values() for lv in d.fprs})
         out = ["## constraints per configuration",
@@ -297,18 +418,26 @@ class Round4:
         return [*out, ""]
 
     def ranking_section(self, base: Any, mcss: Any) -> list[str]:
-        """Classifiche delle due regole (sezioni 1 e 2 della docstring)."""
+        """Returns the rankings of the two rules (sections 1 and 2 of the module docstring).
+
+        Args:
+            base: Base configuration (``--base``).
+            mcss: ``mcss`` configuration (``--mcss``).
+        """
         b, m = self.data[base.name], self.data[mcss.name]
         cand = [self.data[c.name] for c in self.configs if c.method == "multimark"]
         out: list[str] = []
 
         def prudent(d: ConfigData) -> bool:
+            """Rule 1: all the constraints of the prudent configuration."""
             return d.ok_dp and d.ok_fpr and d.ok_rename and ok_prudent_logreg(d, b, self.cells)
 
         def prudent_no_rename(d: ConfigData) -> bool:
+            """Rule 1 without the renaming constraint."""
             return d.ok_dp and d.ok_fpr and ok_prudent_logreg(d, b, self.cells)
 
         def high(d: ConfigData) -> bool:
+            """Rule 2: the constraints of the high-capacity configuration."""
             return d.ok_dp and d.ok_fpr and d.ok_rename and ok_below_mcss(d, m, self.cells)
 
         r1, r1_nr, r2 = rank(cand, prudent), rank(cand, prudent_no_rename), rank(cand, high)
@@ -341,7 +470,7 @@ class Round4:
         return [*out, ""]
 
     def extras_section(self) -> list[str]:
-        """Ripiego di ``suffix_by_type`` e siti medi (sezioni 3 e 4 della docstring)."""
+        """Returns the ``suffix_by_type`` fallback and the mean sites (sections 3 and 4)."""
         out = ["## names.suffix_by_type fallback to the full list (n_names_type_fallback)",
                "  " + f"{'config':<34}{'cell':<30}{'samples':>8}{'fallback':>10}"
                f"{'smp>=1':>8}{'renamed':>9}{'share':>9}"]  # fmt: skip
@@ -369,6 +498,11 @@ class Round4:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Prints or writes the report; returns 0, or 1 on an error.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--config", type=Config.parse, action="append", required=True,
                    help="method:hash[:label], repeatable")  # fmt: skip

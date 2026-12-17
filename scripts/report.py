@@ -1,26 +1,28 @@
-"""Report della Milestone 14 dai soli artefatti (``bench.report``).
+"""Report of milestone M14 from the artifacts only (``bench.report``).
 
-Uso (con bench-core, nodo di login, nessun job):
-    python scripts/report.py                     # scrive in $WMB/report/
-    python scripts/report.py --repo-copy         # e copia tabelle e figure in report/ del repo
-    python scripts/report.py --with-posthoc --out DIR   # P6: anche mcss e multimark
-    python scripts/report.py --with-p7a --with-capacity --out DIR   # tesi: P7.a e capacità
+Usage (with bench-core, login node, no job):
+    python scripts/report.py                     # writes in $WMB/report/
+    python scripts/report.py --repo-copy         # also copies tables and figures to report/
+    python scripts/report.py --with-posthoc --out DIR   # P6: also mcss and multimark
+    python scripts/report.py --with-p7a --with-capacity --out DIR   # thesis: P7.a and capacity
 
-Rigenera tutto ogni volta (tabelle CSV e LaTeX, figure PDF e PNG, efficienza, README con le
-esclusioni I6 e le deviazioni di configs/report/annotations.yaml); non scrive negli artefatti.
+It regenerates everything every time (CSV and LaTeX tables, PDF and PNG figures, efficiency, README
+with the exclusions of invariant I6 and the deviations of configs/report/annotations.yaml); it does
+not write into the artifacts. P6 and P7.a are phases of ``PIPELINE_metodo.md``, the specification of
+the MultiMark library.
 
-Con ``--with-posthoc`` (P6, ADR-019) il report comprende anche ``mcss`` e ``multimark``, con la
-colonna ``label`` della configurazione e le tabelle degli attacchi su L2 e L3; richiede ``--out``
-con una cartella che non esiste (nessun report già scritto si sovrascrive) e non copia nel
-repository. Senza l'opzione il report dei cinque metodi è quello di prima.
+With ``--with-posthoc`` (P6, ADR-019) the report also includes ``mcss`` and ``multimark``, with the
+``label`` column of the configuration and the attack tables on L2 and L3; it needs ``--out`` with a
+folder that does not exist (no report already written is overwritten) and does not copy into the
+repository. Without the option the report of the five methods is the one of before.
 
-Con ``--with-p7a`` (P7.a, ADR-018 §5: T1.6 e T2.5 di ACW, STONE e MCGMark su L1 e L2, tabella
-``attacks_P7a``) e ``--with-capacity`` (capacità di MCGMark nelle tabelle degli attacchi e curva
-capacità–lunghezza) le aggiunte della tesi per i cinque metodi (docstring di ``bench.report``);
-``--with-p7a`` non si combina con ``--with-posthoc``.
+With ``--with-p7a`` (P7.a, ADR-018 §5: T1.6 and T2.5 of ACW, STONE and MCGMark on L1 and L2, table
+``attacks_P7a``) and ``--with-capacity`` (capacity of MCGMark in the attack tables and
+capacity–length curve) the thesis additions for the five methods (docstring of ``bench.report``);
+``--with-p7a`` is not combined with ``--with-posthoc``.
 
-Guardia: con ``--out`` la cartella non deve esistere (nessun report già scritto si sovrascrive);
-senza ``--out`` il report si rigenera in ``$WMB/report`` come prima.
+Guard: with ``--out`` the folder must not exist (no report already written is overwritten); without
+``--out`` the report is regenerated in ``$WMB/report`` as before.
 """
 
 from __future__ import annotations
@@ -36,6 +38,11 @@ from bench.store.artifact_store import ArtifactStore
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Builds the report (and optionally copies it into the repository); returns 0.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", default=None, help="default: $WMB/report")
     parser.add_argument("--repo-copy", action="store_true")

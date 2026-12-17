@@ -1,49 +1,67 @@
-"""Selezione CodeNet per la verifica della Tabella 3 di MCSS (PIPELINE_metodo.md v1.2 §4.4.2).
+"""CodeNet selection to check Table 3 of the MCSS paper (``PIPELINE_metodo.md`` v1.2 §4.4.2).
 
-Criteri (pipeline v1.2 e decisioni dell'utente del 13 e del 15 novembre 2026,
+``PIPELINE_metodo.md`` is the specification of the MultiMark library, PIPELINE for short; MD numbers
+are the deviations from the MCSS paper listed in ``docs/audit/mcss.md``.
+
+Criteria (pipeline v1.2 and decisions of the user of 13 and 15 November 2026,
 ``docs/deviations.md``):
 
-- tabella del profilo ``mcss`` **con le variabili di modulo** (``--canonical paper
-  --include-params --module-level on --channels mcss8``); ``n_bits_v1`` = siti strutturali +
-  2 · variabili, come la fascia D32 del paper;
-- fonte: il pool ``L2_codenet_pool`` di ``scripts/export_inventory_inputs.py`` (sottomissioni
-  umane CodeNet Python, già senza canoniche e negativi di test), da cui si tolgono anche le righe
-  dei problemi di test (``split == "test"``: sottomissioni di riserva e quasi duplicati) e quelle
-  dei problemi nello stesso cluster ``identical_problem_clusters`` di un problema di test
-  (``<pool>.test_clusters.json``, scritto dall'export); il pool può essere quello allargato
-  ``L2_codenet_pool_extra`` (sottomissioni in più dei problemi di sviluppo, ruolo ``extra_dev``,
-  e dei candidati M9 fuori da L2, ruolo ``extra_unused``; candidati e scelti contati per ruolo);
-- fascia **32–39 bit, senza allargamento** (decisione dell'utente del 15 novembre 2026: il
-  ripiego su ``n_bits_v1 >= 32`` del primo tentativo è tolto; il numero di file con
-  ``n_bits_v1 >= 32`` resta nel riepilogo);
-- al più ``MAX_FILES`` = 250 file, in ordine ``derive_seed(global_seed, "mcss-selftest",
-  sample_id)`` (``global_seed`` dal manifest del pool); **una sottomissione per problema** (la
-  prima nell'ordine) quando i problemi distinti fra i candidati sono almeno 100, altrimenti si
-  prendono a turno la prima, la seconda, ... sottomissione di ogni problema;
-- con meno di ``MIN_FILES`` = 100 file scelti il riepilogo lo segnala;
-- criterio di accettazione: media di ``n_bits_v1`` entro ±10% di 34,6; le medie di variabili e
-  siti strutturali si riportano con lo scostamento da 11,9 e 10,9, senza esito;
-- ``--single-letter``: lettura di ``names.single_letter`` della tabella ``mcss`` (PIPELINE v1.2.7
-  §4.2 punto 9: ``extend_except_loop`` per ``mcss``), solo per il riepilogo; con ``exclude`` il
-  riepilogo resta quello di prima;
-- ``--linking`` e ``--name-variant``: legame e variante dei nomi con cui è stata letta la tabella
-  ``mcss`` (``positional`` e ``V1`` per le tabelle della pipeline v1.3.0, regole MD20 e MD23 della
-  libreria), solo per il riepilogo; con i default il riepilogo resta quello di prima.
+- table of the ``mcss`` profile **with the module-level variables** (``--canonical paper
+  --include-params --module-level on --channels mcss8``); ``n_bits_v1`` = structural sites + 2 ·
+  variables, as the D32 band of the paper;
+- source: the pool ``L2_codenet_pool`` of ``scripts/export_inventory_inputs.py`` (human CodeNet
+  Python submissions, already without canonical solutions and test negatives), from which the rows
+  of the test problems (``split == "test"``: spare submissions and near duplicates) are also
+  removed, and those of the problems in the same ``identical_problem_clusters`` cluster as a test
+  problem (``<pool>.test_clusters.json``, written by the export); the pool can be the enlarged
+  ``L2_codenet_pool_extra`` (extra submissions of the dev problems, role ``extra_dev``, and of the
+  M9 candidates outside L2, role ``extra_unused``; candidates and chosen counted per role);
+- band **32–39 bits, no widening** (decision of the user of 15 November 2026: the fallback to
+  ``n_bits_v1 >= 32`` of the first attempt is removed; the number of files with ``n_bits_v1 >= 32``
+  stays in the summary);
+- at most ``MAX_FILES`` = 250 files, in the order ``derive_seed(global_seed, "mcss-selftest",
+  sample_id)`` (``global_seed`` from the manifest of the pool); **one submission per problem** (the
+  first in the order) when the distinct problems among the candidates are at least 100, otherwise
+  the first, the second, ... submission of every problem is taken in turn;
+- with fewer than ``MIN_FILES`` = 100 chosen files the summary says so;
+- acceptance criterion: mean ``n_bits_v1`` within ±10% of 34.6; the means of variables and
+  structural sites are reported with the gap from 11.9 and 10.9, without an outcome;
+- ``--single-letter``: reading of ``names.single_letter`` of the ``mcss`` table (PIPELINE v1.2.7
+  §4.2 point 9: ``extend_except_loop`` for ``mcss``), for the summary only; with ``exclude`` the
+  summary stays the one of before;
+- ``--linking`` and ``--name-variant``: linking and names variant with which the ``mcss`` table was
+  read (``positional`` and ``V1`` for the tables of the pipeline v1.3.0, rules MD20 and MD23 of the
+  library), for the summary only; with the defaults the summary stays the one of before.
 
-Gira nell'ambiente **posthoc** (Python >= 3.9, libreria standard e ``bench_contracts``). Uscite:
+It runs in the **posthoc** environment (Python >= 3.9, standard library and ``bench_contracts``).
+Outputs:
 
-- ``--out``: JSONL della selezione, ordinato per ``sample_id``, con il codice e i conteggi;
-- ``--report``: riepilogo (pool, esclusioni contate, fascia usata, selezione per ruolo, medie,
-  siti di ``multimark`` base sugli stessi file, elenco dei ``sample_id``).
+- ``--out``: JSONL of the selection, sorted by ``sample_id``, with the code and the counts;
+- ``--report``: summary (pool, counted exclusions, band used, selection per role, means, sites of
+  the multimark base on the same files, list of the ``sample_id``).
 
-Un file d'uscita già presente con lo stesso contenuto non si riscrive; con contenuto diverso lo
-script si ferma senza toccarlo.
+An output file already present with the same content is not rewritten; with a different content the
+script stops without touching it.
 
-Uso (vedi ``scripts/inventory_sites.sh selftest``)::
+Usage (see ``scripts/inventory_sites.sh selftest``)::
 
     <posthoc>/bin/python scripts/select_mcss_selftest.py --pool POOL.jsonl \\
         --mcss-table T.canonical-paper_guards-on_params-on_modlevel-on.csv \\
         --base-table T.canonical-kind_guards-on_params-off.csv --out SEL.jsonl --report REP.txt
+
+Attributes:
+    BAND: D32 band of the MCSS paper, in bits.
+    MAX_FILES: Maximum number of chosen files.
+    MIN_FILES: Useful minimum (§4.4 point 2): below it, a warning in the summary (no widening).
+    SEED_LABEL: ``derive_seed`` label of the order of the files.
+    TEST_CLUSTERS_SUFFIX: Suffix of the clusters file of a pool, as in
+        ``scripts/export_inventory_inputs.py``.
+    PAPER_BITS: Mean ``n_bits_v1`` per file of Table 3 of MCSS (p. 8), 32-39 bit band.
+    PAPER_VARS: Mean number of variables per file of the same table.
+    PAPER_STRUCTURAL: Mean number of structural sites per file of the same table.
+    BITS_TOLERANCE: Acceptance criterion: mean ``n_bits_v1`` within ±10% of 34.6.
+    MULTIMARK_THRESHOLDS: Thresholds of the P2 criteria for multimark on the same files (B = 32; TPR
+        with ``N_reg = 1`` from 13 sites).
 """
 
 from __future__ import annotations
@@ -62,29 +80,36 @@ from typing import Any
 
 from bench_contracts import derive_seed
 
-BAND = (32, 39)  # fascia D32 di MCSS, in bit
+BAND = (32, 39)
 MAX_FILES = 250
-MIN_FILES = 100  # minimo utile (§4.4 punto 2): sotto, avviso nel riepilogo (nessun allargamento)
+MIN_FILES = 100
 SEED_LABEL = "mcss-selftest"
-TEST_CLUSTERS_SUFFIX = ".test_clusters.json"  # come scripts/export_inventory_inputs.py
-# Tabella 3 di MCSS (p. 8), fascia 32-39 bit: medie per file.
+TEST_CLUSTERS_SUFFIX = ".test_clusters.json"
 PAPER_BITS, PAPER_VARS, PAPER_STRUCTURAL = 34.6, 11.9, 10.9
-BITS_TOLERANCE = 0.10  # criterio di accettazione: media di n_bits_v1 entro ±10% di 34,6
-# Soglie dei criteri di P2 per multimark sugli stessi file (B = 32; TPR con N_reg = 1 da 13 siti).
+BITS_TOLERANCE = 0.10
 MULTIMARK_THRESHOLDS = (32, 13)
 
 
 class SelectionError(RuntimeError):
-    """Ingresso incoerente o uscita già presente con contenuto diverso."""
+    """Inconsistent input, or output already present with a different content."""
 
 
 def read_table(path: Path) -> dict[str, dict[str, str]]:
-    """Tabella per campione di ``inventory_sites.py`` indicizzata per ``sample_id``."""
+    """Returns the per-sample table of ``inventory_sites.py`` indexed by ``sample_id``.
+
+    Args:
+        path: CSV of the inventory.
+    """
     with path.open(encoding="utf-8", newline="") as fh:
         return {row["sample_id"]: row for row in csv.DictReader(fh)}
 
 
 def read_pool(path: Path) -> dict[str, dict[str, Any]]:
+    """Returns the rows of the pool JSONL by ``sample_id``.
+
+    Args:
+        path: JSONL of the pool.
+    """
     out = {}
     with path.open(encoding="utf-8") as fh:
         for line in fh:
@@ -95,7 +120,14 @@ def read_pool(path: Path) -> dict[str, dict[str, Any]]:
 
 
 def pool_seed(pool: Path) -> int:
-    """``global_seed`` dal manifest del pool (``<pool>.manifest.json``)."""
+    """Returns ``global_seed`` from the manifest of the pool (``<pool>.manifest.json``).
+
+    Args:
+        pool: Path of the pool JSONL (``--pool``), whose siblings are read.
+
+    Raises:
+        SelectionError: If the manifest cannot be read or lacks the seed.
+    """
     manifest = pool.with_name(pool.name + ".manifest.json")
     try:
         return int(json.loads(manifest.read_text(encoding="utf-8"))["pool"]["global_seed"])
@@ -104,12 +136,23 @@ def pool_seed(pool: Path) -> int:
 
 
 def default_test_clusters(pool: Path) -> Path:
-    """``L2_codenet_pool.test_clusters.json`` accanto al pool."""
+    """Returns ``L2_codenet_pool.test_clusters.json`` next to the pool.
+
+    Args:
+        pool: Path of the pool JSONL (``--pool``), whose siblings are read.
+    """
     return pool.with_name(pool.stem + TEST_CLUSTERS_SUFFIX)
 
 
 def read_test_clusters(path: Path) -> set[str]:
-    """``pid`` dei problemi non di test nello stesso cluster di un problema di test."""
+    """Returns the ``pid`` of the non-test problems in the same cluster as a test problem.
+
+    Args:
+        path: ``<pool>.test_clusters.json``.
+
+    Raises:
+        SelectionError: If the file cannot be read or lacks ``same_cluster_as_test``.
+    """
     try:
         return set(json.loads(path.read_text(encoding="utf-8"))["same_cluster_as_test"])
     except (OSError, KeyError, ValueError) as exc:
@@ -117,10 +160,21 @@ def read_test_clusters(path: Path) -> set[str]:
 
 
 def _int(row: dict[str, str], key: str) -> int:
+    """Returns an integer column of a table row.
+
+    Args:
+        row: Row of an inventory table.
+        key: Column to read.
+    """
     return int(row[key])
 
 
 def _pid(rec: dict[str, Any]) -> str:
+    """Returns the CodeNet problem ID of a pool row (``problem_key`` without the dataset).
+
+    Args:
+        rec: Row of the pool.
+    """
     return str(rec["problem_key"]).split("/", 1)[-1]
 
 
@@ -129,8 +183,15 @@ def eligible(
     mcss: dict[str, dict[str, str]],
     cluster_pids: set[str],
 ) -> tuple[list[str], dict[str, int]]:
-    """``sample_id`` ammessi (ordinati) e conteggi degli esclusi, nell'ordine dei filtri:
-    ``split == "test"``, stesso cluster di un problema di test, non analizzati."""
+    """Returns the eligible ``sample_id`` (sorted) and the counts of the excluded ones.
+
+    The filters, in order: ``split == "test"``, same cluster as a test problem, not analysed.
+
+    Args:
+        pool: Rows of the CodeNet pool by ``sample_id``.
+        mcss: Rows of the ``mcss`` (``mcss_mod``) table by ``sample_id``.
+        cluster_pids: Problems in the same cluster as a test problem.
+    """
     kept: list[str] = []
     excluded = {"split_test": 0, "test_cluster": 0, "parse_error": 0}
     for sid in sorted(pool):
@@ -147,7 +208,12 @@ def eligible(
 
 
 def in_band(mcss: dict[str, dict[str, str]], ids: Sequence[str]) -> list[str]:
-    """Righe con ``n_bits_v1`` nella fascia 32-39 (i candidati della selezione)."""
+    """Returns the rows with ``n_bits_v1`` in the 32-39 band (the candidates of the selection).
+
+    Args:
+        mcss: Rows of the ``mcss`` (``mcss_mod``) table by ``sample_id``.
+        ids: Eligible ``sample_id``.
+    """
     return [s for s in ids if BAND[0] <= _int(mcss[s], "n_bits_v1") <= BAND[1]]
 
 
@@ -158,11 +224,19 @@ def select(
     limit: int = MAX_FILES,
     minimum: int = MIN_FILES,
 ) -> tuple[list[str], bool]:
-    """``(scelti in ordine di sample_id, una per problema)``.
+    """Returns ``(chosen in sample_id order, one per problem)``.
 
-    Ordine ``derive_seed(seed, "mcss-selftest", sample_id)``; ogni sottomissione ha il suo rango
-    nel problema (0 = la prima nell'ordine). Con almeno ``minimum`` problemi distinti si tengono
-    solo i ranghi 0, altrimenti si ordina per (rango, seme): una a testa, poi la seconda, ecc.
+    Order ``derive_seed(seed, "mcss-selftest", sample_id)``; every submission has its rank in the
+    problem (0 = the first in the order). With at least ``minimum`` distinct problems only the ranks
+    0 are kept, otherwise the files are sorted by (rank, seed): one each, then the second, and so
+    on.
+
+    Args:
+        pool: Rows of the CodeNet pool by ``sample_id``.
+        ids: Candidate ``sample_id``.
+        seed: ``global_seed`` of the pool.
+        limit: Maximum number of chosen files.
+        minimum: Distinct problems needed to keep one submission per problem.
     """
     ordered = sorted(ids, key=lambda sid: (derive_seed(seed, SEED_LABEL, sid), sid))
     rank: dict[str, int] = {}
@@ -181,20 +255,42 @@ def select(
 
 
 def _mean(values: Sequence[float]) -> float:
+    """Returns the mean of the values (NaN without values).
+
+    Args:
+        values: Counts of the chosen files.
+    """
     return sum(values) / len(values) if values else float("nan")
 
 
 def _col(rows: Sequence[dict[str, str]], key: str) -> list[int]:
+    """Returns an integer column of the rows (empty cells count as 0).
+
+    Args:
+        rows: Rows of an inventory table.
+        key: Column to read.
+    """
     return [int(r.get(key) or 0) for r in rows]
 
 
 def _rel(value: float, paper: float) -> str:
+    """Returns ``value vs paper (+x%)``, or ``n/a`` if the value is NaN.
+
+    Args:
+        value: Mean measured on the selection.
+        paper: Mean of Table 3 of MCSS.
+    """
     if math.isnan(value):
         return "n/a"
     return f"{value:.2f} vs {paper} ({(value - paper) / paper:+.1%})"
 
 
 def _criterion(value: float) -> str:
+    """Returns the outcome of the acceptance criterion on the mean ``n_bits_v1``.
+
+    Args:
+        value: Mean ``n_bits_v1`` of the files.
+    """
     if math.isnan(value):
         return "n/a"
     ok = abs(value - PAPER_BITS) / PAPER_BITS <= BITS_TOLERANCE
@@ -204,7 +300,13 @@ def _criterion(value: float) -> str:
 def profile_suffix(
     single_letter: str = "exclude", linking: str = "function_channel", name_variant: str = "V2"
 ) -> str:
-    """Opzioni di lettura della tabella ``mcss`` diverse dal default, per le intestazioni."""
+    """Returns the reading options of the ``mcss`` table that are not the default, for the headers.
+
+    Args:
+        single_letter: Reading of ``names.single_letter`` of the ``mcss`` table.
+        linking: Bit linking with which the ``mcss`` table was read.
+        name_variant: Names variant with which the ``mcss`` table was read.
+    """
     return (
         ("" if single_letter == "exclude" else f", single_letter={single_letter}")
         + ("" if linking == "function_channel" else f", linking={linking}")
@@ -222,7 +324,18 @@ def report(
     linking: str = "function_channel",
     name_variant: str = "V2",
 ) -> str:
-    """Testo del riepilogo (vedi docstring del modulo)."""
+    """Returns the text of the summary (see the module docstring).
+
+    Args:
+        pool: Rows of the CodeNet pool by ``sample_id``.
+        mcss: Rows of the ``mcss`` (``mcss_mod``) table by ``sample_id``.
+        base: Rows of the multimark base table by ``sample_id``.
+        sel: Eligible, excluded, candidate and chosen files, and whether one per problem was kept.
+        seed: ``global_seed`` of the pool.
+        single_letter: Reading of ``names.single_letter`` of the ``mcss`` table.
+        linking: Bit linking with which the ``mcss`` table was read.
+        name_variant: Names variant with which the ``mcss`` table was read.
+    """
     ids, excluded = sel["eligible"], sel["excluded"]
     cands, chosen = sel["candidates"], sel["chosen"]
     sel_m = [mcss[s] for s in chosen]
@@ -288,6 +401,14 @@ def selection_bytes(
     base: dict[str, dict[str, str]],
     chosen: list[str],
 ) -> bytes:
+    """Returns the JSONL of the selection: one row per chosen file, with counts and code.
+
+    Args:
+        pool: Rows of the CodeNet pool by ``sample_id``.
+        mcss: Rows of the ``mcss`` (``mcss_mod``) table by ``sample_id``.
+        base: Rows of the multimark base table by ``sample_id``.
+        chosen: Chosen ``sample_id``, sorted.
+    """
     out = []
     for sid in chosen:
         rec = pool[sid]
@@ -313,10 +434,17 @@ def selection_bytes(
 
 
 def write_if_new(path: Path, data: bytes) -> str:
-    """Scrittura atomica; ``"unchanged"`` se c'è già lo stesso contenuto.
+    """Writes atomically; returns ``"unchanged"`` if the same content is already there.
+
+    Args:
+        path: Selection or summary file.
+        data: Bytes to write.
+
+    Returns:
+        ``"written"`` or ``"unchanged"``.
 
     Raises:
-        SelectionError: se il file esiste con contenuto diverso (non si sovrascrive).
+        SelectionError: If the file exists with a different content (it is not overwritten).
     """
     if path.exists():
         if hashlib.sha256(path.read_bytes()).digest() == hashlib.sha256(data).digest():
@@ -333,6 +461,11 @@ def write_if_new(path: Path, data: bytes) -> str:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Writes the selection and its summary; returns 0, or 1 on a ``SelectionError``.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--pool", required=True, type=Path, help="L2_codenet_pool[_extra].jsonl")
     p.add_argument("--mcss-table", required=True, type=Path, help="pool table, mcss_mod profile")

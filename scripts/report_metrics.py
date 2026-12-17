@@ -1,31 +1,33 @@
-"""Riepilogo della Milestone 7: soglie e metriche con IC per metodo, modello e linguaggio.
+"""Summary of milestone M7: thresholds and metrics with CI per method, model and language.
 
-Uso (con bench-core):
+Usage (with bench-core):
     python scripts/report_metrics.py [--artifacts DIR] [--level L1] [--split dev] [--method M]
                                      [--final] [--config HASH [HASH ...]]
 
-Per ogni cella stampa la soglia (con FPR raggiunto sui negativi di sviluppo, numerosità e le
-bandiere ``provisional``, ``underpowered`` e ``unreachable``), le soglie dei punteggi secondari e
-tutte le metriche con il loro intervallo; poi il tasso di inserimento riuscito e i siti idonei dei
-campioni marcati (manifest della fase watermark, TODO 15).
+For every cell it prints the threshold (with the FPR reached on the dev negatives, the sample size
+and the flags ``provisional``, ``underpowered`` and ``unreachable``), the thresholds of the
+secondary scores and all the metrics with their interval; then the rate of successful embedding and
+the eligible sites of the marked samples (manifest of the watermark stage, item 15 of the project
+TODO list).
 
-Con ``--final`` legge le metriche con le soglie definitive su L1+L2 (``metrics_L1L2/`` e
-``thresholds/.../L1L2/``), come sulla parte di test della M10 (ADR-013).
+With ``--final`` it reads the metrics with the final thresholds on L1+L2 (``metrics_L1L2/`` and
+``thresholds/.../L1L2/``), as on the test split of milestone M10 (ADR-013).
 
-Con ``--config`` si stampano solo le celle di quelle configurazioni (per esempio quelle del
-secondo giro di P2, con la libreria nuova: ``scripts/posthoc_config_hashes.py``). Una
-configurazione con la rilevazione ma senza le metriche (un punto dello sweep di
-``configs/hpo/<metodo>.yaml`` per cui la fase ``metrics`` non è ancora stata lanciata con
-``hpo.grid``, ADR-017 §5) si stampa lo stesso, con la soglia calibrata e le righe a soglia fissa calcolate dalla rilevazione.
+With ``--config`` only the cells of those configurations are printed (for example those of the
+second round of P2, a phase of ``PIPELINE_metodo.md``, the specification of the MultiMark library,
+with the new library: ``scripts/posthoc_config_hashes.py``). A configuration with the detection but
+without the metrics (a point of the sweep of ``configs/hpo/<method>.yaml`` for which the ``metrics``
+stage has not been run yet with ``hpo.grid``, ADR-017 §5) is printed anyway, with the calibrated
+threshold and the fixed-threshold rows computed from the detection.
 
-**Soglia teorica fissa (pipeline di multimark v1.3.0).** Per ``mcss`` e ``multimark`` il
-punteggio principale è ``-log10 p`` con ``p`` esatto, quindi oltre alla soglia calibrata del
-benchmark (che resta la regola, per la comparabilità) si riporta la soglia fissa ``score >= 2``
-(p ≤ 0,01), fissata prima di ogni risultato sul test: TPR sui positivi, FPR sul codice umano
-(``neg_human``) e sul codice LLM senza watermark (``neg_llm``), per livello (ogni cella è un
-livello). Stessa decisione della fase ``metrics`` (``bench.metrics.calibration.detected``:
-rilevazione riuscita, inserimento non ``FAILED``, ``score >= soglia``); intervalli di
-Clopper-Pearson per campione (senza il bootstrap per problema della fase ``metrics``).
+**Fixed theoretical threshold (multimark pipeline v1.3.0).** For ``mcss`` and ``multimark`` the main
+score is ``-log10 p`` with an exact ``p``, so besides the calibrated threshold of the benchmark
+(which stays the rule, for comparability) the fixed threshold ``score >= 2`` (p ≤ 0.01) is reported,
+set before any result on the test split: TPR on the positives, FPR on human code (``neg_human``) and
+on LLM code without watermark (``neg_llm``), per level (every cell is a level). Same decision as the
+``metrics`` stage (``bench.metrics.calibration.detected``: detection succeeded, embedding not
+``FAILED``, ``score >= threshold``); Clopper-Pearson intervals per sample (without the per-problem
+bootstrap of the ``metrics`` stage).
 """
 
 from __future__ import annotations
@@ -40,19 +42,29 @@ from typing import Any
 import pandas as pd
 
 DEFAULT_ARTIFACTS = "/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/artifacts"
-# Soglia teorica fissa: score = -log10 p >= 2, cioè p <= 0,01 (pipeline di multimark v1.3.0).
+# Fixed theoretical threshold: score = -log10 p >= 2, that is p <= 0.01 (multimark pipeline v1.3.0).
 THEORETICAL_THRESHOLD = 2.0
 THEORETICAL_METHODS = ("mcss", "multimark")
-# (nome della riga, soggetto della rilevazione)
+# (name of the row, subject of the detection)
 FIXED_SUBJECTS = (("tpr", "positives"), ("fpr_human", "neg_human"), ("fpr_llm", "neg_llm"))
 
 
 def _manifest(path: Path) -> dict:  # type: ignore[type-arg]
+    """Returns the manifest of an artifact (empty if missing).
+
+    Args:
+        path: Parquet of the artifact; its manifest is ``<path>.manifest.json``.
+    """
     file = Path(f"{path}.manifest.json")
     return json.loads(file.read_text(encoding="utf-8")) if file.is_file() else {}
 
 
 def _fmt(value: object) -> str:
+    """Formats a value: 4 decimals for a float, ``-`` if it is missing or NaN.
+
+    Args:
+        value: Metric, bound or count to print.
+    """
     if value is None or (isinstance(value, float) and pd.isna(value)):
         return "-"
     if isinstance(value, float):
@@ -61,7 +73,12 @@ def _fmt(value: object) -> str:
 
 
 def rate_at(table: pd.DataFrame, threshold: float) -> tuple[int, int]:
-    """(rilevati, campioni) alla soglia, con la decisione della fase ``metrics``."""
+    """Returns (detected, samples) at the threshold, with the decision of the ``metrics`` stage.
+
+    Args:
+        table: Detection table of one subject.
+        threshold: Score threshold (calibrated, or the theoretical 2.0).
+    """
     from bench.metrics.calibration import detected
 
     embed = table["embed_status"] if "embed_status" in table else pd.Series([None] * len(table))
@@ -82,7 +99,17 @@ def rate_at(table: pd.DataFrame, threshold: float) -> tuple[int, int]:
 def fixed_lines(
     root: Path, meth: str, model: str, cfg_hash: str, stem: str, threshold: float, label: str
 ) -> list[str]:
-    """Righe TPR, FPR umano e FPR LLM della cella alla soglia ``threshold``."""
+    """Returns the TPR, human FPR and LLM FPR lines of the cell at the threshold ``threshold``.
+
+    Args:
+        root: Root of the artifacts (``--artifacts``).
+        meth: Name of the method of the cell.
+        model: Generator model of the cell.
+        cfg_hash: ``config_hash`` of the cell.
+        stem: ``<level>_<language>_<split>`` of the cell.
+        threshold: Score threshold (calibrated, or the theoretical 2.0).
+        label: Heading line of the block.
+    """
     from bench.metrics.stats import clopper_pearson
 
     lines = [f"  {label}"]
@@ -102,6 +129,11 @@ def fixed_lines(
 
 
 def _threshold(threshold_file: Path) -> dict[str, Any] | None:
+    """Returns the content of a threshold file (``None`` if missing).
+
+    Args:
+        threshold_file: JSON of the threshold set.
+    """
     if not threshold_file.is_file():
         return None
     data: dict[str, Any] = json.loads(threshold_file.read_text(encoding="utf-8"))
@@ -109,6 +141,11 @@ def _threshold(threshold_file: Path) -> dict[str, Any] | None:
 
 
 def _threshold_lines(t: dict[str, Any]) -> list[str]:
+    """Returns the lines of the threshold: value, FPR reached, flags and secondary thresholds.
+
+    Args:
+        t: Content of the threshold file.
+    """
     flags = [k for k in ("provisional", "underpowered") if t.get(k)]
     if t.get("threshold") == "Infinity":
         flags.append("unreachable")
@@ -125,6 +162,11 @@ def _threshold_lines(t: dict[str, Any]) -> list[str]:
 
 
 def _write(lines: Sequence[str]) -> None:
+    """Writes the lines on stdout.
+
+    Args:
+        lines: Printed lines of one cell, without newlines.
+    """
     sys.stdout.write("".join(f"{line}\n" for line in lines))
 
 
@@ -132,10 +174,19 @@ def find_cells(
     root: Path, level: str, split: str, method: str | None, final: bool,
     configs: Sequence[str] | None,
 ) -> list[tuple[Path, str, str, str, bool]]:  # fmt: skip
-    """(percorso, metodo, modello, hash, punto dello sweep) delle celle da stampare.
+    """Returns (path, method, model, hash, sweep point) of the cells to print.
 
-    Le celle con le metriche prima; con ``configs`` anche i punti dello sweep (rilevazione dei
-    positivi senza metriche), con il percorso della rilevazione."""
+    The cells with the metrics come first; with ``configs`` also the sweep points (detection of the
+    positives without metrics), with the path of the detection.
+
+    Args:
+        root: Root of the artifacts (``--artifacts``).
+        level: Data level of the cells.
+        split: Data split of the cells.
+        method: Method of the cells (all if ``None``).
+        final: Whether to read the metrics with the final L1+L2 thresholds.
+        configs: ``config_hash`` values to keep (all if ``None``).
+    """
     pattern = f"{method or '*'}/*/*/{level}_*_{split}.parquet"
     folder = root / ("metrics_L1L2" if final else "metrics")
     paths = sorted(folder.glob(pattern))
@@ -155,7 +206,17 @@ def find_cells(
 def cell_lines(
     root: Path, path: Path, meth: str, model: str, cfg_hash: str, is_sweep: bool, final: bool
 ) -> list[str]:
-    """Righe di una cella (vedi docstring del modulo)."""
+    """Returns the lines of a cell (see the module docstring).
+
+    Args:
+        root: Root of the artifacts (``--artifacts``).
+        path: Metrics file of the cell, or detection file of a sweep point.
+        meth: Name of the method of the cell.
+        model: Generator model of the cell.
+        cfg_hash: ``config_hash`` of the cell.
+        is_sweep: Whether the cell is a sweep point without metrics.
+        final: Whether the thresholds are the final L1+L2 ones.
+    """
     level, language, split = path.stem.split("_")
     note = "; no metrics: sweep point, rates from the detection" if is_sweep else ""
     lines = ["", f"##### {meth} {model} {language} ({level} {split}, config {cfg_hash}{note})"]
@@ -200,6 +261,16 @@ def report(
     final: bool = False,
     configs: Sequence[str] | None = None,
 ) -> None:
+    """Prints all the cells, or a line if there are none.
+
+    Args:
+        root: Root of the artifacts (``--artifacts``).
+        level: Data level of the cells.
+        split: Data split of the cells.
+        method: Method of the cells (all if ``None``).
+        final: Whether to read the metrics with the final L1+L2 thresholds.
+        configs: ``config_hash`` values to keep (all if ``None``).
+    """
     cells = find_cells(root, level, split, method, final, configs)
     if not cells:
         folder = root / ("metrics_L1L2" if final else "metrics")
@@ -212,6 +283,11 @@ def report(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    """Prints the summary of the requested cells.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifacts", default=DEFAULT_ARTIFACTS)
     parser.add_argument("--level", default="L1")
