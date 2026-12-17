@@ -1,7 +1,28 @@
-"""Manifest degli artefatti e raccolta della provenienza (SPEC §7.11).
+"""Manifests of the artifacts and collection of the provenance (SPEC §7.11).
 
-Accanto a ogni file di dati c'è ``<file>.manifest.json``. Un file senza manifest con
-``status=complete`` è considerato inesistente (SPEC §15.2).
+Next to every data file there is ``<file>.manifest.json``. A file without a manifest with
+``status=complete`` is treated as missing (SPEC §15.2).
+
+Attributes:
+    logger: Logger of the module.
+    MANIFEST_VERSION: Version of the manifest format.
+    ManifestStatus: Possible values of ``Manifest.status``.
+    _STATUS_MIN_FIELDS: Minimum number of fields of a line of ``git submodule status``
+        (``"<sha> <path> [(describe)]"``).
+    NON_CODE_PREFIXES: Versioned folders that are not code: changing them does not make the
+        repository dirty (the milestone logs are written with ``tee`` while the jobs run).
+    _PORCELAIN_PREFIX: Length of the ``"XY "`` prefix before the path in
+        ``git status --porcelain``.
+    GIT_READ_ONLY: Prefix of every git command of the provenance, which are all read-only.
+        Otherwise ``git status`` (and the ``git status`` that ``git submodule status`` runs in
+        the submodules) rewrites the index to refresh the stat information, taking
+        ``.git/index.lock``. If the process is killed while it holds the lock (the 60 s timeout
+        of ``ProvenanceCollector``, ``scancel``, the SLURM time limit) the lock stays and the next
+        ``git commit`` fails. With ``--no-optional-locks`` (git >= 2.15, the same as
+        ``GIT_OPTIONAL_LOCKS=0`` and inherited by child git processes) the index is never
+        written.
+    PARSER_PACKAGES: Packages on which the counts of lines and nodes depend (ADR-005); their
+        versions are recorded explicitly.
 """
 
 from __future__ import annotations
@@ -25,22 +46,21 @@ logger = logging.getLogger(__name__)
 
 MANIFEST_VERSION = "1"
 ManifestStatus = Literal["running", "complete", "failed"]
-_STATUS_MIN_FIELDS = 2  # "<sha> <path> [(describe)]" in git submodule status
-# Cartelle versionate che non sono codice: modificarle non rende "sporco" il repository
-# (i log delle milestone vengono scritti con tee mentre i job girano).
+_STATUS_MIN_FIELDS = 2
 NON_CODE_PREFIXES = ("docs/milestone_logs/",)
-_PORCELAIN_PREFIX = 3  # "XY " prima del percorso
-# Ogni comando git della provenienza è in sola lettura: ``git status`` (e i ``git status`` che
-# ``git submodule status`` lancia nei submodule) altrimenti riscrive l'indice per aggiornare le
-# informazioni di stat, prendendo ``.git/index.lock``. Se il processo viene ucciso mentre tiene il
-# lock (timeout di 60 s qui sotto, ``scancel``, limite di tempo SLURM) il lock resta e il
-# ``git commit`` successivo fallisce. Con ``--no-optional-locks`` (git >= 2.15, equivale a
-# ``GIT_OPTIONAL_LOCKS=0`` ed è ereditato dai git figli) l'indice non si scrive mai.
+_PORCELAIN_PREFIX = 3
 GIT_READ_ONLY = ("git", "--no-optional-locks")
 
 
 def dirty_paths(porcelain: str) -> list[str]:
-    """File modificati da ``git status --porcelain``, esclusi quelli in ``NON_CODE_PREFIXES``."""
+    """Lists the modified files of a ``git status --porcelain`` output.
+
+    Args:
+        porcelain: Output of ``git status --porcelain``.
+
+    Returns:
+        The paths, sorted, without those under ``NON_CODE_PREFIXES``; for a rename, the new path.
+    """
     paths = []
     for line in porcelain.splitlines():
         if len(line) <= _PORCELAIN_PREFIX:
@@ -52,7 +72,24 @@ def dirty_paths(porcelain: str) -> list[str]:
 
 
 class Provenance(BaseModel):
-    """Provenienza dell'esecuzione: codice, ambiente e nodo."""
+    """Provenance of a run: code, environment and node.
+
+    Attributes:
+        repo_commit: Commit of the repository, or ``None`` if git failed.
+        repo_dirty: Whether code files are modified, or ``None`` if git failed.
+        repo_dirty_paths: Modified code files.
+        submodules: Path → commit of each submodule, prefixed by ``+`` (different commit) or ``-``
+            (not initialized) when it is not aligned.
+        patches: Patched copy → patch file → sha256 (``build/patched/*.patches.sha256``).
+        patched_source_commits: Patched copy → commit of the submodule it was built from.
+        core_python: Python version of the core environment.
+        core_packages: Installed packages of the core environment (``name==version``).
+        core_packages_sha256: sha256 of ``core_packages``, one per line.
+        parser_versions: Versions of tree-sitter and of its grammars.
+        slurm_job_id: SLURM job id, or ``None`` outside SLURM.
+        node: SLURM node name, or the host name.
+        gpu: Value of ``CUDA_VISIBLE_DEVICES``, or ``None``.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid", protected_namespaces=())
 
@@ -72,7 +109,32 @@ class Provenance(BaseModel):
 
 
 class Manifest(BaseModel):
-    """Manifest di un artefatto."""
+    """Manifest of an artifact.
+
+    Attributes:
+        manifest_version: Version of the manifest format.
+        kind: Kind of the artifact.
+        stage: Stage that wrote the artifact.
+        cell: Coordinates of the cell.
+        config: Configuration used.
+        config_sha256: sha256 of the configuration.
+        config_hash: Configuration hash of the method, if any.
+        global_seed: Global seed of the run.
+        provenance: Provenance of the run.
+        worker_env: Environment of the method worker, if any.
+        worker_packages_sha256: sha256 of the packages of the worker environment, if any.
+        sandbox_image_hash: Hash of the sandbox image, if any.
+        inputs: Input artifacts used.
+        extra: Diagnostics of the stage (for example the sampling).
+        started_at: Start time.
+        finished_at: End time, ``None`` while running.
+        n_rows_in: Number of input rows, if known.
+        n_rows_out: Number of output rows, if known.
+        n_rows_expected: Expected number of output rows, if known.
+        data_sha256: sha256 of the data file.
+        data_size: Size of the data file in bytes.
+        status: ``"running"``, ``"complete"`` or ``"failed"``.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid", protected_namespaces=())
 
@@ -91,7 +153,7 @@ class Manifest(BaseModel):
     inputs: dict[str, str] = Field(default_factory=dict)
     extra: dict[str, Any] = Field(
         default_factory=dict
-    )  # diagnostica della fase (es. campionamento)
+    )
     started_at: datetime
     finished_at: datetime | None = None
     n_rows_in: int | None = None
@@ -102,7 +164,6 @@ class Manifest(BaseModel):
     status: ManifestStatus = "running"
 
 
-# Pacchetti da cui dipendono i conteggi di righe e nodi (ADR-005): registrati esplicitamente.
 PARSER_PACKAGES = (
     "tree-sitter",
     "tree-sitter-python",
@@ -113,7 +174,11 @@ PARSER_PACKAGES = (
 
 
 def parser_versions() -> dict[str, str]:
-    """Versioni installate di tree-sitter e delle 4 grammatiche (``"missing"`` se assenti)."""
+    """Returns the installed versions of tree-sitter and of the four grammars.
+
+    Returns:
+        Package name → version, ``"missing"`` for a package that is not installed.
+    """
     versions: dict[str, str] = {}
     for name in PARSER_PACKAGES:
         try:
@@ -124,16 +189,30 @@ def parser_versions() -> dict[str, str]:
 
 
 class ProvenanceCollector:
-    """Raccoglie la provenienza una sola volta per processo.
+    """Collects the provenance once per process.
 
-    Args:
-        repo_root: radice del repository Git del progetto.
+    Attributes:
+        repo_root: Root of the git repository of the project.
     """
 
     def __init__(self, repo_root: Path) -> None:
+        """Initializes the collector.
+
+        Args:
+            repo_root: Root of the git repository of the project.
+        """
         self.repo_root = repo_root
 
     def _git(self, *args: str, cwd: Path | None = None) -> str | None:
+        """Runs a read-only git command with a timeout of 60 s.
+
+        Args:
+            *args: Arguments of the git command.
+            cwd: Folder where it runs; the repository root by default.
+
+        Returns:
+            The standard output, or ``None`` if git could not run, timed out or failed.
+        """
         try:
             proc = subprocess.run(
                 [*GIT_READ_ONLY, *args],
@@ -151,16 +230,29 @@ class ProvenanceCollector:
         return proc.stdout
 
     def _submodules(self) -> dict[str, str]:
+        """Returns the commit of each submodule from ``git submodule status``.
+
+        The first character of each line is the state: a space when aligned, ``+`` for a
+        different commit, ``-`` when not initialized; the last two are kept as a prefix.
+
+        Returns:
+            Path → commit, possibly prefixed by ``+`` or ``-``.
+        """
         out = self._git("submodule", "status")
         result: dict[str, str] = {}
         for line in (out or "").splitlines():
             parts = line[1:].split()
             if len(parts) >= _STATUS_MIN_FIELDS:
-                # Il primo carattere è lo stato: ' ' allineato, '+' commit diverso, '-' assente.
                 result[parts[1]] = parts[0] if line[0] == " " else f"{line[0]}{parts[0]}"
         return result
 
     def _patches(self) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
+        """Reads the patch hashes and the source commits of the copies in ``build/patched``.
+
+        Returns:
+            Copy → patch file → sha256, and copy → commit of the submodule; both empty when
+            ``build/patched`` does not exist.
+        """
         patched = self.repo_root / "build" / "patched"
         hashes: dict[str, dict[str, str]] = {}
         commits: dict[str, str] = {}
@@ -181,6 +273,7 @@ class ProvenanceCollector:
 
     @staticmethod
     def _packages() -> list[str]:
+        """Lists the installed packages as ``name==version``, sorted case-insensitively."""
         names = {
             f"{dist.metadata['Name']}=={dist.version}"
             for dist in importlib.metadata.distributions()
@@ -190,7 +283,7 @@ class ProvenanceCollector:
 
     @cached_property
     def provenance(self) -> Provenance:
-        """Provenienza del processo corrente (calcolata alla prima richiesta)."""
+        """Provenance of the current process, computed on the first request."""
         head = self._git("rev-parse", "HEAD")
         status = self._git("status", "--porcelain", "--untracked-files=no")
         patches, patched_commits = self._patches()
