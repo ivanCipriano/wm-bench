@@ -55,7 +55,7 @@ class RemarkAttack(Attack):
 
     Attributes:
         attack_id: ``T3.1``.
-        group: ``T3``.
+        group: Group of the attack, ``T3``, used by the resource rules.
         requires_gpu: The attack needs a GPU.
         needs_method: The attack uses the generator of the method.
         extractor: Extractor of the code from the raw output (rule D4).

@@ -105,7 +105,7 @@ class DecodingConfig(_Frozen):
     """Fixed decoding parameters (SPEC §2.1).
 
     Attributes:
-        temperature: Sampling temperature.
+        temperature: Softmax temperature applied to the logits before sampling.
         top_p: Nucleus sampling threshold.
         max_new_tokens: Maximum number of generated tokens.
         n: Number of samples per prompt.

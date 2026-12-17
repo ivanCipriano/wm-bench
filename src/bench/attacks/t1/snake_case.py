@@ -243,7 +243,7 @@ class SnakeCaseAttack(Attack):
 
     Attributes:
         attack_id: ``T1.6``.
-        group: ``T1``.
+        group: Group of the attack, ``T1``, used by the resource rules.
         supported_languages: Python only.
     """
 

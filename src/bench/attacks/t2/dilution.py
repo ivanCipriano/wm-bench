@@ -137,7 +137,7 @@ class DilutionAttack(Attack):
 
     Attributes:
         attack_id: ``T2.5``.
-        group: ``T2``.
+        group: Group of the attack, ``T2``, used by the resource rules.
         supported_languages: Python only.
         needs_function_pool: ``True``: the functions come from the stage ``function_pools``.
     """
