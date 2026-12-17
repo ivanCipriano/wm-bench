@@ -1,34 +1,39 @@
-"""Attaccati T1.4 già prodotti colpiti dallo stesso difetto di LibCST del bug di MultiMark.
+"""T1.4 attacked samples already produced that are hit by the LibCST defect of the MultiMark bug.
 
-T1.4 (``bench.attacks.t1.rename``) usa ``Assignment.references`` di LibCST come la rinomina di
-MultiMark prima di 3c47a1f: con funzioni annidate che legano lo stesso nome, o con letture che
-precedono un binding locale, la rinomina può toccare letture di un'altra variabile. Lo script
-conta, in sola lettura, i campioni colpiti fra gli attaccati T1.4 già prodotti. T1.4 non si
-corregge qui.
+T1.4 (``bench.attacks.t1.rename``) uses ``Assignment.references`` of LibCST like the MultiMark
+renaming before 3c47a1f: with nested functions that bind the same name, or with reads that precede a
+local binding, the renaming can touch reads of another variable. The script counts, read-only, the
+samples hit among the T1.4 attacked samples already produced. T1.4 is not corrected here.
 
-``check_renaming`` viene da ``multimark.rename_check`` della copia separata (``--multimark``,
-default ``/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_multimark``, commit ``3c47a1f``), importato
-isolato come in ``scripts/check_rename_dev.py``; il commit della copia va in testa al log.
+``check_renaming`` comes from ``multimark.rename_check`` of the separate copy (``--multimark``,
+default ``/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_multimark``, commit ``3c47a1f``), imported in
+isolation as in ``scripts/check_rename_dev.py``; the commit of the copy goes at the top of the log.
 
-Celle: ogni ``attacked/T1.4/<params>/<metodo>/<modello>/<hash>/<livello>_python_<split>.parquet``
-dello store (solo Python: ``check_renaming`` analizza Python), escluse quelle segnate come
-superate (contate a parte). Ogni attaccato si confronta con il suo genitore, il marcato senza
-attacco (``parent_id`` nei marcati della stessa cella). Per metodo, split, modello, livello e punto
-di T1.4 (etichetta dalla griglia attuale di ``configs/attack/t1_4_rename.yaml``):
+Cells: every ``attacked/T1.4/<params>/<method>/<model>/<hash>/<level>_python_<split>.parquet`` of
+the store (Python only: ``check_renaming`` parses Python), except those marked as superseded
+(counted apart). Every attacked sample is compared with its parent, the marked sample without an
+attack (``parent_id`` in the marked samples of the same cell). Per method, split, model, level and
+T1.4 point (label from the current grid of ``configs/attack/t1_4_rename.yaml``):
 
-- ``samples``: righe degli attaccati; ``applied``: attaccati con stato ``APPLIED`` (gli altri hanno
-  il codice del genitore e non possono avere violazioni);
-- ``checked``: applicati con codice e genitore non vuoti e analizzabili;
-- ``violations``: numero e percentuale **sui controllati**;
-- ``fail_vs_marked``: fra quelli con violazioni, quanti falliscono i test mentre il marcato senza
-  attacco li passa;
-- i primi ``--cases`` casi (default 3) con le violazioni.
+- ``samples``: rows of the attacked samples; ``applied``: attacked samples with status ``APPLIED``
+  (the others have the code of the parent and cannot have violations);
+- ``checked``: applied samples with code and parent non-empty and parsable;
+- ``violations``: number and percentage **over the checked ones**;
+- ``fail_vs_marked``: among those with violations, how many fail the tests while the marked sample
+  without an attack passes them;
+- the first ``--cases`` cases (default 3) with the violations.
 
-In fondo, per metodo e split, i totali. Gira in **bench-core**, CPU::
+At the end, per method and split, the totals. It runs in **bench-core**, CPU::
 
     python scripts/check_rename_t1_4.py [--methods M ...] [--multimark DIR] [--report FILE]
 
-``--report`` non deve esistere (i log non si sovrascrivono).
+``--report`` must not exist (logs are never overwritten).
+
+Attributes:
+    REPO_ROOT: Root of the wm-bench repository.
+    ATTACK: ID of the attack checked.
+    LANGUAGE: Language of the cells checked.
+    crd: ``scripts/check_rename_dev.py`` loaded as a module, whose counts are reused.
 """
 
 from __future__ import annotations
@@ -50,7 +55,13 @@ LANGUAGE = "python"
 
 
 def _load(name: str) -> Any:
-    """Uno script di ``scripts/`` come modulo (registrato in ``sys.modules`` per le dataclass)."""
+    """Loads a script of ``scripts/`` as a module.
+
+    The module is registered in ``sys.modules``, as its dataclasses need.
+
+    Args:
+        name: Name of the script without ``.py``.
+    """
     if name in sys.modules:
         return sys.modules[name]
     spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / f"{name}.py")
@@ -66,7 +77,16 @@ crd = _load("check_rename_dev")
 
 @dataclass(frozen=True)
 class AttackedCell:
-    """Una cella attaccata di T1.4 (dal percorso dello store)."""
+    """An attacked T1.4 cell, read from the path in the store.
+
+    Attributes:
+        params_hash: ``attack_params_hash`` of the T1.4 point.
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        model_id: Identifier of the generator model.
+        config_hash: ``config_hash`` of the marked samples.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        split: Split of the cell (``dev`` or ``test``).
+    """
 
     params_hash: str
     method: str
@@ -77,7 +97,12 @@ class AttackedCell:
 
 
 def find_cells(root: Path, methods: Sequence[str] | None = None) -> list[AttackedCell]:
-    """Celle ``attacked/T1.4/...`` di Python sotto ``root`` (artefatti), in ordine."""
+    """Returns the Python ``attacked/T1.4/...`` cells under ``root``, in order.
+
+    Args:
+        root: Folder of the artifacts (``paths.artifacts``), which holds ``attacked/``.
+        methods: Methods to keep (all if empty).
+    """
     out = []
     for path in sorted((root / "attacked" / ATTACK).glob("*/*/*/*/*.parquet")):
         params, method, model, cfg_hash = path.parts[-5:-1]
@@ -92,7 +117,7 @@ def find_cells(root: Path, methods: Sequence[str] | None = None) -> list[Attacke
 
 
 def point_labels() -> dict[str, str]:
-    """``attack_params_hash`` → etichetta dei punti della griglia attuale di T1.4."""
+    """Returns the label of every point of the current T1.4 grid, by ``attack_params_hash``."""
     from bench.attacks.base import grid_attacks
 
     return {
@@ -102,7 +127,12 @@ def point_labels() -> dict[str, str]:
 
 
 def read_cell(store: Any, c: AttackedCell) -> tuple[Any, Any, dict[str, str], dict[str, str]]:
-    """Attaccati applicati, marcati (genitori) ed esiti dell'esecuzione dei due."""
+    """Returns attacked samples, marked samples (the parents) and the execution outcomes of both.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        c: Attacked T1.4 cell.
+    """
     from bench.pipeline.stage import Cell
     from bench.pipeline.stages.attack import attacked_ref
     from bench.pipeline.stages.execute import execution_ref
@@ -115,6 +145,7 @@ def read_cell(store: Any, c: AttackedCell) -> tuple[Any, Any, dict[str, str], di
                                               LANGUAGE, c.split))  # fmt: skip
 
     def statuses(ref: Any) -> dict[str, str]:
+        """Returns the execution status by ``sample_id``, empty if the execution is missing."""
         if not store.exists(ref):
             return {}
         t = store.read_table(ref)
@@ -130,6 +161,12 @@ def read_cell(store: Any, c: AttackedCell) -> tuple[Any, Any, dict[str, str], di
 
 
 def is_superseded(store: Any, c: AttackedCell) -> bool:
+    """Tells whether the manifest of the attacked cell marks it as superseded.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        c: Attacked T1.4 cell.
+    """
     from bench.pipeline.stages.attack import attacked_ref
 
     aref = attacked_ref(ATTACK, c.params_hash, c.method, c.model_id, c.config_hash, c.level,
@@ -139,6 +176,14 @@ def is_superseded(store: Any, c: AttackedCell) -> bool:
 
 
 def cell_line(c: AttackedCell, label: str, applied: int, s: dict[str, Any]) -> list[str]:
+    """Returns the table line of a cell and its cases.
+
+    Args:
+        c: Attacked T1.4 cell.
+        label: Label of the T1.4 point.
+        applied: Attacked samples with status ``APPLIED``.
+        s: Counts of the cell (``check_rename_dev.cell_stats``).
+    """
     head = (f"  {c.method:<11}{c.split:<5}{c.model_id:<24}{c.level:<4}{label:<30}"
             f"{c.config_hash:<14}{s['samples']:>8}{applied:>8}{s['checked']:>8}"
             f"{s['violations']:>6} {crd._pct(s['rate']):>8}{s['fail_vs_base']:>15}")  # fmt: skip
@@ -156,6 +201,11 @@ def cell_line(c: AttackedCell, label: str, applied: int, s: dict[str, Any]) -> l
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Checks every T1.4 cell and writes the report; returns 0, or 1 on an input error.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--methods", nargs="+", help="default: every method with T1.4 cells")
     p.add_argument("--multimark", type=Path, default=crd.DEFAULT_MULTIMARK)
@@ -208,9 +258,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def check_cells(store: Any, cells: Sequence[AttackedCell], labels: dict[str, str], check: Any,
                 n_cases: int) -> list[str]:  # fmt: skip
-    """Righe delle celle e totali per metodo e split."""
+    """Returns the lines of the cells and the totals per method and split.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        cells: Attacked T1.4 cells to check.
+        labels: Label of every T1.4 point by ``attack_params_hash``.
+        check: ``check_renaming`` of the library (original code, attacked code).
+        n_cases: Samples with violations kept as cases per cell.
+    """
     lines: list[str] = []
-    totals: dict[tuple[str, str], list[int]] = {}  # (controllati, violazioni, fallimenti)
+    totals: dict[tuple[str, str], list[int]] = {}  # (checked, violations, failures)
     superseded = 0
     for c in cells:
         if is_superseded(store, c):
@@ -219,7 +277,7 @@ def check_cells(store: Any, cells: Sequence[AttackedCell], labels: dict[str, str
         label = labels.get(c.params_hash, f"params {c.params_hash}")
         try:
             attacked, marked, exec_att, exec_marked = read_cell(store, c)
-        except Exception as exc:  # artefatto mancante o illeggibile: si segnala
+        except Exception as exc:  # missing or unreadable artifact: it is reported
             lines.append(f"  {c.method:<11}{c.split:<5}{c.model_id:<24}{c.level:<4}{label:<30}"
                          f"missing ({type(exc).__name__}: {exc})")  # fmt: skip
             continue

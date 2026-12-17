@@ -1,7 +1,18 @@
-# Confronto fra due metrics_long.csv (sola lettura): valori presenti in entrambi che differiscono,
-# più i conteggi delle righe presenti in uno solo. Uso:
-#   python -I scripts/confronta_metrics_long.py VECCHIO.csv NUOVO.csv [--tol 1e-9]
-# Stampa su stdout; non scrive file.
+"""Compares two ``metrics_long.csv`` files (read only).
+
+It prints the values present in both that differ, and the counts of the rows present in one only.
+
+Usage::
+
+    python -I scripts/confronta_metrics_long.py OLD.csv NEW.csv [--tol 1e-9]
+
+It prints on stdout and writes no file.
+
+Attributes:
+    KEYS: Columns that identify a row.
+    VALUES: Columns compared with the tolerance.
+"""
+
 import argparse
 import sys
 
@@ -12,6 +23,13 @@ VALUES = ["value", "ci_low", "ci_high", "n"]
 
 
 def load(path: str) -> pd.DataFrame:
+    """Reads a ``metrics_long.csv`` with ``attack``, ``params`` and ``label`` as strings.
+
+    The three columns are added empty if missing, and their missing values become empty strings.
+
+    Args:
+        path: CSV file to read.
+    """
     t = pd.read_csv(path, dtype={"params": str, "attack": str, "label": str})
     for k in ("attack", "params", "label"):
         if k not in t:
@@ -21,6 +39,7 @@ def load(path: str) -> pd.DataFrame:
 
 
 def main() -> int:
+    """Prints the rows in one file only and the values that differ; returns 0."""
     p = argparse.ArgumentParser()
     p.add_argument("old")
     p.add_argument("new")

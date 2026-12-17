@@ -1,26 +1,34 @@
-"""Stessa soglia per due configurazioni che leggono allo stesso modo (rifacimento di mcss).
+"""Same threshold for two configurations that detect in the same way (mcss redone).
 
-La correzione della libreria MultiMark 3c47a1f tocca solo la scrittura
-(``rewrite.rename_variables``), non la lettura: i negativi (codice umano e LLM, mai marcati)
-devono quindi avere gli stessi punteggi con il vecchio e il nuovo ``config_hash`` di mcss, e la
-soglia calibrata deve essere identica. Non è una nuova calibrazione: la fase ``calibrate`` del
-nuovo hash serve solo a questo confronto.
+The fix 3c47a1f of the MultiMark library touches only the writing (``rewrite.rename_variables``),
+not the reading: the negatives (human and LLM code, never marked) must therefore have the same
+scores with the old and the new ``config_hash`` of mcss, and the calibrated threshold must be
+identical. It is not a new calibration: the ``calibrate`` stage of the new hash serves only this
+comparison.
 
-Per ogni modello (``--models``, default quelli della configurazione) lo script confronta:
+For every model (``--models``, default those of the configuration) the script compares:
 
-1. le rilevazioni dei negativi di sviluppo, campione per campione, a uguaglianza esatta:
-   ``neg_human`` (L1 e L2), ``neg_integration`` (L2), ``neg_llm`` (L1 e L2), sulle colonne
-   ``status``, ``score``, ``native_decision``, ``decoded_message``, ``bits_correct`` ed
-   ``extra_json`` (come dizionario; chiavi con ``elapsed`` o ``time`` escluse);
-2. la soglia (``thresholds/.../<livelli>/<hash>``): ``threshold``, ``achieved_fpr_dev``,
-   ``n_negatives``, ``underpowered``, ``provisional``, ``levels``, ``target_fpr`` e le soglie
-   secondarie (``secondary``), a uguaglianza esatta.
+1. the detections of the development negatives, sample by sample, with exact equality: ``neg_human``
+   (L1 and L2), ``neg_integration`` (L2), ``neg_llm`` (L1 and L2), on the columns ``status``,
+   ``score``, ``native_decision``, ``decoded_message``, ``bits_correct`` and ``extra_json`` (as a
+   dictionary; keys with ``elapsed`` or ``time`` excluded);
+2. the threshold (``thresholds/.../<levels>/<hash>``): ``threshold``, ``achieved_fpr_dev``,
+   ``n_negatives``, ``underpowered``, ``provisional``, ``levels``, ``target_fpr`` and the secondary
+   thresholds (``secondary``), with exact equality.
 
-Esce con 0 se tutto coincide, con 1 alla prima cella diversa o mancante (stampa le differenze).
-Gira in **bench-core**, solo lettura::
+It exits with 0 if everything matches, with 1 if a cell differs or is missing (it prints the
+differences).
+
+It runs in **bench-core**, read only::
 
     python scripts/compare_thresholds.py --method mcss --old b521002e09f5 --new ae63f16de28f \\
-        [--levels L1 L2] [--models M ...] [override Hydra ...]
+        [--levels L1 L2] [--models M ...] [Hydra overrides ...]
+
+Attributes:
+    SUBJECTS: Negative subjects compared, with their level.
+    COLUMNS: Detection columns compared with exact equality.
+    THRESHOLD_FIELDS: Fields of the ``ThresholdSet`` compared.
+    MAX_SHOWN: Differences printed per subject.
 """
 
 from __future__ import annotations
@@ -44,7 +52,14 @@ MAX_SHOWN = 5
 
 
 def _same(a: Any, b: Any) -> bool:
-    """Uguaglianza esatta, con ``NaN == NaN`` e ``None == NaN`` (celle vuote del parquet)."""
+    """Tells whether two values are exactly equal, with ``NaN == NaN`` and ``None == NaN``.
+
+    Missing values are the empty cells of the parquet.
+
+    Args:
+        a: Value of the old configuration.
+        b: Value of the new configuration.
+    """
     na = a is None or (isinstance(a, float) and math.isnan(a))
     nb = b is None or (isinstance(b, float) and math.isnan(b))
     if na or nb:
@@ -53,12 +68,22 @@ def _same(a: Any, b: Any) -> bool:
 
 
 def _extra(raw: Any) -> dict[str, Any]:
+    """Returns ``extra_json`` as a dictionary without the time keys (``elapsed``, ``time``).
+
+    Args:
+        raw: Value of the ``extra_json`` column.
+    """
     data = json.loads(raw) if isinstance(raw, str) and raw else {}
     return {k: v for k, v in data.items() if "elapsed" not in k and "time" not in k}
 
 
 def compare_detections(old: pd.DataFrame, new: pd.DataFrame) -> list[str]:
-    """Differenze fra due tabelle di rilevazione degli stessi campioni (vuota se identiche)."""
+    """Returns the differences between two detection tables of the same samples (empty if equal).
+
+    Args:
+        old: Detections with the old ``config_hash``.
+        new: Detections with the new ``config_hash``.
+    """
     out: list[str] = []
     a, b = old.set_index("sample_id"), new.set_index("sample_id")
     if set(a.index) != set(b.index):
@@ -77,7 +102,12 @@ def compare_detections(old: pd.DataFrame, new: pd.DataFrame) -> list[str]:
 
 
 def compare_thresholds(old: Any, new: Any) -> list[str]:
-    """Differenze fra due ``ThresholdSet`` sui campi di ``THRESHOLD_FIELDS``."""
+    """Returns the differences between two ``ThresholdSet`` on the ``THRESHOLD_FIELDS``.
+
+    Args:
+        old: Threshold of the old ``config_hash``.
+        new: Threshold of the new ``config_hash``.
+    """
     return [
         f"{f}: {getattr(old, f)!r} -> {getattr(new, f)!r}"
         for f in THRESHOLD_FIELDS
@@ -86,7 +116,13 @@ def compare_thresholds(old: Any, new: Any) -> list[str]:
 
 
 def compare_model(store: Any, args: Any, model: str) -> int:
-    """Confronto di un modello (negativi e soglia); stampa l'esito, restituisce le differenze."""
+    """Compares negatives and threshold of one model, prints the outcome and counts the differences.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        args: Command-line arguments (method, hashes, levels, language, split).
+        model: Identifier of the generator model.
+    """
     from bench.domain.models import ThresholdSet
     from bench.pipeline.stages.calibrate import threshold_ref
     from bench.pipeline.stages.detect import detection_ref
@@ -128,6 +164,11 @@ def compare_model(store: Any, args: Any, model: str) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Compares every model; returns 0 if all is identical, otherwise 1.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--method", default="mcss")
     p.add_argument("--old", required=True, help="config_hash already calibrated")

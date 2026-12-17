@@ -1,40 +1,52 @@
-"""Campioni dev già marcati colpiti dal bug di rinomina di MultiMark (corretto in 3c47a1f).
+"""Dev marked samples hit by the MultiMark renaming bug (fixed in 3c47a1f).
 
-Il bug: LibCST attaccava le letture locali di un nome alla variabile di modulo omonima, quindi la
-rinomina poteva cambiare anche nomi di un altro scope. ``multimark.rename_check.check_renaming``
-(commit 3c47a1f) verifica in sola lettura che la rinomina dall'originale al marcato sia una
-biiezione fra le variabili, scope per scope.
+The bug: LibCST bound the local reads of a name to the module variable with the same name, so the
+renaming could also change names of another scope. ``multimark.rename_check.check_renaming`` (commit
+3c47a1f) checks read-only that the renaming from the original to the marked code is a bijection
+between the variables, scope by scope.
 
-Lo script importa ``check_renaming`` dalla **copia separata** della libreria (``--multimark``,
-default ``/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_multimark``), aggiunta al path solo qui e
-importata isolata (le voci ``multimark`` già importate si mettono da parte e poi si ripristinano);
-il commit della copia va in testa al log e deve cominciare con ``--expect-commit`` (default
-``3c47a1f``). Il submodule ``third_party/multimark`` non si tocca e nessun ``config_hash`` cambia:
-si leggono solo gli artefatti già prodotti.
+The script imports ``check_renaming`` from the **separate copy** of the library (``--multimark``,
+default ``/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_multimark``), added to the path only here and
+imported in isolation (the ``multimark`` entries already imported are set aside and then restored);
+the commit of the copy goes at the top of the log and must start with ``--expect-commit`` (default
+``3c47a1f``). The submodule ``third_party/multimark`` is not touched and no ``config_hash`` changes:
+only the artifacts already produced are read.
 
-Campioni: i marcati senza attacco di ogni ``--config metodo:hash[:etichetta]`` (giro di
-capacità), per modello e livello dev, contro il campione della baseline da cui derivano
-(``parent_id``). Per cella:
+Samples: the marked samples without an attack of every ``--config method:hash[:label]`` (capacity
+round), per model and dev level, against the baseline sample they derive from (``parent_id``). Per
+cell:
 
-- ``samples``: righe dei marcati; ``checked``: marcato e genitore non vuoti e analizzabili (gli
-  altri sono ``skipped``: vuoti, genitore assente, ``error`` del controllo);
-- ``violations``: campioni con almeno una violazione, numero e percentuale **sui controllati**;
-- ``unpaired``: somma di ``n_unpaired_original`` e ``n_unpaired_marked`` (variabili solo in
-  sottoalberi riscritti, non controllate) e campioni con almeno una variabile non appaiata;
-- ``fail_vs_base``: fra i campioni con violazioni, quanti falliscono i test (esecuzione del
-  marcato non ``PASSED``) mentre il genitore li passa;
-- i primi ``--cases`` campioni con violazioni (default 3), con le violazioni.
+- ``samples``: rows of the marked samples; ``checked``: marked sample and parent non-empty and
+  parsable (the others are ``skipped``: empty, parent missing, ``error`` of the check);
+- ``violations``: samples with at least one violation, number and percentage **over the checked
+  ones**;
+- ``unpaired``: sum of ``n_unpaired_original`` and ``n_unpaired_marked`` (variables only in
+  rewritten subtrees, not checked) and samples with at least one unpaired variable;
+- ``fail_vs_base``: among the samples with violations, how many fail the tests (execution of the
+  marked sample not ``PASSED``) while the parent passes them;
+- the first ``--cases`` samples with violations (default 3), with the violations.
 
-In fondo, per configurazione, la percentuale massima di campioni con violazioni sulle celle,
-contro la soglia dell'1% fissata prima di vedere i numeri (se ogni cella è ≤ 1% non si rifanno i
-giri dev).
+At the end, per configuration, the highest percentage of samples with violations over the cells,
+against the 1% threshold set before seeing the numbers (if every cell is ≤ 1% the dev rounds are not
+redone).
 
-Gira in **bench-core**, CPU, solo lettura::
+It runs in **bench-core**, CPU, read only::
 
     python scripts/check_rename_dev.py --config mcss:<hash>:mcss ... [--levels L1 L2] \\
-        [--multimark DIR] [--report FILE] [override Hydra ...]
+        [--multimark DIR] [--report FILE] [Hydra overrides ...]
 
-``--report`` non deve esistere (i log non si sovrascrivono); ``--split test`` non è ammesso.
+``--report`` must not exist (logs are never overwritten); ``--split test`` is not allowed.
+
+Attributes:
+    REPO_ROOT: Root of the wm-bench repository.
+    DEFAULT_MULTIMARK: Default separate copy of the MultiMark library on the cluster.
+    EXPECTED_COMMIT: Default required prefix of the commit of the copy.
+    THRESHOLD: Highest share of samples with violations per cell, a rule set before the numbers.
+    DEFAULT_CASES: Default number of samples with violations printed per cell.
+    MAX_VIOLATIONS_SHOWN: Violations printed per sample.
+    rad: ``scripts/report_attacks_dev.py`` loaded as a module.
+    Config: Configuration ``method:hash[:label]`` of ``--config``, from ``report_attacks_dev``.
+    CellData: Marked samples, baseline and execution statuses of the marked and baseline samples.
 """
 
 from __future__ import annotations
@@ -56,13 +68,19 @@ import pandas as pd
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MULTIMARK = Path("/mnt/beegfs/did_tesi_nlp_330/icipriano/repo_multimark")
 EXPECTED_COMMIT = "3c47a1f"
-THRESHOLD = 0.01  # regola fissata prima dei numeri: ogni cella ≤ 1%
+THRESHOLD = 0.01
 DEFAULT_CASES = 3
 MAX_VIOLATIONS_SHOWN = 5
 
 
 def _load(name: str) -> Any:
-    """Uno script di ``scripts/`` come modulo (registrato in ``sys.modules`` per le dataclass)."""
+    """Loads a script of ``scripts/`` as a module.
+
+    The module is registered in ``sys.modules``, as its dataclasses need.
+
+    Args:
+        name: Name of the script without ``.py``.
+    """
     if name in sys.modules:
         return sys.modules[name]
     spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / f"{name}.py")
@@ -77,9 +95,12 @@ rad = _load("report_attacks_dev")
 Config = rad.Config
 
 
-# ---------------------------------------------------------------------- copia della libreria
 def git_commit(repo: Path) -> str:
-    """Commit di un repository Git (``unknown`` se non si legge)."""
+    """Returns the commit of a Git repository (``unknown`` if it cannot be read).
+
+    Args:
+        repo: Folder of the Git working tree whose ``HEAD`` is read.
+    """
     try:
         out = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"],
                              capture_output=True, text=True, check=True, timeout=30)  # fmt: skip
@@ -89,11 +110,15 @@ def git_commit(repo: Path) -> str:
 
 
 def load_checker(repo: Path, expect: str) -> tuple[Callable[[str, str], Any], str]:
-    """``check_renaming`` dalla copia ``repo`` e il suo commit.
+    """Returns ``check_renaming`` from the copy ``repo`` and its commit.
+
+    Args:
+        repo: Separate copy of the MultiMark library.
+        expect: Required prefix of the commit of the copy (empty: any).
 
     Raises:
-        RuntimeError: copia senza ``multimark/rename_check.py``, commit diverso da ``expect`` o
-            modulo importato da un'altra cartella.
+        RuntimeError: If the copy has no ``multimark/rename_check.py``, its commit differs from
+            ``expect`` or the module is imported from another folder.
     """
     repo = repo.resolve()
     if not (repo / "multimark" / "rename_check.py").is_file():
@@ -118,8 +143,12 @@ def load_checker(repo: Path, expect: str) -> tuple[Callable[[str, str], Any], st
     return module.check_renaming, commit
 
 
-# ---------------------------------------------------------------------- cella
 def _empty(code: Any) -> bool:
+    """Tells whether a code is missing, NaN or blank.
+
+    Args:
+        code: Value of the ``code`` column of a sample (may be NaN).
+    """
     return code is None or (isinstance(code, float) and math.isnan(code)) or not str(code).strip()
 
 
@@ -131,7 +160,16 @@ def cell_stats(
     check: Callable[[str, str], Any],
     n_cases: int = DEFAULT_CASES,
 ) -> dict[str, Any]:
-    """Conteggi di una cella (vedi la docstring del modulo) e i primi ``n_cases`` casi."""
+    """Returns the counts of a cell (see the module docstring) and the first ``n_cases`` cases.
+
+    Args:
+        marked: Marked samples of the cell.
+        baseline: Baseline samples of the cell, the parents of the marked ones.
+        exec_marked: Execution status of the marked samples by ``sample_id``.
+        exec_base: Execution status of the baseline samples by ``sample_id``.
+        check: ``check_renaming`` of the library (original code, marked code).
+        n_cases: Samples with violations kept as cases.
+    """
     originals = {str(k): v for k, v in zip(baseline["sample_id"], baseline["code"], strict=True)}
     order = [c for c in ("problem_key", "sample_index", "sample_id") if c in marked.columns]
     rows = marked.sort_values(order) if order else marked
@@ -149,7 +187,7 @@ def cell_stats(
             out["skipped"] += 1
             continue
         result = check(str(original), str(code))
-        if getattr(result, "error", None):  # codice non analizzabile
+        if getattr(result, "error", None):  # code that cannot be parsed
             out["skipped"] += 1
             out["errors"] += 1
             continue
@@ -171,10 +209,23 @@ def cell_stats(
 
 
 def _pct(x: float) -> str:
+    """Formats a share as a percentage, ``-`` if it is NaN.
+
+    Args:
+        x: Share between 0 and 1.
+    """
     return "-" if math.isnan(x) else f"{100 * x:.2f}%"
 
 
 def cell_lines(name: str, model: str, level: str, s: dict[str, Any]) -> list[str]:
+    """Returns the table line of a cell and its cases.
+
+    Args:
+        name: Label of the configuration, as given in ``--config``.
+        model: Identifier of the generator model.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        s: Counts of the cell (:func:`cell_stats`).
+    """
     out = [
         f"  {name:<34}{model:<24}{level:<4}{s['samples']:>8}{s['checked']:>9}{s['skipped']:>9}"
         f"{s['violations']:>6} {_pct(s['rate']):>8}{s['unpaired']:>10}{s['with_unpaired']:>8}"
@@ -193,7 +244,11 @@ def cell_lines(name: str, model: str, level: str, s: dict[str, Any]) -> list[str
 
 
 def summary_lines(rates: dict[str, list[tuple[str, float]]]) -> list[str]:
-    """Percentuale massima di campioni con violazioni per configurazione, contro la soglia."""
+    """Returns the highest share of samples with violations per configuration and its verdict.
+
+    Args:
+        rates: Per configuration: ``<model> <level>`` and share of every cell (NaN if missing).
+    """
     limit = f"{THRESHOLD:.0%}"
     out = [f"## summary: max share of samples with violations over the cells (threshold "
            f"{limit}: if every cell is <= {limit} the dev rounds are not redone)"]  # fmt: skip
@@ -217,12 +272,20 @@ def summary_lines(rates: dict[str, list[tuple[str, float]]]) -> list[str]:
     return [*out, ""]
 
 
-# ---------------------------------------------------------------------- lettura degli artefatti
 CellData = tuple[pd.DataFrame, pd.DataFrame, dict[str, str], dict[str, str]]
 
 
 def read_cell(store: Any, c: Any, model: str, level: str, lang: str, split: str) -> CellData:
-    """Marcati, baseline ed esiti dell'esecuzione (vuoti se l'esecuzione manca)."""
+    """Returns marked samples, baseline and execution outcomes (empty if the execution is missing).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        c: Configuration of the marked samples.
+        model: Identifier of the generator model.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        lang: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+        split: Split of the cell (``dev``).
+    """
     from bench.pipeline.stage import Cell
     from bench.pipeline.stages.execute import execution_ref
     from bench.pipeline.stages.generate_baseline import baseline_ref
@@ -232,6 +295,7 @@ def read_cell(store: Any, c: Any, model: str, level: str, lang: str, split: str)
     baseline = store.read_table(baseline_ref(model, level, lang, split))
 
     def statuses(ref: Any) -> dict[str, str]:
+        """Returns the execution status by ``sample_id``, empty if the execution is missing."""
         if not store.exists(ref):
             return {}
         t = store.read_table(ref)
@@ -246,6 +310,11 @@ def read_cell(store: Any, c: Any, model: str, level: str, lang: str, split: str)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Checks the renaming of every cell and writes the report; returns 0, or 1 on an input error.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--config", type=Config.parse, action="append", required=True,
                    help="method:hash[:label], repeatable")  # fmt: skip
@@ -304,7 +373,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 where = f"{model} {level}"
                 try:
                     data = read_cell(store, c, model, level, args.language, args.split)
-                except Exception as exc:  # artefatto mancante: si segnala
+                except Exception as exc:  # missing artifact: it is reported
                     lines.append(f"  {c.name:<34}{model:<24}{level:<4}missing "
                                  f"({type(exc).__name__}: {exc})")  # fmt: skip
                     rates[c.name].append((where, math.nan))

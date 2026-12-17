@@ -1,45 +1,57 @@
-"""Retrocompatibilità delle modifiche comuni di P2 sulle celle reali (ADR-017).
+"""Backward compatibility of the common changes of P2 on the real cells (ADR-017).
 
-Per ogni parquet di metriche già calcolato sotto ``<artifacts>/metrics*/`` dei metodi esistenti
-(senza attacco e con attacco) lo script ricalcola le metriche della cella con il codice attuale
-(``MetricsStage.run`` con la scrittura sostituita da una raccolta in memoria: **nessun file
-d'artefatto viene toccato**) e le confronta riga per riga con il parquet: valore, ``ci_low``,
-``ci_high`` a tolleranza 1e-9, ``n`` e ``ci_method`` identici.
+P2 is a phase of ``PIPELINE_metodo.md``, the specification of the MultiMark library. For every
+metrics parquet already computed under ``<artifacts>/metrics*/`` of the existing methods (without
+and with an attack) the script recomputes the metrics of the cell with the current code
+(``MetricsStage.run`` with the write replaced by an in-memory collection: **no artifact file is
+touched**) and compares them row by row with the parquet: value, ``ci_low``, ``ci_high`` with
+tolerance 1e-9, ``n`` and ``ci_method`` identical.
 
-Sono ammesse solo righe **nuove** delle modifiche comuni: ``message_accuracy_detected`` e
-``wrong_attribution_rate_*`` dappertutto, la capacità (``message_accuracy``, ``bit_accuracy``,
-``embedding_success_rate``) nelle celle con attacco dei metodi multi-bit. Una metrica che cambia o
-sparisce è un errore (exit code 1).
+Only **new** rows of the common changes are allowed: ``message_accuracy_detected`` and
+``wrong_attribution_rate_*`` everywhere, the capacity (``message_accuracy``, ``bit_accuracy``,
+``embedding_success_rate``) in the attacked cells of the multi-bit methods. A metric that changes or
+disappears is an error (exit code 1).
 
-**Cella dal manifest.** Il seme di ogni intervallo bootstrap è ``bootstrap_seed(global_seed,
-metrica, cell.key())``, e la chiave contiene solo i campi valorizzati della cella. Le celle con la
-configurazione di default sono state calcolate con ``config_hash = None`` (lo hash compare nel
-percorso ma non nella cella); quelle dello sweep o del test con lo hash. Per riprodurre gli
-intervalli la cella si ricostruisce dal manifest del parquet (``<file>.manifest.json``, campo
-``cell``), mai dal percorso: con lo hash del percorso cambiano tutti i semi e quindi ``ci_low``
-e ``ci_high`` (primo tentativo sul cluster, 16 novembre 2026). Il percorso serve solo a
-controllare che il manifest sia della stessa cella; anche ``detection.n_bootstrap`` deve essere
-quello del manifest.
+**Cell from the manifest.** The seed of every bootstrap interval is ``bootstrap_seed(global_seed,
+metric, cell.key())``, and the key holds only the set fields of the cell. The cells with the default
+configuration were computed with ``config_hash = None`` (the hash appears in the path but not in the
+cell); those of the sweep or of the test with the hash. To reproduce the intervals the cell is
+rebuilt from the manifest of the parquet (``<file>.manifest.json``, field ``cell``), never from the
+path: with the hash of the path all the seeds change, and so do ``ci_low`` and ``ci_high`` (first
+attempt on the cluster, 16 November 2026). The path is used only to check that the manifest is of
+the same cell; ``detection.n_bootstrap`` must also be that of the manifest.
 
-**Celle di test.** ``MetricsStage.run`` sul test controlla che la configurazione e la soglia
-siano quelle congelate (``_check_test``, ADR-013). Una cella di test calcolata con un
-congelamento precedente (per esempio MCGMark L1 con la configurazione ``9df49d3f4f38``) oggi non
-passerebbe quel controllo. Lo script vuole solo rifare il calcolo e non scrive nulla, quindi qui
-il controllo si salta: soltanto in questo script, solo per il ricalcolo in memoria, con una nota
-``freeze check skipped`` sulla riga della cella e un conteggio nel riepilogo. Il comportamento
-della fase ``metrics`` non cambia.
+**Test cells.** On the test split ``MetricsStage.run`` checks that configuration and threshold are
+the frozen ones (``_check_test``, ADR-013). A test cell computed with an earlier freeze (for example
+MCGMark L1 with the configuration ``9df49d3f4f38``) would not pass that check today. The script only
+wants to redo the computation and writes nothing, so here the check is skipped: only in this script,
+only for the in-memory recomputation, with a note ``freeze check skipped`` on the line of the cell
+and a count in the summary. The behaviour of the ``metrics`` stage does not change.
 
-``--only-errors-from REPORT`` rifà solo le celle segnate ``[ERROR]`` in un riepilogo precedente
-dello stesso script.
+``--only-errors-from REPORT`` redoes only the cells marked ``[ERROR]`` in an earlier summary of the
+same script.
 
-Nota: il parquet è stato scritto dal codice del momento in cui la cella è stata calcolata. Una
-differenza può quindi venire anche da una modifica precedente a P2; in quel caso si rilancia lo
-stesso controllo dal commit di prima delle modifiche comuni (``955ab01``) per attribuirla.
+Note: the parquet was written by the code of the time the cell was computed. A difference can
+therefore also come from a change earlier than P2; then the same check is run again from the commit
+before the common changes (``955ab01``) to attribute it.
 
-Gira in **bench-core**, solo CPU. Uso::
+It runs in **bench-core**, CPU only. Usage::
 
     python scripts/check_metrics_compat.py [--methods mcgmark stone ...] [--max-cells N] \\
-        --report docs/milestone_logs/P2_metrics_compat.txt [override Hydra ...]
+        --report docs/milestone_logs/P2_metrics_compat.txt [Hydra overrides ...]
+
+Attributes:
+    EXISTING: Methods that existed before P2, whose cells are checked.
+    TOL: Absolute tolerance on value and CI bounds.
+    NEW_METRICS: New metric rows allowed in every cell.
+    NEW_ATTACKED: New metric rows allowed in the attacked cells only.
+    FILE_RE: Name of a metrics file: level, language and split.
+    PLAIN_PARTS: Parts of the path of a cell without an attack
+        (``metrics*/<method>/<model>/<cfg>/<file>``).
+    ATTACKED_PARTS: Parts of the path of an attacked cell
+        (``metrics*/attacked/<attack>/<params>/<method>/<model>/<cfg>/<file>``).
+    CELL_FIELDS: Fields of the manifest cell that must match the path.
+    ERROR_LINE: Line of an ``[ERROR]`` cell in a summary of this script.
 """
 
 from __future__ import annotations
@@ -65,13 +77,20 @@ TOL = 1e-9
 NEW_METRICS = re.compile(r"^(message_accuracy_detected|wrong_attribution_rate_\w+)$")
 NEW_ATTACKED = re.compile(r"^(message_accuracy|bit_accuracy|embedding_success_rate)$")
 FILE_RE = re.compile(r"^(L\d)_([a-z]+)_(dev|test)$")
-PLAIN_PARTS = 5  # metrics*/<metodo>/<modello>/<cfg>/<file>
-ATTACKED_PARTS = 8  # metrics*/attacked/<attacco>/<params>/<metodo>/<modello>/<cfg>/<file>
+PLAIN_PARTS = 5
+ATTACKED_PARTS = 8
 
 
 def parse_path(rel: Path) -> dict[str, Any] | None:
-    """Cella di un parquet di metriche dal percorso relativo agli artefatti (``None`` se non è
-    una cella riconoscibile)."""
+    """Returns the cell of a metrics parquet from its path relative to the artifacts.
+
+    Args:
+        rel: Path of the parquet relative to the root of the artifacts.
+
+    Returns:
+        Levels of the thresholds, attack, method, model, hash, level, language and split, or
+        ``None`` if the path is not a recognizable cell.
+    """
     parts = rel.parts
     m = FILE_RE.match(rel.stem)
     if m is None or not parts[0].startswith("metrics"):
@@ -92,6 +111,11 @@ def parse_path(rel: Path) -> dict[str, Any] | None:
 
 
 def _num(v: Any) -> float | None:
+    """Returns a value as a float, or ``None`` if it is missing, not a number or NaN.
+
+    Args:
+        v: Value of a metric field.
+    """
     if v is None:
         return None
     try:
@@ -102,6 +126,12 @@ def _num(v: Any) -> float | None:
 
 
 def _same(a: Any, b: Any) -> bool:
+    """Tells whether two values are equal within ``TOL`` (both missing counts as equal).
+
+    Args:
+        a: Value of the field as stored in the parquet.
+        b: Value of the same field computed again by the current code.
+    """
     fa, fb = _num(a), _num(b)
     if fa is None or fb is None:
         return fa is None and fb is None
@@ -109,7 +139,13 @@ def _same(a: Any, b: Any) -> bool:
 
 
 def compare(old: pd.DataFrame, new: list[Any], attacked: bool) -> tuple[list[str], list[str]]:
-    """``(differenze, righe nuove)`` fra il parquet e le metriche ricalcolate."""
+    """Returns the differences and the new rows between the parquet and the recomputed metrics.
+
+    Args:
+        old: Metrics of the parquet.
+        new: Recomputed metric rows.
+        attacked: Whether the cell has an attack (then the capacity rows are allowed as new).
+    """
     now = {r.name: r for r in new}
     diffs: list[str] = []
     for rec in old.to_dict(orient="records"):
@@ -134,7 +170,7 @@ def compare(old: pd.DataFrame, new: list[Any], attacked: bool) -> tuple[list[str
 
 
 class CellError(RuntimeError):
-    """Manifest assente o di un'altra cella, ``n_bootstrap`` diverso."""
+    """Manifest missing or of another cell, or a different ``n_bootstrap``."""
 
 
 CELL_FIELDS = ("method", "model_id", "level", "language", "split", "attack_id",
@@ -142,11 +178,18 @@ CELL_FIELDS = ("method", "model_id", "level", "language", "split", "attack_id",
 
 
 def manifest_cell(path: Path, info: dict[str, Any], n_bootstrap: int) -> Any:
-    """Cella esatta con cui la fase ``metrics`` ha scritto ``path`` (campo ``cell`` del manifest).
+    """Returns the exact cell with which the ``metrics`` stage wrote ``path``.
+
+    The cell is the ``cell`` field of the manifest.
+
+    Args:
+        path: Metrics parquet.
+        info: Cell read from the path (:func:`parse_path`).
+        n_bootstrap: ``detection.n_bootstrap`` of the current configuration.
 
     Raises:
-        CellError: manifest mancante o illeggibile, campi diversi dal percorso, ``config_hash``
-            diverso da quello del percorso (se valorizzato), ``n_bootstrap`` diverso.
+        CellError: If the manifest is missing or unreadable, its fields differ from the path, its
+            ``config_hash`` (if set) differs from that of the path, or ``n_bootstrap`` differs.
     """
     from bench.pipeline.stage import Cell
 
@@ -170,8 +213,15 @@ def manifest_cell(path: Path, info: dict[str, Any], n_bootstrap: int) -> Any:
 
 
 def recompute(cfg: Any, cell: Any) -> list[Any]:
-    """Metriche della cella ricalcolate in memoria (``MetricsStage._write`` sostituito; sul test
-    senza il controllo di congelamento, ``_check_test``: in sola lettura non serve)."""
+    """Returns the metrics of the cell recomputed in memory.
+
+    ``MetricsStage._write`` is replaced; on the test split the freeze check ``_check_test`` is
+    skipped: it is not needed read-only.
+
+    Args:
+        cfg: Configuration of the experiment with the threshold levels of the cell.
+        cell: Cell rebuilt from the manifest.
+    """
     from bench.pipeline.facade import BenchmarkFacade
     from bench.pipeline.stage import StageContext
     from bench.pipeline.stages.metrics import MetricsStage
@@ -179,6 +229,7 @@ def recompute(cfg: Any, cell: Any) -> list[Any]:
     captured: list[Any] = []
 
     def collect(ctx: Any, c: Any, rows: list[Any], *args: Any, **kwargs: Any) -> None:
+        """Collects the metric rows instead of writing them."""
         captured.extend(rows)
 
     facade = BenchmarkFacade(cfg)
@@ -193,10 +244,13 @@ ERROR_LINE = re.compile(r"^\[ERROR\] (\S+): ")
 
 
 def error_cells(report: Path) -> set[str]:
-    """Celle (percorsi relativi agli artefatti) segnate ``[ERROR]`` in un riepilogo precedente.
+    """Returns the cells marked ``[ERROR]`` in an earlier summary, as paths under the artifacts.
+
+    Args:
+        report: Summary written by this script.
 
     Raises:
-        ValueError: se il file non è un riepilogo di questo script.
+        ValueError: If the file is not a summary of this script.
     """
     text = report.read_text(encoding="utf-8")
     if "scripts/check_metrics_compat.py" not in text.splitlines()[0]:
@@ -205,6 +259,11 @@ def error_cells(report: Path) -> set[str]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0915
+    """Compares every cell, writes the summary; returns 0 if all pass, otherwise 1.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--methods", nargs="+", default=list(EXISTING), choices=EXISTING)
     p.add_argument("--max-cells", type=int, default=None, help="stop after N cells (trial run)")
@@ -229,6 +288,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0915
     configs: dict[tuple[str, ...], Any] = {}
 
     def config(levels: list[str]) -> Any:
+        """Returns the configuration with the given threshold levels, loaded once per levels."""
         key = tuple(levels)
         if key not in configs:
             over = [f"detection.threshold_levels=[{','.join(levels)}]"]
@@ -277,7 +337,7 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: PLR0915
             diffs, added = compare(old, captured, info["attack_id"] is not None)
             note = " (test: freeze check skipped)" if cell.split == "test" else ""
             n_freeze += bool(note)
-        except Exception as exc:  # una cella che non si ricalcola si conta e si mostra
+        except Exception as exc:  # a cell that cannot be recomputed is counted and shown
             counts["error"] += 1
             last = traceback.format_exc().strip().splitlines()[-1]
             lines.append(f"[ERROR] {rel}: {type(exc).__name__}: {last}")

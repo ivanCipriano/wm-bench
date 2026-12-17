@@ -1,37 +1,38 @@
-"""Casi falliti, incoerenti o non coperti di ``scripts/mcss_paper_attacks.py``, con i siti
-(PIPELINE_metodo.md di multimark, P2: criterio (a)).
+"""Failed, inconsistent or uncovered cases of ``scripts/mcss_paper_attacks.py``, with their sites.
 
-Legge i record per caso di ``mcss_paper_attacks.py`` (``--records``) e la selezione con il codice
-(``--selection``). Esporta ogni caso dei due metodi con almeno uno di questi motivi:
+Criterion (a) of P2 of ``PIPELINE_metodo.md``, the specification of the MultiMark library. It reads
+the per-case records of ``mcss_paper_attacks.py`` (``--records``) and the selection with the code
+(``--selection``). It exports every case of the two methods with at least one of these reasons:
 
-- ``embed_<motivo>``: inserimento ``FAILED`` (``rewrite_mismatch``, ``no_sites``, ...);
-- ``decode_<stato>``: decodifica aperta ``inconsistent`` o ``ambiguous``;
-- ``not_covered``: non tutte le B posizioni hanno un voto;
-- ``wrong_message``: decodifica riuscita ma diversa dal messaggio.
+- ``embed_<reason>``: ``FAILED`` embedding (``rewrite_mismatch``, ``no_sites``, ...);
+- ``decode_<status>``: open decoding ``inconsistent`` or ``ambiguous``;
+- ``not_covered``: not all the B positions have a vote;
+- ``wrong_message``: decoding succeeded but differs from the message.
 
-Per ogni caso l'inserimento si rifà con gli stessi semi (``case_seeds`` di
-``mcss_paper_attacks.py``), lo stesso profilo e lo stesso attacco. ``reproduced`` dice se stato e
-decodifica coincidono con il record. ``rename_variables`` e ``write_structural`` della libreria
-si avvolgono **in questo processo** (``third_party`` non si tocca), così si conservano anche i
-tentativi di riscrittura che la libreria scarta con ``rewrite_mismatch``.
+For every case the embedding is redone with the same seeds (``case_seeds`` of
+``mcss_paper_attacks.py``), the same profile and the same attack. ``reproduced`` tells whether
+status and decoding match the record. ``rename_variables`` and ``write_structural`` of the library
+are wrapped **in this process** (``third_party`` is not touched), so the rewrite attempts that the
+library drops with ``rewrite_mismatch`` are also kept.
 
-Righe JSONL dell'uscita, una per caso:
+JSONL rows of the output, one per case:
 
-- ``original_code`` e ``marked_code``; ``marked_code_kind`` vale ``final`` (codice dello shim),
-  ``last_attempt`` (riscrittura scartata, ``FAILED``) o ``none``; ``diff`` unificata fra i due;
-- ``embedding_sites``: siti dell'ultimo tentativo con funzione, canale, rango o nome, riga,
-  posizioni, valore originale, **valore scritto** (strutturali: forma richiesta; nomi: nome nuovo
-  e bit attesi della parola di codice) ed eventuale ``unwritable``;
-- ``detection_sites``: siti letti sul codice marcato (dopo l'attacco) con posizioni, valore
-  letto, voti e bit attesi;
-- ``differences``: siti persi o nuovi fra inserimento e rilevazione, posizioni cambiate, valori
-  letti diversi da quelli scritti, nomi non leggibili, voti in disaccordo, posizioni senza voto,
-  posizioni con maggioranza sbagliata o in parità;
-- ``decode``: stato, conteggio dei voti per posizione e parola di codice attesa.
+- ``original_code`` and ``marked_code``; ``marked_code_kind`` is ``final`` (code of the shim),
+  ``last_attempt`` (dropped rewrite, ``FAILED``) or ``none``; ``diff`` is the unified diff between
+  the two;
+- ``embedding_sites``: sites of the last attempt with function, channel, rank or name, line,
+  positions, original value, **written value** (structural: requested form; names: new name and
+  expected bits of the codeword) and any ``unwritable``;
+- ``detection_sites``: sites read on the marked code (after the attack) with positions, value read,
+  votes and expected bits;
+- ``differences``: sites lost or new between embedding and detection, changed positions, values read
+  different from those written, unreadable names, disagreeing votes, positions without a vote,
+  positions with a wrong or tied majority;
+- ``decode``: status, vote count per position and expected codeword.
 
-Gira nell'ambiente **posthoc**. ``--out`` non deve esistere.
+It runs in the **posthoc** environment. ``--out`` must not exist.
 
-Uso::
+Usage::
 
     <posthoc>/bin/python scripts/export_posthoc_failures.py --records R.jsonl \\
         --selection SEL.jsonl --out FAILURES.jsonl
@@ -65,7 +66,11 @@ from mcss_paper_attacks import (
 
 
 def reasons_of(rec: dict[str, Any]) -> list[str]:
-    """Motivi per cui un record va esportato (lista vuota: caso riuscito)."""
+    """Returns the reasons why a record is exported (empty list: a successful case).
+
+    Args:
+        rec: Per-case record of ``mcss_paper_attacks.py``.
+    """
     out = []
     if rec.get("embed_status") == "FAILED":
         out.append(f"embed_{rec.get('embed_reason')}")
@@ -79,6 +84,14 @@ def reasons_of(rec: dict[str, Any]) -> list[str]:
 
 
 def read_records(path: Path) -> list[dict[str, Any]]:
+    """Returns the records of a JSONL file.
+
+    Args:
+        path: JSONL of the records (``--records``).
+
+    Raises:
+        AttackError: If the file is empty.
+    """
     with path.open(encoding="utf-8") as fh:
         rows = [json.loads(line) for line in fh if line.strip()]
     if not rows:
@@ -87,10 +100,20 @@ def read_records(path: Path) -> list[dict[str, Any]]:
 
 
 def _key(k: Any) -> str:
+    """Returns the printable key of a site (its ``repr``).
+
+    Args:
+        k: Key of a site of the library.
+    """
     return repr(k)
 
 
 def _slot_info(slot: Any) -> dict[str, Any]:
+    """Returns function, channel, rank, line and positions of a layout slot, structural or name.
+
+    Args:
+        slot: Slot of the layout of the library.
+    """
     if slot.site is not None:
         s = slot.site
         return {"kind": "structural", "function": s.unit.name, "channel": slot.channel,
@@ -102,21 +125,30 @@ def _slot_info(slot: Any) -> dict[str, Any]:
 
 
 class Tracer:
-    """Avvolge ``rename_variables`` e ``write_structural`` di ``multimark.embed`` e conserva i
-    tentativi di un inserimento (ingressi, uscite, siti non scrivibili)."""
+    """Wraps ``rename_variables`` and ``write_structural`` of ``multimark.embed``.
+
+    It keeps the attempts of an embedding (inputs, outputs, unwritable sites).
+
+    Attributes:
+        emb: Module ``multimark.embed``, whose functions are wrapped.
+        attempts: One dictionary per rewrite attempt.
+    """
 
     def __init__(self) -> None:
+        """Imports ``multimark.embed`` and starts with no attempts."""
         import multimark.embed as emb  # type: ignore[import-not-found]
 
         self.emb = emb
         self.attempts: list[dict[str, Any]] = []
 
     def __enter__(self) -> Tracer:
+        """Replaces the two functions of ``multimark.embed`` with the traced ones."""
         emb, attempts = self.emb, self.attempts
         self._rename, self._write = emb.rename_variables, emb.write_structural
         rename, write = self._rename, self._write
 
         def traced_rename(code: str, index: Any, renames: list[Any]) -> Any:
+            """Records renames and output of ``rename_variables`` as a new attempt."""
             attempt: dict[str, Any] = {"renames": {_key(ns.key): (ns.name, new)
                                                    for ns, new in renames}}  # fmt: skip
             attempts.append(attempt)
@@ -125,6 +157,7 @@ class Tracer:
             return out
 
         def traced_write(code: str, index: Any, requests: list[Any]) -> Any:
+            """Records requests and output of ``write_structural`` in the last attempt."""
             attempt = attempts[-1] if attempts else {}
             attempt["requests"] = {_key(r.site.key): (r.site.value, r.target) for r in requests}
             out = write(code, index, requests)
@@ -135,14 +168,24 @@ class Tracer:
         return self
 
     def __exit__(self, *exc: object) -> None:
+        """Restores the original functions of ``multimark.embed``."""
         self.emb.rename_variables, self.emb.write_structural = self._rename, self._write
 
 
 def embedding_sites(
     code: str, cfg: Any, key: int, cw: list[int], attempt: dict[str, Any]
 ) -> list[dict[str, Any]]:
-    """Siti dell'inserimento: layout del codice dopo le rinomine dell'ultimo tentativo (o
-    dell'originale) con il valore scritto."""
+    """Returns the sites of the embedding with the written value.
+
+    The layout is that of the code after the renames of the last attempt (or of the original).
+
+    Args:
+        code: Code whose sites are listed.
+        cfg: ``multimark.config.Config`` of the profile of the method.
+        key: Watermark key of the case.
+        cw: Expected codeword of the message.
+        attempt: Last attempt of the :class:`Tracer` (empty if none).
+    """
     from multimark._astindex import AstIndex  # type: ignore[import-not-found]
     from multimark.layout import build_layout  # type: ignore[import-not-found]
 
@@ -175,7 +218,16 @@ def embedding_sites(
 def detection_sites(
     code: str, cfg: Any, key: int, cw: list[int]
 ) -> tuple[list[dict[str, Any]], Any]:
-    """Siti letti sul codice marcato, con voti e bit attesi; anche i voti (per le posizioni)."""
+    """Returns the sites read on the marked code, with votes and expected bits, and the votes.
+
+    The votes are returned per position too.
+
+    Args:
+        code: Marked code after the attack.
+        cfg: ``multimark.config.Config`` of the profile of the method.
+        key: Watermark key of the case.
+        cw: Expected codeword of the message.
+    """
     from multimark._astindex import AstIndex
     from multimark.layout import build_layout, name_value, read_votes
 
@@ -202,7 +254,15 @@ def detection_sites(
 
 def differences(emb: list[dict[str, Any]], det: list[dict[str, Any]], votes: Any, b: int,
                 cw: list[int]) -> dict[str, Any]:  # fmt: skip
-    """Confronto fra siti scritti e letti e stato delle posizioni della parola di codice."""
+    """Compares written and read sites and returns the state of the positions of the codeword.
+
+    Args:
+        emb: Sites of the embedding.
+        det: Sites read by the detection.
+        votes: Votes per position of the detection.
+        b: Length of the codeword.
+        cw: Expected codeword of the message.
+    """
     e = {s["site_key"]: s for s in emb}
     d = {s["site_key"]: s for s in det}
     out: dict[str, Any] = {
@@ -246,7 +306,13 @@ def differences(emb: list[dict[str, Any]], det: list[dict[str, Any]], votes: Any
 
 
 def export_case(rec: dict[str, Any], code: str, global_seed: int) -> dict[str, Any]:
-    """Rifà inserimento, attacco e rilevazione del caso con i siti e le differenze."""
+    """Redoes embedding, attack and detection of the case, with the sites and the differences.
+
+    Args:
+        rec: Per-case record of ``mcss_paper_attacks.py``.
+        code: Original code of the sample, from the selection.
+        global_seed: Global seed of the cases.
+    """
     from multimark.codec import encode  # type: ignore[import-not-found]
     from multimark.detect import detect  # type: ignore[import-not-found]
     from multimark.embed import embed
@@ -284,8 +350,8 @@ def export_case(rec: dict[str, Any], code: str, global_seed: int) -> dict[str, A
     if marked is None:
         out.update(detection_sites=[], differences=None, decode=None, reproduced=None)
         return out
-    # nessuna raccolta di nomi: le rinomine della Tabella 5 con la raccolta di T1.4 non si
-    # riproducono qui (gli altri attacchi non la usano)
+    # no name pool: the renames of Table 5 with the T1.4 pool are not reproduced here
+    # (the other attacks do not use it)
     seed = derive_seed(global_seed, rec["attack"], sid, k)
     attacked = ATTACKS[rec["attack"]](marked, cfg, key, seed, ())
     det_sites, votes = detection_sites(attacked, cfg, key, cw)
@@ -307,6 +373,11 @@ def export_case(rec: dict[str, Any], code: str, global_seed: int) -> dict[str, A
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Exports the failed cases; returns 0, or 1 on an ``AttackError``.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--records", required=True, type=Path, help="mcss_paper_attacks --records")
     p.add_argument("--selection", required=True, type=Path, help="selection JSONL (code)")

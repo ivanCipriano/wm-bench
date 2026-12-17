@@ -1,37 +1,45 @@
-"""Lista delle sottomissioni CodeNet Python in più per la verifica di mcss (PIPELINE §4.4.2).
+"""List of the extra CodeNet Python submissions for the mcss self-test (PIPELINE §4.4.2).
 
-Decisioni dell'utente del 15 novembre 2026 (K e successiva): per la verifica della Tabella 3 di
-``mcss`` si estraggono altre sottomissioni umane Python di due gruppi di problemi:
+PIPELINE is ``PIPELINE_metodo.md``, the specification of the MultiMark library. Decisions of the
+user of 15 November 2026 (K and later): for the check of Table 3 of ``mcss`` other human Python
+submissions are extracted from two groups of problems:
 
-- ``dev``: i problemi di L2 con ``split == "dev"``;
-- ``unused``: i problemi candidati della M9 (``candidates.json``) che non sono fra i 250 di L2
-  (``split`` nullo nel pool) e non stanno nello stesso cluster ``identical_problem_clusters`` di
-  un problema di test (stesso filtro della selezione): non sono usati da nessuna parte nel
+- ``dev``: the L2 problems with ``split == "dev"``;
+- ``unused``: the candidate problems of milestone M9 (``candidates.json``) that are not among the
+  250 of L2 (``split`` null in the pool) and are not in the same ``identical_problem_clusters``
+  cluster as a test problem (the same filter as the selection): they are not used anywhere in the
   benchmark.
 
-Stessi filtri della selezione M9 (``bench.data.codenet.pick_submissions``: ``Accepted``,
-verificate, versione compatibile con la sandbox, utenti distinti, niente quasi duplicati di
-``derived/duplicates``, ordine ``derive_seed(global_seed, "codenet-sub", pid, "python", sid)``)
-ma con ``limit`` = 60 invece di 10. Le prime 10 della lista sono quelle già estratte in M9
-(stesso ordine, stessi filtri): si tolgono le sottomissioni già presenti in
-``datasets.codenet.dirs.data``, il resto va in **una sola** lista per ``tar -xzf ... -T`` (un
-solo passaggio sull'archivio). Il confronto per impronta del codice (``code_fingerprint``)
-richiede il codice, quindi si fa dopo l'estrazione, nell'export del pool allargato
-(``export_inventory_inputs.py --groups L2_codenet_pool_extra --extra-data ...``), che assegna i
-ruoli ``extra_dev`` ed ``extra_unused``.
+Same filters as the M9 selection (``bench.data.codenet.pick_submissions``: ``Accepted``, verified,
+version compatible with the sandbox, distinct users, no near duplicates of ``derived/duplicates``,
+order ``derive_seed(global_seed, "codenet-sub", pid, "python", sid)``) but with ``limit`` = 60
+instead of 10. The first 10 of the list are those already extracted in M9 (same order, same
+filters): the submissions already present in ``datasets.codenet.dirs.data`` are removed, the rest
+goes into **one** list for ``tar -xzf ... -T`` (one pass over the archive). The comparison by code
+fingerprint (``code_fingerprint``) needs the code, so it is done after the extraction, in the export
+of the enlarged pool (``export_inventory_inputs.py --groups L2_codenet_pool_extra --extra-data
+...``), which assigns the roles ``extra_dev`` and ``extra_unused``.
 
-Gira in **bench-core** (job su defq, ``scripts/codenet_extra.sh``). Uscite in ``--work``:
+It runs in **bench-core** (job on defq, ``scripts/codenet_extra.sh``). Outputs in ``--work``:
 
-- ``extra_list.txt``: percorsi ``Project_CodeNet/data/<pid>/Python/<sid>.<ext>``, ordinati;
-- ``extra_list.json``: conteggi per gruppo e, per problema, il gruppo, le sottomissioni scelte
-  e quelle già presenti; i problemi ``unused`` tolti perché nel cluster di un test.
+- ``extra_list.txt``: paths ``Project_CodeNet/data/<pid>/Python/<sid>.<ext>``, sorted;
+- ``extra_list.json``: counts per group and, per problem, the group, the submissions picked and
+  those already present; the ``unused`` problems dropped because in the cluster of a test problem.
 
-Un file d'uscita già presente con lo stesso contenuto non si riscrive; con contenuto diverso lo
-script si ferma senza toccarlo.
+An output file already present with the same content is not written again; with a different content
+the script stops without touching it.
 
-Uso::
+Usage::
 
-    python scripts/codenet_extra.py [--limit 60] [--work DIR] [override Hydra ...]
+    python scripts/codenet_extra.py [--limit 60] [--work DIR] [Hydra overrides ...]
+
+Attributes:
+    LIMIT: Submissions picked per problem (decision of the user of 15 November 2026; M9 used
+        ``N_EXTRACT = 10``).
+    LIST_NAME: Name of the list for ``tar -T``.
+    JSON_NAME: Name of the JSON summary with the counts per group and per problem.
+    ARCHIVE_PREFIX: Prefix of the paths inside the CodeNet archive.
+    GROUPS: Groups of problems whose submissions are extracted (``dev``, ``unused``).
 """
 
 from __future__ import annotations
@@ -58,7 +66,7 @@ from bench.data.codenet import (
 )
 from bench.domain.enums import Language
 
-LIMIT = 60  # decisione dell'utente del 15 novembre 2026 (M9: N_EXTRACT = 10)
+LIMIT = 60
 LIST_NAME = "extra_list.txt"
 JSON_NAME = "extra_list.json"
 ARCHIVE_PREFIX = "Project_CodeNet/data/"
@@ -66,7 +74,7 @@ GROUPS = ("dev", "unused")
 
 
 class ListError(RuntimeError):
-    """Ingresso incoerente o uscita già presente con contenuto diverso."""
+    """Inconsistent input, or an output already present with a different content."""
 
 
 def problem_groups(
@@ -74,11 +82,14 @@ def problem_groups(
     splits: Mapping[str, str | None],
     clusters: Mapping[str, int],
 ) -> tuple[dict[str, str], list[str]]:
-    """``(pid → gruppo, pid unused tolti)``.
+    """Returns the group of every problem and the ``unused`` problems dropped.
 
-    ``candidates``: ``pid`` di ``candidates.json``; ``splits``: ``pid`` → split dei 250 problemi
-    di L2; ``clusters``: ``pid`` → cluster (``problem_clusters``). Un candidato senza split è
-    ``unused`` se non sta nel cluster di un problema di test.
+    A candidate without a split is ``unused`` if it is not in the cluster of a test problem.
+
+    Args:
+        candidates: ``pid`` of the problems in ``candidates.json``.
+        splits: Split of the 250 L2 problems by ``pid``.
+        clusters: Cluster of every problem by ``pid`` (``problem_clusters``).
     """
     test_clusters = {clusters[p] for p, s in splits.items() if s == "test" and p in clusters}
     groups = {p: "dev" for p, s in splits.items() if s == "dev"}
@@ -100,10 +111,16 @@ def plan(
     present: set[str],
     limit: int = LIMIT,
 ) -> tuple[list[str], dict[str, Any]]:
-    """Percorsi da estrarre (ordinati) e riepilogo per gruppo e per problema.
+    """Returns the paths to extract (sorted) and the summary per group and per problem.
 
-    ``groups``: ``pid`` → ``dev``/``unused``; ``metadata``: righe di ``metadata/<pid>.csv``;
-    ``present``: percorsi relativi a ``Project_CodeNet/data`` già estratti.
+    Args:
+        seed: ``global_seed`` of the configuration, for the order of the submissions.
+        groups: Group (``dev``/``unused``) by ``pid``.
+        metadata: Rows of ``metadata/<pid>.csv`` by ``pid``.
+        unverified: IDs listed in the file of the unverified submissions.
+        duplicates: Near-duplicate index of the submissions (``derived/duplicates``).
+        present: Paths relative to ``Project_CodeNet/data`` already extracted.
+        limit: Submissions picked per problem.
     """
     paths: list[str] = []
     per_problem: dict[str, Any] = {}
@@ -150,10 +167,17 @@ def plan(
 
 
 def write_if_new(path: Path, data: bytes) -> str:
-    """Scrittura atomica; ``"unchanged"`` se c'è già lo stesso contenuto.
+    """Writes a file atomically; returns ``"unchanged"`` if it already has the same content.
+
+    Args:
+        path: Output file in the work folder.
+        data: Bytes to write (list or JSON summary).
+
+    Returns:
+        ``"written"`` or ``"unchanged"``.
 
     Raises:
-        ListError: se il file esiste con contenuto diverso (non si sovrascrive).
+        ListError: If the file exists with a different content (it is not overwritten).
     """
     if path.exists():
         if hashlib.sha256(path.read_bytes()).digest() == hashlib.sha256(data).digest():
@@ -170,7 +194,13 @@ def write_if_new(path: Path, data: bytes) -> str:
 
 
 def report(summary: Mapping[str, Any], seed: int, dropped: Sequence[str] = ()) -> str:
-    """Riepilogo per il log (conteggi per gruppo, senza l'elenco per problema)."""
+    """Returns the summary for the log (counts per group, without the list per problem).
+
+    Args:
+        summary: Summary of :func:`plan`, with the checks added by :func:`main`.
+        seed: ``global_seed`` used for the order.
+        dropped: ``unused`` problems dropped because in the cluster of a test problem.
+    """
     lines = [
         "CodeNet extra submissions for the mcss self-test (PIPELINE v1.2 §4.4 point 2)",
         f"filters: bench.data.codenet.pick_submissions, Python, limit {summary['limit']}, "
@@ -200,6 +230,11 @@ def report(summary: Mapping[str, Any], seed: int, dropped: Sequence[str] = ()) -
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Writes the list and the summary; returns 0, or 1 on an inconsistent input.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--limit", type=int, default=LIMIT)
     p.add_argument("--work", type=Path, help="default: datasets.codenet.dirs.work")
@@ -232,7 +267,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not all(PID.fullmatch(pid) for pid in groups):
         print("[ERROR] unexpected problem ids", file=sys.stderr)
         return 1
-    # Come find_candidates: il file elenca problemi; le eventuali sottomissioni non si usano mai.
+    # As in find_candidates: the file lists problems; any submissions in it are never used.
     unverified = set(SID.findall(files.unverified.read_text(encoding="utf-8", errors="replace")))
     duplicates = duplicate_index(files.duplicates)
     data = Path(spec.dirs["data"])
@@ -243,8 +278,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     seed = int(cfg.global_seed)
     paths, summary = plan(seed, groups, metadata, unverified, duplicates, present, args.limit)
     summary["unused_dropped_test_cluster"] = dropped
-    # Controllo: problemi con file Python di M9 fuori da L2 ma non in candidates.json (non
-    # entrano nella lista; il pool di M9 li contiene già).
+    # Check: problems with M9 Python files outside L2 but not in candidates.json (they do
+    # not enter the list; the M9 pool already holds them).
     on_disk = {f.parent.parent.name for f in data.glob("*/Python/*")}
     summary["m9_files_not_candidates"] = sorted(on_disk - set(candidates) - set(splits))
     try:

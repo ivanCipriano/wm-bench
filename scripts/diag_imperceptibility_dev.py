@@ -1,37 +1,51 @@
-"""Diagnosi di ``adversarial_logreg`` su sviluppo: perché il classificatore riconosce i marcati.
+"""Diagnosis of ``adversarial_logreg`` on dev: why the classifier recognizes the marked samples.
 
-Per ogni configurazione (``--config metodo:hash[:etichetta]``, per esempio ``mcss``, B, C e D del
-giro di capacità) e cella dev (modello × livello), solo lettura degli artefatti e calcoli su CPU,
-senza scrivere nulla nello store:
+For every configuration (``--config method:hash[:label]``, for example ``mcss``, B, C and D of the
+capacity round) and dev cell (model × level), reading the artifacts only and computing on CPU,
+without writing anything to the store:
 
-a. **Caratteristiche verso "marcato".** Stessi dati della fase ``adversarial_logreg`` (marcati
-   non vuoti contro la baseline non vuota dello stesso modello) e stesse caratteristiche
-   (``bench.metrics.adversarial``: stile dei nomi e iniziali, istogramma dei nodi tree-sitter,
-   n-grammi di token 1–3 TF-IDF con al più 20.000 voci; caratteristiche esplicite scalate con
-   ``MaxAbsScaler``). ``C`` si sceglie con la stessa CV interna della fase (3 fold raggruppati per
-   problema, griglia ``LOGREG_CS``, AUROC medio) ma **su tutta la cella**, con il seme dei fold
-   della fase; poi un modello su tutta la cella. Si stampano le ``--top`` caratteristiche (default
-   30) con il coefficiente più alto (verso "marcato"), con il tipo (``name``: stile e iniziali dei
-   nomi; ``node``: tipi di nodo; ``ngram``: n-grammi) e il valore medio nei marcati e nella
-   baseline (frazione per ``name``/``node``, TF-IDF per ``ngram``). Si riportano anche le ``C``
-   scelte dalla fase per ogni fold (manifest). Poi, per configurazione, le caratteristiche che
-   stanno fra le prime in almeno 3 delle 4 celle.
-b. **Campioni riconosciuti con più sicurezza.** I ``--samples`` marcati (default 5) con il
-   punteggio out-of-fold più alto nelle predizioni della fase (le stesse dell'AUROC del report),
-   con il diff unificato contro il campione della baseline da cui derivano (``parent_id``).
-c. **Suffissi dei nomi nuovi** (configurazioni ``multimark`` e ``--suffix-configs``, default B, C,
-   D): nomi nuovi = identificatori del marcato assenti dal genitore (nodi ``identifier`` di
-   tree-sitter, esclusi builtin e parole chiave), sui campioni con codice cambiato. Frazione che
-   finisce con ``_<s>`` per ``s`` in ``EXTRA_SUFFIXES`` della libreria, con una cifra, con l'uno
-   o l'altro; per confronto con i suffissi di base (``SUFFIXES`` e ``TYPE_SUFFIXES``) e con i
-   prefissi (``PREFIXES``); infine gli ultimi segmenti più frequenti.
+a. **Features towards "marked".** Same data as the ``adversarial_logreg`` stage (non-empty marked
+samples against the non-empty baseline of the same model) and same features
+(``bench.metrics.adversarial``: style and initials of the names, histogram of the tree-sitter nodes,
+TF-IDF token n-grams 1–3 with at most 20,000 entries; explicit features scaled with
+``MaxAbsScaler``). ``C`` is chosen with the same inner CV as the stage (3 folds grouped by problem,
+grid ``LOGREG_CS``, mean AUROC) but **on the whole cell**, with the fold seed of the stage; then one
+model on the whole cell. It prints the ``--top`` features (default 30) with the highest coefficient
+(towards "marked"), with the kind (``name``: style and initials of the names; ``node``: node types;
+``ngram``: n-grams) and the mean value in the marked samples and in the baseline (fraction for
+``name``/``node``, TF-IDF for ``ngram``). It also reports the ``C`` chosen by the stage for every
+fold (manifest). Then, per configuration, the features that are among the top ones in at least 3 of
+the 4 cells. b. **Samples recognized with the most confidence.** The ``--samples`` marked samples
+(default 5) with the highest out-of-fold score in the predictions of the stage (the same as the
+AUROC of the report), with the unified diff against the baseline sample they derive from
+(``parent_id``). c. **Suffixes of the new names** (``multimark`` configurations and
+``--suffix-configs``, default B, C, D): new names = identifiers of the marked sample missing from
+the parent (tree-sitter ``identifier`` nodes, builtins and keywords excluded), on the samples with
+changed code. Fraction that ends with ``_<s>`` for ``s`` in ``EXTRA_SUFFIXES`` of the library, with
+a digit, with either; for comparison with the base suffixes (``SUFFIXES`` and ``TYPE_SUFFIXES``) and
+with the prefixes (``PREFIXES``); finally the most frequent last segments.
 
-Gira in **bench-core** (sklearn, come la fase), CPU::
+It runs in **bench-core** (sklearn, as the stage), CPU::
 
     python scripts/diag_imperceptibility_dev.py --config mcss:<hash>:mcss \\
-        --config multimark:<hash>:B ... [--levels L1 L2] [--report FILE] [override Hydra ...]
+        --config multimark:<hash>:B ... [--levels L1 L2] [--report FILE] [Hydra overrides ...]
 
-``--report`` non deve esistere (i log non si sovrascrivono); ``--split test`` non è ammesso.
+``--report`` must not exist (logs are never overwritten); ``--split test`` is not allowed.
+
+Attributes:
+    REPO_ROOT: Root of the wm-bench repository.
+    DEFAULT_TOP: Default number of features printed per cell.
+    DEFAULT_SAMPLES: Default number of marked samples printed per cell.
+    MAX_DIFF_LINES: Lines of a diff printed.
+    COMMON_IN: Cells (out of 4) in whose top features a feature must be to be listed as common.
+    EXTRA_SUFFIXES: Extra suffixes of ``multimark.names`` (library a4e6972; a test compares them
+        with the library).
+    SUFFIXES: Base suffixes of ``multimark.names``.
+    TYPE_SUFFIXES: Type suffixes of ``multimark.names``.
+    PREFIXES: Prefixes of ``multimark.names``.
+    rid: ``scripts/report_imperceptibility_dev.py`` loaded as a module.
+    Config: Configuration ``method:hash[:label]`` of ``--config``, from
+        ``report_imperceptibility_dev``.
 """
 
 from __future__ import annotations
@@ -58,8 +72,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_TOP = 30
 DEFAULT_SAMPLES = 5
 MAX_DIFF_LINES = 80
-COMMON_IN = 3  # caratteristiche fra le prime in almeno 3 celle su 4
-# Suffissi e prefissi di multimark.names (libreria a4e6972; un test li confronta con la libreria).
+COMMON_IN = 3
 EXTRA_SUFFIXES = (
     "data", "num", "obj", "out", "buf", "acc", "elem", "key", "ref", "part", "size", "info",
     "entry", "seq", "base", "step", "last", "orig", "var", "cur", "next", "prev", "total", "new",
@@ -72,7 +85,13 @@ _NOT_NEW = frozenset(dir(builtins)) | frozenset(keyword.kwlist) | frozenset(keyw
 
 
 def _load(name: str) -> Any:
-    """Uno script di ``scripts/`` come modulo (registrato in ``sys.modules`` per le dataclass)."""
+    """Loads a script of ``scripts/`` as a module.
+
+    The module is registered in ``sys.modules``, as its dataclasses need.
+
+    Args:
+        name: Name of the script without ``.py``.
+    """
     if name in sys.modules:
         return sys.modules[name]
     spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / f"{name}.py")
@@ -87,12 +106,21 @@ rid = _load("report_imperceptibility_dev")
 Config = rid.Config
 
 
-# ---------------------------------------------------------------------- (a) modello sulla cella
 class Featurizer:
-    """Le caratteristiche di ``bench.metrics.adversarial.logreg_oof`` (``fit_predict``): TF-IDF
-    degli n-grammi e caratteristiche esplicite scalate, adattate sui campioni di training."""
+    """Features of ``bench.metrics.adversarial.logreg_oof`` (``fit_predict``).
+
+    They are fitted on the training samples.
+
+    The features are the TF-IDF of the n-grams and the scaled explicit features.
+
+    Attributes:
+        tfidf: TF-IDF of the token n-grams 1–3.
+        dicts: Vectorizer of the explicit features.
+        scaler: ``MaxAbsScaler`` of the explicit features.
+    """
 
     def __init__(self) -> None:
+        """Creates the unfitted vectorizers and scaler with the settings of the stage."""
         from sklearn.feature_extraction import DictVectorizer
         from sklearn.feature_extraction.text import TfidfVectorizer
         from sklearn.preprocessing import MaxAbsScaler
@@ -107,28 +135,51 @@ class Featurizer:
         self.scaler = MaxAbsScaler()
 
     def fit_transform(self, codes: Sequence[str], style: Sequence[dict[str, float]]) -> Any:
+        """Fits the features on the codes and returns the feature matrix.
+
+        Args:
+            codes: Codes of the samples, marked and baseline.
+            style: Explicit features of every code (``style_features``).
+        """
         from scipy.sparse import hstack
 
         explicit = self.scaler.fit_transform(self.dicts.fit_transform(style))
         return hstack([self.tfidf.fit_transform(codes), explicit]).tocsr()
 
     def transform(self, codes: Sequence[str], style: Sequence[dict[str, float]]) -> Any:
+        """Returns the feature matrix of the codes with the fitted features.
+
+        Args:
+            codes: Codes of the samples, marked and baseline.
+            style: Explicit features of every code (``style_features``).
+        """
         from scipy.sparse import hstack
 
         explicit = self.scaler.transform(self.dicts.transform(style))
         return hstack([self.tfidf.transform(codes), explicit]).tocsr()
 
     def names(self) -> list[str]:
-        """Nomi delle colonne: n-grammi, poi caratteristiche esplicite."""
+        """Returns the names of the columns: n-grams, then explicit features."""
         return [*self.tfidf.get_feature_names_out(), *self.dicts.get_feature_names_out()]
 
     def n_ngrams(self) -> int:
+        """Returns the number of n-gram columns."""
         return len(self.tfidf.get_feature_names_out())
 
 
 def fit(codes: Sequence[str], style: Sequence[dict[str, float]], labels: Any,
         c: float) -> tuple[Any, Featurizer]:  # fmt: skip
-    """Regressione logistica come la fase (``liblinear``, ``max_iter=5000``)."""
+    """Fits a logistic regression as the stage does (``liblinear``, ``max_iter=5000``).
+
+    Args:
+        codes: Codes of the samples, marked and baseline.
+        style: Explicit features of every code (``style_features``).
+        labels: 1 for the marked samples, 0 for the baseline.
+        c: Inverse of the regularization strength.
+
+    Returns:
+        The model and the fitted features.
+    """
     from scipy.sparse import csr_matrix
     from sklearn.linear_model import LogisticRegression
 
@@ -141,8 +192,18 @@ def fit(codes: Sequence[str], style: Sequence[dict[str, float]], labels: Any,
 
 def choose_c(codes: Sequence[str], style: Sequence[dict[str, float]], labels: Any, groups: Any,
              seed: int) -> tuple[float, float]:  # fmt: skip
-    """``C`` con la CV interna della fase (``StratifiedGroupKFold(3, shuffle)`` con il seme
-    ``seed``, AUROC medio, a parità la ``C`` più piccola): (C, AUROC interno)."""
+    """Chooses ``C`` with the inner CV of the stage and returns it with the inner AUROC.
+
+    The CV is ``StratifiedGroupKFold(3, shuffle)`` with the seed ``seed``, by mean AUROC; on a tie
+    the smallest ``C``.
+
+    Args:
+        codes: Codes of the samples, marked and baseline.
+        style: Explicit features of every code (``style_features``).
+        labels: 1 for the marked samples, 0 for the baseline.
+        groups: Problem key of every sample, for the folds.
+        seed: Fold seed of the stage.
+    """
     from sklearn.metrics import roc_auc_score
     from sklearn.model_selection import StratifiedGroupKFold
 
@@ -163,7 +224,13 @@ def choose_c(codes: Sequence[str], style: Sequence[dict[str, float]], labels: An
 
 
 def kind_of(name: str, n_ngrams: int, index: int) -> str:
-    """Tipo di una caratteristica: ``ngram``, ``node`` o ``name`` (stile e iniziali)."""
+    """Returns the kind of a feature: ``ngram``, ``node`` or ``name`` (style and initials).
+
+    Args:
+        name: Feature name of the column (an n-gram, ``node_*`` or a name feature).
+        n_ngrams: Number of n-gram columns, which come first.
+        index: Position of the column in the feature matrix.
+    """
     if index < n_ngrams:
         return "ngram"
     return "node" if name.startswith("node_") else "name"
@@ -171,8 +238,18 @@ def kind_of(name: str, n_ngrams: int, index: int) -> str:
 
 def top_features(model: Any, feats: Featurizer, x: Any, labels: Any,
                  top: int) -> list[dict[str, Any]]:  # fmt: skip
-    """Le ``top`` caratteristiche con il coefficiente più alto (verso "marcato"), con il valore
-    medio nei marcati e nella baseline (valori non scalati per le esplicite)."""
+    """Returns the ``top`` features with the highest coefficient towards "marked".
+
+    With the mean value in the marked samples and in the baseline (unscaled values for the explicit
+    features).
+
+    Args:
+        model: Fitted logistic regression.
+        feats: Fitted features.
+        x: Feature matrix of the cell.
+        labels: 1 for the marked samples, 0 for the baseline.
+        top: Number of features returned.
+    """
     labels = np.asarray(labels)
     coef = np.asarray(model.coef_[0])
     names = feats.names()
@@ -180,7 +257,7 @@ def top_features(model: Any, feats: Featurizer, x: Any, labels: Any,
     order = np.argsort(-coef)[:top]
     pos, neg = x[labels == 1], x[labels == 0]
     scale = np.ones(len(names))
-    scale[n_ng:] = feats.scaler.scale_  # le esplicite sono scalate: si torna ai valori veri
+    scale[n_ng:] = feats.scaler.scale_  # the explicit features are scaled: back to the true values
     out = []
     for i in order:
         if coef[i] <= 0:
@@ -193,9 +270,14 @@ def top_features(model: Any, feats: Featurizer, x: Any, labels: Any,
     return out
 
 
-# ---------------------------------------------------------------------- (b) diff
 def diff_lines(before: str, after: str, limit: int = MAX_DIFF_LINES) -> list[str]:
-    """Diff unificato baseline → marcato (1 riga di contesto), al più ``limit`` righe."""
+    """Returns the unified diff baseline → marked (1 line of context), at most ``limit`` lines.
+
+    Args:
+        before: Code of the baseline sample.
+        after: Code of the marked sample.
+        limit: Diff lines kept.
+    """
     lines = list(difflib.unified_diff(before.splitlines(), after.splitlines(), "baseline",
                                       "marked", n=1, lineterm=""))  # fmt: skip
     if not lines:
@@ -205,15 +287,24 @@ def diff_lines(before: str, after: str, limit: int = MAX_DIFF_LINES) -> list[str
     return lines
 
 
-# ---------------------------------------------------------------------- (c) suffissi
 def new_names(marked: str, parent: str, language: str) -> set[str]:
-    """Identificatori del marcato assenti dal genitore (esclusi builtin e parole chiave)."""
+    """Returns the identifiers of the marked code missing from the parent (no builtins or keywords).
+
+    Args:
+        marked: Code of the marked sample.
+        parent: Code of its baseline sample.
+        language: Language of the codes, for the tree-sitter parser (``python``).
+    """
     out: set[str] = rid.identifiers(marked, language) - rid.identifiers(parent, language)
     return out - _NOT_NEW
 
 
 def suffix_kind(name: str) -> dict[str, bool]:
-    """Con che cosa finisce (o comincia) un nome nuovo."""
+    """Tells how a new name ends (or starts): extra suffix, digit, base suffix, prefix.
+
+    Args:
+        name: Identifier of the marked code missing from the parent.
+    """
     extra = any(name.endswith(f"_{s}") for s in EXTRA_SUFFIXES)
     digit = bool(_DIGIT_END.search(name))
     return {
@@ -226,8 +317,15 @@ def suffix_kind(name: str) -> dict[str, bool]:
 
 
 def suffix_stats(pairs: Sequence[tuple[str, str]], language: str) -> dict[str, Any]:
-    """Frazioni di :func:`suffix_kind` sui nomi nuovi (uno per campione e nome) delle coppie
-    (marcato, genitore) con codice cambiato, e gli ultimi segmenti più frequenti."""
+    """Returns the fractions of :func:`suffix_kind` on the new names and the top last segments.
+
+    The new names are counted once per sample and name, on the (marked, parent) pairs with changed
+    code.
+
+    Args:
+        pairs: Marked code and parent code of every sample.
+        language: Language of the codes, for the tree-sitter parser (``python``).
+    """
     counts: Counter[str] = Counter()
     last: Counter[str] = Counter()
     n = 0
@@ -244,9 +342,24 @@ def suffix_stats(pairs: Sequence[tuple[str, str]], language: str) -> dict[str, A
     return out
 
 
-# ---------------------------------------------------------------------- lettura degli artefatti
 class Diagnosis:
+    """Reads the artifacts of a cell and builds the three blocks of the diagnosis.
+
+    Attributes:
+        cfg: Configuration of the experiment.
+        store: Store of the artifacts read.
+        top: Features printed per cell.
+        n_samples: Marked samples printed per cell.
+        tops: Top features of every cell, by configuration name.
+    """
     def __init__(self, cfg: Any, top: int, n_samples: int) -> None:
+        """Opens the store of the artifacts.
+
+        Args:
+            cfg: Configuration of the experiment (``stage=adversarial_logreg``).
+            top: Features printed per cell.
+            n_samples: Marked samples printed per cell.
+        """
         from bench.store.artifact_store import ArtifactStore
 
         self.cfg = cfg
@@ -256,7 +369,17 @@ class Diagnosis:
         self.tops: dict[str, list[set[tuple[str, str]]]] = {}
 
     def data(self, c: Any, model: str, level: str, lang: str, split: str) -> dict[str, Any]:
-        """Marcati e baseline non vuoti come nella fase, predizioni out-of-fold e manifest."""
+        """Returns the data of a cell: samples as in the stage, out-of-fold predictions, fold log.
+
+        The samples are the non-empty marked and baseline ones.
+
+        Args:
+            c: Configuration ``method:hash[:label]`` of the cell.
+            model: Identifier of the generator model.
+            level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+            lang: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+            split: Split of the cell (``dev``).
+        """
         from bench.metrics import imperceptibility as imp
         from bench.pipeline.stages.generate_baseline import baseline_ref
         from bench.pipeline.stages.imperceptibility import adversarial_ref
@@ -281,6 +404,14 @@ class Diagnosis:
         }
 
     def features_block(self, c: Any, d: dict[str, Any], model: str, lang: str) -> list[str]:
+        """Returns block (a): ``C`` on the whole cell and the top features towards "marked".
+
+        Args:
+            c: Configuration ``method:hash[:label]`` of the cell.
+            d: Data of the cell (:meth:`data`).
+            model: Identifier of the generator model.
+            lang: Language of the cell.
+        """
         from bench.domain.enums import Language
         from bench.domain.ids import derive_seed
         from bench.lang.parsers import default_parsers
@@ -311,6 +442,11 @@ class Diagnosis:
         return out
 
     def samples_block(self, d: dict[str, Any]) -> list[str]:
+        """Returns block (b): the marked samples with the highest out-of-fold score and their diff.
+
+        Args:
+            d: Data of the cell (:meth:`data`).
+        """
         marked, base, oof = d["marked"], d["baseline"], d["oof"]
         parents = dict(zip(marked["sample_id"].astype(str), marked["parent_id"].astype(str),
                            strict=True))  # fmt: skip
@@ -332,6 +468,12 @@ class Diagnosis:
         return out
 
     def suffix_block(self, d: dict[str, Any], lang: str) -> list[str]:
+        """Returns block (c): the suffixes of the new names.
+
+        Args:
+            d: Data of the cell (:meth:`data`).
+            lang: Language of the cell.
+        """
         marked, base = d["marked"], d["baseline"]
         originals = dict(zip(base["sample_id"].astype(str), base["code"], strict=True))
         pairs = [
@@ -349,6 +491,7 @@ class Diagnosis:
         ]
 
     def common_lines(self) -> list[str]:
+        """Returns, per configuration, the features in the top of at least ``COMMON_IN`` cells."""
         out = [f"## features in the top {self.top} of at least {COMMON_IN} cells"]
         for name, sets in self.tops.items():
             counts: Counter[tuple[str, str]] = Counter(f for s in sets for f in s)
@@ -360,7 +503,7 @@ class Diagnosis:
 
 
 def _commit() -> str:
-    """Commit di wm-bench (``unknown`` fuori da un repository Git)."""
+    """Returns the commit of wm-bench (``unknown`` outside a Git repository)."""
     import subprocess
 
     try:
@@ -372,6 +515,11 @@ def _commit() -> str:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Writes the diagnosis of every cell; returns 0, or 1 on an input error.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--config", type=Config.parse, action="append", required=True,
                    help="method:hash[:label], repeatable")  # fmt: skip
@@ -416,7 +564,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 lines.append(f"## {c.name}  {model} {level} {args.language} {args.split}")
                 try:
                     d = diag.data(c, model, level, args.language, args.split)
-                except Exception as exc:  # artefatto mancante: si segnala
+                except Exception as exc:  # missing artifact: it is reported
                     lines += [f"  missing artifacts ({type(exc).__name__}: {exc})", ""]
                     continue
                 lines += diag.features_block(c, d, model, args.language)

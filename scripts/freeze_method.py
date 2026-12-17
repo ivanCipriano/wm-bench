@@ -1,20 +1,27 @@
-"""Congelamento della configurazione definitiva di un metodo (Milestone 10, ADR-013).
+"""Freezes the final configuration of a method (milestone M10, ADR-013).
 
-Uso (con bench-core, nodo di login, nessun job; pochi secondi):
-    python scripts/freeze_method.py METHOD | tee docs/milestone_logs/M10_freeze_METHOD.txt
-    (file nuovo: non riscrivere un log già committato; se esiste, usare un altro nome)
+Usage (with bench-core, login node, no job; a few seconds):
+    python scripts/freeze_method.py METHOD | tee docs/milestone_logs/M10_freeze_METHOD.txt (a new
+    file: do not overwrite a log already committed; if it exists, use another name)
 
-Controlla che la scelta e le soglie del metodo siano quelle definitive su L1+L2 e che la griglia
-non sia cambiata; poi scrive ``freeze/<metodo>.json`` e stampa il record (data, commit,
-configurazione e sha256 di selezione e soglia per cella). Se il congelamento non è possibile esce
-con codice 1 ed elenca quello che manca. Lanciato di nuovo su un metodo già congelato stampa solo
-il record esistente: un nuovo congelamento sarebbe una deviazione (ADR-013).
+It checks that the selection and the thresholds of the method are the final ones on L1+L2 and that
+the grid has not changed; then it writes ``freeze/<method>.json`` and prints the record (date,
+commit, configuration and sha256 of selection and threshold per cell). If the freeze is not possible
+it exits with code 1 and lists what is missing. Run again on a method already frozen it only prints
+the existing record: a new freeze would be a deviation (ADR-013).
 
-``mcss`` e ``multimark`` (P6, ADR-019) si congelano dal registro ``configs/freeze/posthoc.yaml``,
-solo Python: una cella con etichetta per configurazione, più commit e patch della libreria e gli
-sha256 dei file di configurazione e delle soglie della rilevazione aggregata. Per questi metodi lo
-script si ferma prima se il repository ha modifiche non committate (il tag ``p6-freeze`` va sul
-commit del congelamento): il log va quindi scritto fuori dal repository e copiato dopo.
+``mcss`` and ``multimark`` (phase P6 of ``PIPELINE_metodo.md``, the specification of the MultiMark
+library; ADR-019) are frozen from the registry ``configs/freeze/posthoc.yaml``, Python only: one
+cell with a label per configuration, plus commit and patches of the library and the sha256 of the
+configuration files and of the thresholds of the aggregated detection. For these methods the script
+stops early if the repository has uncommitted changes (the tag ``p6-freeze`` goes on the commit of
+the freeze): the log must therefore be written outside the repository and copied afterwards.
+
+Attributes:
+    METHODS: Methods that can be frozen.
+    POSTHOC: Post-hoc methods, frozen from the registry on Python only.
+    LANGUAGES: Languages of the freeze of the other methods; the unsupported ones are
+        ``NOT_APPLICABLE``.
 """
 
 from __future__ import annotations
@@ -29,10 +36,15 @@ from bench.pipeline.facade import BenchmarkFacade
 
 METHODS = ("sweet", "acw", "stone", "promptmark", "mcgmark", "mcss", "multimark")
 POSTHOC = ("mcss", "multimark")
-LANGUAGES = "[python,java,cpp,javascript]"  # i linguaggi non supportati: NOT_APPLICABLE
+LANGUAGES = "[python,java,cpp,javascript]"
 
 
 def main() -> int:
+    """Freezes the method (or reads its record) and prints the record.
+
+    Returns:
+        0, or 1 if the method is not frozen.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("method", choices=METHODS)
     args = parser.parse_args()

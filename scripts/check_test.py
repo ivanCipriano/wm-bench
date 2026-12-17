@@ -1,22 +1,29 @@
-"""Stato della fase 0 della Milestone 10 di un metodo: L1 test con la configurazione congelata.
+"""State of phase 0 of milestone M10 of a method: L1 test with the frozen configuration.
 
-Uso (con bench-core, nodo di login, nessun job):
-    python scripts/check_test.py METHOD [--missing]
-    python scripts/check_test.py mcss|multimark [--level L1|L2|L3] [--missing]
-    python scripts/check_test.py mcss|multimark --plan       # prima del congelamento (P6)
+Usage (with bench-core, login node, no job):
+    python scripts/check_test.py METHOD [--missing] python scripts/check_test.py mcss|multimark
+    [--level L1|L2|L3] [--missing]
+    python scripts/check_test.py mcss|multimark --plan       # before the freeze (P6)
 
-Legge ``freeze/<metodo>.json`` (ADR-013) e, per ogni passo di ``submit_test_l1.sh`` (gemella di
-MCGMark, watermark, execute, detect, metrics), conta gli artefatti **completi** della parte di test
-di L1, una cella per (modello, linguaggio) con la configurazione congelata. Il primo passo
-``INCOMPLETE`` è il prossimo da lanciare; un job sparito da ``squeue`` ha davvero finito solo se il
-suo passo risulta ``COMPLETE`` qui.
+It reads ``freeze/<method>.json`` (ADR-013) and, for every step of ``submit_test_l1.sh`` (MCGMark
+twin, watermark, execute, detect, metrics), counts the **complete** artifacts of the L1 test split,
+one cell per (model, language) with the frozen configuration. The first ``INCOMPLETE`` step is the
+next one to submit; a job gone from ``squeue`` has really finished only if its step is ``COMPLETE``
+here.
 
-Metodi post-hoc ``mcss`` e ``multimark`` (P6, ADR-019): una riga per configurazione congelata
-(etichetta), su ``--level`` (L1, L2 o L3 = ClassEval); per ogni metrica già scritta controlla che
-la soglia usata (sha256 negli input del manifest) sia quella del congelamento (nessuna soglia
-ricalibrata). ``--plan`` (sola lettura, anche prima del congelamento): i passi di test delle catene
-(``bench.chains.posthoc_steps``) con le celle che ciascuno pianificherebbe, dagli hash del registro
-``configs/freeze/posthoc.yaml``, e il totale; è il controllo a vuoto della parte di test.
+Post-hoc methods ``mcss`` and ``multimark`` (phase P6 of ``PIPELINE_metodo.md``, the specification
+of the MultiMark library; ADR-019): one row per frozen configuration (label), on ``--level`` (L1, L2
+or L3 = ClassEval); for every metrics cell already written it checks that the threshold used (sha256
+in the inputs of the manifest) is that of the freeze (no recalibrated threshold). ``--plan`` (read
+only, also before the freeze): the test steps of the chains (``bench.chains.posthoc_steps``) with
+the cells each would plan, from the hashes of the registry ``configs/freeze/posthoc.yaml``, and the
+total; it is the dry run of the test part.
+
+Attributes:
+    LEVEL: Default data level.
+    SPLIT: Split checked (``test``).
+    SUBJECTS: Detection subjects of every cell (the twin negatives are added for MCGMark).
+    POSTHOC: Post-hoc methods, checked per frozen configuration.
 """
 
 from __future__ import annotations
@@ -46,7 +53,16 @@ POSTHOC = ("mcss", "multimark")
 
 
 def plan(method: str) -> int:
-    """Celle dei passi di test di un post-hoc, con gli hash del registro (sola lettura)."""
+    """Prints the cells of the test steps of a post-hoc method, with the registry hashes.
+
+    It only reads.
+
+    Args:
+        method: Name of the post-hoc method (``mcss`` or ``multimark``).
+
+    Returns:
+        0.
+    """
     import bench.pipeline.stages  # noqa: F401  (popola STAGES)
     from bench.chains import posthoc_steps
     from bench.pipeline.stage import CellPlanner
@@ -67,7 +83,16 @@ def plan(method: str) -> int:
 
 
 def posthoc(method: str, level: str, missing: bool) -> int:
-    """Stato della parte di test di un post-hoc congelato su un livello (P6)."""
+    """Prints the state of the test part of a frozen post-hoc method on a level (P6).
+
+    Args:
+        method: Name of the post-hoc method (``mcss`` or ``multimark``).
+        level: Data level (``L1``, ``L2`` or ``L3``).
+        missing: Whether to print the missing cells.
+
+    Returns:
+        0, or 1 if the method is not frozen or a metrics cell used a threshold that is not frozen.
+    """
     from bench.pipeline.stages.calibrate import threshold_ref
 
     cfg = load_experiment(["paths=cluster", "stage=watermark"])
@@ -114,6 +139,7 @@ def posthoc(method: str, level: str, missing: bool) -> int:
 
 
 def main() -> int:
+    """Prints the state of the test steps of the method and returns the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("method", choices=["sweet", "acw", "stone", "promptmark", "mcgmark",
                                            *POSTHOC])  # fmt: skip
@@ -145,7 +171,7 @@ def main() -> int:
         model, lang, h = cell.model_id, cell.language, cell.config_hash
         name = f"{model} {lang} {h}"
         base = Cell(method=method, model_id=model, level=LEVEL, language=lang, split=SPLIT)
-        if twin:  # gemella comune alle configurazioni (D32): hash dei soli iperparametri utili
+        if twin:  # twin shared by the configurations (D32): hash of the useful hyperparameters only
             th = twin_config_hash(cfg, adapter, h)
             steps["twin"].append((name, baseline_twin_ref(method, model, th, LEVEL, lang, SPLIT)))
             twin_cell = replace(base, source="baseline_twin")
@@ -164,7 +190,7 @@ def main() -> int:
     )
     for step, refs in steps.items():
         if not refs:
-            continue  # passo che il metodo non ha (gemella)
+            continue  # step that the method does not have (twin)
         missing = [n for n, r in refs if not store.exists(r)]
         state = "COMPLETE" if not missing else "INCOMPLETE"
         sys.stdout.write(f"{step:<10} {len(refs) - len(missing):>4}/{len(refs):<4} {state}\n")

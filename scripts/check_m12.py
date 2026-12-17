@@ -1,21 +1,27 @@
-"""Stato e report della Milestone 12 (impercettibilità e capacità, ADR-015) per un metodo congelato.
+"""State and report of milestone M12 (imperceptibility and capacity, ADR-015) for a frozen method.
 
-Uso (con bench-core, nodo di login, nessun job):
-    python scripts/check_m12.py METHOD              # artefatti completi per passo
-    python scripts/check_m12.py METHOD --report     # più le metriche per cella
+Usage (with bench-core, login node, no job):
+    python scripts/check_m12.py METHOD              # complete artifacts per step
+    python scripts/check_m12.py METHOD --report     # plus the metrics per cell
 
-Passi: ``perplexity`` (marcati, riferimenti), ``logreg`` e ``unixcoder`` (un output per
-riferimento), ``metrics``. Il report stampa per cella le metriche con IC, i campioni vuoti per parte
-con la segnalazione delle celle in cui le due frazioni differiscono di più di 2 punti (decisione
-dell'utente del 28 ottobre 2026), l'esito del controllo dei fold e, per MCGMark, le metriche di
-capacità della fase ``metrics`` (SPEC §13.5). Per ACW anche i passi al netto della formattazione
-(``logreg_fmtfree``, ``unixcoder_fmtfree``, ``acw_format``; ADR-015 §7) e le loro metriche accanto
-alle ufficiali.
+Steps: ``perplexity`` (marked samples, references), ``logreg`` and ``unixcoder`` (one output per
+reference), ``metrics``. The report prints per cell the metrics with CI, the empty samples per side
+with the flag of the cells where the two fractions differ by more than 2 points (decision of the
+user of 28 October 2026), the outcome of the fold check and, for MCGMark, the capacity metrics of
+the ``metrics`` stage (SPEC §13.5). For ACW also the format-free steps (``logreg_fmtfree``,
+``unixcoder_fmtfree``, ``acw_format``; ADR-015 §7) and their metrics next to the official ones.
 
-Metodi post-hoc (``mcss``, ``multimark``; P6, ADR-019): una cella per configurazione congelata,
-con l'etichetta (``prudent``/``high_capacity``) nel nome della cella, riferimento solo la baseline
-(niente gemella) e le metriche di capacità come per MCGMark. Per i cinque metodi l'uscita non
-cambia.
+Post-hoc methods (``mcss``, ``multimark``; phase P6 of ``PIPELINE_metodo.md``, the specification of
+the MultiMark library; ADR-019): one cell per frozen configuration, with the label
+(``prudent``/``high_capacity``) in the cell name, only the baseline as reference (no twin) and the
+capacity metrics as for MCGMark. For the five methods the output does not change.
+
+Attributes:
+    LEVEL: Data level of the cells.
+    SPLIT: Split of the cells (``test``).
+    CAPACITY: Capacity metrics printed for the multi-bit methods.
+    POSTHOC: Post-hoc methods, with one cell per frozen configuration.
+    MULTIBIT: Methods with a message, whose capacity metrics are printed.
 """
 
 from __future__ import annotations
@@ -46,12 +52,22 @@ MULTIBIT = ("mcgmark", *POSTHOC)
 
 
 def fmt(row: dict[Any, Any]) -> str:
+    """Formats a metric row as name, value, CI, ``n`` and CI method.
+
+    Args:
+        row: Row of a metrics table.
+    """
     lo, hi = row.get("ci_low"), row.get("ci_high")
     ci = "" if lo is None or hi is None else f" [{lo:.4f}; {hi:.4f}]"
     return f"  {row['name']:<40} {row['value']:.4f}{ci} n={row['n']} ({row['ci_method']})"
 
 
 def main() -> int:
+    """Prints the state of the M12 steps and, with ``--report``, the metrics per cell.
+
+    Returns:
+        0, or 1 if the method is not frozen.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("method", choices=["sweet", "acw", "stone", "promptmark", "mcgmark",
                                            *POSTHOC])  # fmt: skip
@@ -89,7 +105,7 @@ def main() -> int:
             config_hash=frozen.config_hash,
         )
         name = f"{frozen.model_id} {frozen.language}"
-        if frozen.label:  # post-hoc: più configurazioni per (modello, linguaggio)
+        if frozen.label:  # post-hoc: several configurations per (model, language)
             name += f" {frozen.label}"
         cells.append((name, cell))
         add_steps(steps, stage, method, name, cell)
@@ -121,7 +137,15 @@ def add_steps(
     name: str,
     cell: Cell,
 ) -> None:
-    """Artefatti attesi di una cella, per passo."""
+    """Adds the expected artifacts of a cell, per step.
+
+    Args:
+        steps: Artifact references by step name, filled in place.
+        stage: Imperceptibility metrics stage, which gives the perplexity references.
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        name: Name of the cell in the output (model, language and label).
+        cell: Test cell of the frozen configuration.
+    """
     model, h, lang = str(cell.model_id), str(cell.config_hash), str(cell.language)
     format_free = method in FORMAT_FREE_METHODS
     steps["perplexity"].append((f"{name} marked", stage.ppl(cell, None)))
@@ -141,7 +165,18 @@ def add_steps(
 
 
 def write_cell(store: ArtifactStore, method: str, name: str, cell: Cell, ref: Any) -> list[str]:
-    """Metriche, vuoti per parte (con le segnalazioni), fold e capacità di una cella."""
+    """Prints metrics, empty samples per side (with the flags), folds and capacity of a cell.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        name: Name of the cell in the output (model, language and label).
+        cell: Test cell of the frozen configuration.
+        ref: Reference of the imperceptibility metrics of the cell.
+
+    Returns:
+        The flagged empty-fraction gaps, as ``<name> <key>``.
+    """
     flagged = []
     for row in store.read_table(ref).to_dict(orient="records"):
         sys.stdout.write(fmt(row) + "\n")
@@ -174,7 +209,13 @@ def write_cell(store: ArtifactStore, method: str, name: str, cell: Cell, ref: An
 
 
 def write_format(store: ArtifactStore, method: str, cell: Cell) -> None:
-    """ACW al netto della formattazione: rilevamento ufficiale e senza 44 e 45 affiancati."""
+    """Prints, for ACW, official detection and detection without rules 44 and 45 side by side.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        cell: Test cell of the frozen configuration.
+    """
     ref = acw_format_ref(
         method, str(cell.model_id), str(cell.config_hash), LEVEL, str(cell.language), SPLIT
     )

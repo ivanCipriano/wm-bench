@@ -1,33 +1,43 @@
-"""Gli attacchi T1 preservano la semantica? Verifica sulle soluzioni canoniche di L1 (SPEC §12,
-§21.3; decisioni dell'utente del 16 ottobre 2026, ADR-012).
+"""Do the T1 attacks preserve the semantics? Check on the canonical solutions of L1.
 
-Uso (su un nodo defq con Apptainer; vedi scripts/check_attacks_canonical.sh):
+SPEC §12, §21.3; decisions of the user of 16 October 2026, ADR-012.
+
+Usage (on a defq node with Apptainer; see scripts/check_attacks_canonical.sh):
     python scripts/check_attacks_canonical.py [--languages python,java,cpp,javascript]
                                               [--attacks T1.1,T1.2,T1.3,T1.4,T1.5]
 
-Per ogni linguaggio e configurazione T1 applica l'attacco alle canoniche di L1 (sviluppo e test,
-lo stesso programma che l'executor esegue per le canoniche) e le esegue con gli executor di L1.
-Riporta: canoniche che passano senza attacco (dall'esecuzione delle canoniche della M4), passano
-dopo l'attacco, stati dell'attacco, frazione modificata, 1 − CodeBLEU medio; per ogni canonica
-**rotta** (passa senza attacco, non passa dopo) il problema, l'esito e un estratto della
-differenza. Per T1.2 su Java ogni canonica rotta si riattacca **una ricetta alla volta** di
-CommonStaticAnalysis (docs/attacks/t1_2_java_recipes.txt) per trovare quella che la rompe: le
-ricette non si tolgono senza la decisione dell'utente.
+For every language and T1 configuration it applies the attack to the canonical solutions of L1
+(development and test, the same program that the executor runs for the canonical solutions) and runs
+them with the L1 executors. It reports: canonical solutions that pass without the attack (from the
+execution of the canonical solutions of milestone M4), that pass after the attack, statuses of the
+attack, changed fraction, mean 1 − CodeBLEU; for every **broken** canonical solution (passes without
+the attack, fails after it) the problem, the outcome and an excerpt of the diff. For T1.2 on Java
+every broken canonical solution is attacked again **one recipe at a time** of CommonStaticAnalysis
+(docs/attacks/t1_2_java_recipes.txt) to find the one that breaks it: recipes are not removed without
+the user's decision.
 
-Il seme di ogni canonica è quello di SPEC §18 con il ``sample_id`` della canonica.
+The seed of every canonical solution is that of SPEC §18 with the ``sample_id`` of the canonical
+solution.
 
-T2.1 (decisioni dell'utente del 26 ottobre 2026): ``--attacks T2.1 --params b=all`` sulle
-canoniche; con ``--baseline-dev`` l'attacco si applica invece ai campioni della **baseline di L1
-dev** di entrambi i modelli e si riporta, per linguaggio e modello, la frazione dei campioni che
-passavano prima e passano ancora (attesa: almeno il 99%). Per ogni campione (o canonica) rotto da
-T2.1 si riapplica **un tipo di regola alla volta** fra quelli applicati, per trovare quello che lo
-rompe: le regole non si tolgono senza la decisione dell'utente.
+T2.1 (decisions of the user of 26 October 2026): ``--attacks T2.1 --params b=all`` on the canonical
+solutions; with ``--baseline-dev`` the attack is applied instead to the samples of the **L1 dev
+baseline** of both models and it reports, per language and model, the fraction of the samples that
+passed before and still pass (expected: at least 99%). For every sample (or canonical solution)
+broken by T2.1 **one rule type at a time** among those applied is re-applied, to find the one that
+breaks it: rules are not removed without the user's decision.
 
-T4.1 e T4.2 (decisioni dell'utente del 28 ottobre 2026): ``--languages python,javascript --attacks
-T4.1,T4.2``. Oltre al riepilogo stampa le opzioni di default delle versioni fissate (python-minifier
-e terser, per l'ADR) e, per ogni configurazione, le canoniche in cui il nome della funzione
-d'ingresso non compare più nel codice attaccato e (Python) quelle in cui i parametri della funzione
-d'ingresso hanno cambiato nome. Le rotture si chiudono con una restrizione, come per T2.1.
+T4.1 and T4.2 (decisions of the user of 28 October 2026): ``--languages python,javascript --attacks
+T4.1,T4.2``. Besides the summary it prints the default options of the pinned versions
+(python-minifier and terser, for the ADR) and, for every configuration, the canonical solutions
+where the name of the entry function no longer appears in the attacked code and (Python) those where
+the parameters of the entry function changed name. Breakages are closed with a restriction, as for
+T2.1.
+
+Attributes:
+    LEVEL: Data level of the canonical solutions.
+    RECIPES_FILE: List of the CommonStaticAnalysis recipes for T1.2 on Java.
+    MIN_PRESERVED: Fraction of the L1 dev baseline that must still pass after T2.1 (expected by the
+        user).
 """
 
 from __future__ import annotations
@@ -69,24 +79,54 @@ from bench.store.artifact_store import ArtifactStore
 
 LEVEL = "L1"
 RECIPES_FILE = repo_root() / "docs" / "attacks" / "t1_2_java_recipes.txt"
-MIN_PRESERVED = 0.99  # baseline di L1 dev: soglia attesa dall'utente per T2.1
+MIN_PRESERVED = 0.99
 
 
 def _recipes() -> list[str]:
-    """Ricette attive di CommonStaticAnalysis per Java (le ricette Kotlin non toccano Java)."""
+    """Returns the active CommonStaticAnalysis recipes for Java.
+
+    The Kotlin recipes are left out: they do not touch Java.
+    """
     lines = RECIPES_FILE.read_text(encoding="utf-8").split("## Attive", 1)[1].split("##", 1)[0]
     return [r.strip() for r in lines.splitlines() if r.strip() and ".kotlin." not in r]
 
 
 def _diff(a: str, b: str, limit: int = 30) -> str:
+    """Returns an indented excerpt of the unified diff between two codes.
+
+    Args:
+        a: Code before the attack.
+        b: Code after the attack.
+        limit: Lines of the diff kept.
+    """
     lines = list(difflib.unified_diff(a.splitlines(), b.splitlines(), lineterm="", n=1))
     return "\n".join(f"      {line}" for line in lines[2 : 2 + limit])
 
 
 class Checker:
-    """Esecuzione delle canoniche (con e senza attacco) di un linguaggio."""
+    """Runs the canonical solutions of a language, with and without the attack.
+
+    Attributes:
+        cfg: Configuration of the experiment.
+        store: Store of the artifacts read.
+        language: Language of the canonical solutions.
+        problems: L1 problems of the language, sorted by key.
+        sandbox: Apptainer sandbox in which the executors run the code.
+        executors: L1 executor of every dataset of the problems.
+        passed_before: Keys of the problems whose canonical solution passes without the attack (M4).
+        ids: ``sample_id`` of the canonical solution by problem key.
+        codes: Canonical solution by problem key.
+    """
 
     def __init__(self, cfg: Any, store: ArtifactStore, language: str) -> None:
+        """Reads problems and M4 execution of the canonical solutions and prepares the executors.
+
+        Args:
+            cfg: Configuration of the experiment (``stage=execute``, cluster paths).
+            store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+            language: Language of the canonical solutions (``python``, ``java``, ``cpp`` or
+                ``javascript``).
+        """
         self.cfg = cfg
         self.store = store
         self.language = language
@@ -111,9 +151,14 @@ class Checker:
         self.codes = {p.problem_key: self.executors[p.dataset].canonical(p) for p in self.problems}
 
     def run(self, codes: dict[str, str]) -> dict[str, Any]:
-        """Esegue un codice per problema; ``problem_key`` → ``ExecutionRecord``."""
+        """Runs one code per problem and returns the ``ExecutionRecord`` by ``problem_key``.
+
+        Args:
+            codes: Code to run by problem key.
+        """
 
         def one(problem: Problem) -> tuple[str, Any]:
+            """Runs the code of one problem and returns its key with the record."""
             sample = SampleToRun(
                 sample_id=self.ids[problem.problem_key],
                 problem_key=problem.problem_key,
@@ -128,13 +173,18 @@ class Checker:
             return dict(pool.map(one, todo))
 
     def run_samples(self, samples: list[SampleToRun]) -> dict[str, Any]:
-        """Esegue campioni qualsiasi (più per problema); ``sample_id`` → ``ExecutionRecord``."""
+        """Runs any samples (several per problem); returns the ``ExecutionRecord`` by ``sample_id``.
+
+        Args:
+            samples: Samples to run, with sample ID, problem key and code.
+        """
         by_problem: dict[str, list[SampleToRun]] = {}
         for sample in samples:
             by_problem.setdefault(sample.problem_key, []).append(sample)
         problems = {p.problem_key: p for p in self.problems}
 
         def one(key: str) -> list[Any]:
+            """Runs the samples of one problem."""
             problem = problems[key]
             return list(self.executors[problem.dataset].run_problem(problem, by_problem[key]))
 
@@ -146,15 +196,33 @@ class Checker:
 
 
 class _Ctx:
-    """Contesto minimo per ``ExecuteStage._executors`` (serve solo lo store)."""
+    """Minimal context for ``ExecuteStage._executors`` (only the store is needed).
+
+    Attributes:
+        store: Store of the artifacts read.
+    """
 
     def __init__(self, store: ArtifactStore) -> None:
+        """Initializes the context with the store.
+
+        Args:
+            store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        """
         self.store = store
 
 
 def grid_points(attack_id: str, wanted: dict[str, str], language: str) -> dict[str, Any]:
-    """Punti della griglia con i parametri ``wanted`` (tutti se vuoto; ``b=all`` per T2.1), con
-    gli hash delle celle di ``language`` (versione del catalogo del linguaggio)."""
+    """Returns the grid points with the parameters ``wanted``, by cell hash.
+
+    All of them if ``wanted`` is empty (``b=all`` for T2.1); the hashes are those of the cells of
+    ``language`` (version of the catalog of the language).
+
+    Args:
+        attack_id: ID of the attack in the catalog (for example ``T2.1``).
+        wanted: Required value of some parameters, as strings.
+        language: Language of the canonical solutions (``python``, ``java``, ``cpp`` or
+            ``javascript``).
+    """
     return {
         h: a
         for h, a in grid_attacks(attack_id, language=language).items()
@@ -168,7 +236,14 @@ def isolate_types(
     lang: Language,
     items: list[tuple[SampleToRun, Any, AttackContext]],
 ) -> None:
-    """T2.1: per ogni campione rotto, quali tipi di regola lo rompono da soli."""
+    """Prints, for T2.1, which rule types break every broken sample on their own.
+
+    Args:
+        checker: Execution of the canonical solutions of the language.
+        attack: The T2.1 attack of the point.
+        lang: Language of the samples.
+        items: Broken samples with the outcome of the attack and its context.
+    """
     sys.stdout.write("  --- T2.1: un tipo di regola alla volta sui campioni rotti\n")
     for sample, out, ctx in items:
         culprits = []
@@ -186,8 +261,15 @@ def isolate_types(
 
 
 def read_pools(store: ArtifactStore, language: str) -> AttackPools:
-    """Raccolte già calcolate del linguaggio: commenti e nomi (``attack_pools``) e funzioni
-    (``function_pools``, T2.5); vuote se la fase non è stata lanciata."""
+    """Returns the pools already computed for the language; empty if the stage did not run.
+
+    The pools are comments and names (``attack_pools``) and functions (``function_pools``, T2.5).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        language: Language of the canonical solutions (``python``, ``java``, ``cpp`` or
+            ``javascript``).
+    """
     pool_ref = attack_pool_ref(language)
     functions_ref = function_pool_ref(language)
     pools = AttackPools()
@@ -207,6 +289,16 @@ def check_language(
     attack_ids: list[str],
     wanted: dict[str, str] | None = None,
 ) -> None:
+    """Applies the chosen attacks to the canonical solutions of a language and prints the outcome.
+
+    Args:
+        cfg: Configuration of the experiment (``stage=execute``, cluster paths).
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        language: Language of the canonical solutions (``python``, ``java``, ``cpp`` or
+            ``javascript``).
+        attack_ids: IDs of the attacks to check.
+        wanted: Required value of some parameters (all the points if ``None``).
+    """
     lang = Language(language)
     checker = Checker(cfg, store, language)
     tools = ToolRunner(repo_root() / "tools", cfg.paths.tmp / "attack_canonical")
@@ -284,7 +376,12 @@ def check_language(
 
 
 def _entry_params(code: str, entry_point: str) -> list[str] | None:
-    """Nomi dei parametri della funzione d'ingresso (Python), ``None`` se non si trova."""
+    """Returns the parameter names of the entry function (Python), ``None`` if it is not found.
+
+    Args:
+        code: Python code to search for the entry function.
+        entry_point: Name of the entry function.
+    """
     try:
         tree = ast.parse(code)
     except SyntaxError:
@@ -299,9 +396,16 @@ def _entry_params(code: str, entry_point: str) -> list[str] | None:
 def report_t4_names(
     checker: Checker, lang: Language, keys: list[str], attacked: dict[str, str]
 ) -> None:
-    """T4: la funzione d'ingresso mantiene il nome (e, in Python, i nomi dei parametri)?"""
+    """Prints, for T4, whether the entry function keeps its name (and, in Python, its parameters).
+
+    Args:
+        checker: Execution of the canonical solutions of the language.
+        lang: Language of the canonical solutions.
+        keys: Keys of the attacked problems.
+        attacked: Attacked code by problem key.
+    """
     lost: list[str] = []
-    never: list[str] = []  # nome assente già nella canonica (metadati diversi dal codice)
+    never: list[str] = []  # name already missing in the canonical (metadata differ from code)
     renamed: list[str] = []
     for key in keys:
         problem = next(p for p in checker.problems if p.problem_key == key)
@@ -330,7 +434,11 @@ def report_t4_names(
 
 
 def report_t4_defaults(languages: list[str]) -> None:
-    """Opzioni di default delle versioni fissate di python-minifier e terser (ADR-014 §4)."""
+    """Prints the default options of the pinned python-minifier and terser (ADR-014 §4).
+
+    Args:
+        languages: Languages requested; only ``python`` and ``javascript`` count.
+    """
     if "python" in languages:
         import python_minifier
 
@@ -347,8 +455,17 @@ def report_t4_defaults(languages: list[str]) -> None:
 def report_t4_2_external(
     tools: ToolRunner, keys: list[str], codes: dict[str, str], attacked: dict[str, str]
 ) -> None:
-    """T4.2: canoniche che importano pacchetti npm e, per le altre, se l'output con
-    ``--packages=external`` è identico a quello senza (decisione dell'utente, 28 ottobre 2026)."""
+    """Prints, for T4.2, the canonical solutions that import npm packages.
+
+    For the others it prints whether the output with ``--packages=external`` is identical to the one
+    without (decision of the user, 28 October 2026).
+
+    Args:
+        tools: Runner of the external attack tools.
+        keys: Keys of the attacked problems.
+        codes: Canonical solution by problem key.
+        attacked: Attacked code by problem key.
+    """
     builtins = node_builtins(tools)
     npm = {k: npm_packages(codes[k], builtins) for k in keys}
     with_npm = [f"{k} {v}" for k, v in npm.items() if v]
@@ -365,9 +482,19 @@ def report_t4_2_external(
 def check_baseline_dev(
     cfg: Any, store: ArtifactStore, language: str, attack_ids: list[str], wanted: dict[str, str]
 ) -> None:
-    """Attacco sulla baseline di L1 dev (entrambi i modelli): campioni che passavano prima e
-    passano ancora dopo l'attacco, per modello e in totale (decisione dell'utente del 26 ottobre
-    2026, T2.1 con ``b = all``)."""
+    """Attacks the L1 dev baseline of both models and prints the samples that still pass.
+
+    It counts the samples that passed before and still pass after the attack, per model and in total
+    (decision of the user of 26 October 2026, T2.1 with ``b = all``).
+
+    Args:
+        cfg: Configuration of the experiment (``stage=execute``, cluster paths).
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        language: Language of the canonical solutions (``python``, ``java``, ``cpp`` or
+            ``javascript``).
+        attack_ids: IDs of the attacks to check.
+        wanted: Required value of some parameters.
+    """
     lang = Language(language)
     checker = Checker(cfg, store, language)
     tools = ToolRunner(repo_root() / "tools", cfg.paths.tmp / "attack_baseline_dev")
@@ -447,8 +574,16 @@ def check_baseline_dev(
 
 
 def report_log_sites(checker: Checker, language: str) -> None:
-    """T1.5: punti del log su stderr nelle canoniche, con e senza l'esclusione delle funzioni
-    ricorsive (decisione dell'utente del 19 ottobre 2026)."""
+    """Prints, for T1.5, the stderr log sites in the canonical solutions.
+
+    With and without the exclusion of the recursive functions (decision of the user of 19 October
+    2026).
+
+    Args:
+        checker: Execution of the canonical solutions of the language.
+        language: Language of the canonical solutions (``python``, ``java``, ``cpp`` or
+            ``javascript``).
+    """
     lang = Language(language)
     parsers = default_parsers()
     with_rec = without_rec = recursive_codes = 0
@@ -469,7 +604,13 @@ def report_log_sites(checker: Checker, language: str) -> None:
 
 
 def isolate_recipes(checker: Checker, tools: ToolRunner, broken: list[str]) -> None:
-    """T1.2 Java: quale ricetta di CommonStaticAnalysis rompe ogni canonica rotta."""
+    """Prints, for T1.2 on Java, which CommonStaticAnalysis recipe breaks every broken solution.
+
+    Args:
+        checker: Execution of the canonical solutions of the language.
+        tools: Runner of the external attack tools.
+        broken: Keys of the broken canonical solutions.
+    """
     sys.stdout.write("  --- T1.2 Java: una ricetta alla volta sulle canoniche rotte\n")
     culprits: dict[str, list[str]] = {k: [] for k in broken}
     for recipe in _recipes():
@@ -491,6 +632,7 @@ def isolate_recipes(checker: Checker, tools: ToolRunner, broken: list[str]) -> N
 
 
 def main() -> int:
+    """Runs the check on the canonical solutions or on the L1 dev baseline and returns 0."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--languages", default="python,java,cpp,javascript")
     parser.add_argument("--attacks", default="T1.1,T1.2,T1.3,T1.4,T1.5")

@@ -1,26 +1,30 @@
-"""Inserimento identico byte per byte fra due celle della stessa configurazione (giro P4 su dev).
+"""Checks that two cells with the same configuration embed byte for byte the same (P4 round, dev).
 
-mcss, B e D alla libreria b2b6c18 hanno hash nuovi (1d3087c73439, e52b040770df, 3fed1f1c1e24)
-perché il commit della libreria entra nel ``config_hash``, ma le stesse opzioni delle celle già
-misurate (ae63f16de28f a 3c47a1f, a8a296957377 e b4cd11f13a07 a 0664817). La loro
-impercettibilità non si rimisura se l'inserimento è identico (decisione dell'utente del 23
-novembre 2026): questo script lo verifica.
+P4 is a phase of ``PIPELINE_metodo.md``, the specification of the MultiMark library. mcss, B and D
+at the library b2b6c18 have new hashes (1d3087c73439, e52b040770df, 3fed1f1c1e24) because the commit
+of the library enters the ``config_hash``, but the same options as the cells already measured
+(ae63f16de28f at 3c47a1f, a8a296957377 and b4cd11f13a07 at 0664817). Their imperceptibility is not
+measured again if the embedding is identical (decision of the user of 23 November 2026): this script
+checks it.
 
-Per ogni coppia (``--pair metodo:nuovo:vecchio[:etichetta]``), modello e livello, legge i campioni
-marcati delle due celle (``watermarked/<metodo>/<modello>/<hash>/<livello>_<ling>_<split>``) e li
-appaia per ``parent_id`` (il campione della baseline: ``sample_id`` dipende dal ``config_hash``).
-Stampa per cella: campioni, campioni con ``code`` identico, con ``embed_status`` e
-``expected_message`` identici, campioni presenti in una sola cella, SHA-256 del codice di tutti i
-campioni in ordine di ``parent_id`` per le due celle, ed ``IDENTICAL`` solo se tutto coincide. Alla
-fine l'esito per coppia e complessivo.
+For every pair (``--pair method:new:old[:label]``), model and level, it reads the marked samples of
+the two cells (``watermarked/<method>/<model>/<hash>/<level>_<lang>_<split>``) and pairs them by
+``parent_id`` (the baseline sample: ``sample_id`` depends on the ``config_hash``). It prints per
+cell: samples, samples with identical ``code``, with identical ``embed_status`` and
+``expected_message``, samples present in one cell only, SHA-256 of the code of all the samples in
+``parent_id`` order for the two cells, and ``IDENTICAL`` only if everything matches. At the end the
+outcome per pair and overall.
 
-Gira in **bench-core**, solo lettura degli artefatti::
+It runs in **bench-core**, reading the artifacts only::
 
     python scripts/check_embed_identity.py --pair mcss:1d3087c73439:ae63f16de28f:mcss \\
         --pair multimark:e52b040770df:a8a296957377:B [--levels L1 L2] [--report FILE] [...]
 
-``--report`` non deve esistere (i log non si sovrascrivono). Esce con 1 se una coppia non è
-identica o manca una cella.
+``--report`` must not exist (logs are never overwritten). It exits with 1 if a pair is not identical
+or a cell is missing.
+
+Attributes:
+    FIELDS: Fields of the marked samples compared between the two cells.
 """
 
 from __future__ import annotations
@@ -40,7 +44,14 @@ FIELDS = ("code", "embed_status", "expected_message")
 
 @dataclass(frozen=True)
 class Pair:
-    """Configurazione nuova e cella già misurata con le stesse opzioni."""
+    """New configuration and cell already measured with the same options.
+
+    Attributes:
+        method: Name of the post-hoc method (for example ``mcss`` or ``multimark``).
+        new: ``config_hash`` of the new configuration.
+        old: ``config_hash`` of the cell already measured.
+        label: Name of the pair in the output (the method if not given).
+    """
 
     method: str
     new: str
@@ -49,6 +60,14 @@ class Pair:
 
     @classmethod
     def parse(cls, text: str) -> Pair:
+        """Builds a pair from ``method:new:old[:label]``.
+
+        Args:
+            text: Value of ``--pair``, as ``method:new:old[:label]``.
+
+        Raises:
+            argparse.ArgumentTypeError: If the value does not have three or four non-empty parts.
+        """
         parts = text.split(":")
         if not 3 <= len(parts) <= 4 or not all(parts):  # noqa: PLR2004
             raise argparse.ArgumentTypeError(f"--pair {text!r}: expected method:new:old[:label]")
@@ -56,6 +75,11 @@ class Pair:
 
 
 def _digest(codes: Sequence[str]) -> str:
+    """Returns the SHA-256 of the codes in order, each followed by a NUL byte.
+
+    Args:
+        codes: Code of every marked sample, in ``parent_id`` order.
+    """
     h = hashlib.sha256()
     for code in codes:
         h.update(code.encode("utf-8"))
@@ -64,7 +88,16 @@ def _digest(codes: Sequence[str]) -> str:
 
 
 def compare(new: Any, old: Any) -> dict[str, Any]:
-    """Confronto di due tabelle di campioni marcati appaiate per ``parent_id``."""
+    """Compares two tables of marked samples paired by ``parent_id``.
+
+    Args:
+        new: Marked samples of the new configuration.
+        old: Marked samples of the measured cell.
+
+    Returns:
+        Counts, identical fields, SHA-256 of the two cells, first different ``parent_id`` and
+        whether they are identical.
+    """
     a = {str(r["parent_id"]): r for r in new.to_dict(orient="records")}
     b = {str(r["parent_id"]): r for r in old.to_dict(orient="records")}
     common = sorted(set(a) & set(b))
@@ -92,6 +125,16 @@ def compare(new: Any, old: Any) -> dict[str, Any]:
 
 def cell_lines(store: Any, pair: Pair, model: str, level: str, lang: str, split: str
                ) -> tuple[list[str], bool]:  # fmt: skip
+    """Returns the output lines of one model and level of a pair and whether they are identical.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        pair: New configuration and measured cell with the same options.
+        model: Identifier of the generator model.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        lang: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+        split: Split of the cell (``dev`` or ``test``).
+    """
     from bench.pipeline.stages.watermark import watermarked_ref
 
     refs = {h: watermarked_ref(pair.method, model, h, level, lang, split)
@@ -117,7 +160,16 @@ def cell_lines(store: Any, pair: Pair, model: str, level: str, lang: str, split:
 
 def run(store: Any, pairs: Sequence[Pair], models: Sequence[str], levels: Sequence[str],
         lang: str, split: str) -> tuple[list[str], bool]:  # fmt: skip
-    """Righe del controllo e se tutte le coppie sono identiche."""
+    """Returns the lines of the check and whether all the pairs are identical.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        pairs: New configurations, each with the measured cell to compare it with.
+        models: Identifiers of the generator models.
+        levels: Data levels to compare.
+        lang: Language of the cells.
+        split: Split of the cells (``dev`` or ``test``).
+    """
     lines: list[str] = []
     verdicts: dict[str, bool] = {}
     for pair in pairs:
@@ -142,6 +194,11 @@ def run(store: Any, pairs: Sequence[Pair], models: Sequence[str], levels: Sequen
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Compares the pairs and writes the report; returns 0 if all are identical, otherwise 1.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--pair", type=Pair.parse, action="append", required=True,
                    help="method:new_hash:old_hash[:label], repeatable")  # fmt: skip

@@ -1,70 +1,83 @@
-"""Esportazione degli ingressi dell'inventario dei siti (PIPELINE_metodo.md di multimark, P0).
+"""Export of the inputs of the inventory of the sites (``PIPELINE_metodo.md`` of multimark, P0).
 
-Gira in **bench-core**. L'inventario (``scripts/inventory_sites.py``) gira invece nell'ambiente
-``posthoc``, che non ha pandas né pyarrow e non sa comporre le canoniche come gli executor
-(decisione dell'utente del 13 novembre 2026): questo script legge le tabelle del benchmark e
-scrive un JSONL per gruppo, con il codice **esattamente** come lo usa il benchmark:
+``PIPELINE_metodo.md`` is the specification of the MultiMark library and P0 one of its phases. The
+script runs in **bench-core**. The inventory (``scripts/inventory_sites.py``) runs instead in the
+``posthoc`` environment, which has neither pandas nor pyarrow and cannot compose the canonical
+solutions as the executors do (decision of the user of 13 November 2026): this script reads the
+tables of the benchmark and writes one JSONL per group, with the code **exactly** as the benchmark
+uses it:
 
-- canoniche: ``executor.canonical(problem)`` dell'executor del dataset (per EvalPlus il
-  ``canonical_program`` della ground truth, per CodeNet e ClassEval la soluzione umana), come la
-  fase ``execute`` con ``source=canonical``;
-- baseline: ``code`` dei campioni di ``baseline/<modello>/<L>_python_dev.parquet``.
+- canonical solutions: ``executor.canonical(problem)`` of the executor of the dataset (for EvalPlus
+  the ``canonical_program`` of the ground truth, for CodeNet and ClassEval the human solution), as
+  the ``execute`` stage does with ``source=canonical``;
+- baseline: ``code`` of the samples of ``baseline/<model>/<L>_python_dev.parquet``.
 
-Gruppi (file ``<gruppo>.jsonl`` in ``--out-dir``):
+Groups (file ``<group>.jsonl`` in ``--out-dir``):
 
-| gruppo | contenuto |
+| group | content |
 |---|---|
-| ``L1_dev_canonical`` | canoniche di L1 Python dev (HumanEval+ e MBPP+) |
-| ``L1_dev_baseline_<modello>`` | baseline di L1 Python dev, per modello |
-| ``L2_dev_canonical`` | canoniche di L2 Python dev (CodeNet) |
-| ``L2_dev_baseline_<modello>`` | baseline di L2 Python dev, per modello |
-| ``L3_classeval_canonical`` | canoniche di ClassEval (L3; tutte le classi, qualunque split) |
-| ``L2_codenet_pool`` | solo con ``--groups``: sottomissioni umane CodeNet Python estratte in M9, |
-| | tranne negativi e canoniche di test (selezione di verifica di ``mcss``, PIPELINE §4.4) |
-| ``L2_codenet_pool_extra`` | solo con ``--groups`` e ``--extra-data``: pool più le sottomissioni |
-| | in più di ``codenet_extra.py``, ruoli ``extra_dev`` ed ``extra_unused`` |
+| ``L1_dev_canonical`` | canonical solutions of L1 Python dev (HumanEval+ and MBPP+) |
+| ``L1_dev_baseline_<model>`` | baseline of L1 Python dev, per model |
+| ``L2_dev_canonical`` | canonical solutions of L2 Python dev (CodeNet) |
+| ``L2_dev_baseline_<model>`` | baseline of L2 Python dev, per model |
+| ``L3_classeval_canonical`` | canonical solutions of ClassEval (L3; all classes, any split) |
+| ``L2_codenet_pool`` | only with ``--groups``: human CodeNet Python submissions extracted in M9, |
+| | except test negatives and canonical solutions (``mcss`` self-test selection, PIPELINE §4.4) |
+| ``L2_codenet_pool_extra`` | only with ``--groups`` and ``--extra-data``: pool plus the extra |
+| | submissions of ``codenet_extra.py``, roles ``extra_dev`` and ``extra_unused`` |
 
-Il pool (decisione dell'utente del 13 novembre 2026) prende tutti i file Python estratti sotto
-``datasets.codenet.dirs.data`` (problemi candidati della M9, circa 10 sottomissioni ciascuno) ed
-esclude negativi e canoniche dei problemi di test: per ruolo nella selezione
-(``codenet_selected.yaml`` con lo split del problema) e per codice uguale a quello di un file
-escluso o di un negativo di test di ``data/negatives/*.parquet``. Ogni riga ha in più ``role``
-(``canonical_dev``, ``negative_dev``, ``unselected``); il manifest del gruppo riporta i conteggi
-delle esclusioni. Le canoniche di test sono escluse dalla seconda decisione dell'utente del
-13 novembre 2026.
+The pool (decision of the user of 13 November 2026) takes all the Python files extracted under
+``datasets.codenet.dirs.data`` (candidate problems of milestone M9, about 10 submissions each) and
+excludes the negatives and canonical solutions of the test problems: by role in the selection
+(``codenet_selected.yaml`` with the split of the problem) and by code equal to that of an excluded
+file or of a test negative of ``data/negatives/*.parquet``. Every row also has ``role``
+(``canonical_dev``, ``negative_dev``, ``unselected``); the manifest of the group reports the counts
+of the exclusions. The test canonical solutions are excluded by the second decision of the user of
+13 November 2026.
 
-Il pool allargato (decisioni K e successiva dell'utente del 15 novembre 2026) aggiunge i file
-Python di ``--extra-data`` (cartella separata dell'estrazione,
-``<pid>/Python/<submission_id>.<ext>``): ruolo ``extra_dev`` per i problemi con
-``split == "dev"``, ``extra_unused`` per i candidati M9 fuori da L2 (split nullo); i file dei
-problemi di test si scartano. Un file si scarta anche se il suo codice è uguale a un file
-escluso o a un negativo di test (come sopra) o se la sua impronta (``code_fingerprint``: a meno
-degli spazi) è già quella di un file Python estratto in M9 (tutti, anche quelli esclusi) o di un
-file in più che lo precede nell'ordine di ``pick_submissions``. I conteggi vanno nel manifest
-(``extra_stats``).
+The enlarged pool (decisions K and later of the user of 15 November 2026) adds the Python files of
+``--extra-data`` (separate folder of the extraction, ``<pid>/Python/<submission_id>.<ext>``): role
+``extra_dev`` for the problems with ``split == "dev"``, ``extra_unused`` for the M9 candidates
+outside L2 (split null); the files of the test problems are dropped. A file is also dropped if its
+code equals an excluded file or a test negative (as above) or if its fingerprint
+(``code_fingerprint``: up to whitespace) is already that of a Python file extracted in M9 (all of
+them, also the excluded ones) or of an extra file that precedes it in the order of
+``pick_submissions``. The counts go into the manifest (``extra_stats``).
 
-Accanto a ogni pool, ``<pool>.test_clusters.json`` (``TEST_CLUSTERS_SUFFIX``): i problemi di
-test e i problemi **non** di test che stanno nello stesso cluster di ``identical_problem_clusters``
-di un problema di test (stesso testo). Lo usa ``scripts/select_mcss_selftest.py`` per escluderli
-dalla selezione; il pool resta invariato.
+Next to every pool, ``<pool>.test_clusters.json`` (``TEST_CLUSTERS_SUFFIX``): the test problems and
+the **non**-test problems that are in the same ``identical_problem_clusters`` cluster as a test
+problem (same text). ``scripts/select_mcss_selftest.py`` uses it to exclude them from the selection;
+the pool stays unchanged.
 
-Ogni riga: ``sample_id``, ``code``, ``dataset``, ``problem_key``, ``language``, ``source``
-(``canonical``/``baseline``), ``model_id`` e ``sample_index`` (``null`` per le canoniche),
-``split``, ``loc`` (righe di codice di ``bench.lang.line_counter.count_code_lines``). Per le
-canoniche ``sample_id`` è quello della ripetizione 0 della fase ``execute`` (unione con
-``execution/canonical/...``); per la baseline è il ``sample_id`` del campione.
+Every row: ``sample_id``, ``code``, ``dataset``, ``problem_key``, ``language``, ``source``
+(``canonical``/``baseline``), ``model_id`` and ``sample_index`` (``null`` for the canonical
+solutions), ``split``, ``loc`` (lines of code of ``bench.lang.line_counter.count_code_lines``). For
+the canonical solutions ``sample_id`` is that of repetition 0 of the ``execute`` stage (join with
+``execution/canonical/...``); for the baseline it is the ``sample_id`` of the sample.
 
-Determinismo: righe ordinate per (dataset, problem_key, sample_index), chiavi in ordine fisso,
-UTF-8, fine riga ``\\n``. Un file che esiste già con lo stesso SHA-256 non si riscrive
-(``[SKIP]``); con contenuto diverso lo script si ferma senza toccarlo (i risultati esistenti non si
-sovrascrivono: spostarlo in ``superseded/`` e rilanciare). Lo stesso vale per il manifest di
-ogni gruppo, ``<gruppo>.jsonl.manifest.json`` (tabella letta con lo SHA-256 del suo manifest
-nello store, righe e SHA-256 del JSONL; senza date).
+Determinism: rows sorted by (dataset, problem_key, sample_index), keys in a fixed order, UTF-8, line
+ending ``\n``. A file that already exists with the same SHA-256 is not written again (``[SKIP]``);
+with a different content the script stops without touching it (existing results are not overwritten:
+move it to ``superseded/`` and run again). The same holds for the manifest of every group,
+``<group>.jsonl.manifest.json`` (table read with the SHA-256 of its manifest in the store, rows and
+SHA-256 of the JSONL; no dates).
 
-Uso (nodo di calcolo o di login, bench-core; vedi scripts/inventory_sites.sh)::
+Usage (compute or login node, bench-core; see scripts/inventory_sites.sh)::
 
     python scripts/export_inventory_inputs.py [--out-dir DIR] [--models qwen25_coder_7b ...] \\
-        [--groups L1_dev_canonical ...] [override Hydra ...]
+        [--groups L1_dev_canonical ...] [Hydra overrides ...]
+
+Attributes:
+    LANGUAGE: Language of the exported code.
+    ROW_FIELDS: Fields of every row, in the order of the JSONL.
+    OPTIONAL_FIELDS: Fields written only if the row has them (``role``, CodeNet pool only).
+    MANIFEST_SUFFIX: Suffix of the manifest of a group (``<group>.jsonl.manifest.json``).
+    TEST_CLUSTERS_SUFFIX: Suffix of the clusters file of a pool
+        (``L2_codenet_pool.test_clusters.json``).
+    POOL_GROUP: Group of the CodeNet pool.
+    POOL_EXTRA_GROUP: Group of the enlarged CodeNet pool.
+    POOL_EXCLUDED_ROLES: Selection roles excluded from the pool.
+    EXTRA_ROLES: Role of an extra file by the split of its problem.
 """
 
 from __future__ import annotations
@@ -110,24 +123,33 @@ ROW_FIELDS = (
     "split",
     "loc",
 )
-OPTIONAL_FIELDS = ("role",)  # solo nel pool CodeNet
-MANIFEST_SUFFIX = ".manifest.json"  # <gruppo>.jsonl.manifest.json
-TEST_CLUSTERS_SUFFIX = ".test_clusters.json"  # L2_codenet_pool.test_clusters.json
+OPTIONAL_FIELDS = ("role",)
+MANIFEST_SUFFIX = ".manifest.json"
+TEST_CLUSTERS_SUFFIX = ".test_clusters.json"
 
 
 class ExportError(RuntimeError):
-    """File di uscita già presente con contenuto diverso (non si sovrascrive)."""
+    """Output file already present with a different content (not overwritten), or bad input."""
 
 
 @dataclass(frozen=True)
 class Group:
-    """Gruppo dell'inventario: un file JSONL."""
+    """Group of the inventory: one JSONL file.
+
+    Attributes:
+        name: Name of the group and of its file.
+        level: Data level of the problems.
+        source: ``canonical``, ``baseline`` or ``codenet_pool``.
+        split: Split of the problems (``None``: all splits, as for ClassEval).
+        dataset: Dataset of the problems (``None``: all the datasets of the level).
+        model_id: Generator model of the baseline groups.
+    """
 
     name: str
     level: str
-    source: str  # "canonical" o "baseline"
-    split: str | None  # None: tutti gli split (ClassEval)
-    dataset: str | None = None  # None: tutti i dataset del livello
+    source: str
+    split: str | None
+    dataset: str | None = None
     model_id: str | None = None
 
 
@@ -138,7 +160,11 @@ EXTRA_ROLES: dict[str | None, str] = {"dev": "extra_dev", None: "extra_unused"} 
 
 
 def groups_for(models: Iterable[str]) -> list[Group]:
-    """Gruppi di default, in ordine fisso (il pool CodeNet si chiede con ``--groups``)."""
+    """Returns the default groups, in a fixed order (the CodeNet pool needs ``--groups``).
+
+    Args:
+        models: Generator models of the baseline groups.
+    """
     models = list(models)
     out = [Group("L1_dev_canonical", "L1", "canonical", "dev")]
     out += [Group(f"L1_dev_baseline_{m}", "L1", "baseline", "dev", model_id=m) for m in models]
@@ -149,8 +175,15 @@ def groups_for(models: Iterable[str]) -> list[Group]:
 
 
 def _sort_key(row: dict[str, Any]) -> tuple[str, str, int, str]:
-    # ``sample_id`` solo come ultimo criterio: decide fra le sottomissioni dello stesso problema
-    # del pool CodeNet e non cambia l'ordine degli altri gruppi (problem_key e indice unici).
+    """Returns the sort key of a row: dataset, problem key, sample index, ``sample_id``.
+
+    ``sample_id`` is only the last criterion: it decides among the submissions of the same problem
+    of the CodeNet pool and does not change the order of the other groups (unique problem key and
+    index).
+
+    Args:
+        row: Row with the fields of ``ROW_FIELDS``.
+    """
     index = row["sample_index"]
     return (
         str(row["dataset"]),
@@ -163,7 +196,12 @@ def _sort_key(row: dict[str, Any]) -> tuple[str, str, int, str]:
 def canonical_rows(
     problems: list[Problem], canonical_of: Callable[[Problem], str]
 ) -> list[dict[str, Any]]:
-    """Righe delle canoniche (``canonical_of`` = ``executor.canonical`` del dataset)."""
+    """Returns the rows of the canonical solutions.
+
+    Args:
+        problems: Problems of the group, sorted by key.
+        canonical_of: ``executor.canonical`` of the dataset of the problem.
+    """
     rows = []
     for p in problems:
         code = canonical_of(p)
@@ -190,7 +228,11 @@ def canonical_rows(
 
 
 def baseline_rows(records: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Righe della baseline (record di ``CodeSample``)."""
+    """Returns the rows of the baseline (``CodeSample`` records).
+
+    Args:
+        records: Records of the baseline table.
+    """
     rows = []
     for r in records:
         code = str(r["code"] or "")
@@ -215,11 +257,15 @@ def baseline_rows(records: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
 def submission_roles(
     selection: dict[str, Any], splits: dict[str, str | None]
 ) -> dict[tuple[str, str], str]:
-    """Ruolo delle sottomissioni Python della selezione L2 (``codenet_selected.yaml``).
+    """Returns the role of the Python submissions of the L2 selection (``codenet_selected.yaml``).
 
-    ``(pid, submission_id)`` → ``canonical_<split>`` o ``negative_<split>``; le sottomissioni
-    estratte che non compaiono qui sono ``unselected`` (problemi candidati non scelti o
-    sottomissioni di riserva per la deduplicazione).
+    The role is ``canonical_<split>`` or ``negative_<split>`` by ``(pid, submission_id)``; the
+    extracted submissions that do not appear here are ``unselected`` (candidate problems not chosen
+    or spare submissions for the deduplication).
+
+    Args:
+        selection: Content of ``codenet_selected.yaml``.
+        splits: Split of every L2 problem by ``problem_key`` (``None`` for unselected ones).
     """
     roles: dict[tuple[str, str], str] = {}
     for entry in selection.get("problems", []):
@@ -239,17 +285,22 @@ def pool_rows(
     splits: dict[str, str | None],
     test_negative_codes: set[str],
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """Righe del pool CodeNet Python: sottomissioni umane estratte, tranne quelle di test.
+    """Returns the rows of the CodeNet Python pool: extracted human submissions, but not test ones.
 
-    ``files`` sono ``<data>/<pid>/Python/<submission_id>.<ext>``. Un file si esclude se nella
-    selezione è un negativo o la canonica di un problema di test (``POOL_EXCLUDED_ROLES``) **o**
-    se il suo codice coincide con quello di un file escluso per ruolo o di un negativo di test di
-    qualsiasi tabella (stessa lettura del loader, fine riga normalizzati): così restano fuori
-    anche i duplicati esatti. Il codice si legge come ``CodeNetLoader._code``.
+    A file is excluded if in the selection it is a negative or the canonical solution of a test
+    problem (``POOL_EXCLUDED_ROLES``) **or** if its code equals that of a file excluded by role or
+    of a test negative of any table (same reading as the loader, normalized line endings): so the
+    exact duplicates stay out too. The code is read as ``CodeNetLoader._code``.
+
+    Args:
+        files: Files ``<data>/<pid>/Python/<submission_id>.<ext>``.
+        roles: Role of every selected submission by ``(pid, submission_id)``.
+        splits: Split of every L2 problem by ``problem_key`` (``None`` for unselected ones).
+        test_negative_codes: Codes of the test negatives of the negatives tables.
 
     Returns:
-        righe ordinate e conteggi (``files``, ``excluded_role``, ``excluded_code``, ``kept`` e
-        ``role=<ruolo>`` per le righe tenute).
+        Sorted rows and counts (``files``, ``excluded_role``, ``excluded_code``, ``kept`` and
+        ``role=<role>`` for the rows kept).
     """
     rows: list[dict[str, Any]] = []
     stats: dict[str, int] = {"files": 0, "excluded_role": 0, "excluded_code": 0}
@@ -276,6 +327,15 @@ def pool_rows(
 
 
 def _pool_row(pid: str, sub_id: str, code: str, split: str | None, role: str) -> dict[str, Any]:
+    """Returns the row of one submission of the CodeNet pool.
+
+    Args:
+        pid: CodeNet problem ID.
+        sub_id: CodeNet submission ID (the file name without extension).
+        code: Code read from the file, with normalized line endings.
+        split: Split of the problem (``None`` outside L2).
+        role: Role of the submission in the pool.
+    """
     key = f"codenet/{pid}"
     return {
         "sample_id": f"{key}/python/{sub_id}",
@@ -293,7 +353,11 @@ def _pool_row(pid: str, sub_id: str, code: str, split: str | None, role: str) ->
 
 
 def read_code(path: Path) -> str:
-    """Codice di un file CodeNet come ``CodeNetLoader._code`` (fine riga normalizzati)."""
+    """Returns the code of a CodeNet file as ``CodeNetLoader._code`` does (normalized line endings).
+
+    Args:
+        path: CodeNet submission file.
+    """
     return normalize_newlines(path.read_text(encoding="utf-8", errors="replace"))
 
 
@@ -304,21 +368,27 @@ def extra_rows(
     excluded_codes: set[str],
     seed: int,
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """Righe ``extra_dev``/``extra_unused`` del pool allargato (vedi docstring del modulo).
+    """Returns the ``extra_dev``/``extra_unused`` rows of the enlarged pool (see the module).
 
-    ``files`` sono ``<extra>/<pid>/Python/<submission_id>.<ext>``; si visitano per problema
-    nell'ordine di ``pick_submissions`` (``derive_seed(seed, "codenet-sub", pid, "python",
-    submission_id)``), così fra due file con la stessa impronta resta il primo di quell'ordine.
-    ``known_fingerprints``: impronte dei file Python già estratti (si aggiornano qui).
+    The files are visited per problem in the order of ``pick_submissions`` (``derive_seed(seed,
+    "codenet-sub", pid, "python", submission_id)``), so between two files with the same fingerprint
+    the first of that order stays.
+
+    Args:
+        files: Files ``<extra>/<pid>/Python/<submission_id>.<ext>``.
+        splits: Split of every L2 problem by ``problem_key`` (``None`` for unselected ones).
+        known_fingerprints: Fingerprints of the Python files already extracted (updated here).
+        excluded_codes: Codes of the excluded files and of the test negatives.
+        seed: ``global_seed`` of the configuration.
 
     Returns:
-        righe ordinate e conteggi (``extra_files``, ``extra_test_split``,
-        ``extra_excluded_code``, ``extra_duplicate_fingerprint``, ``extra_kept`` e
-        ``role=<ruolo>``).
+        Sorted rows and counts (``extra_files``, ``extra_test_split``, ``extra_excluded_code``,
+        ``extra_duplicate_fingerprint``, ``extra_kept`` and ``role=<role>``).
     """
     from bench.data.negatives import code_fingerprint
 
     def order(path: Path) -> tuple[str, int, str]:
+        """Returns the order key of a file: problem, ``pick_submissions`` seed, submission."""
         pid, sub_id = path.parent.parent.name, path.stem
         return pid, derive_seed(seed, "codenet-sub", pid, str(Language.PYTHON), sub_id), sub_id
 
@@ -353,9 +423,11 @@ def extra_rows(
 
 
 def test_clusters(clusters: dict[str, int], splits: dict[str, str | None]) -> dict[str, Any]:
-    """Problemi di test e problemi non di test nello stesso cluster di un problema di test.
+    """Returns the test problems and the non-test problems in the same cluster as a test problem.
 
-    ``clusters``: ``pid`` → cluster (``problem_clusters``); ``splits``: ``problem_key`` → split.
+    Args:
+        clusters: Cluster of every problem by ``pid`` (``problem_clusters``).
+        splits: Split of every L2 problem by ``problem_key`` (``None`` for unselected ones).
     """
     test = sorted(k.split("/", 1)[1] for k, v in splits.items() if v == "test")
     test_ids = {clusters[pid] for pid in test if pid in clusters}
@@ -368,15 +440,29 @@ def test_clusters(clusters: dict[str, int], splits: dict[str, str | None]) -> di
 
 
 def _python_files(root: Path) -> list[Path]:
+    """Returns the Python files ``<pid>/Python/*`` under a folder, sorted.
+
+    Args:
+        root: Folder with one subfolder per CodeNet problem.
+    """
     return sorted(f for f in root.glob(f"*/{LANG_NAMES[Language.PYTHON]}/*") if f.is_file())
 
 
 def _pool(
     cfg: Any, store: ArtifactStore, extra_data: Path | None = None
 ) -> tuple[list[dict[str, Any]], dict[str, Any], ArtifactRef, dict[str, Any]]:
-    """Pool CodeNet dal disco, con ruoli, split e negativi di test letti dagli artefatti.
+    """Returns the CodeNet pool from disk, with roles, splits and test negatives from the artifacts.
 
-    Con ``extra_data`` è il pool allargato: in più le righe di ``extra_rows``.
+    With ``extra_data`` it is the enlarged pool: also the rows of ``extra_rows``.
+
+    Args:
+        cfg: Configuration of the experiment.
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        extra_data: Folder of the extra extraction (``None``: the plain pool).
+
+    Returns:
+        Rows, pool section of the manifest, reference of the L2 problems and content of the clusters
+        file.
     """
     spec = cfg.datasets["codenet"]
     selection = yaml.safe_load(spec.file("selected").read_text(encoding="utf-8")) or {}
@@ -407,7 +493,7 @@ def _pool(
         "stats": stats,
         "negative_tables": tables,
         "test_negative_codes": len(test_codes),
-        "global_seed": int(cfg.global_seed),  # per l'ordine della selezione di verifica di mcss
+        "global_seed": int(cfg.global_seed),  # for the order of the mcss self-test selection
     }
     if extra_stats is not None:
         extra["extra_stats"] = extra_stats
@@ -428,7 +514,19 @@ def _extra(
     extra_data: Path,
     cfg: Any,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Righe in più di ``extra_data``, contro i file Python di M9 (``files``)."""
+    """Returns the extra rows of ``extra_data``, checked against the M9 Python files (``files``).
+
+    Args:
+        files: Python files extracted in M9.
+        roles: Role of every selected submission by ``(pid, submission_id)``.
+        splits: Split of every L2 problem by ``problem_key`` (``None`` for unselected ones).
+        test_codes: Codes of the test negatives.
+        extra_data: Folder of the extra extraction.
+        cfg: Configuration of the experiment (``global_seed``).
+
+    Raises:
+        ExportError: If the folder is missing or holds files already in the M9 data.
+    """
     from bench.data.negatives import code_fingerprint
 
     if not extra_data.is_dir():
@@ -451,8 +549,14 @@ def _extra(
 
 
 def jsonl_bytes(rows: Iterable[dict[str, Any]]) -> bytes:
-    """Contenuto JSONL deterministico (chiavi nell'ordine di ``ROW_FIELDS``, poi i campi
-    facoltativi di ``OPTIONAL_FIELDS`` se la riga li ha, come ``role`` del pool CodeNet)."""
+    """Returns the deterministic JSONL content.
+
+    The keys are in the order of ``ROW_FIELDS``, then the optional fields of ``OPTIONAL_FIELDS`` if
+    the row has them, like ``role`` of the CodeNet pool.
+
+    Args:
+        rows: Rows of a group, already sorted.
+    """
     lines = [
         json.dumps(
             {k: row[k] for k in (*ROW_FIELDS, *(f for f in OPTIONAL_FIELDS if f in row))},
@@ -464,13 +568,17 @@ def jsonl_bytes(rows: Iterable[dict[str, Any]]) -> bytes:
 
 
 def write_if_new(path: Path, data: bytes) -> str:
-    """Scrive ``data`` in modo atomico, salvo che il file esista già.
+    """Writes ``data`` atomically, unless the file already exists.
+
+    Args:
+        path: JSONL, manifest or clusters file of a group.
+        data: Bytes to write.
 
     Returns:
-        ``"written"`` o ``"unchanged"`` (stesso SHA-256: nessuna scrittura).
+        ``"written"`` or ``"unchanged"`` (same SHA-256: nothing written).
 
     Raises:
-        ExportError: se il file esiste con contenuto diverso.
+        ExportError: If the file exists with a different content.
     """
     digest = hashlib.sha256(data).hexdigest()
     if path.exists():
@@ -483,7 +591,7 @@ def write_if_new(path: Path, data: bytes) -> str:
         )
     ArtifactStore._check_write_static(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")  # un nome per processo
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")  # one name per process
     with tmp.open("wb") as fh:
         fh.write(data)
         fh.flush()
@@ -493,13 +601,28 @@ def write_if_new(path: Path, data: bytes) -> str:
 
 
 class _Ctx:
-    """Contesto minimo per ``ExecuteStage._executors`` (serve solo lo store)."""
+    """Minimal context for ``ExecuteStage._executors`` (only the store is needed).
+
+    Attributes:
+        store: Store of the artifacts read.
+    """
 
     def __init__(self, store: ArtifactStore) -> None:
+        """Initializes the context with the store.
+
+        Args:
+            store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        """
         self.store = store
 
 
 def _problems(store: ArtifactStore, group: Group) -> list[Problem]:
+    """Returns the problems of a group, filtered by split and dataset and sorted by key.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        group: Canonical group whose level, split and dataset filter the problems.
+    """
     table = store.read_table(problems_ref(group.level, LANGUAGE))
     if group.split is not None:
         table = table[table["split"] == group.split]
@@ -510,11 +633,22 @@ def _problems(store: ArtifactStore, group: Group) -> list[Problem]:
 
 
 def _canonical_code(executors: dict[str, Executor], problem: Problem) -> str:
-    """Canonica come la compone l'executor del dataset (fase ``execute``)."""
+    """Returns the canonical solution as the executor of its dataset composes it (``execute``).
+
+    Args:
+        executors: Executor of every dataset.
+        problem: Problem of the canonical solution.
+    """
     return executors[problem.dataset].canonical(problem)
 
 
 def _input_sha(store: ArtifactStore, ref: ArtifactRef) -> str | None:
+    """Returns the data SHA-256 in the manifest of an artifact (``None`` without manifest).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        ref: Reference of the artifact read.
+    """
     manifest = store.read_manifest(ref)
     return manifest.data_sha256 if manifest else None
 
@@ -527,10 +661,19 @@ def export(
     only: Iterable[str] | None = None,
     extra_data: Path | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """Esporta i gruppi (tutti, o quelli di ``only``); restituisce i manifest per gruppo.
+    """Exports the groups (all, or those of ``only``) and returns the manifests per group.
+
+    Args:
+        cfg: Configuration of the experiment (``stage=execute``).
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        out_dir: Folder where the JSONL files and their manifests are written.
+        models: Generator models of the baseline groups.
+        only: Names of the groups to export (all the default groups if ``None``).
+        extra_data: Folder of the extra extraction, for the enlarged pool.
 
     Raises:
-        ExportError: gruppo sconosciuto o file d'uscita già presente con contenuto diverso.
+        ExportError: If a group is unknown or an output file already exists with a different
+            content.
     """
     groups = groups_for(models)
     if only is not None:
@@ -543,7 +686,7 @@ def export(
     if any(g is POOL_EXTRA_GROUP for g in groups) and extra_data is None:
         raise ExportError(f"group {POOL_EXTRA_GROUP.name} requires --extra-data")
     stage = ExecuteStage(cfg)
-    sandbox = LocalSandbox()  # le canoniche non eseguono nulla: nessun container
+    sandbox = LocalSandbox()  # the canonical solutions run nothing: no container
     manifests: dict[str, dict[str, Any]] = {}
     for group in groups:
         pool_extra: dict[str, Any] | None = None
@@ -591,11 +734,20 @@ def export(
 
 
 def default_out_dir(cfg: Any) -> Path:
-    """Cartella di default: ``<artifacts>/_runs/diagnostics/inventory/inputs``."""
+    """Returns the default folder: ``<artifacts>/_runs/diagnostics/inventory/inputs``.
+
+    Args:
+        cfg: Configuration of the experiment.
+    """
     return Path(cfg.paths.artifacts) / "_runs" / "diagnostics" / "inventory" / "inputs"
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Exports the groups; returns 0, or 1 on an ``ExportError``.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     parser.add_argument("--out-dir", type=Path, help="default: <artifacts>/_runs/diagnostics/...")
     parser.add_argument("--models", nargs="+", help="default: models of configs/config.yaml")
@@ -607,8 +759,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("overrides", nargs="*", help="Hydra overrides (e.g. paths=local)")
     args = parser.parse_args(argv)
-    # ``stage`` è obbligatorio nella configurazione: si usa ``execute``, di cui lo script riusa
-    # gli executor. Gli override da riga di comando vengono dopo e prevalgono (es. paths=local).
+    # ``stage`` is required in the configuration: ``execute`` is used, whose executors the
+    # script reuses. The command-line overrides come after and win (for example paths=local).
     cfg = load_experiment(["paths=cluster", "stage=execute", *args.overrides])
     store = ArtifactStore(Path(cfg.paths.artifacts))
     out_dir = args.out_dir or default_out_dir(cfg)

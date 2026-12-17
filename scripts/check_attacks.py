@@ -1,38 +1,52 @@
-"""Stato e risultati degli attacchi sul test di un metodo congelato (Milestone 10, ADR-012; P6).
+"""State and results of the attacks on the test split of a frozen method (M10, ADR-012; P6).
 
-Uso (con bench-core, nodo di login, nessun job):
-    python scripts/check_attacks.py METHOD ATTACK[,ATTACK] [--missing] [--report]
-    python scripts/check_attacks.py mcss|multimark ATTACK[,ATTACK] --level L1|L2|L3 [--report]
+M10 is a milestone of the benchmark.
 
-Per ogni passo di ``submit_attacks_l1.sh`` (attack, execute, detect, metrics) conta gli artefatti
-completi delle celle (modello, linguaggio, configurazione dell'attacco) con la configurazione
-congelata del metodo. Il primo passo ``INCOMPLETE`` è il prossimo da lanciare.
+Usage (with bench-core, login node, no job):
+    python scripts/check_attacks.py METHOD ATTACK[,ATTACK] [--missing] [--report] python
+    scripts/check_attacks.py mcss|multimark ATTACK[,ATTACK] --level L1|L2|L3 [--report]
 
-Con ``--control`` aggiunge i passi del controllo negativo (D34: attacco sulla baseline,
-rilevazione, metriche) per i punti con ``negative_control`` e, con ``--report``, per ogni cella
-l'FPR sulla baseline riscritta accanto a TPR e AUROC e l'esito della regola dell'utente.
+P6 and P7.a are phases of ``PIPELINE_metodo.md``, the specification of the MultiMark library; D
+numbers are rows of ``docs/deviations.md``. For every step of ``submit_attacks_l1.sh`` (attack,
+execute, detect, metrics) it counts the complete artifacts of the cells (model, language, attack
+configuration) with the frozen configuration of the method. The first ``INCOMPLETE`` step is the
+next one to submit.
 
-Per T3.1 (ri-marcatura con k2, ADR-014 §3) aggiunge i passi della seconda chiave (soglia di k2,
-congelamento, negativi umani di test con k2, attaccati con k2, metriche della ri-marcatura) e, con
-``--report``, le quattro categorie k1/k2, TPR, AUROC e FPR di test con k2, le due soglie e le
-frazioni di stato, tutte con intervallo di confidenza.
+With ``--control`` it adds the steps of the negative control (D34: attack on the baseline,
+detection, metrics) for the points with ``negative_control`` and, with ``--report``, for every cell
+the FPR on the rewritten baseline next to TPR and AUROC and the outcome of the user's rule.
 
-Con ``--report`` stampa, per cella, l'intensità dell'attacco (dal manifest della fase attack:
-stati, frazione modificata, 1 − CodeBLEU, medie dei conteggi) e le metriche (TPR, AUROC, Pass@1,
-ΔPass@1 rispetto alla baseline e al marcato non attaccato), con la frazione di campioni
-``UNCHANGED`` accanto al TPR; per gli attacchi con LLM anche attaccante, decoding e SHA-256
-dei prompt. Per T2.3 anche gli stati della traduzione (``translation_state``: interfaccia
-conservata, funzione chiusa in una classe, rinominata, mancante, sintassi, istruzioni in più),
-su tutti i campioni e su quelli che non passano i test.
+For T3.1 (re-marking with k2, ADR-014 §3) it adds the steps of the second key (threshold of k2,
+freeze, human test negatives with k2, attacked with k2, metrics of the re-marking) and, with
+``--report``, the four categories k1/k2, TPR, AUROC and test FPR with k2, the two thresholds and the
+status fractions, all with confidence interval.
 
-**Metodi post-hoc** (``mcss``, ``multimark``; P6, ADR-019): una cella per configurazione congelata
-(etichetta ``prudent``/``high_capacity`` nel nome della cella) e ``--level``: su L2 solo i punti
-scelti per il test (:data:`bench.chains.POSTHOC_POINTS`: l'insieme S, più T1.6, T2.4k e T2.5 con
-tutti i loro punti), su L3 ClassEval (stessi punti delle catene). Per i cinque metodi ``--level``
-resta L1 e l'uscita non cambia.
+With ``--report`` it prints, per cell, the intensity of the attack (from the manifest of the attack
+stage: statuses, changed fraction, 1 − CodeBLEU, means of the counts) and the metrics (TPR, AUROC,
+Pass@1, ΔPass@1 against the baseline and against the unattacked marked samples), with the fraction
+of ``UNCHANGED`` samples next to the TPR; for the LLM attacks also attacker, decoding and SHA-256 of
+the prompts. For T2.3 also the translation states (``translation_state``: interface kept, function
+wrapped in a class, renamed, missing, syntax, extra statements), on all samples and on those that
+fail the tests.
 
-**P7.a** (ADR-018 §5): per ACW, STONE e MCGMark anche ``--level L2``, solo con T1.6 e T2.5
-(tutti i loro punti; le celle di java e cpp non ci sono perché i due attacchi sono solo Python).
+**Post-hoc methods** (``mcss``, ``multimark``; P6, ADR-019): one cell per frozen configuration
+(label ``prudent``/``high_capacity`` in the cell name) and ``--level``: on L2 only the points chosen
+for the test (:data:`bench.chains.POSTHOC_POINTS`: the set S, plus T1.6, T2.4k and T2.5 with all
+their points), on L3 ClassEval (the same points as the chains). For the five methods ``--level``
+stays L1 and the output does not change.
+
+**P7.a** (ADR-018 §5): for ACW, STONE and MCGMark also ``--level L2``, only with T1.6 and T2.5 (all
+their points; there are no java and cpp cells because the two attacks are Python only).
+
+Attributes:
+    LEVEL: Default data level.
+    SPLIT: Split of the attacks (``test``).
+    POSTHOC: Post-hoc methods, with one cell per frozen configuration.
+    LLM_REWRITES: LLM rewrites, whose Pass@1 failures are split by renamed entry function.
+    TRANSLATIONS: Translations (T2.3), classified by interface (decision log "TR" of wm, 1 December
+        2026) instead of ``entry_status``, which uses ``defines()`` at any depth (``class Main`` =
+        ``kept``).
+    REPORT_METRICS: Metrics printed per cell with ``--report``.
 """
 
 from __future__ import annotations
@@ -70,9 +84,7 @@ from bench.store.artifact_store import ArtifactStore
 
 LEVEL, SPLIT = "L1", "test"
 POSTHOC = ("mcss", "multimark")
-LLM_REWRITES = frozenset({"T2.2", "T3.1"})  # riscritture con LLM: funzione d'ingresso rinominata?
-# Traduzioni (T2.3): classificazione per interfaccia (decision log «TR» di wm, 2026-12-01) al posto
-# di ``entry_status``, che usa ``defines()`` a qualunque profondità (``class Main`` = ``kept``).
+LLM_REWRITES = frozenset({"T2.2", "T3.1"})  # LLM rewrites: entry function renamed?
 TRANSLATIONS = frozenset({"T2.3"})
 REPORT_METRICS = (
     "tpr_at_fpr", "auroc", "pass_at_1", "delta_pass_at_1_pp", "delta_pass_at_1_pp_vs_marked",
@@ -81,6 +93,12 @@ REPORT_METRICS = (
 
 
 def _metrics(store: ArtifactStore, ref: Any) -> dict[str, float]:
+    """Returns the value of every metric of an artifact (empty if it is missing).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        ref: Reference of the metrics table.
+    """
     if not store.exists(ref):
         return {}
     table = store.read_table(ref)
@@ -88,6 +106,11 @@ def _metrics(store: ArtifactStore, ref: Any) -> dict[str, float]:
 
 
 def main() -> int:  # noqa: PLR0912, PLR0915
+    """Prints the state of the steps and, with ``--report``, the results of the cells.
+
+    Returns:
+        0, or 1 if the method is not frozen.
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("method", choices=["sweet", "acw", "stone", "promptmark", "mcgmark",
                                            *POSTHOC])  # fmt: skip
@@ -120,15 +143,15 @@ def main() -> int:  # noqa: PLR0912, PLR0915
             for cell in record.cells:
                 if cell.not_applicable or cell.config_hash is None:
                     continue
-                if not attack.supports(cell.language):  # es. T4 in Java e C++: nessuna cella
+                if not attack.supports(cell.language):  # for example T4 in Java and C++: no cell
                     continue
                 model, lang, h = cell.model_id, cell.language, cell.config_hash
-                # hash della cella con la versione corrente del catalogo del suo linguaggio
+                # hash of the cell with the current version of the catalog of its language
                 params_hash = attack.params_hash(lang)
                 if not chosen_point(method, level, attack_id, params_hash):
                     continue
                 name = f"{attack_id} {json.dumps(attack.params, sort_keys=True)} {model} {lang}"
-                if cell.label:  # post-hoc: più configurazioni per (modello, linguaggio)
+                if cell.label:  # post-hoc: several configurations per (model, language)
                     name += f" {cell.label}"
                 base = Cell(
                     method=method, model_id=model, level=level, language=lang, split=SPLIT,
@@ -172,8 +195,16 @@ def main() -> int:  # noqa: PLR0912, PLR0915
 
 
 def level_allowed(method: str, level: str, attacks: list[str]) -> bool:
-    """Livello ammesso: L1 per tutti; L2 e L3 per i post-hoc; L2 per i metodi di P7.a con i soli
-    attacchi di P7.a (T1.6, T2.5)."""
+    """Tells whether the level is allowed for the method and the attacks.
+
+    L1 for all methods; L2 and L3 for the post-hoc ones; L2 for the methods of P7.a with the P7.a
+    attacks only (T1.6, T2.5).
+
+    Args:
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        attacks: IDs of the attacks requested.
+    """
     if level == LEVEL or method in POSTHOC:
         return True
     p7a = level in P7A_LEVELS and method in P7A_METHODS
@@ -181,9 +212,18 @@ def level_allowed(method: str, level: str, attacks: list[str]) -> bool:
 
 
 def chosen_point(method: str, level: str, attack_id: str, params_hash: str) -> bool:
-    """Punto dell'attacco da controllare: per i post-hoc fuori da L1 solo i punti scelti per il
-    test (``bench.chains.POSTHOC_POINTS``; un attacco senza punti elencati li tiene tutti, come
-    l'opzione ``attack_points`` delle catene); per gli altri metodi e su L1 tutti."""
+    """Tells whether a point of the attack is checked.
+
+    For the post-hoc methods outside L1 only the points chosen for the test
+    (``bench.chains.POSTHOC_POINTS``; an attack without listed points keeps all of them, like the
+    ``attack_points`` option of the chains); for the other methods and on L1 all of them.
+
+    Args:
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        attack_id: ID of the attack in the catalog (for example ``T2.1``).
+        params_hash: ``attack_params_hash`` of the point.
+    """
     if method not in POSTHOC or level == LEVEL:
         return True
     from bench.chains import POSTHOC_POINTS
@@ -203,8 +243,24 @@ def _add_control(
     ref: Any,
     level: str = LEVEL,
 ) -> tuple[str, Any, Any]:
-    """Passi del controllo negativo (D34) di una cella; la baseline riscritta è per modello e
-    linguaggio, comune a tutti i metodi."""
+    """Adds the steps of the negative control (D34) of a cell.
+
+    The rewritten baseline is per model and language, common to all the methods.
+
+    Args:
+        steps: Artifact references by step name, filled in place.
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        model: Identifier of the generator model.
+        lang: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+        h: ``config_hash`` of the frozen configuration of the cell.
+        key: ID of the attack and ``attack_params_hash`` of the point.
+        name: Name of the cell in the output (attack, parameters, model, language, label).
+        ref: Reference of the metrics of the attacked cell.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+
+    Returns:
+        The name of the cell, the reference of its metrics and that of the control metrics.
+    """
     base_ref = (f"{model} {lang}", attacked_baseline_ref(*key, model, level, lang, SPLIT))
     if base_ref not in steps["control_attack"]:
         steps["control_attack"].append(base_ref)
@@ -216,7 +272,11 @@ def _add_control(
 
 
 def _step_names(args: argparse.Namespace) -> tuple[str, ...]:
-    """Passi da controllare: quelli di ogni attacco, del controllo negativo e di T3.1."""
+    """Returns the steps to check: those of every attack, of the negative control and of T3.1.
+
+    Args:
+        args: Command-line arguments.
+    """
     names: tuple[str, ...] = ("attack", "execute", "detect", "metrics")
     if args.control:
         names += ("control_attack", "control_detect", "control_metrics")
@@ -228,7 +288,13 @@ def _step_names(args: argparse.Namespace) -> tuple[str, ...]:
 def _write_steps(
     store: ArtifactStore, steps: dict[str, list[tuple[str, Any]]], show_missing: bool
 ) -> None:
-    """Artefatti completi per passo (il primo ``INCOMPLETE`` è il prossimo da lanciare)."""
+    """Prints the complete artifacts per step (the first ``INCOMPLETE`` is the next to submit).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        steps:Artifact references by step name.
+        show_missing: Whether to print the missing cells.
+    """
     for step, refs in steps.items():
         missing = [n for n, r in refs if not store.exists(r)]
         state = "COMPLETE" if not missing else "INCOMPLETE"
@@ -247,7 +313,21 @@ def _add_remark(
     name: str,
     level: str = LEVEL,
 ) -> tuple[str, Any]:
-    """Passi della seconda chiave di una cella T3.1; ritorna (nome, metriche della ri-marcatura)."""
+    """Adds the steps of the second key of a T3.1 cell.
+
+    Args:
+        steps: Artifact references by step name, filled in place.
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        model: Identifier of the generator model.
+        lang: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+        h: ``config_hash`` of the frozen configuration of the cell.
+        params_hash: ``attack_params_hash`` of the T3.1 point.
+        name: Name of the cell in the output (attack, parameters, model, language, label).
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+
+    Returns:
+        The name of the cell and the reference of the metrics of the re-marking.
+    """
     steps["k2_threshold"].append(
         (name, threshold_ref(method, model, lang, h, FINAL_LEVELS, ALT_KEY_ID))
     )
@@ -268,7 +348,12 @@ def _add_remark(
 
 
 def _write_remark(store: ArtifactStore, remark: list[tuple[str, Any]]) -> None:
-    """T3.1: tutte le metriche della ri-marcatura con IC; le due soglie a confronto."""
+    """Prints, for T3.1, all the metrics of the re-marking with CI and the two thresholds.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        remark: Name of every cell with the reference of its re-marking metrics.
+    """
     for name, ref in remark:
         sys.stdout.write(f"\n##### T3.1 k1/k2 {name}\n")
         if not store.exists(ref):
@@ -292,7 +377,14 @@ def _write_report(
     adapter: Any,
     level: str = LEVEL,
 ) -> None:
-    """Intensità e metriche per cella (``--report``)."""
+    """Prints intensity and metrics per cell (``--report``).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        report: Per cell: name and references of attacked samples, metrics, execution and detection.
+        adapter: Adapter of the method, for the primary view of the scores.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+    """
     for name, attacked, ref, exe, det in report:
         sys.stdout.write(f"\n##### {name}\n")
         manifest = store.read_manifest(attacked) if store.exists(attacked) else None
@@ -306,7 +398,7 @@ def _write_report(
                 f"  detail means {json.dumps(extra.get('detail_means_changed'))}\n"
                 f"  tools {json.dumps(extra.get('tool_versions'))}\n"
             )
-            if "attacker" in extra:  # attacchi con LLM (T2.2, T2.3)
+            if "attacker" in extra:  # LLM attacks (T2.2, T2.3)
                 attacker = extra["attacker"]
                 sys.stdout.write(
                     f"  attacker {attacker.get('hf_repo')} @ {attacker.get('snapshot')}"
@@ -321,7 +413,7 @@ def _write_report(
         unchanged = _unchanged_fraction(extra)
         if values:
             parts = [f"{k} {values[k]:.4f}" for k in REPORT_METRICS if k in values]
-            if unchanged is not None:  # accanto al TPR (richiesta dell'utente, T2.2)
+            if unchanged is not None:  # next to the TPR (request of the user, T2.2)
                 parts.insert(1, f"unchanged_fraction {unchanged:.4f}")
             sys.stdout.write("  " + "  ".join(parts) + "\n")
         if store.exists(attacked):
@@ -333,8 +425,16 @@ def _write_report(
 
 
 def _write_entry(store: ArtifactStore, attacked: Any, exe: Any, level: str = LEVEL) -> None:
-    """Fallimenti di Pass@1 divisi fra funzione d'ingresso rinominata o mancante e altri
-    (decisione dell'utente del 28 ottobre 2026, T3.1; ``bench.attacks.interface``)."""
+    """Prints the Pass@1 failures split by entry function renamed or missing, and the others.
+
+    Decision of the user of 28 October 2026 (T3.1; ``bench.attacks.interface``).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        attacked: Reference of the attacked samples of the cell.
+        exe: Reference of the execution of the attacked samples.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+    """
     samples = store.read_table(attacked)
     lang = str(samples["language"].iloc[0])
     problems = {
@@ -354,11 +454,19 @@ def _write_entry(store: ArtifactStore, attacked: Any, exe: Any, level: str = LEV
 
 
 def _write_translation(store: ArtifactStore, attacked: Any, exe: Any) -> None:
-    """T2.3: stato della traduzione per campione (``translation_state`` nel ``detail``, calcolato
-    dall'attacco con ``bench.attacks.translation_status``), su tutti i campioni e sui soli che non
-    passano i test; intermedio non valido e turni di correzione. Celle prodotte prima del
-    contratto (senza ``translation_state``): ``n/a`` (usare ``show_attack_diffs.py``, che lo
-    ricalcola dal codice)."""
+    """Prints, for T2.3, the translation state per sample.
+
+    The state is ``translation_state`` in the ``detail``, computed by the attack with
+    ``bench.attacks.translation_status``, on all the samples and on those that fail the tests only;
+    also invalid intermediate and correction turns. Cells produced before the contract (without
+    ``translation_state``): ``n/a`` (use ``show_attack_diffs.py``, which recomputes it from the
+    code).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        attacked: Reference of the attacked samples of the cell.
+        exe: Reference of the execution of the attacked samples.
+    """
     samples = store.read_table(attacked)
     details = [json.loads(d) if isinstance(d, str) and d else {} for d in samples["attack_detail"]]
     if not any("translation_state" in d for d in details):
@@ -392,15 +500,23 @@ def _write_translation(store: ArtifactStore, attacked: Any, exe: Any) -> None:
 def _write_outcomes(
     store: ArtifactStore, attacked: Any, ref: Any, exe: Any, det: Any, adapter: Any
 ) -> None:
-    """Per ogni cella (decisioni dell'utente del 26 ottobre 2026, T2.4):
+    """Prints the outcomes of the attack per cell (decisions of the user of 26 October 2026, T2.4).
 
-    - frazioni di ``UNCHANGED``, ``NOT_APPLICABLE`` e ``TOOL_ERROR`` su tutti i campioni;
-    - esito dell'esecuzione dei campioni modificati: non compila (``COMPILE_ERROR``,
-      ``SYNTAX_ERROR``) oppure compila ma fallisce (test falliti, errore, timeout);
-    - rilevazioni ``FAILED`` (il rilevatore va in errore sul codice attaccato);
-    - TPR secondario sui soli campioni modificati (``APPLIED``), con la soglia congelata della
-      cella: ``UNCHANGED``, ``NOT_APPLICABLE`` e ``TOOL_ERROR`` esclusi (il TPR principale li
-      comprende, I1).
+    - fractions of ``UNCHANGED``, ``NOT_APPLICABLE`` and ``TOOL_ERROR`` on all samples;
+    - outcome of the execution of the changed samples: does not compile (``COMPILE_ERROR``,
+      ``SYNTAX_ERROR``) or compiles but fails (failed tests, error, timeout);
+    - ``FAILED`` detections (the detector fails on the attacked code);
+    - secondary TPR on the changed samples only (``APPLIED``), with the frozen threshold of the
+      cell: ``UNCHANGED``, ``NOT_APPLICABLE`` and ``TOOL_ERROR`` excluded (the main TPR includes
+      them, invariant I1).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        attacked: Reference of the attacked samples of the cell.
+        ref: Reference of the metrics of the attacked cell (its folder gives the threshold).
+        exe: Reference of the execution of the attacked samples.
+        det: Reference of the detection of the attacked samples.
+        adapter: Adapter of the method, for the primary view of the scores.
     """
     samples = store.read_table(attacked)
     n = len(samples)
@@ -437,8 +553,15 @@ def _write_outcomes(
 
 
 def _write_truncate(store: ArtifactStore, attacked: Any) -> None:
-    """T2.4: distribuzione di n (istruzioni del corpo bersaglio) e quante se ne sono tolte, per
-    capire quanto l'attacco ha tagliato davvero; motivi dei ``NOT_APPLICABLE``."""
+    """Prints, for T2.4, the distribution of n and of the statements removed.
+
+    n is the number of statements of the target body: it shows how much the attack really cut. Also
+    the reasons of the ``NOT_APPLICABLE`` samples.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        attacked: Reference of the attacked samples of the cell.
+    """
     table = store.read_table(attacked)
     details = [json.loads(d) if isinstance(d, str) and d else {} for d in table["attack_detail"]]
     ns = sorted(int(d["n"]) for d in details if "n" in d)
@@ -456,10 +579,17 @@ def _write_truncate(store: ArtifactStore, attacked: Any) -> None:
 
 
 def _write_refactor(store: ArtifactStore, attacked: Any, level: str = LEVEL) -> None:
-    """T2.1 (decisioni dell'utente del 26 ottobre 2026): tipi di regola effettivamente applicati
-    (media su tutti i campioni a cui l'attacco si applica, UNCHANGED compresi) e, per ACW, la quota
-    dei tipi applicati equivalenti a una regola di inserimento della configurazione congelata
-    (attacco in parte mirato, da dichiarare nella tesi)."""
+    """Prints, for T2.1, the rule types actually applied (decisions of the user of 26 October 2026).
+
+    The mean is over all the samples the attack applies to, ``UNCHANGED`` included. For ACW also the
+    share of the applied types equivalent to an embedding rule of the frozen configuration (an
+    attack partly targeted, to be declared in the thesis).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        attacked: Reference of the attacked samples of the cell.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+    """
     table = store.read_table(attacked)
     table = table[table["attack_status"] != "NOT_APPLICABLE"]
     details = [json.loads(d) if isinstance(d, str) and d else {} for d in table["attack_detail"]]
@@ -506,12 +636,18 @@ def _write_refactor(store: ArtifactStore, attacked: Any, level: str = LEVEL) -> 
 def _write_control(
     store: ArtifactStore, control: list[tuple[str, Any, Any]], target_fpr: float
 ) -> None:
-    """Controllo negativo (D34): falsi positivi sulla baseline riscritta e AUROC fra riscritti.
+    """Prints the negative control (D34): false positives on the rewritten baseline and AUROC.
 
-    Regola dell'utente (26 ottobre 2026): se l'FPR sulla baseline riscritta resta vicino all'FPR
-    nominale, il TPR dopo l'attacco è robustezza vera; se si avvicina al TPR, è un artefatto dello
-    stile dell'attaccante. "Vicino" = più vicino all'uno che all'altro; la regola non si applica se
-    il TPR dopo l'attacco non supera l'FPR nominale (limite inferiore dell'IC).
+    The AUROC is between rewritten marked and rewritten baseline samples. Rule of the user (26
+    October 2026): if the FPR on the rewritten baseline stays close to the nominal FPR, the TPR
+    after the attack is true robustness; if it gets close to the TPR, it is an artifact of the
+    attacker's style. "Close" = closer to one than to the other; the rule does not apply if the TPR
+    after the attack does not exceed the nominal FPR (lower bound of the CI).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        control: Per cell: name and references of the attacked metrics and of the control metrics.
+        target_fpr: Nominal FPR of the thresholds.
     """
     sys.stdout.write(f"\n##### controllo negativo (D34), FPR nominale {target_fpr}\n")
     for name, ref, cref in control:
@@ -539,12 +675,18 @@ def _write_control(
 
 
 def _metric_rows(store: ArtifactStore, ref: Any) -> dict[str, tuple[float, Any, Any]]:
-    """Valore e IC di ogni metrica di un artefatto (vuoto se manca)."""
+    """Returns value and CI of every metric of an artifact (empty if it is missing).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        ref: Reference of the metrics table.
+    """
     if not store.exists(ref):
         return {}
     t = store.read_table(ref)
 
     def ci(x: Any) -> float | None:
+        """Returns a CI bound as a float, or ``None`` if it is missing."""
         return None if x is None or pd.isna(x) else float(x)
 
     return {
@@ -554,14 +696,26 @@ def _metric_rows(store: ArtifactStore, ref: Any) -> dict[str, tuple[float, Any, 
 
 
 def _fmt(name: str, value: tuple[float, Any, Any]) -> str:
+    """Formats a metric as ``name value [low, high]``, without the CI if it is missing.
+
+    Args:
+        name: Name of the metric in the metrics table.
+        value: Value and CI bounds.
+    """
     v, lo, hi = value
     ci = f" [{lo:.4f}, {hi:.4f}]" if lo is not None and hi is not None else ""
     return f"{name} {v:.4f}{ci}"
 
 
 def _unchanged_fraction(extra: dict[str, Any]) -> float | None:
-    """Campioni ``UNCHANGED`` sui campioni a cui l'attacco si applica (esclusi
-    ``NOT_APPLICABLE``); restano nelle metriche (I1)."""
+    """Returns the ``UNCHANGED`` samples over those the attack applies to.
+
+    The ``NOT_APPLICABLE`` samples are excluded; the ``UNCHANGED`` ones stay in the metrics
+    (invariant I1).
+
+    Args:
+        extra: ``extra`` of the manifest of the attack, with ``status_counts``.
+    """
     counts = extra.get("status_counts") or {}
     applicable = sum(n for s, n in counts.items() if s != "NOT_APPLICABLE")
     return counts.get("UNCHANGED", 0) / applicable if applicable else None

@@ -1,46 +1,58 @@
-"""Stima complessiva della chiusura (fase 3 di ``M13_M14_plan.md``): ore GPU e CPU dei passi che
-mancano, per metodo e livello, e giorni reali.
+"""Overall estimate of the closing (phase 3 of ``M13_M14_plan.md``): GPU and CPU hours, real days.
 
-Uso (con bench-core, nodo di login, nessun job; qualche minuto per leggere i manifest):
+The hours are those of the missing steps, per method and level.
+
+Usage (with bench-core, login node, no job; a few minutes to read the manifests):
     python scripts/estimate_closing_cost.py | tee docs/milestone_logs/M13_closing_cost.txt
-    python scripts/estimate_closing_cost.py --methods mcss multimark   # solo P6 dei post-hoc
+    python scripts/estimate_closing_cost.py --methods mcss multimark   # P6 of the post-hoc only
     python scripts/estimate_closing_cost.py --only stone/L1/T1.6/ --only stone/L1/T2.5/   # P7.a
-    (file nuovo: non riscrivere un log già committato; se esiste, usare un altro nome)
+    (a new file: do not overwrite a log already committed; if it exists, use another name)
 
-P7.a (ADR-018 §5): ``--only`` come in ``scripts/chains.py``; la GPU dei passi dei cinque metodi
-segue la regola per metodo di ``resources.gpu_methods_by_stage`` (la rilevazione di ACW è su CPU,
-quella di STONE e MCGMark su GPU). T1.6 e T2.5 non sono mai stati fatti da questi metodi: la
-rilevazione usa i secondi per riga della rilevazione senza attacco dello stesso metodo e le righe
-per problema degli altri metodi (post-hoc), quindi per T2.5 (codice più lungo) la stima è per
-difetto, soprattutto per ACW (Sourcery).
+P6 and P7.a are phases of ``PIPELINE_metodo.md``, the specification of the MultiMark library. P7.a
+(ADR-018 §5): ``--only`` as in ``scripts/chains.py``; the GPU of the steps of the five methods
+follows the per-method rule of ``resources.gpu_methods_by_stage`` (the detection of ACW is on CPU,
+that of STONE and MCGMark on GPU). T1.6 and T2.5 were never run by these methods: the detection uses
+the seconds per row of the detection without an attack of the same method and the rows per problem
+of the other methods (post-hoc), so for T2.5 (longer code) the estimate is low, especially for ACW
+(Sourcery).
 
-Metodi post-hoc ``mcss`` e ``multimark`` (P6, v1.3.16): le celle di test si pianificano con gli
-hash del registro ``configs/freeze/posthoc.yaml`` anche prima del congelamento (``CellPlanner`` con
-``posthoc_guard=False``, sola lettura); in L3 si contano solo i problemi di ClassEval
-(``posthoc_datasets``); i loro passi sono su GPU solo se lo dice il passo (perplexity,
-``adversarial_unixcoder``, T2.2), perché l'inserimento con il proponente statico gira su CPU. I
-tempi vengono dalle celle di sviluppo dei due metodi (P4) e, per gli attacchi che non hanno mai
-fatto (T2.2 e gli altri attacchi di L1), dagli altri metodi.
+Post-hoc methods ``mcss`` and ``multimark`` (P6, ``PIPELINE_metodo.md`` v1.3.16): the test cells are
+planned with the hashes of the registry ``configs/freeze/posthoc.yaml`` also before the freeze
+(``CellPlanner`` with ``posthoc_guard=False``, read only); in L3 only the ClassEval problems count
+(``posthoc_datasets``); their steps are on GPU only if the step says so (perplexity,
+``adversarial_unixcoder``, T2.2), because the embedding with the static proposer runs on CPU. The
+times come from the development cells of the two methods (P4) and, for the attacks they never ran
+(T2.2 and the other L1 attacks), from the other methods.
 
-Metodo:
+Method:
 
-- **passi che mancano**: quelli delle catene (``bench.chains.all_steps``) con output assenti negli
-  artefatti veri; delle celle pianificabili si contano solo quelle senza output; le celle di SWEET
-  sul test (non ancora congelato) si pianificano senza la configurazione congelata;
-- **tempi misurati**: dai manifest degli artefatti veri, per cella ``finished_at - started_at``
-  (dal primo inizio all'ultima fine degli output della cella) e righe prodotte. Per ogni cella da
-  fare si usa la mediana delle celle già fatte con la stessa fase, metodo, modello, linguaggio,
-  attacco e sorgente, nell'ordine: stesso livello e parte, stesso livello, L1 test, qualsiasi
-  (T2.4k usa i tempi di T2.4). Per SWEET, fuori dalla parte di sviluppo, ci sono solo i tempi dello
-  sweep (mediana delle configurazioni): per Qwen il pilota a nodo fisso (``M13_sweet_timing.txt``)
-  dà tempi più bassi, quindi la stima di SWEET è per eccesso;
-- **righe attese**: righe per problema della cella di riferimento per i problemi della cella da
-  fare; nella rilevazione senza attacco si aggiungono a parte i negativi umani del livello
-  (``righe = (righe_rif - umani_rif) / problemi_rif * problemi + umani``). Le fasi di metriche,
-  soglie, scelta e congelamento valgono la mediana di una loro cella;
-- **giorni reali**: per proprietario, il massimo fra (a) le ore-job divise per i 10 posti
-  (MaxSubmit) e (b) il cammino critico delle dipendenze, con ogni passo diviso fra i suoi job.
-  Non comprendono l'attesa in coda (gpuq, aiq), che va aggiunta.
+- **missing steps**: those of the chains (``bench.chains.all_steps``) with outputs missing from the
+  real artifacts; of the plannable cells only those without outputs count; the SWEET cells on the
+  test split (not yet frozen) are planned without the frozen configuration;
+- **measured times**: from the manifests of the real artifacts, per cell ``finished_at -
+  started_at`` (from the first start to the last end of the outputs of the cell) and rows produced.
+  For every cell to do the median of the cells already done with the same stage, method, model,
+  language, attack and source is used, in the order: same level and split, same level, L1 test, any
+  (T2.4k uses the times of T2.4). For SWEET, outside the development split, there are only the times
+  of the sweep (median of the configurations): for Qwen the fixed-node pilot
+  (``M13_sweet_timing.txt``) gives lower times, so the SWEET estimate is high;
+- **expected rows**: rows per problem of the reference cell for the problems of the cell to do; in
+  the detection without an attack the human negatives of the level are added apart (``rows =
+  (rows_ref - humans_ref) / problems_ref * problems + humans``). The stages of metrics, thresholds,
+  selection and freeze count as the median of one of their cells;
+- **real days**: per owner, the maximum between (a) the job hours divided by the 10 slots
+  (MaxSubmit) and (b) the critical path of the dependencies, with every step divided among its jobs.
+  They do not include the wait in the queue (gpuq, aiq), which must be added.
+
+Attributes:
+    BASE: Base Hydra overrides.
+    SKIP_DIRS: Folders of the artifacts whose manifests are not read.
+    FLAT: Short stages, timed per cell and not per row.
+    HUMAN: Detection stages that also detect the human negatives of the level.
+    DETECT_LIKE: Detection stages that fall back on the detection without an attack.
+    ATTACK_PROXY: Attack whose times stand in for another one.
+    LEVELS: Data levels in the table per method and level.
+    LEVEL_FILTERS: Level filters of the times, from the strictest.
 """
 
 from __future__ import annotations
@@ -67,8 +79,8 @@ from bench.store.artifact_store import ArtifactStore
 
 BASE = ["paths=cluster"]
 SKIP_DIRS = {"_runs", "_slurm", "data", "smoke"}
-FLAT = ("metrics", "calibrate", "tune", "freeze")  # fasi brevi: tempo per cella, non per riga
-HUMAN = {"detect", "detect_k2"}  # rilevazione con i negativi umani del livello
+FLAT = ("metrics", "calibrate", "tune", "freeze")
+HUMAN = {"detect", "detect_k2"}
 DETECT_LIKE = {"detect", "detect_k2", "detect_attack_control"}
 ATTACK_PROXY = {"T2.4k": "T2.4"}
 LEVELS = ("L1", "L2", "L3")
@@ -76,7 +88,14 @@ LEVELS = ("L1", "L2", "L3")
 
 @dataclass
 class Measured:
-    """Una cella già fatta: secondi, righe prodotte e coordinate."""
+    """A cell already done: seconds, rows produced and coordinates.
+
+    Attributes:
+        stage: Name of the stage of the cell (for example ``detect``).
+        cell: Fields of the cell, from the manifest.
+        seconds: Time from the first start to the last end of the outputs of the round.
+        rows: Rows produced by the round.
+    """
 
     stage: str
     cell: dict[str, Any]
@@ -85,14 +104,23 @@ class Measured:
 
 
 def _time(value: str) -> datetime:
+    """Parses an ISO timestamp of a manifest (``Z`` accepted).
+
+    Args:
+        value: Timestamp of the manifest.
+    """
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
 def scan(root: Path) -> list[Measured]:
-    """Celle fatte dai manifest: output dello stesso giro di una cella (stesso inizio) uniti.
+    """Returns the cells done from the manifests, merging the outputs of the same round of a cell.
 
-    Una cella può avere output scritti in giri diversi (es. le soglie di calibrate, una per
-    configurazione dello sweep): ogni giro conta a parte, dal suo inizio alla sua ultima fine.
+    A round is identified by the same start. A cell can have outputs written in different rounds
+    (for example the thresholds of calibrate, one per configuration of the sweep): every round
+    counts apart, from its start to its last end.
+
+    Args:
+        root: Root of the real artifacts.
     """
     spans: dict[tuple[str, str, str], list[Any]] = {}
     seen = 0
@@ -124,9 +152,18 @@ def scan(root: Path) -> list[Measured]:
 
 
 class Counts:
-    """Problemi e negativi umani per (livello, linguaggio, parte)."""
+    """Problems and human negatives per (level, language, split), read once.
+
+    Attributes:
+        store: Store of the artifacts read.
+    """
 
     def __init__(self, store: ArtifactStore) -> None:
+        """Initializes the counts with an empty cache.
+
+        Args:
+            store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        """
         self.store = store
         self._cache: dict[tuple[str, str, str, tuple[str, ...] | None], tuple[int, int]] = {}
 
@@ -137,7 +174,16 @@ class Counts:
         split: str | None,
         datasets: tuple[str, ...] | None = None,
     ) -> tuple[int, int]:
-        """Problemi (solo di ``datasets``, se dati) e negativi umani (tutti) del livello."""
+        """Returns the problems and the human negatives of the level.
+
+        The problems only of ``datasets``, if given; the human negatives all of them.
+
+        Args:
+            level: Data level (``0, 0`` if ``None``).
+            lang: Language (``0, 0`` if ``None``).
+            split: Split (``test`` if ``None``).
+            datasets: Datasets of the problems to count (all if ``None``).
+        """
         if level is None or lang is None:
             return 0, 0
         key = (level, lang, split or "test", datasets)
@@ -149,6 +195,15 @@ class Counts:
         return self._cache[key]
 
     def _count(self, ref: Any, split: str, datasets: tuple[str, ...] | None = None) -> int:
+        """Counts the rows of a table in the split (0 if the table is missing).
+
+        Only the rows of ``datasets``, if given.
+
+        Args:
+            ref: Reference of the problems or natives table.
+            split: Split whose rows are counted (``dev`` or ``test``).
+            datasets: Datasets to keep (all if ``None``).
+        """
         if not self.store.exists(ref):
             return 0
         table = self.store.read_table(ref)
@@ -158,12 +213,24 @@ class Counts:
 
 
 def cell_datasets(cell: Cell) -> tuple[str, ...] | None:
-    """Dataset dei problemi di una cella da fare: in L3 i post-hoc solo ClassEval (P6)."""
+    """Returns the datasets of the problems of a cell to do (``None``: all).
+
+    In L3 the post-hoc methods use ClassEval only (P6).
+
+    Args:
+        cell: Cell planned for the step and still without outputs.
+    """
     return ("classeval",) if cell.method in POSTHOC and cell.level == "L3" else None
 
 
 def _coords(stage: str, cell: dict[str, Any], method: bool = True) -> tuple[Any, ...]:
-    """Coordinate dei tempi (``method=False``: senza il metodo, per le ricadute)."""
+    """Returns the coordinates of the times (``method=False``: without the method, for fallbacks).
+
+    Args:
+        stage: Name of the stage of the cell (for example ``detect``).
+        cell: Fields of the cell, as recorded in the manifest.
+        method: Whether the method is part of the coordinates.
+    """
     attack = str(cell.get("attack_id") or "") or None
     return (stage, cell.get("method") if method else "*", cell.get("model_id"),
             cell.get("language"), (ATTACK_PROXY.get(attack, attack) if attack else None),
@@ -179,18 +246,29 @@ LEVEL_FILTERS: tuple[tuple[str, Any], ...] = (
 
 
 class Rates:
-    """Secondi per riga e righe per problema delle celle fatte, con le ricadute.
+    """Seconds per row and rows per problem of the cells done, with the fallbacks.
 
-    Le due grandezze si cercano separatamente, nell'ordine:
+    The two quantities are looked up separately, in this order:
 
-    - **secondi per riga**: stesso metodo; per le rilevazioni (dopo un attacco, seconda chiave,
-      controllo) la rilevazione senza attacco dello stesso metodo (il costo è del rilevatore); poi
-      gli altri metodi (attacchi, esecuzione e classificatori non dipendono dal metodo);
-    - **righe per problema**: stesso metodo, poi gli altri metodi (quante varianti produce un
-      attacco non dipende dal metodo).
+    - **seconds per row**: same method; for the detections (after an attack, second key, control)
+      the detection without an attack of the same method (the cost is that of the detector); then
+      the other methods (attacks, execution and classifiers do not depend on the method);
+    - **rows per problem**: same method, then the other methods (how many variants an attack
+      produces does not depend on the method).
+
+    Attributes:
+        counts: Problems and human negatives per level, language and split.
+        by: Cells done by coordinates, with and without the method.
+        flat: Seconds of the cells done per stage, for the short stages.
     """
 
     def __init__(self, measured: list[Measured], counts: Counts) -> None:
+        """Indexes the cells done that produced rows.
+
+        Args:
+            measured: Cells done (:func:`scan`).
+            counts: Problems and human negatives per level, language and split.
+        """
         self.counts = counts
         self.by: dict[tuple[Any, ...], list[Measured]] = defaultdict(list)
         self.flat: dict[str, list[float]] = defaultdict(list)
@@ -202,7 +280,12 @@ class Rates:
             self.flat[m.stage].append(m.seconds)
 
     def seconds(self, stage: str, cell: Cell) -> tuple[float, str] | None:
-        """Secondi stimati di una cella da fare e da dove vengono (``None``: nessun tempo)."""
+        """Returns the estimated seconds of a cell to do and their source (``None``: no time).
+
+        Args:
+            stage: Name of the stage of the cell (for example ``detect``).
+            cell: Cell planned for the step and still without outputs.
+        """
         if stage.startswith(FLAT):
             values = self.flat.get(stage)
             return (statistics.median(values), "cell median") if values else None
@@ -227,7 +310,13 @@ class Rates:
     def _first(
         self, cell: Cell, sources: list[tuple[str, list[Measured]]], value: Any
     ) -> tuple[float, str] | None:
-        """Mediana della prima fonte con valori, con il filtro di livello più stretto."""
+        """Returns the median of the first source with values, with the strictest level filter.
+
+        Args:
+            cell: Cell planned for the step and still without outputs.
+            sources: Name and cells done of every source, in order.
+            value: Function that gives the value of a cell done (``None`` to skip it).
+        """
         for name, refs in sources:
             for label, keep in LEVEL_FILTERS:
                 values = [v for m in refs if keep(m.cell, cell) and (v := value(m)) is not None]
@@ -237,14 +326,34 @@ class Rates:
 
     @staticmethod
     def _human(stage: str, cell: Cell | dict[str, Any]) -> bool:
+        """Tells whether the stage detects the human negatives of the level (no attack).
+
+        Args:
+            stage: Name of the stage of the cell (for example ``detect``).
+            cell: Cell, or the fields of a cell done.
+        """
         attack = cell.attack_id if isinstance(cell, Cell) else cell.get("attack_id")
         return stage in HUMAN and attack is None
 
     def _per_row(self, m: Measured) -> float | None:
+        """Returns the seconds per row of a cell done (``None`` without problems).
+
+        Args:
+            m: Cell already done.
+        """
         p, _ = self.counts.get(m.cell.get("level"), m.cell.get("language"), m.cell.get("split"))
         return m.seconds / m.rows if p > 0 else None
 
     def _per_problem(self, stage: str, cell: Cell, m: Measured) -> float | None:
+        """Returns the rows per problem of a cell done, without the human negatives.
+
+        ``None`` if the cell has no problems.
+
+        Args:
+            stage: Stage of the cell to do.
+            cell: Cell planned for the step and still without outputs.
+            m: Cell already done.
+        """
         p, h = self.counts.get(m.cell.get("level"), m.cell.get("language"), m.cell.get("split"))
         if p <= 0:
             return None
@@ -252,8 +361,15 @@ class Rates:
 
 
 def missing_cells(step: Step, store: ArtifactStore) -> Iterator[Cell]:
-    """Celle senza output di un passo (SWEET non congelato: tutte, senza configurazione; post-hoc
-    non congelati: tutte, con gli hash del registro)."""
+    """Yields the cells without outputs of a step.
+
+    Unfrozen SWEET: all of them, without configuration; unfrozen post-hoc methods: all of them, with
+    the hashes of the registry.
+
+    Args:
+        step: Step of the chains (``bench.chains.Step``), with stage and overrides.
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+    """
     import bench.pipeline.stages  # noqa: F401  (popola STAGES)
 
     stage_cls = STAGES.get(step.stage)
@@ -271,10 +387,17 @@ def missing_cells(step: Step, store: ArtifactStore) -> Iterator[Cell]:
 
 
 def is_gpu(step: Step, gpu_rules: dict[str, dict[str, bool]] | None = None) -> bool:
-    """Passo su GPU: per i post-hoc solo se lo dice il passo (proponente statico, P6); per gli
-    altri la regola per metodo di ``resources.gpu_methods_by_stage`` se c'è (P7.a: la rilevazione
-    di ACW e PromptMark è su CPU, quella di STONE e MCGMark su GPU), altrimenti la risorsa della
-    fase."""
+    """Tells whether a step runs on GPU.
+
+    For the post-hoc methods only if the step says so (static proposer, P6); for the others the
+    per-method rule of ``resources.gpu_methods_by_stage`` if there is one (P7.a: the detection of
+    ACW and PromptMark is on CPU, that of STONE and MCGMark on GPU), otherwise the resource of the
+    stage.
+
+    Args:
+        step: Step of the chains (``bench.chains.Step``), with stage and overrides.
+        gpu_rules: ``resources.gpu_methods_by_stage`` of the configuration.
+    """
     method = step.chain.split("/")[0]
     if method in POSTHOC:
         return step.gpu is not None
@@ -285,18 +408,34 @@ def is_gpu(step: Step, gpu_rules: dict[str, dict[str, bool]] | None = None) -> b
 
 
 def progress(message: str) -> None:
-    """Avanzamento su stderr (non finisce nel log)."""
+    """Writes the progress on stderr (it does not end up in the log).
+
+    Args:
+        message: Text of the progress line, after the time.
+    """
     sys.stderr.write(f"[{datetime.now():%H:%M:%S}] {message}\n")
     sys.stderr.flush()
 
 
 def h(seconds: float) -> str:
+    """Formats seconds as hours, 8 characters wide with one decimal.
+
+    Args:
+        seconds: Estimated job time, shown in hours.
+    """
     return f"{seconds / 3600:8.1f}"
 
 
 def token_note(steps: list[Step]) -> str:
-    """Avviso (riga vuota prima) se fra i passi c'è ACW e il token di Sourcery è vecchio: le prove
-    durano circa 15 giorni; stringa vuota altrimenti."""
+    """Returns a warning if ACW is among the steps and the Sourcery token is old.
+
+    The warning comes after an empty line.
+
+    The runs last about 15 days; empty string otherwise.
+
+    Args:
+        steps: Steps of the chains chosen for the estimate.
+    """
     if not any(s.key.startswith("acw/") for s in steps):
         return ""
     warning = sourcery_token_warning()
@@ -304,6 +443,11 @@ def token_note(steps: list[Step]) -> str:
 
 
 def parse_args(argv: list[str] | None) -> Any:
+    """Parses the command-line arguments (``--methods``, ``--only``).
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     import argparse
 
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
@@ -316,6 +460,14 @@ def parse_args(argv: list[str] | None) -> Any:
 
 
 def main(argv: list[str] | None = None) -> int:  # noqa: PLR0915
+    """Prints the hours of the missing steps, the table per method and level and the real days.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+
+    Returns:
+        0.
+    """
     import bench.pipeline.stages  # noqa: F401  (popola STAGES)
 
     args = parse_args(argv)
@@ -338,7 +490,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0915
 
     step_s: dict[str, float] = {}
     gpu_of: dict[str, bool] = {}
-    table: dict[tuple[str, str, str], float] = defaultdict(float)  # (metodo, livello, risorsa)
+    table: dict[tuple[str, str, str], float] = defaultdict(float)  # (method, level, resource)
     unknown: list[str] = []
     w("\n##### passi che mancano (ore-job, fonte dei tempi)\n")
     for i, step in enumerate(steps, 1):
@@ -391,14 +543,20 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0915
         w(f"\n##### celle senza tempi di riferimento ({len(unknown)}; non contate)\n")
         for line in unknown[:40]:
             w(f"  {line}\n")
-    w(warning)  # ripetuto in fondo, dove si legge la stima
+    w(warning)  # repeated at the end, where the estimate is read
     return 0
 
 
 def posthoc_summary(
     step_s: dict[str, float], gpu_of: dict[str, bool], by_key: dict[str, Step]
 ) -> str:
-    """Riga di P6 per i post-hoc: ore GPU e CPU, 10 posti, cammino critico e giorni."""
+    """Returns the P6 line of the post-hoc methods: GPU and CPU hours, slots, critical path, days.
+
+    Args:
+        step_s: Estimated seconds per step.
+        gpu_of: Whether every step runs on GPU.
+        by_key: Every step of the chains, by its key.
+    """
     posthoc = [k for k in step_s if k.split("/")[0] in POSTHOC]
     if not posthoc:
         return ""
@@ -412,11 +570,18 @@ def posthoc_summary(
 
 
 def critical_path(keys: list[str], seconds: dict[str, float], by_key: dict[str, Step]) -> float:
-    """Cammino più lungo fra i passi dati, ogni passo diviso fra i suoi job."""
+    """Returns the longest path among the given steps, every step divided among its jobs.
+
+    Args:
+        keys: Keys of the steps on which the path is computed.
+        seconds: Estimated seconds per step.
+        by_key: Steps by key, with their dependencies.
+    """
     wanted = set(keys)
     memo: dict[str, float] = {}
 
     def longest(key: str) -> float:
+        """Returns the longest path that ends with the step, memoized."""
         if key not in memo:
             step = by_key[key]
             before = [longest(n) for n in step.needs if n in wanted]

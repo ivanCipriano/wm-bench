@@ -1,35 +1,42 @@
-"""Script principale delle catene (M13, M14, SWEET; ``bench.chains``).
+"""Main script of the work chains (milestones M13, M14, SWEET; ``bench.chains``).
 
-Uso (con bench-core, nodo di login; ognuno lancia solo i propri passi):
-    python scripts/chains.py status                      # stato di tutte le catene (nessun invio)
+Usage (with bench-core, login node; everyone submits only their own steps):
+    python scripts/chains.py status                      # state of all the chains (no submission)
     python scripts/chains.py run --owner ivan [--dry-run] [--with-acw]
-    python scripts/chains.py loop --owner ivan [--with-acw]   # in tmux: un giro ogni 30 minuti
-    python scripts/chains.py reset --owner ivan --only acw/L3/ --reason "..."   # dopo 3 fallimenti
+    python scripts/chains.py loop --owner ivan [--with-acw]   # in tmux: one round every 30 minutes
+    python scripts/chains.py reset --owner ivan --only acw/L3/ --reason "..."   # after 3 failures
 
-``run`` fa un giro: aggiorna lo stato dei job, cancella le attese impossibili
-(``DependencyNeverSatisfied``) e invia i passi pronti fino ai posti liberi (10 meno i job in coda),
-con ``afterok`` sui passi ancora in corso. È riprendibile: un passo finito (output tutti presenti)
-non si rilancia, uno interrotto si rilancia e le fasi riprendono dalle celle complete. ``loop``
-ripete ``run`` ogni ``--every`` secondi, scrive una riga per passo cambiato in
-``$WMB/logs/chains/loop_<owner>.log`` e si ferma da solo quando i passi del proprietario sono tutti
-finiti (o fermi: ``HELD`` senza ``--with-acw``, ``FAILED`` dopo 3 tentativi, ``DEP_FAILED`` se
-dipendono da un passo ``FAILED``: da guardare). Ogni giro scrive una riga ``tick start`` all'inizio
-e i conteggi alla fine: un giro senza la seconda riga si è interrotto. I comandi SLURM hanno un
-limite di tempo (``bench.chains.QUERY_TIMEOUT_S``): se scade, il giro finisce con una riga
-``ERROR`` e il ciclo riprova al giro dopo; se non risponde ``bench submit``
-(``SUBMIT_TIMEOUT_S``) il ciclo si ferma, perché un job potrebbe essere partito senza essere
-registrato (guardare ``squeue`` prima di rilanciare).
-Con passi di ACW scelti, ``run`` e ``loop`` avvisano se il file del token di Sourcery ha più di
-12 giorni (``bench.chains.sourcery_token_warning``).
+``run`` does one round: it updates the state of the jobs, cancels the impossible waits
+(``DependencyNeverSatisfied``) and submits the ready steps up to the free slots (10 minus the jobs
+in the queue), with ``afterok`` on the steps still running. It can be resumed: a finished step (all
+outputs present) is not submitted again, an interrupted one is submitted again and the stages resume
+from the complete cells. ``loop`` repeats ``run`` every ``--every`` seconds, writes one line per
+changed step in ``$WMB/logs/chains/loop_<owner>.log`` and stops by itself when the steps of the
+owner are all finished (or stuck: ``HELD`` without ``--with-acw``, ``FAILED`` after 3 attempts,
+``DEP_FAILED`` if they depend on a ``FAILED`` step: to be looked at). Every round writes a ``tick
+start`` line at the start and the counts at the end: a round without the second line was
+interrupted. The SLURM commands have a time limit (``bench.chains.QUERY_TIMEOUT_S``): if it expires,
+the round ends with an ``ERROR`` line and the loop tries again at the next round; if ``bench
+submit`` does not answer (``SUBMIT_TIMEOUT_S``) the loop stops, because a job may have started
+without being registered (look at ``squeue`` before submitting again). With ACW steps chosen,
+``run`` and ``loop`` warn if the Sourcery token file is older than 12 days
+(``bench.chains.sourcery_token_warning``).
 
-Con ``--smoke`` lavora nella cartella separata ``$WMB/smoke/`` (artefatti, stati, job con un job
-per passo) preparata da ``scripts/smoke_seed.py``: lo store dei job ha ``WMB_WRITE_ROOT`` e si
-ferma con un errore se prova a scrivere fuori. Nello smoke test i passi di SWEET prima del
-congelamento non girano: il congelamento finto è nella cartella dello smoke test.
-``reset`` azzera i tentativi dei passi scelti (``--only``, obbligatorio) dopo che la causa dei
-fallimenti è stata tolta (es. token di Sourcery rinnovato): la storia resta nello stato, con il
-motivo.
-Nodi guasti: ``export WMB_EXCLUDE_NODES=gnode13,gnode14`` prima del comando.
+With ``--smoke`` it works in the separate folder ``$WMB/smoke/`` (artifacts, states, one job per
+step) prepared by ``scripts/smoke_seed.py``: the store of the jobs has ``WMB_WRITE_ROOT`` and stops
+with an error if it tries to write outside. In the smoke test the SWEET steps before the freeze do
+not run: the fake freeze is in the folder of the smoke test. ``reset`` clears the attempts of the
+chosen steps (``--only``, required) after the cause of the failures has been removed (for example a
+renewed Sourcery token): the history stays in the state, with the reason. Broken nodes: ``export
+WMB_EXCLUDE_NODES=gnode13,gnode14`` before the command.
+
+Attributes:
+    SMOKE_SKIP: Prefixes of the steps that do not run in the smoke test: those before the SWEET
+        freeze (the fake freeze is already in the folder of the smoke test), and the adversarial
+        classifiers (and metrics) of milestone M12, whose 5 folds by problem are impossible with the
+        2 test problems per language of the smoke test (the code is the one already run on real data
+        for the other four methods in M12; the perplexity does run).
+    TERMINAL: Step states after which ``loop`` has nothing left to wait for.
 """
 
 from __future__ import annotations
@@ -58,11 +65,6 @@ from bench.chains import (
 from bench.config.builder import load_experiment
 from bench.store.artifact_store import WRITE_ROOT_ENV
 
-# Passi che nello smoke test non girano:
-# - prima del congelamento di SWEET: il congelamento finto è già nella cartella dello smoke test;
-# - classificatori avversari (e metriche) della M12: i fold per problema (5) sono impossibili con
-#   i 2 problemi di test per linguaggio dello smoke test; il codice è quello già girato sui dati
-#   veri per gli altri quattro metodi nella M12 (la perplessità invece gira).
 SMOKE_SKIP = (
     "sweet/d31/",
     "sweet/freeze",
@@ -74,7 +76,15 @@ TERMINAL = {"DONE", "HELD", "FAILED", "DEP_FAILED"}
 
 
 def token_warning(steps: list[Step], args: argparse.Namespace) -> str | None:
-    """Avviso sull'età del token di Sourcery se fra i passi scelti ce n'è uno di ACW."""
+    """Returns the warning on the age of the Sourcery token if an ACW step is chosen.
+
+    Args:
+        steps: All the steps of the chains.
+        args: Command-line arguments (``owner`` and ``only`` choose the steps).
+
+    Returns:
+        The warning, or ``None`` without ACW steps or with a recent token.
+    """
     owners = OWNERS if args.owner == "all" else (args.owner,)
     chosen = [s for s in steps if s.owner in owners
               and (not args.only or s.key.startswith(tuple(args.only)))]  # fmt: skip
@@ -84,7 +94,11 @@ def token_warning(steps: list[Step], args: argparse.Namespace) -> str | None:
 
 
 def setup(smoke: bool) -> tuple[list[Step], list[str], Path, list[str]]:
-    """Passi, override di base, cartella degli stati e override in più degli invii."""
+    """Returns steps, base overrides, state folder and the extra overrides of the submissions.
+
+    Args:
+        smoke: Whether to work in ``$WMB/smoke/`` with one job per step.
+    """
     wmb = str(load_experiment(["paths=cluster", "stage=selftest"]).paths.wmb)
     base = ["paths=cluster"]
     extra: list[str] = []
@@ -101,11 +115,17 @@ def setup(smoke: bool) -> tuple[list[Step], list[str], Path, list[str]]:
 
 
 def make(args: argparse.Namespace) -> Chains:
+    """Builds the chains with the real SLURM and the completion check on the artifacts.
+
+    Args:
+        args: Command-line arguments (``smoke`` and ``with_acw`` are used).
+    """
     steps, base, state_dir, extra = setup(args.smoke)
     real_done = artifact_done(base)
 
     def skip(step: Step) -> bool:
-        # anche i passi ``once`` (tune con force): il congelamento finto c'è già
+        """Tells whether a step is skipped in the smoke test."""
+        # also the ``once`` steps (tune with force): the fake freeze is already there
         return bool(args.smoke and step.key.startswith(SMOKE_SKIP))
 
     return Chains(steps, real_done, RealSlurm(), state_dir, extra, with_acw=args.with_acw,
@@ -113,6 +133,12 @@ def make(args: argparse.Namespace) -> Chains:
 
 
 def print_reports(reports: list[Report], verbose: bool = True) -> None:
+    """Prints one line per chain with the counts by state, and the steps not done.
+
+    Args:
+        reports: State and detail of every step, as ``Chains`` returns them.
+        verbose: Whether to print the steps not done under every chain.
+    """
     by_chain: dict[str, list[Report]] = defaultdict(list)
     for r in reports:
         by_chain[r.key.rsplit("/", 1)[0]].append(r)
@@ -129,7 +155,15 @@ def print_reports(reports: list[Report], verbose: bool = True) -> None:
 
 @contextlib.contextmanager
 def lock(state_dir: Path, owner: str):  # type: ignore[no-untyped-def]
-    """Un solo giro alla volta per proprietario (un lucchetto più vecchio di 3 ore è scaduto)."""
+    """Allows one round at a time per owner (a lock older than 3 hours has expired).
+
+    Args:
+        state_dir: Folder of the states, where the lock file is created.
+        owner: Person whose steps the round submits (``ivan``, ``simone`` or ``all``).
+
+    Raises:
+        SystemExit: If another round of the owner is in progress.
+    """
     state_dir.mkdir(parents=True, exist_ok=True)
     path = state_dir / f"lock_{owner}"
     if path.exists() and time.time() - path.stat().st_mtime > 3 * 3600:
@@ -147,7 +181,13 @@ def lock(state_dir: Path, owner: str):  # type: ignore[no-untyped-def]
 
 
 def failed_logs(chains: Chains, reports: list[Report], lines: int = 15) -> None:
-    """Ultime righe dei log (submitit) dei job dei passi falliti."""
+    """Prints the last lines of the logs (submitit) of the jobs of the failed steps.
+
+    Args:
+        chains: Chains whose state is read.
+        reports: State and detail of every step, as ``Chains`` returns them.
+        lines: Lines printed per log.
+    """
     states = {}
     states.update(chains._all_state())
     base = load_experiment([*setup(chains.state_dir.parent.name == "smoke")[1],
@@ -166,16 +206,30 @@ def failed_logs(chains: Chains, reports: list[Report], lines: int = 15) -> None:
 
 
 def run_once(args: argparse.Namespace) -> list[Report]:
+    """Runs one round for the chosen owners, each with its lock, and returns the reports.
+
+    Args:
+        args: Command-line arguments.
+    """
     chains = make(args)
     owners = OWNERS if args.owner == "all" else (args.owner,)
     reports: list[Report] = []
-    for owner in owners:  # "all": un solo account per tutte le catene (smoke test)
+    for owner in owners:  # "all": one account for all the chains (smoke test)
         with lock(chains.state_dir, owner):
             reports += chains.run(owner, dry_run=args.dry_run, only=args.only)
     return reports
 
 
 def loop(args: argparse.Namespace) -> int:
+    """Repeats ``run`` every ``--every`` seconds until the steps of the owner are terminal.
+
+    Args:
+        args: Command-line arguments.
+
+    Returns:
+        0 if all steps are done or held, 1 with failed or blocked steps, 3 after a submission
+        timeout.
+    """
     _, _, state_dir, _ = setup(args.smoke)
     log = state_dir / f"loop_{args.owner}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
@@ -192,13 +246,13 @@ def loop(args: argparse.Namespace) -> int:
             sys.stdout.write(f"{stamp} {warning}\n")
         try:
             reports = run_once(args)
-        except SubmitTimeout as exc:  # un job forse inviato e non registrato: ci si ferma
+        except SubmitTimeout as exc:  # a job maybe submitted and not registered: stop
             message = f"{stamp} ERROR {exc}; loop stopped\n"
             with log.open("a", encoding="utf-8") as handle:
                 handle.write(message)
             sys.stdout.write(message)
             return 3
-        except (RuntimeError, OSError, SystemExit) as exc:  # un giro fallito non ferma il ciclo
+        except (RuntimeError, OSError, SystemExit) as exc:  # a failed round does not stop the loop
             with log.open("a", encoding="utf-8") as handle:
                 handle.write(f"{stamp} ERROR {exc}\n")
             time.sleep(args.every)
@@ -225,6 +279,7 @@ def loop(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
+    """Runs the chosen command and returns the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=["status", "run", "loop", "reset"])
     parser.add_argument("--owner", choices=[*OWNERS, "all"])

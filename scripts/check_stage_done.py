@@ -1,13 +1,13 @@
-"""Controlla che una fase abbia finito: ogni uscita di ogni cella pianificata esiste ed è completa.
+"""Checks that a stage has finished: every output of every planned cell exists and is complete.
 
-Pianifica le celle come ``bench submit`` (``CellPlanner`` con gli stessi override Hydra) e, per
-ogni cella, guarda le uscite della fase con il criterio della pipeline per saltare una cella
-(``ArtifactStore.exists``: file, manifest ``complete``, stessa dimensione). Stampa le celle
-mancanti (al più ``--show``) e un riepilogo; esce con 0 se non manca nulla, 1 altrimenti. Non
-scrive niente e non lancia job: serve agli script a fasi (``scripts/run_p2_round2.sh``) per non
-partire prima che la fase precedente sia finita.
+It plans the cells as ``bench submit`` does (``CellPlanner`` with the same Hydra overrides) and, for
+every cell, looks at the outputs of the stage with the criterion the pipeline uses to skip a cell
+(``ArtifactStore.exists``: file, ``complete`` manifest, same size). It prints the missing cells (at
+most ``--show``) and a summary; it exits with 0 if nothing is missing, 1 otherwise. It writes
+nothing and submits no job: the phased scripts (``scripts/run_p2_round2.sh``) use it so as not to
+start before the previous stage has finished.
 
-Gira in **bench-core**, sul nodo di login::
+It runs in **bench-core**, on the login node::
 
     python scripts/check_stage_done.py stage=watermark methods=[mcss,multimark] levels=[L1,L2] \\
         splits=[dev] languages=[python] [hpo.grid=multimark] [--show 20]
@@ -21,6 +21,11 @@ from collections.abc import Sequence
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Prints the missing outputs of the stage; returns 0 if none, 1 if some, 2 on error.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--show", type=int, default=20, help="missing cells to print")
     p.add_argument("overrides", nargs="+", help="Hydra overrides, stage=<name> required")

@@ -1,50 +1,69 @@
-"""P7.b: i metodi post-hoc multi-bit (``mcss``, ``multimark``) applicati al codice umano.
+"""P7.b: the multi-bit post-hoc methods (``mcss``, ``multimark``) applied to human code.
 
-Uso (bench-core, su un nodo defq con Apptainer; vedi scripts/cluster/human_code_experiment.sh):
-    python scripts/human_code_experiment.py --dry-run [--level all]
-    python scripts/human_code_experiment.py --level L1 --out DIR [--limit 20]
-    python scripts/human_code_experiment.py --level L1 --out DIR --report
+Usage (bench-core, on a defq node with Apptainer; see scripts/cluster/human_code_experiment.sh):
+    python scripts/human_code_experiment.py --dry-run [--level all] python
+    scripts/human_code_experiment.py --level L1 --out DIR [--limit 20] python
+    scripts/human_code_experiment.py --level L1 --out DIR --report
 
-Domanda: che cosa succede se il codice da marcare è scritto da persone e non da un LLM? Il codice
-umano della parte di test è quello già usato da P6 come negativo umano (``neg_human``):
+P6 and P7.b are phases of ``PIPELINE_metodo.md``, the specification of the MultiMark library; D
+numbers are rows of ``docs/deviations.md``. Question: what happens if the code to mark is written by
+people and not by an LLM? The human code of the test split is the one already used by P6 as human
+negative (``neg_human``):
 
-- L1: i 928 nativi di Python (140 canoniche di HumanEval+, 306 soluzioni originali di MBPP per i
-  problemi di MBPP+ del test, 482 soluzioni di MBPP senza test di MBPP+), così come sono
-  (decisione dell'utente, opzione A); Pass@1 solo sugli item con test;
-- L2: le sottomissioni CodeNet di Python della parte di test;
-- L3: le classi di ClassEval della parte di test; Pass@1 senza le 3 classi di D41, come in P6.
+- L1: the 928 Python natives (140 canonical solutions of HumanEval+, 306 original MBPP solutions for
+  the MBPP+ problems of the test split, 482 MBPP solutions without MBPP+ tests), as they are
+  (decision of the user, option A); Pass@1 only on the items with tests;
+- L2: the Python CodeNet submissions of the test split;
+- L3: the ClassEval classes of the test split; Pass@1 without the 3 classes of D41, as in P6.
 
-**Viste.** Il messaggio dipende dal modello (``message_bits(..., model_id, ...)``), quindi per ogni
-modello ``m`` si marca con il messaggio di ``m`` e si rileva con la soglia congelata di ``m``
-(L1+L2, come P6): due viste per modello, riportate separate, nessuna soglia combinata. Le
-configurazioni sono quelle congelate di P6 (``freeze/<metodo>.json``: ``mcss`` main,
-``multimark`` prudent e high_capacity), con la libreria del congelamento.
+**Views.** The message depends on the model (``message_bits(..., model_id, ...)``), so for every
+model ``m`` the code is marked with the message of ``m`` and detected with the frozen threshold of
+``m`` (L1+L2, as in P6): two views per model, reported separately, no combined threshold. The
+configurations are the frozen ones of P6 (``freeze/<method>.json``: ``mcss`` main, ``multimark``
+prudent and high_capacity), with the library of the freeze.
 
-**Controllo sul test (ADR-019).** Prima di tutto ``posthoc_freeze.check_frozen`` per ogni metodo;
-poi, per ogni vista, soglia non provvisoria, ``config_hash`` uguale a quello congelato e sha256
-della soglia uguale a quello del record (gli stessi controlli di ``MetricsStage._check_test``).
-Il negativo umano di P6 deve contenere esattamente gli stessi ``sample_id`` degli item letti.
+**Check on the test split (ADR-019).** First of all ``posthoc_freeze.check_frozen`` for every
+method; then, for every view, threshold not provisional, ``config_hash`` equal to the frozen one and
+sha256 of the threshold equal to that of the record (the same checks as
+``MetricsStage._check_test``). The human negative of P6 must hold exactly the same ``sample_id`` as
+the items read.
 
-**Misure.** Inserimento (``OK``/``PARTIAL``/``FAILED`` con i motivi, siti), 1 − CodeBLEU,
-rilevazione alla soglia principale, alle secondarie e a ``score >= 2`` (TPR sul codice umano
-marcato, FPR dello stesso codice non marcato preso dalla rilevazione ``neg_human`` di P6, senza
-ricalcolarla), capacità (``message_accuracy``, ``bit_accuracy``, ``message_accuracy_detected``,
-come ``MetricsStage._capacity``), Pass@1 degli originali per dataset e ΔPass@1 accoppiato (marcato
-− originale) su tutti gli item con test e sui soli item il cui originale passa. Intervalli:
-bootstrap per problema (TPR, Pass@1, ΔPass@1, ``bit_accuracy``), Clopper-Pearson (FPR), Wilson
-(frazioni di messaggi).
+**Measures.** Embedding (``OK``/``PARTIAL``/``FAILED`` with the reasons, sites), 1 − CodeBLEU,
+detection at the main threshold, at the secondary ones and at ``score >= 2`` (TPR on the marked
+human code, FPR of the same unmarked code taken from the ``neg_human`` detection of P6, without
+recomputing it), capacity (``message_accuracy``, ``bit_accuracy``, ``message_accuracy_detected``, as
+``MetricsStage._capacity``), Pass@1 of the originals per dataset and paired ΔPass@1 (marked −
+original) on all the items with tests and on the items whose original passes only. Intervals:
+per-problem bootstrap (TPR, Pass@1, ΔPass@1, ``bit_accuracy``), Clopper-Pearson (FPR), Wilson
+(message fractions).
 
-**Esecuzione.** Gli executor sono quelli delle celle (``ExecuteStage._executors``, stessi timeout e
-stessa sandbox), con la ripetizione una volta, da soli, dei campioni in ``TIMEOUT`` (ADR-007). Gli
-originali si eseguono una volta per livello; un marcato con codice identico all'originale (per
-esempio un inserimento ``FAILED``) ne eredita l'esito.
+**Execution.** The executors are those of the cells (``ExecuteStage._executors``, same timeouts and
+same sandbox), with the samples in ``TIMEOUT`` repeated once, alone (ADR-007). The originals are run
+once per level; a marked sample with code identical to the original (for example a ``FAILED``
+embedding) inherits its outcome.
 
-**Scritture.** Solo sotto ``--out`` (con ``WMB_WRITE_ROOT`` uguale a ``--out``: lo store degli
-artefatti si legge soltanto): ``<livello>/originals_exec.parquet`` e
-``<livello>/<metodo>/<modello>/<config_hash>/items.parquet``, ognuno scritto in un file temporaneo
-e poi rinominato, mai sovrascritto; al rilancio le viste già scritte si saltano (ripresa). Le
-cartelle di lavoro dei worker vanno in ``<out>/_runs/``. Con ``--dry-run`` nessuna scrittura,
-nessun worker, nessuna esecuzione.
+**Writes.** Only under ``--out`` (with ``WMB_WRITE_ROOT`` equal to ``--out``: the artifact store is
+only read): ``<level>/originals_exec.parquet`` and
+``<level>/<method>/<model>/<config_hash>/items.parquet``, each written to a temporary file and then
+renamed, never overwritten; on a new run the views already written are skipped (resume). The work
+folders of the workers go in ``<out>/_runs/``. With ``--dry-run`` no write, no worker, no execution.
+
+Attributes:
+    METHODS: Post-hoc methods applied to the human code.
+    LANGUAGE: Language of the human code.
+    LEVELS: Data levels of the experiment.
+    SPLIT: Split of the human code.
+    THEORETICAL_THRESHOLD: Theoretical threshold on the score: ``-log10 p >= 2``, ``p <= 0.01`` (as
+        in the logs of P6).
+    DEFAULT_OUT: Default output folder on the cluster.
+    ORIGINALS_FILE: File of the executions of the originals of a level.
+    VIEW_FILE: File of the items of a view.
+    WRITE_ROOT_ENV: Variable that confines the writes of the store.
+    PASSED: Execution status of a passing sample.
+    LEVEL_DATASETS: Datasets of a level (``PIPELINE_metodo.md`` v1.3.18, P7.b): on L3 only the
+        ClassEval canonical solutions, as the P6 test cells (CodeSearchNet excluded); the other
+        levels take all the natives.
+    BASE_OVERRIDES: Base Hydra overrides of the experiment.
 """
 
 from __future__ import annotations
@@ -69,26 +88,40 @@ METHODS = ("mcss", "multimark")
 LANGUAGE = "python"
 LEVELS = ("L1", "L2", "L3")
 SPLIT = "test"
-THEORETICAL_THRESHOLD = 2.0  # score = -log10 p >= 2, p <= 0,01 (come i log di P6)
+THEORETICAL_THRESHOLD = 2.0
 DEFAULT_OUT = "/mnt/beegfs/did_tesi_nlp_330/icipriano/wm_bench/p7b_human_code"
 ORIGINALS_FILE = "originals_exec.parquet"
 VIEW_FILE = "items.parquet"
 WRITE_ROOT_ENV = "WMB_WRITE_ROOT"
 PASSED = "PASSED"
-# Dataset di un livello (PIPELINE v1.3.18, P7.b): su L3 solo le canoniche di ClassEval, come le
-# celle di test di P6 (CodeSearchNet escluso); gli altri livelli prendono tutti i nativi.
 LEVEL_DATASETS: dict[str, tuple[str, ...]] = {"L3": ("classeval",)}
 
 
 def out(line: str = "") -> None:
+    """Prints a line on stdout and flushes it.
+
+    Args:
+        line: Text to print, without the newline.
+    """
     sys.stdout.write(line + "\n")
     sys.stdout.flush()
 
 
-# ---------------------------------------------------------------------------- viste
 @dataclass
 class View:
-    """Una configurazione congelata con un modello: messaggio e soglia di quel modello."""
+    """A frozen configuration with one model: message and threshold of that model.
+
+    Attributes:
+        method: Name of the post-hoc method (``mcss`` or ``multimark``).
+        label: Label of the frozen configuration (``main``, ``prudent``, ``high_capacity``).
+        cfg_hash: ``config_hash`` of the frozen configuration.
+        model_id: Model whose message and threshold the view uses.
+        hp: Hyperparameters of the frozen configuration, as in the freeze record.
+        threshold: Main frozen threshold of the model.
+        secondary: Secondary thresholds by score name.
+        threshold_path: Path in the store of the threshold file of the model.
+        threshold_sha256: SHA-256 of the threshold file, checked against the record.
+    """
 
     method: str
     label: str
@@ -101,18 +134,30 @@ class View:
     threshold_sha256: str = ""
 
     def folder(self, root: Path, level: str) -> Path:
+        """Returns the folder of the view under the output root.
+
+        Args:
+            root: Output folder (``--out``).
+            level: Data level (``L1``, ``L2`` or ``L3``).
+        """
         return root / level / self.method / self.model_id / self.cfg_hash
 
     def name(self) -> str:
+        """Returns the name of the view for the output."""
         return f"{self.method}/{self.label} ({self.cfg_hash}) model {self.model_id}"
 
 
 def frozen_views(cfg: Any, store: Any, configs: Sequence[str] | None) -> list[View]:
-    """Viste delle configurazioni congelate di P6, dopo il controllo sul test.
+    """Returns the views of the frozen configurations of P6, after the check on the test split.
+
+    Args:
+        cfg: Configuration of the experiment with the execution environment of the level.
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        configs: Labels or config hashes to keep (all the frozen ones if ``None``).
 
     Raises:
-        ConfigError: controllo sul test fallito (``check_frozen``), soglia provvisoria, hash o
-            sha256 della soglia diversi da quelli del record.
+        ConfigError: If the check on the test split fails (``check_frozen``), a threshold is
+            provisional, or hash or sha256 of a threshold differ from those of the record.
     """
     from bench.domain.errors import ConfigError
     from bench.domain.models import ThresholdSet
@@ -171,9 +216,13 @@ def frozen_views(cfg: Any, store: Any, configs: Sequence[str] | None) -> list[Vi
     return views
 
 
-# ---------------------------------------------------------------------------- item
 def level_subset(table: pd.DataFrame, level: str) -> pd.DataFrame:
-    """Righe dei dataset del livello (``LEVEL_DATASETS``; L3: solo ClassEval)."""
+    """Returns the rows of the datasets of the level (``LEVEL_DATASETS``; L3: ClassEval only).
+
+    Args:
+        table: Table of natives or problems.
+        level: Data level (``L1``, ``L2`` or ``L3``).
+    """
     datasets = LEVEL_DATASETS.get(level)
     if datasets is None:
         return table
@@ -181,9 +230,17 @@ def level_subset(table: pd.DataFrame, level: str) -> pd.DataFrame:
 
 
 def human_table(cfg: Any, store: Any, level: str) -> pd.DataFrame:
-    """Codice umano della parte di test: gli stessi riferimenti di ``DetectStage`` per
-    ``neg_human`` (L1: nativi + integrazione della parte se configurata; L2, L3: nativi), ristretti
-    ai dataset del livello (L3: solo ClassEval)."""
+    """Returns the human code of the test split.
+
+    The references are those of ``DetectStage`` for ``neg_human`` (L1: natives plus the integration
+    of the split if configured; L2, L3: natives), restricted to the datasets of the level (L3:
+    ClassEval only).
+
+    Args:
+        cfg: Configuration of the experiment with the execution environment of the level.
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        level: Data level (``L1``, ``L2`` or ``L3``).
+    """
     from bench.domain.enums import Language
     from bench.pipeline.stages.prepare_data import integration_ref, native_ref
 
@@ -203,7 +260,13 @@ def human_table(cfg: Any, store: Any, level: str) -> pd.DataFrame:
 
 
 def human_sources(cfg: Any, store: Any, level: str) -> list[str]:
-    """Da dove vengono gli item (per il log): file, righe totali, righe della parte di test."""
+    """Returns where the items come from (for the log): file, total rows, rows of the test split.
+
+    Args:
+        cfg: Configuration of the experiment with the execution environment of the level.
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        level: Data level (``L1``, ``L2`` or ``L3``).
+    """
     from bench.domain.enums import Language
     from bench.pipeline.stages.prepare_data import integration_ref, native_ref
 
@@ -228,7 +291,12 @@ def human_sources(cfg: Any, store: Any, level: str) -> list[str]:
 
 
 def limit_items(table: pd.DataFrame, n: int | None) -> pd.DataFrame:
-    """Con ``n``: ``n`` item presi a passo regolare (deterministico, mescola i dataset)."""
+    """Returns ``n`` items taken at a regular step (deterministic, mixes the datasets), or all.
+
+    Args:
+        table: Items of the level.
+        n: Number of items to keep (all if ``None``).
+    """
     if not n or n >= len(table):
         return table
     step = len(table) / n
@@ -237,7 +305,12 @@ def limit_items(table: pd.DataFrame, n: int | None) -> pd.DataFrame:
 
 
 def test_problems(store: Any, level: str) -> dict[str, Any]:
-    """Problemi della parte di test (con test eseguibili), ``problem_key`` → ``Problem``."""
+    """Returns the problems of the test split with runnable tests, by ``problem_key``.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        level: Data level (``L1``, ``L2`` or ``L3``).
+    """
     from bench.domain.models import Problem
     from bench.pipeline.stages.generate_baseline import problems_ref
 
@@ -249,7 +322,12 @@ def test_problems(store: Any, level: str) -> dict[str, Any]:
 
 
 def all_problems(store: Any, level: str) -> dict[str, Any]:
-    """Tutti i problemi del livello (per i prompt della rilevazione, come ``DetectStage``)."""
+    """Returns all the problems of the level (for the prompts of the detection, as ``DetectStage``).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        level: Data level (``L1``, ``L2`` or ``L3``).
+    """
     from bench.domain.models import Problem
     from bench.pipeline.stages.generate_baseline import problems_ref
 
@@ -260,7 +338,12 @@ def all_problems(store: Any, level: str) -> dict[str, Any]:
 
 
 def pass1_excluded(cfg: Any, level: str) -> dict[str, str]:
-    """Problemi fuori da Pass@1 (D41, solo ClassEval), come la fase ``metrics``."""
+    """Returns the problems excluded from Pass@1 (D41, ClassEval only), as the ``metrics`` stage.
+
+    Args:
+        cfg: Configuration of the experiment with the execution environment of the level.
+        level: Data level (``L1``, ``L2`` or ``L3``).
+    """
     if level != "L3":
         return {}
     from bench.pipeline.stages.metrics import MetricsStage
@@ -271,13 +354,25 @@ def pass1_excluded(cfg: Any, level: str) -> dict[str, str]:
 def with_tests(
     items: pd.DataFrame, problems: dict[str, Any], excluded: dict[str, str]
 ) -> pd.Series:
-    """Item con test eseguibili e non esclusi da Pass@1 (D41)."""
+    """Tells, for every item, whether it has runnable tests and is not excluded from Pass@1 (D41).
+
+    Args:
+        items: Human-code items of the level, one row per sample.
+        problems: Test problems with runnable tests, by key.
+        excluded: Problems excluded from Pass@1.
+    """
     keys = items["problem_key"].astype(str)
     return keys.isin(set(problems)) & ~keys.isin(set(excluded))
 
 
 def p6_neg_human(store: Any, view: View, level: str) -> pd.DataFrame:
-    """Rilevazione ``neg_human`` di P6 della vista (codice umano non marcato)."""
+    """Returns the P6 ``neg_human`` detection of the view (unmarked human code).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        view: Frozen view whose model gives message and threshold.
+        level: Data level (``L1``, ``L2`` or ``L3``).
+    """
     from bench.pipeline.stages.detect import detection_ref
 
     ref = detection_ref(
@@ -286,18 +381,42 @@ def p6_neg_human(store: Any, view: View, level: str) -> pd.DataFrame:
     return store.read_table(ref)
 
 
-# ---------------------------------------------------------------------------- esecuzione
 class _Ctx:
-    """Contesto minimo per ``ExecuteStage._executors`` (serve solo lo store)."""
+    """Minimal context for ``ExecuteStage._executors`` (only the store is needed).
+
+    Attributes:
+        store: Store of the artifacts read.
+    """
 
     def __init__(self, store: Any) -> None:
+        """Initializes the context with the store.
+
+        Args:
+            store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        """
         self.store = store
 
 
 class LevelExecutor:
-    """Executor delle celle per un livello (stessa configurazione, sandbox e timeout)."""
+    """Executors of the cells for a level (same configuration, sandbox and timeouts).
+
+    Attributes:
+        stage: ``execute`` stage, whose executors and final record are reused.
+        sandbox: Sandbox the executors run the tests in (Apptainer on the cluster).
+        problems: Problems of the level by key.
+        executors: Executor of every dataset.
+        workers: Parallel problems.
+    """
 
     def __init__(self, cfg: Any, store: Any, level: str, problems: dict[str, Any]) -> None:
+        """Builds the executors of the level as the ``execute`` stage does.
+
+        Args:
+            cfg: Configuration of the experiment with the execution environment of the level.
+            store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+            level: Data level (``L1``, ``L2`` or ``L3``).
+            problems: Problems with runnable tests, by key.
+        """
         from bench.execution import sandbox as sandbox_mod
         from bench.pipeline.stage import Cell
         from bench.pipeline.stages.execute import ExecuteStage, max_workers
@@ -311,13 +430,19 @@ class LevelExecutor:
         self.workers = max_workers(cfg, LANGUAGE)
 
     def run(self, samples: Sequence[Any]) -> dict[str, Any]:
-        """``SampleToRun`` → ``ExecutionRecord`` finale (``sample_id`` → record), con la
-        ripetizione una volta, da soli, dei ``TIMEOUT`` (ADR-007)."""
+        """Runs the samples and returns the final ``ExecutionRecord`` by ``sample_id``.
+
+        The samples in ``TIMEOUT`` are repeated once, alone (ADR-007).
+
+        Args:
+            samples: Samples to run, as ``SampleToRun``.
+        """
         by_problem: dict[str, list[Any]] = {}
         for sample in samples:
             by_problem.setdefault(sample.problem_key, []).append(sample)
 
         def one(key: str) -> list[Any]:
+            """Runs the samples of one problem."""
             problem = self.problems[key]
             return list(self.executors[problem.dataset].run_problem(problem, by_problem[key]))
 
@@ -338,20 +463,36 @@ class LevelExecutor:
 
 
 def as_index(value: Any) -> int:
-    """``sample_index`` per l'executor: 0 se manca (L1 non ha indice; NaN dopo pandas)."""
+    """Returns the ``sample_index`` for the executor: 0 if missing (L1 has none; NaN after pandas).
+
+    Args:
+        value: ``sample_index`` of the item.
+    """
     return 0 if value is None or pd.isna(value) else int(value)
 
 
 def exec_rows(records: dict[str, Any]) -> pd.DataFrame:
+    """Returns the table of the execution records, with fixed columns.
+
+    Args:
+        records: Final execution records by ``sample_id``.
+    """
     rows = [r.model_dump(mode="json") for r in records.values()]
     columns = ["sample_id", "status", "n_tests", "n_passed", "duration_s", "first_attempt_status",
                "retry_status", "stderr_tail"]  # fmt: skip
     return pd.DataFrame(rows, columns=columns) if rows else pd.DataFrame(columns=columns)
 
 
-# ---------------------------------------------------------------------------- scrittura
 def write_new(path: Path, table: pd.DataFrame) -> None:
-    """Scrive in un file temporaneo e rinomina; si ferma se la destinazione esiste."""
+    """Writes to a temporary file and renames it; stops if the destination exists.
+
+    Args:
+        path: Destination parquet.
+        table: Items of a view or executions of the originals.
+
+    Raises:
+        FileExistsError: If the destination already exists.
+    """
     if path.exists():
         raise FileExistsError(f"{path} exists: not overwritten")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -363,8 +504,18 @@ def write_new(path: Path, table: pd.DataFrame) -> None:
 
 
 def check_out(out_dir: Path, artifacts: Path, dry_run: bool) -> None:
-    """L'area d'uscita è fuori dagli artefatti e, fuori dalla prova a vuoto, è la sola in cui
-    lo store può scrivere (``WMB_WRITE_ROOT``)."""
+    """Checks that the output area is outside the artifacts and the only place the store can write.
+
+    The second check (``WMB_WRITE_ROOT``) is skipped in the dry run.
+
+    Args:
+        out_dir: Output folder (``--out``).
+        artifacts: Root of the artifact store, which is only read.
+        dry_run: Whether nothing is written (dry run or report).
+
+    Raises:
+        ConfigError: If ``--out`` is inside the artifacts or ``WMB_WRITE_ROOT`` is not ``--out``.
+    """
     from bench.domain.errors import ConfigError
 
     resolved = out_dir.resolve()
@@ -377,11 +528,22 @@ def check_out(out_dir: Path, artifacts: Path, dry_run: bool) -> None:
         raise ConfigError(f"{WRITE_ROOT_ENV} must be set to --out ({out_dir}), found {root!r}")
 
 
-# ---------------------------------------------------------------------- inserimento e rilevazione
 def embed_detect_view(
     cfg: Any, store: Any, view: View, level: str, items: pd.DataFrame, run_root: Path
 ) -> tuple[pd.DataFrame, dict[str, float]]:
-    """Marca il codice umano con il messaggio del modello della vista e lo rileva."""
+    """Marks the human code with the message of the model of the view and detects it.
+
+    Args:
+        cfg: Configuration of the experiment with the execution environment of the level.
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        view: Frozen view whose model gives message and threshold.
+        level: Data level (``L1``, ``L2`` or ``L3``).
+        items: Human-code items of the level, one row per sample.
+        run_root: Folder of the work folders of the workers.
+
+    Returns:
+        One row per item with embedding and detection, and the seconds of every phase.
+    """
     from bench.domain.models import CodeSample
     from bench.generation.decoding import neutral_settings
     from bench.generation.prompt_builder import PromptBuilder
@@ -460,11 +622,17 @@ def embed_detect_view(
     return table, times
 
 
-# ---------------------------------------------------------------------------- statistiche
 def hits(
     table: pd.DataFrame, threshold: float, score: str = "score", status: str = "status"
 ) -> np.ndarray:
-    """Decisione della fase ``metrics`` (``bench.metrics.calibration.detected``)."""
+    """Returns the decision of the ``metrics`` stage (``bench.metrics.calibration.detected``).
+
+    Args:
+        table: Detections, one row per item, with score and status columns.
+        threshold: Detection threshold; an item is detected if its score reaches it.
+        score: Column of the score (``score_<name>`` for a secondary threshold).
+        status: Column of the detection status.
+    """
     from bench.metrics.calibration import detected
 
     embed = table["embed_status"] if "embed_status" in table else pd.Series([None] * len(table))
@@ -482,12 +650,26 @@ def hits(
 
 
 def _f(value: float) -> str:
+    """Formats a value with 4 decimals, ``-`` if it is missing or NaN.
+
+    Args:
+        value: Rate, interval bound or mean to print.
+    """
     return (
         "-" if value is None or (isinstance(value, float) and np.isnan(value)) else f"{value:.4f}"
     )
 
 
 def tpr_line(name: str, table: pd.DataFrame, hit: np.ndarray, seed: int, n_boot: int) -> str:
+    """Returns the line of a TPR with the per-problem bootstrap CI.
+
+    Args:
+        name: Label of the line.
+        table: Marked items, with ``problem_key``.
+        hit: Detection decision of every item.
+        seed: Seed of the per-problem bootstrap.
+        n_boot: Number of bootstrap resamples (``detection.n_bootstrap``).
+    """
     from bench.metrics.stats import ratio_interval
 
     k, n = int(hit.sum()), len(hit)
@@ -498,6 +680,12 @@ def tpr_line(name: str, table: pd.DataFrame, hit: np.ndarray, seed: int, n_boot:
 
 
 def fpr_line(name: str, hit: np.ndarray) -> str:
+    """Returns the line of an FPR with the Clopper-Pearson CI.
+
+    Args:
+        name: Label of the line.
+        hit: Detection decision of every unmarked item.
+    """
     from bench.metrics.stats import clopper_pearson
 
     k, n = int(hit.sum()), len(hit)
@@ -510,8 +698,18 @@ def fpr_line(name: str, hit: np.ndarray) -> str:
 def capacity_lines(
     table: pd.DataFrame, message_bits: int, tau: float, seed: int, n_boot: int
 ) -> list[str]:
-    """Come ``MetricsStage._capacity``: rilevazione fallita = 0 bit; ``message_accuracy_detected``
-    sui positivi rilevati alla soglia principale."""
+    """Returns the capacity lines, as ``MetricsStage._capacity`` computes them.
+
+    A failed detection counts as 0 bits; ``message_accuracy_detected`` is on the positives detected
+    at the main threshold.
+
+    Args:
+        table: Marked items with their detection.
+        message_bits: Bits of the message of the method.
+        tau: Main threshold.
+        seed: Seed of the per-problem bootstrap.
+        n_boot: Number of bootstrap resamples (``detection.n_bootstrap``).
+    """
     from bench.metrics.stats import ratio_interval, wilson
 
     bits = pd.to_numeric(table["bits_correct"], errors="coerce").fillna(0)
@@ -554,7 +752,17 @@ def capacity_lines(
 def pass_rate(
     rows: pd.DataFrame, column: str, seed: int, n_boot: int
 ) -> tuple[float, float, float, int]:
-    """Pass@1 (media per problema dei passati) con IC del bootstrap per problema."""
+    """Returns Pass@1 (mean per problem of the passed items) with the per-problem bootstrap CI.
+
+    Args:
+        rows: Items with ``problem_key`` and the outcome column.
+        column: Boolean column of the outcome.
+        seed: Seed of the per-problem bootstrap.
+        n_boot: Number of bootstrap resamples (``detection.n_bootstrap``).
+
+    Returns:
+        Value, CI bounds and number of items.
+    """
     from bench.metrics.uncertainty import ClusterBootstrap
 
     if rows.empty:
@@ -565,8 +773,15 @@ def pass_rate(
 
 
 def paired_delta(rows: pd.DataFrame, seed: int, n_boot: int) -> tuple[float, float, float]:
-    """ΔPass@1 accoppiato (marcato − originale): media per problema delle differenze, IC del
-    bootstrap per problema."""
+    """Returns the paired ΔPass@1 (marked − original) with the per-problem bootstrap CI.
+
+    It is the mean per problem of the differences.
+
+    Args:
+        rows: Items with ``orig_pass`` and ``wm_pass``.
+        seed: Seed of the per-problem bootstrap.
+        n_boot: Number of bootstrap resamples (``detection.n_bootstrap``).
+    """
     from bench.metrics.uncertainty import ClusterBootstrap
 
     if rows.empty:
@@ -578,7 +793,13 @@ def paired_delta(rows: pd.DataFrame, seed: int, n_boot: int) -> tuple[float, flo
 
 
 def originals_lines(orig: pd.DataFrame, seed_of: Callable[[str], int], n_boot: int) -> list[str]:
-    """Pass@1 degli originali per dataset (controllo) e quanti falliscono, con gli stati."""
+    """Returns Pass@1 of the originals per dataset (a check) and how many fail, with the statuses.
+
+    Args:
+        orig: Executions of the originals, with problem and dataset.
+        seed_of: Bootstrap seed of every metric name.
+        n_boot: Number of bootstrap resamples (``detection.n_bootstrap``).
+    """
     lines = []
     for dataset, group in [*sorted(orig.groupby("dataset")), ("ALL", orig)]:
         value, low, high, n_prob = pass_rate(group.assign(p=group["status"] == PASSED), "p",
@@ -593,8 +814,15 @@ def originals_lines(orig: pd.DataFrame, seed_of: Callable[[str], int], n_boot: i
 
 
 def pass_lines(rows: pd.DataFrame, seed_of: Callable[[str], int], n_boot: int) -> list[str]:
-    """Pass@1 originale e marcato e ΔPass@1 accoppiato per dataset: su tutti gli item con test e
-    sui soli item il cui originale passa."""
+    """Returns original and marked Pass@1 and paired ΔPass@1 per dataset.
+
+    On all the items with tests and on the items whose original passes only.
+
+    Args:
+        rows: Items with tests, with ``orig_pass`` and ``wm_pass``.
+        seed_of: Bootstrap seed of every metric name.
+        n_boot: Number of bootstrap resamples (``detection.n_bootstrap``).
+    """
     lines = []
     for dataset, group in [*sorted(rows.groupby("dataset")), ("ALL", rows)]:
         po = pass_rate(group, "orig_pass", seed_of(f"pass_orig|{dataset}"), n_boot)
@@ -616,8 +844,15 @@ def pass_lines(rows: pd.DataFrame, seed_of: Callable[[str], int], n_boot: int) -
 
 
 def compare_lines(old: pd.DataFrame, new: pd.DataFrame, threshold: float) -> list[str]:
-    """Confronto con un giro precedente (stesso seme, stesso codice): inserimento, codice marcato,
-    punteggio e decisione alla soglia principale devono essere identici."""
+    """Returns the comparison with a previous run (same seed, same code).
+
+    Embedding, marked code, score and decision at the main threshold must be identical.
+
+    Args:
+        old: Items of the view in the previous run.
+        new: Items of the view in this run.
+        threshold: Main threshold of the view.
+    """
     a = old.set_index("sample_id")
     b = new.set_index("sample_id")
     if set(a.index) != set(b.index):
@@ -650,6 +885,11 @@ def compare_lines(old: pd.DataFrame, new: pd.DataFrame, threshold: float) -> lis
 
 
 def embed_lines(table: pd.DataFrame) -> list[str]:
+    """Returns the embedding lines: statuses, reasons, sites, changed code and 1 − CodeBLEU.
+
+    Args:
+        table: Items of a view.
+    """
     n = len(table)
     statuses = dict(Counter(table["embed_status"].astype(str)))
     reasons = dict(
@@ -679,21 +919,30 @@ def embed_lines(table: pd.DataFrame) -> list[str]:
     return lines
 
 
-# ---------------------------------------------------------------------------- comandi
 BASE_OVERRIDES = ("paths=cluster", "stage=detect", "splits=[test]",
                   "detection.threshold_levels=[L1,L2]")  # fmt: skip
 
 
 def level_overrides(level: str, wmb: str) -> tuple[str, ...]:
-    """Override dell'esecuzione delle celle del livello, presi dalle catene (``bench.chains``):
-    su L3 l'immagine ``sandbox_l3`` con le dipendenze dei test di ClassEval (ADR-016)."""
+    """Returns the execution overrides of the cells of the level, taken from ``bench.chains``.
+
+    On L3 the image ``sandbox_l3`` with the dependencies of the ClassEval tests (ADR-016).
+
+    Args:
+        level: Data level (``L1``, ``L2`` or ``L3``).
+        wmb: Root of the data on the cluster.
+    """
     from bench.chains import _image
 
     return _image(wmb) if level == "L3" else ()
 
 
 def load_level(level: str | None) -> Any:
-    """Configurazione con l'ambiente di esecuzione delle celle del livello."""
+    """Returns the configuration with the execution environment of the cells of the level.
+
+    Args:
+        level: Data level (the base configuration if ``None``).
+    """
     from bench.config.builder import load_experiment
 
     base = load_experiment(list(BASE_OVERRIDES))
@@ -704,6 +953,11 @@ def load_level(level: str | None) -> Any:
 
 
 def load(args: argparse.Namespace) -> tuple[Any, Any]:
+    """Returns the base configuration and the store of the artifacts (``--artifacts`` if given).
+
+    Args:
+        args: Command-line arguments.
+    """
     from bench.store.artifact_store import ArtifactStore
 
     cfg = load_level(None)
@@ -711,7 +965,12 @@ def load(args: argparse.Namespace) -> tuple[Any, Any]:
 
 
 def canonical_image_hashes(store: Any, level: str) -> set[str]:
-    """Hash delle immagini con cui sono state eseguite le canoniche del livello nello store."""
+    """Returns the hashes of the images with which the canonical solutions of the level were run.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        level: Data level (``L1``, ``L2`` or ``L3``).
+    """
     from bench.pipeline.stage import Cell
     from bench.pipeline.stages.execute import execution_ref
 
@@ -722,8 +981,21 @@ def canonical_image_hashes(store: Any, level: str) -> set[str]:
 
 
 def check_image(cfg: Any, store: Any, level: str) -> str:
-    """L'immagine della configurazione del livello è quella delle canoniche dello store (stessa
-    sandbox delle celle); altrimenti STOP. Restituisce l'hash."""
+    """Checks that the image of the level configuration is that of the stored canonical runs.
+
+    That is the same sandbox as the cells; otherwise STOP.
+
+    Args:
+        cfg: Configuration of the experiment with the execution environment of the level.
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        level: Data level (``L1``, ``L2`` or ``L3``).
+
+    Returns:
+        The hash of the image.
+
+    Raises:
+        ConfigError: If the image differs from that of the canonical solutions.
+    """
     from bench.domain.errors import ConfigError
     from bench.execution.sandbox import ApptainerSandbox
 
@@ -746,8 +1018,17 @@ def canonical_mismatch(
     canonical_exec: pd.DataFrame,
     canonical_codes: dict[str, str],
 ) -> list[tuple[str, str, str]]:
-    """Originali con lo stesso codice della canonica che passa nello store (tutte le ripetizioni)
-    ma non passano qui: (problem_key, stato, coda dello stderr). Lista vuota = coerente."""
+    """Returns the originals equal to a canonical solution that passes in the store but fail here.
+
+    The canonical solution passes in all its repetitions. Every entry is (problem_key, status,
+    stderr tail); an empty list means consistent.
+
+    Args:
+        items: Human-code items of the level, one row per sample.
+        orig: Executions of the originals.
+        canonical_exec: Executions of the canonical solutions in the store.
+        canonical_codes: Canonical solution by problem key.
+    """
     passed = canonical_exec.groupby("problem_key")["status"].agg(
         lambda s: bool((s == PASSED).all())
     )
@@ -770,8 +1051,20 @@ def canonical_mismatch(
 def check_against_canonical(
     store: Any, level: str, items: pd.DataFrame, orig: pd.DataFrame, executor: Any
 ) -> None:
-    """STOP se un originale identico alla canonica fallisce mentre la canonica passa nello store
-    (ambiente di esecuzione diverso da quello delle celle)."""
+    """Stops if an original identical to its canonical solution fails while the canonical passes.
+
+    That would mean an execution environment different from that of the cells.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        level: Data level (``L1``, ``L2`` or ``L3``).
+        items: Human-code items of the level, one row per sample.
+        orig: Executions of the originals.
+        executor: Executor of the level, for the canonical solutions.
+
+    Raises:
+        ConfigError: If an original fails although its canonical solution passes.
+    """
     from bench.domain.errors import ConfigError
     from bench.pipeline.stage import Cell
     from bench.pipeline.stages.execute import execution_ref
@@ -792,10 +1085,12 @@ def check_against_canonical(
 
 
 def git_head() -> str:
+    """Returns the short commit of the repository and its count of changed files, or ``unknown``."""
     repo = Path(__file__).resolve().parent.parent
     try:
 
         def git(*cmd: str) -> str:
+            """Runs a Git command in the repository and returns its output."""
             done = subprocess.run(
                 ["git", *cmd], cwd=repo, capture_output=True, text=True, check=True
             )
@@ -809,6 +1104,13 @@ def git_head() -> str:
 
 
 def header(cfg: Any, views: list[View], args: argparse.Namespace) -> None:
+    """Prints the header: commit, seeds, output area, executor settings and frozen views.
+
+    Args:
+        cfg: Configuration of the experiment with the execution environment of the level.
+        views: Frozen views checked on the test split.
+        args: Command-line arguments.
+    """
     ex = cfg.execution
     out(f"# P7.b human code  {time.strftime('%Y-%m-%dT%H:%M:%S')}  HEAD {git_head()}")
     out(
@@ -838,7 +1140,21 @@ def header(cfg: Any, views: list[View], args: argparse.Namespace) -> None:
 def level_plan(
     cfg: Any, store: Any, views: list[View], level: str, args: argparse.Namespace
 ) -> tuple[pd.DataFrame, dict[str, Any], dict[str, str]]:
-    """Item del livello con i controlli (stampati): conteggi, test, D41, identità con P6."""
+    """Returns the items of the level after printed checks: counts, tests, D41, identity with P6.
+
+    Args:
+        cfg: Configuration of the experiment with the execution environment of the level.
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        views: Frozen views checked on the test split.
+        level: Data level (``L1``, ``L2`` or ``L3``).
+        args: Command-line arguments.
+
+    Returns:
+        Items, test problems and problems excluded from Pass@1.
+
+    Raises:
+        ConfigError: If the P6 ``neg_human`` of a view has different items.
+    """
     from bench.domain.errors import ConfigError
 
     items = human_table(cfg, store, level)
@@ -891,8 +1207,21 @@ def level_plan(
 def run_originals(
     cfg: Any, store: Any, level: str, problems: dict[str, Any], tested: pd.DataFrame, path: Path
 ) -> LevelExecutor | None:
-    """Esegue gli originali con test (una volta per livello) e li scrive dopo il controllo contro
-    le canoniche dello store; se il file c'è già lo riusa (nessun executor)."""
+    """Runs the originals with tests once per level and writes them after the canonical check.
+
+    If the file already exists it is reused (no executor).
+
+    Args:
+        cfg: Configuration of the experiment with the execution environment of the level.
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        level: Data level (``L1``, ``L2`` or ``L3``).
+        problems: Test problems with runnable tests, by key.
+        tested: Items with tests.
+        path: File of the executions of the originals.
+
+    Returns:
+        The executor of the level, or ``None`` if the file already existed.
+    """
     from bench.execution.executors import SampleToRun
 
     if path.exists():
@@ -904,7 +1233,7 @@ def run_originals(
     samples = [SampleToRun(r.sample_id, r.problem_key, as_index(r.sample_index), r.code)
                for r in tested.itertuples()]  # fmt: skip
     table = exec_rows(executor.run(samples))
-    check_against_canonical(store, level, tested, table, executor)  # prima di scrivere
+    check_against_canonical(store, level, tested, table, executor)  # before writing
     write_new(path, table)
     out(f"  originals executed: {len(table)} in {time.perf_counter() - start:.1f}s")
     return executor
@@ -913,6 +1242,15 @@ def run_originals(
 def run_level(
     cfg: Any, store: Any, views: list[View], level: str, args: argparse.Namespace
 ) -> None:
+    """Marks, detects and runs every view of the level that is not written yet.
+
+    Args:
+        cfg: Configuration of the experiment with the execution environment of the level.
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        views: Frozen views checked on the test split.
+        level: Data level (``L1``, ``L2`` or ``L3``).
+        args: Command-line arguments.
+    """
     from bench.execution.executors import SampleToRun
 
     items, problems, _ = level_plan(cfg, store, views, level, args)
@@ -972,7 +1310,14 @@ def run_level(
 
 
 def compare_view(args: argparse.Namespace, v: View, level: str, table: pd.DataFrame) -> None:
-    """Con ``--compare-with``: confronto della vista con quella del giro precedente."""
+    """With ``--compare-with``, compares the view with that of the previous run.
+
+    Args:
+        args: Command-line arguments.
+        v: Frozen view.
+        level: Data level (``L1``, ``L2`` or ``L3``).
+        table: Items of the view in this run.
+    """
     if not getattr(args, "compare_with", None):
         return
     old = v.folder(Path(args.compare_with), level) / VIEW_FILE
@@ -983,6 +1328,8 @@ def compare_view(args: argparse.Namespace, v: View, level: str, table: pd.DataFr
         out(line)
 
 
+# Prints the report of the level: originals, then embedding, detection, capacity and Pass@1 of
+# every view. No docstring here: one more statement would exceed the PLR0915 limit of 50.
 def report_level(
     cfg: Any, store: Any, views: list[View], level: str, args: argparse.Namespace
 ) -> None:
@@ -1071,6 +1418,11 @@ def report_level(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Runs the dry run, the level or its report and returns 0.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--level", default="all", choices=[*LEVELS, "all"])
     parser.add_argument(
@@ -1109,7 +1461,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     if args.level == "all":
         parser.error("--level L1|L2|L3 is required without --dry-run")
-    lcfg = load_level(args.level)  # ambiente di esecuzione delle celle del livello
+    lcfg = load_level(args.level)  # execution environment of the cells of the level
     if args.report:
         report_level(lcfg, store, views, args.level, args)
         return 0
