@@ -1,48 +1,89 @@
-"""P8, fase 5: report sulla lunghezza del messaggio dei post-hoc (ADR-020 §9, ``P8_report.txt``).
+"""P8, phase 5: report on the message length of the post-hoc methods (ADR-020 §9, P8_report.txt).
 
-Uso (bench-core, nodo di calcolo; sola lettura dello store, nessuna esecuzione di codice):
+Usage (bench-core, compute node; the store is only read, no code is executed)::
+
     WMB_WRITE_ROOT=<out> python scripts/report_p8.py --out <out>
 
-``--out`` non deve esistere (lo script si ferma senza toccarlo); si crea e vi si scrivono solo
-tabelle, figure e README. Lo store si legge e basta. Il log è lo stdout.
+``--out`` must not exist (the script stops without touching it); it is created and only tables,
+figures and README are written in it. The store is only read. The log is stdout.
 
-**Celle.** Le 22 configurazioni della campagna (``P8_CAMPAIGN_LABELS``: B e D con e senza nomi per
-m = 4 … 20, senza nomi per m = 24) e, a m = 24 con i nomi, le celle di P6 (``multimark``,
-e52b040770df e 3fed1f1c1e24: identità verificata in fase 1); due modelli, python, test, L1, L2 e
-L3 (ClassEval); senza attacco e sotto gli otto punti di P6 su L1 e L2 e i tre su L3. Soglie L1+L2
-congelate (P8: ``freeze/multimark_m*.json``; P6: ``freeze/multimark.json``). Se una cella manca
-il report si ferma (exit 1).
+**Cells.** The 22 configurations of the campaign (``P8_CAMPAIGN_LABELS``: B and D with and without
+names for m = 4 … 20, without names for m = 24) and, at m = 24 with names, the cells of P6
+(``multimark``, e52b040770df and 3fed1f1c1e24: identity verified in phase 1); two models, python,
+test, L1, L2 and L3 (ClassEval); without attack and under the eight points of P6 on L1 and L2 and
+the three on L3. Frozen L1+L2 thresholds (P8: ``freeze/multimark_m*.json``; P6:
+``freeze/multimark.json``). If a cell is missing the report stops (exit 1).
 
-**Misure** (una riga per modello e una per la media dei due modelli):
+**Measures** (one row per model and one for the mean of the two models):
 
-- TPR all'1% di FPR, ``message_accuracy`` e ``bit_accuracy`` ricalcolate dalle rilevazioni con la
-  soglia congelata e confrontate con le metriche della pipeline (devono coincidere, altrimenti il
-  report si ferma). IC: bootstrap per problema (1.000 ricampionamenti, percentile 95%); per TPR e
-  ``bit_accuracy`` del singolo modello quelli della pipeline (stesso metodo); per
-  ``message_accuracy`` (la pipeline usa Wilson) e per le medie ricalcolati qui, con gli stessi
-  ricampionamenti dei problemi per i due modelli.
-- ΔTPR = TPR del marcato pulito − TPR dell'attaccato sugli stessi campioni (ogni attaccato con il
-  suo genitore, ``parent_id``), positivo = perdita, come ΔPass@1; bootstrap appaiato per problema.
-  Nel log della fase 4 la colonna ``dTPR`` aveva il segno opposto (attaccata − pulita).
-- Quote OK/PARTIAL/FAILED dell'inserimento (positivi puliti, Wilson), FPR sul codice umano di test
-  (Clopper-Pearson, dalla pipeline; uguale con e senza attacco: i negativi non si attaccano),
-  Pass@1 e ΔPass@1 (bootstrap per problema, dalla pipeline; ΔPass@1 = riferimento − marcato o
-  attaccato, in punti percentuali). Nella riga della media solo il valore per queste misure.
-- ``nreg_k`` (TPR con il registro di k esche) solo se 2^m ≥ 16·k, altrimenti «n/d» (ADR-020 §9).
+- TPR at 1% FPR, ``message_accuracy`` and ``bit_accuracy`` recomputed from the detections with the
+  frozen threshold and compared with the metrics of the pipeline (they must match, otherwise the
+  report stops). CI: bootstrap by problem (1,000 resamples, 95% percentile); for TPR and
+  ``bit_accuracy`` of a single model those of the pipeline (same method); for ``message_accuracy``
+  (the pipeline uses Wilson) and for the means recomputed here, with the same resamples of the
+  problems for the two models.
+- ΔTPR = TPR of the clean marked sample − TPR of the attacked one on the same samples (every
+  attacked sample with its parent, ``parent_id``), positive = loss, as ΔPass@1; paired bootstrap by
+  problem. In the log of phase 4 the column ``dTPR`` had the opposite sign (attacked − clean).
+- OK/PARTIAL/FAILED shares of the embedding (clean positives, Wilson), FPR on the human test code
+  (Clopper-Pearson, from the pipeline; the same with and without attack: the negatives are not
+  attacked), Pass@1 and ΔPass@1 (bootstrap by problem, from the pipeline; ΔPass@1 = reference −
+  marked or attacked, in percentage points). In the row of the mean, only the value for these
+  measures.
+- ``nreg_k`` (TPR with the register of k decoys) only if 2^m ≥ 16·k, otherwise "n/d" (ADR-020 §9).
 
-**Siti sufficienti** (domanda del relatore). Sul codice di partenza dei positivi (baseline, i
-genitori dei marcati), con ``multimark`` della copia ``build/patched/multimark_p8``
-(``AstIndex``, ``build_layout``: i siti non dipendono da m, B serve solo agli indici): per
-programma e per funzione (``AstIndex.functions``, ``MODULE`` escluso) il numero di siti strutturali
-N e, con i nomi, le posizioni di bit N + nomi; frazione con N ≥ B = m + p. Controllo incrociato: i
-siti strutturali dei record ``sites`` delle rilevazioni senza nomi coincidono con il conteggio
-della libreria sui genitori (solo informazione).
+**Sufficient sites** (question of the supervisor). On the starting code of the positives (baseline,
+the parents of the marked samples), with ``multimark`` of the copy ``build/patched/multimark_p8``
+(``AstIndex``, ``build_layout``: the sites do not depend on m, B is needed only for the indices):
+per program and per function (``AstIndex.functions``, ``MODULE`` excluded) the number N of
+structural sites and, with names, the bit positions N + names; share with N ≥ B = m + p.
+Cross-check: the structural sites of the ``sites`` records of the detections without names match the
+count of the library on the parents (information only).
 
-**Verifiche nel log:** (a) motivi dei negativi falliti senza nomi (``no_sites`` o altro), su
-sviluppo e test, e dei positivi FAILED di L1; (b) problemi di L3 che cambiano Pass@1 (fasi 3 e 4),
-confrontati con ClassEval_35 (limite di 5 s di P6) e con i casi noti di P7.b; (c) celle con FPR sul
-codice umano di test sopra l'1%, con Clopper-Pearson; (d) m = 24 con i nomi = P6 (hash nei record
-di P6, rilevazioni di fase 1 di ``multimark_m24`` identiche a quelle di P6 su L1).
+**Checks in the log:** (a) reasons of the failed negatives without names (``no_sites`` or other), on
+dev and test, and of the FAILED positives of L1; (b) L3 problems whose Pass@1 changes (phases 3 and
+4), compared with ClassEval_35 (5 s limit of P6) and with the known cases of P7.b; (c) cells with
+FPR on the human test code above 1%, with Clopper-Pearson; (d) m = 24 with names = P6 (hashes in the
+records of P6, phase 1 detections of ``multimark_m24`` identical to those of P6 on L1).
+
+The tables, figures and README are in Italian, as the thesis.
+
+Attributes:
+    REPO_ROOT: Root of the repository, parent of the ``scripts`` folder.
+    LIBRARY: Copy of the MultiMark library of P8 (``build/patched/multimark_p8``).
+    LANGUAGE: Language of the cells (``python``).
+    SPLIT: Data split of the report (``test``).
+    DEV: Name of the dev split.
+    FINAL: Levels of the frozen thresholds (L1+L2).
+    LEVELS: Data levels of the report.
+    MS: Message lengths m of the campaign.
+    B_OF: Codeword length B = m + p for every m (ADR-020 §1).
+    LABELS: The four configurations of P8 (B and D, with and without names).
+    P6_HASHES: ``config_hash`` of the P6 cells used at m = 24 with names.
+    MODELS_SHORT: Short model names used in the rows.
+    MEAN: Value of the ``model`` column in the rows of the mean of the models.
+    POINTS: Attack points per level group: (attack, params_hash, label), ADR-020 §8.
+    CLEAN: Value of the ``table`` column in the rows without attack.
+    COLORS: Figure colors of MCSS, B and D.
+    STATUS_COLORS: Figure colors of the embedding statuses.
+    FPR_LIMIT: FPR above which a cell is listed in check c.
+    DETAIL_LINES: Lines of detail per problem in check b (the rest is in the CSV).
+    CHANGES_CSV: CSV of the L3 problems whose Pass@1 changes, relative to ``--out``.
+    TOL: Largest difference allowed between the recomputed values and the pipeline.
+    SITE_CHANNEL: Position of the channel in a record of ``sites``.
+    P6_M: Message length of the P6 cells.
+    KNOWN_L3: Known L3 problems whose Pass@1 changes, with the reason.
+    NOTES_EN: Fixed notes printed in the log.
+    NOTES_IT: The same notes in Italian, for the README.
+    CHANCE_TEX: Chance level sentence of the LaTeX captions.
+    MEAN_ONLY: Measures of which the row of the mean gives only the value.
+    TABLE_COLS: Columns of the LaTeX tables: (title, column of the rows, ``ci`` or ``None``).
+    CONFIG_ORDER: Order of the configurations in the tables.
+    CAPTIONS: Captions of the figures (a) to (d).
+    DODGE: Horizontal shift per configuration, so that the error bars do not overlap.
+    METRIC_TITLE: Axis titles of the measures in the figures.
+    Failures: (total, failed, ``no_sites``, other reasons) of a set of detections.
+    DEV_TEST_PARTS: (split, subject, level) of the negatives counted in check a.
 """
 
 from __future__ import annotations
@@ -68,12 +109,12 @@ LANGUAGE, SPLIT, DEV = "python", "test", "dev"
 FINAL = ("L1", "L2")
 LEVELS = ("L1", "L2", "L3")
 MS = (4, 8, 12, 16, 20, 24)
-B_OF = {4: 6, 8: 12, 12: 18, 16: 24, 20: 28, 24: 32}  # B = m + p (ADR-020 §1)
+B_OF = {4: 6, 8: 12, 12: 18, 16: 24, 20: 28, 24: 32}
 LABELS = ("B_names", "B_nonames", "D_names", "D_nonames")
 P6_HASHES = {"B_names": "e52b040770df", "D_names": "3fed1f1c1e24"}
 MODELS_SHORT = {"deepseek_coder_6p7b": "deepseek", "qwen25_coder_7b": "qwen"}
 MEAN = "mean"
-POINTS: dict[str, list[tuple[str, str, str]]] = {  # (attacco, params_hash, etichetta), ADR-020 §8
+POINTS: dict[str, list[tuple[str, str, str]]] = {
     "L12": [
         ("T1.4", "23f6be2801c3", "T1.4 natural r=1.0"),
         ("T1.4", "e2770ff72bae", "T1.4 random r=0.5"),
@@ -94,10 +135,10 @@ CLEAN = "clean"
 COLORS = {"MCSS": "#257de0", "B": "#f47230", "D": "#00b894"}
 STATUS_COLORS = {"OK": "#2f3e4e", "PARTIAL": "#8a97a6", "FAILED": "#d5dbe1"}
 FPR_LIMIT = 0.01
-DETAIL_LINES = 12  # righe di dettaglio per problema nella verifica b (il resto nel CSV)
+DETAIL_LINES = 12
 CHANGES_CSV = "checks/pass1_L3_changes.csv"
-TOL = 1e-9  # ricalcolato contro pipeline
-SITE_CHANNEL = 2  # posizione del canale in un record di ``sites``
+TOL = 1e-9
+SITE_CHANNEL = 2
 P6_M = 24
 KNOWN_L3 = {
     "classeval/ClassEval_35": "P6: 5 s limit per test class (deviations.md, P7b_inspect_breaks)",
@@ -134,30 +175,64 @@ CHANCE_TEX = r"Livello del caso: message\_accuracy $=2^{-m}$, bit\_accuracy $=0{
 
 
 def out(line: str = "") -> None:
+    """Prints a line of the log on stdout and flushes it.
+
+    Args:
+        line: Text of the line, without the final newline.
+    """
     sys.stdout.write(line + "\n")
     sys.stdout.flush()
 
 
-# ============================================================================ funzioni pure
 def nreg_available(m: int, k: int) -> bool:
-    """``nreg_k`` ha senso solo se 2^m ≥ 16·k (ADR-020 §9)."""
+    """Tells whether ``nreg_k`` makes sense: only if 2^m ≥ 16·k (ADR-020 §9).
+
+    Args:
+        m: Message length in bits.
+        k: Number of decoys of the register.
+    """
     return 2**m >= 16 * k
 
 
 def family(label: str) -> str:
+    """Returns the family of a configuration (``B`` or ``D``).
+
+    Args:
+        label: Configuration of P8 (for example ``B_names``).
+    """
     return label.split("_", 1)[0]
 
 
 def with_names(label: str) -> bool:
+    """Tells whether a configuration uses the names.
+
+    Args:
+        label: Configuration of P8 (for example ``B_names``).
+    """
     return label.endswith("_names")
 
 
 def safe_name(text: str) -> str:
+    """Returns the text with every non-alphanumeric character replaced by ``_``, for file names.
+
+    Args:
+        text: Label of an attack point (for example ``T1.4 natural r=1.0``).
+    """
     return "".join(c if c.isalnum() else "_" for c in text).strip("_")
 
 
 def hits(table: pd.DataFrame, tau: float) -> np.ndarray:
-    """Decisioni con la soglia (``bench.metrics.calibration.detected``, come ``metrics``)."""
+    """Returns the decisions with the threshold, as the ``metrics`` stage.
+
+    The decision is ``bench.metrics.calibration.detected``.
+
+    Args:
+        table: Detection table (``score``, ``status`` and, if present, ``embed_status``).
+        tau: Frozen threshold of the cell.
+
+    Returns:
+        1.0 for every detected row, 0.0 otherwise.
+    """
     from bench.metrics.calibration import detected
 
     score = pd.to_numeric(table["score"], errors="coerce")
@@ -172,8 +247,14 @@ def hits(table: pd.DataFrame, tau: float) -> np.ndarray:
 
 
 def capacity(table: pd.DataFrame, m: int) -> tuple[np.ndarray, np.ndarray]:
-    """(messaggio intero giusto, frazione di bit giusti) per riga, come ``MetricsStage._capacity``:
-    rilevazione non OK = 0 bit."""
+    """Returns (whole message right, share of right bits) per row, as ``MetricsStage._capacity``.
+
+    A detection that is not OK counts as 0 bits.
+
+    Args:
+        table: Detection table (``bits_correct``, ``status``).
+        m: Message length in bits.
+    """
     bits = pd.to_numeric(table["bits_correct"], errors="coerce").fillna(0)
     bits = bits.where(table["status"] == "OK", 0).to_numpy(dtype=float)
     return (bits == m).astype(float), bits / m
@@ -181,7 +262,13 @@ def capacity(table: pd.DataFrame, m: int) -> tuple[np.ndarray, np.ndarray]:
 
 @dataclass
 class Arrays:
-    """Somme per problema di alcune misure 0/1 o frazionarie, con i conteggi (stesse righe)."""
+    """Per-problem sums of some 0/1 or fractional measures, with the row counts (same rows).
+
+    Attributes:
+        keys: ``problem_key`` of the problems, sorted.
+        counts: Rows per problem.
+        sums: Measure -> per-problem sums.
+    """
 
     keys: list[str]
     counts: np.ndarray
@@ -189,6 +276,12 @@ class Arrays:
 
     @classmethod
     def of(cls, problem_keys: Sequence[str], columns: dict[str, np.ndarray]) -> Arrays:
+        """Groups per-row values by problem.
+
+        Args:
+            problem_keys: ``problem_key`` of every row.
+            columns: Measure -> per-row values.
+        """
         frame = pd.DataFrame({"k": list(problem_keys), "_n": 1.0, **columns})
         g = frame.groupby("k", sort=True)
         summed = g.sum()
@@ -199,6 +292,11 @@ class Arrays:
         )
 
     def value(self, metric: str) -> float:
+        """Returns the total of a measure divided by the rows, NaN without rows.
+
+        Args:
+            metric: Key of ``sums`` (for example ``hit``).
+        """
         n = self.counts.sum()
         return float(self.sums[metric].sum() / n) if n else math.nan
 
@@ -206,9 +304,21 @@ class Arrays:
 def mean_ci(
     parts: Sequence[Arrays], metric: str, seed: int, n_boot: int, alpha: float = 0.05
 ) -> tuple[float, float, float]:
-    """Media fra le parti (modelli) del rapporto somma/conteggio, con IC bootstrap per problema:
-    gli stessi problemi ricampionati per tutte le parti (unione dei problemi; una parte senza un
-    problema vi contribuisce zero righe)."""
+    """Returns the mean over the parts (models) of sum/count, with a bootstrap CI by problem.
+
+    The same problems are resampled for all the parts (union of the problems; a part without a
+    problem contributes zero rows to it).
+
+    Args:
+        parts: Per-problem sums of every model.
+        metric: Key of ``sums`` (for example ``hit``).
+        seed: Value of ``Report.seed`` for the row, so that the resamples are reproducible.
+        n_boot: Number of bootstrap resamples.
+        alpha: One minus the confidence level.
+
+    Returns:
+        Value, lower and upper bound; NaN without rows.
+    """
     parts = [p for p in parts if p.counts.sum() > 0]
     if not parts:
         return (math.nan, math.nan, math.nan)
@@ -232,7 +342,13 @@ def mean_ci(
 
 
 def clean_arrays(pos: pd.DataFrame, tau: float, m: int) -> Arrays:
-    """Positivi puliti applicabili: ``hit``, ``full`` (messaggio giusto), ``bitfrac``."""
+    """Returns ``hit``, ``full`` (right message) and ``bitfrac`` of the applicable clean positives.
+
+    Args:
+        pos: Detections of the clean positives (``NOT_APPLICABLE`` rows removed).
+        tau: Frozen threshold of the cell.
+        m: Message length in bits.
+    """
     full, bitfrac = capacity(pos, m)
     return Arrays.of(
         pos["problem_key"].astype(str).tolist(),
@@ -241,9 +357,21 @@ def clean_arrays(pos: pd.DataFrame, tau: float, m: int) -> Arrays:
 
 
 def attacked_arrays(pos: pd.DataFrame, att: pd.DataFrame, tau: float, m: int) -> tuple[Arrays, int]:
-    """Attaccati applicabili con il genitore pulito (``parent_id`` = ``sample_id`` del positivo):
-    ``hit``, ``full``, ``bitfrac`` dell'attaccato, ``hit_clean`` del genitore e ``delta`` =
-    ``hit_clean`` − ``hit``. Restituisce anche il numero di attaccati senza genitore."""
+    """Returns the measures of the applicable attacked samples paired with their clean parent.
+
+    The parent is the positive whose ``sample_id`` is the ``parent_id`` of the attacked sample. The
+    measures are ``hit``, ``full`` and ``bitfrac`` of the attacked sample, ``hit_clean`` of the
+    parent and ``delta`` = ``hit_clean`` − ``hit``.
+
+    Args:
+        pos: Detections of the clean positives.
+        att: Detections of the attacked samples.
+        tau: Frozen threshold of the cell.
+        m: Message length in bits.
+
+    Returns:
+        The per-problem sums and the number of attacked samples without a parent.
+    """
     clean_hit = dict(zip(pos["sample_id"].astype(str), hits(pos, tau), strict=True))
     parents = att["parent_id"].astype(str)
     found = parents.isin(clean_hit.keys()).to_numpy()
@@ -259,13 +387,25 @@ def attacked_arrays(pos: pd.DataFrame, att: pd.DataFrame, tau: float, m: int) ->
 
 
 def embed_counts(pos: pd.DataFrame) -> dict[str, int]:
+    """Returns the number of positives per embedding status (OK, PARTIAL, FAILED).
+
+    Args:
+        pos: Detections of the clean positives (``embed_status``).
+    """
     c = Counter(str(s) for s in pos["embed_status"])
     return {k: int(c.get(k, 0)) for k in ("OK", "PARTIAL", "FAILED")}
 
 
 def failure_reason(status: Any, extra_json: Any) -> str | None:
-    """``None`` se la rilevazione non è FAILED, altrimenti il motivo (``reason`` o ``error`` di
-    ``extra``; ``unknown`` se manca)."""
+    """Returns the reason of a FAILED detection, ``None`` for the other detections.
+
+    The reason is ``reason`` or ``error`` of ``extra``, or ``unknown`` if ``extra`` has neither; it
+    is cut to the first line and 60 characters.
+
+    Args:
+        status: Outcome of the detection (``OK``, ``FAILED``...).
+        extra_json: ``extra`` of the detection, as JSON text.
+    """
     if str(status) != "FAILED":
         return None
     try:
@@ -277,8 +417,16 @@ def failure_reason(status: Any, extra_json: Any) -> str | None:
 
 
 def structural_records(extra_json: Any) -> int | None:
-    """Siti strutturali nei record ``sites`` di una rilevazione (canali diversi da ``names`` e
-    ``names_b1``); ``None`` se ``extra`` non ha la lista."""
+    """Returns the structural sites in the ``sites`` records of a detection.
+
+    The structural sites are the records whose channel is neither ``names`` nor ``names_b1``.
+
+    Args:
+        extra_json: ``extra`` of the detection, as JSON text.
+
+    Returns:
+        The count, or ``None`` if ``extra`` has no list of sites.
+    """
     try:
         extra = json.loads(extra_json) if isinstance(extra_json, str) and extra_json else {}
     except json.JSONDecodeError:
@@ -296,6 +444,14 @@ def structural_records(extra_json: Any) -> int | None:
 
 
 def fmt(value: Any, lo: Any = None, hi: Any = None, digits: int = 3) -> str:
+    """Formats a value with its interval, ``--`` if it is missing; text is returned as it is.
+
+    Args:
+        value: Number, or text returned unchanged.
+        lo: Lower bound of the interval.
+        hi: Upper bound of the interval.
+        digits: Number of decimals of the value and of the bounds.
+    """
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return "--"
     if isinstance(value, str):
@@ -307,11 +463,17 @@ def fmt(value: Any, lo: Any = None, hi: Any = None, digits: int = 3) -> str:
 
 
 def latex(table: pd.DataFrame, caption: str) -> str:
-    """Tabella ``booktabs`` larga quanto il testo (celle già formattate)."""
+    """Returns a ``booktabs`` table as wide as the text (cells already formatted).
+
+    Args:
+        table: Formatted cells, one column per column of the table.
+        caption: Text placed under the table, already in LaTeX.
+    """
     if table.empty:
         return f"% {caption}: no data\n"
 
     def esc(x: Any) -> str:
+        """Escapes the LaTeX special characters of a cell; ``--`` for a missing value."""
         text = "--" if x is None or (isinstance(x, float) and math.isnan(x)) else str(x)
         for a, b in (("_", r"\_"), ("%", r"\%"), ("&", r"\&"), ("#", r"\#")):
             text = text.replace(a, b)
@@ -334,15 +496,27 @@ def latex(table: pd.DataFrame, caption: str) -> str:
 
 
 def above_limit(rows: pd.DataFrame, limit: float = FPR_LIMIT) -> pd.DataFrame:
-    """Righe per modello con FPR sul codice umano sopra ``limit``."""
+    """Returns the clean rows per model with an FPR on human code above ``limit``.
+
+    Args:
+        rows: Rows of ``Report.build_rows``.
+        limit: Largest FPR allowed.
+    """
     part = rows[(rows["model"] != MEAN) & (rows["table"] == CLEAN)]
     part = part[pd.to_numeric(part["fpr_human"], errors="coerce") > limit]
     return part.sort_values("fpr_human", ascending=False)
 
 
 def pass_changes(ref: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
-    """Problemi con Pass@1 diverso (frazione di campioni ``PASSED`` per problema): colonne
-    ``problem_key``, ``p_ref``, ``p_test``, ``delta_pp`` (riferimento − prova)."""
+    """Returns the problems whose Pass@1 differs (share of ``PASSED`` samples per problem).
+
+    Args:
+        ref: Executions of the reference (baseline).
+        test: Executions of the marked or attacked samples.
+
+    Returns:
+        Columns ``problem_key``, ``p_ref``, ``p_test`` and ``delta_pp`` (reference − test).
+    """
     pr = (ref["status"] == "PASSED").groupby(ref["problem_key"]).mean()
     pt = (test["status"] == "PASSED").groupby(test["problem_key"]).mean()
     common = pr.index.intersection(pt.index)
@@ -352,10 +526,18 @@ def pass_changes(ref: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
     return frame.reset_index(names="problem_key")
 
 
-# ============================================================================ righe del report
 @dataclass
 class CellData:
-    """Dati di una cella (configurazione, livello, modello, attacco o pulito) per le righe."""
+    """Data of a cell (configuration, level, model, attack or clean) for the rows.
+
+    Attributes:
+        arrays: Per-problem sums of the recomputed measures.
+        metrics: Pipeline metrics of the cell: name -> (value, CI low, CI high, n).
+        clean_metrics: Pipeline metrics of the cell without attack (FPR on human code).
+        embed: Number of clean positives per embedding status.
+        detect_failed: Failed detections and attacked rows.
+        unpaired: Attacked samples without a clean parent.
+    """
 
     arrays: Arrays
     metrics: dict[str, tuple[float, Any, Any, Any]]
@@ -366,7 +548,15 @@ class CellData:
 
 
 def model_row(base: dict[str, Any], d: CellData, m: int, seed: int, n_boot: int) -> dict[str, Any]:
-    """Riga di un modello: valori ricalcolati, IC della pipeline dove il metodo è lo stesso."""
+    """Returns the row of a model: recomputed values, with the pipeline CI where the method matches.
+
+    Args:
+        base: Fields that identify the row (table, attack, m, configuration, level...).
+        d: Recomputed measures and pipeline metrics of the cell (``Report.cell_data``).
+        m: Message length in bits.
+        seed: Value of ``Report.seed`` for the row, so that the resamples are reproducible.
+        n_boot: Number of bootstrap resamples.
+    """
     from bench.metrics.stats import wilson
 
     attacked = "hit_clean" in d.arrays.sums
@@ -443,8 +633,19 @@ def mean_row(
     seed: int,
     n_boot: int,
 ) -> dict[str, Any]:
-    """Media dei modelli: IC bootstrap con gli stessi problemi per TPR, ΔTPR, message e bit
-    accuracy; solo il valore per le altre misure."""
+    """Returns the row of the mean of the models.
+
+    Bootstrap CI with the same problems for TPR, ΔTPR, message and bit accuracy; only the value for
+    the other measures.
+
+    Args:
+        base: Fields that identify the row (table, attack, m, configuration, level...).
+        rows: Rows of the models (``model_row``).
+        datas: Data of the cell of every model.
+        m: Message length in bits.
+        seed: Value of ``Report.seed`` for the row, so that the resamples are reproducible.
+        n_boot: Number of bootstrap resamples.
+    """
     row = dict(base, model=MEAN, n=int(sum(r["n"] for r in rows)))
     arrays = [d.arrays for d in datas]
     row["tpr"], row["tpr_lo"], row["tpr_hi"] = mean_ci(arrays, "hit", seed, n_boot)
@@ -468,7 +669,6 @@ def mean_row(
     return row
 
 
-# ============================================================================ tabelle e figure
 TABLE_COLS = (
     ("m", "m", None),
     ("config", "config", None),
@@ -487,7 +687,12 @@ CONFIG_ORDER = {label: i for i, label in enumerate(LABELS)}
 
 
 def display_table(rows: pd.DataFrame, models: bool) -> pd.DataFrame:
-    """Celle formattate (valore e IC) per il LaTeX: una riga per (m, configurazione[, modello])."""
+    """Returns the cells formatted for LaTeX (value, CI): one row per (m, configuration[, model]).
+
+    Args:
+        rows: Rows of ``Report.build_rows``.
+        models: Whether the table has one row per model (otherwise the means).
+    """
     cols = list(TABLE_COLS)
     if models:
         cols.insert(2, ("modello", "model", None))
@@ -508,6 +713,11 @@ def display_table(rows: pd.DataFrame, models: bool) -> pd.DataFrame:
 
 
 def ordered(rows: pd.DataFrame) -> pd.DataFrame:
+    """Returns the rows sorted by level, m, configuration and model.
+
+    Args:
+        rows: Rows of ``Report.build_rows``.
+    """
     model_order = {"deepseek": 0, "qwen": 1, MEAN: 2}
     return (
         rows.assign(_c=rows["config"].map(CONFIG_ORDER), _o=rows["model"].map(model_order))
@@ -517,7 +727,15 @@ def ordered(rows: pd.DataFrame) -> pd.DataFrame:
 
 
 def write_tables(rows: pd.DataFrame, out_dir: Path) -> list[str]:
-    """CSV (tutte le colonne) e LaTeX (media dei modelli; per modello) per tabella e livello."""
+    """Writes CSV (all the columns) and LaTeX (mean of the models; per model) per table and level.
+
+    Args:
+        rows: Rows of ``Report.build_rows``.
+        out_dir: New folder of the tables.
+
+    Returns:
+        The files written, relative to ``--out``.
+    """
     out_dir.mkdir(parents=True, exist_ok=False)
     written = []
     rows = ordered(rows)
@@ -574,6 +792,7 @@ CAPTIONS = {
 
 
 def _plt() -> Any:
+    """Returns ``matplotlib.pyplot`` with the ``Agg`` backend."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -583,6 +802,11 @@ def _plt() -> Any:
 
 
 def _style(label: str) -> dict[str, Any]:
+    """Returns the line style of a configuration: family color, line and marker by names.
+
+    Args:
+        label: Configuration of P8 (for example ``B_names``).
+    """
     names = with_names(label)
     return {
         "color": COLORS[family(label)],
@@ -595,6 +819,12 @@ def _style(label: str) -> dict[str, Any]:
 
 
 def _chance(ax: Any, metric: str) -> None:
+    """Draws the chance level of ``message_accuracy`` (2^-m) or ``bit_accuracy`` (0.5).
+
+    Args:
+        ax: Panel of the figure.
+        metric: Column of the measure (``msg_acc`` or ``bit_acc``; others draw nothing).
+    """
     if metric == "msg_acc":
         xs = np.array(MS, dtype=float)
         ax.plot(xs, 2.0**-xs, color="grey", linestyle=":", linewidth=1, label="caso $2^{-m}$")
@@ -603,17 +833,29 @@ def _chance(ax: Any, metric: str) -> None:
 
 
 def _yerr(y: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> list[list[float]]:
-    """Barre d'errore (sotto, sopra) non negative e senza NaN, come liste (matplotlib)."""
+    """Returns the error bars (below, above), non-negative and without NaN, as lists (matplotlib).
+
+    Args:
+        y: Point values of the measure.
+        lo: Lower bounds.
+        hi: Upper bounds.
+    """
     below = np.clip(np.nan_to_num(y - lo), 0, None)
     above = np.clip(np.nan_to_num(hi - y), 0, None)
     return [below.tolist(), above.tolist()]
 
 
-# spostamento orizzontale per configurazione, perché le barre d'errore non si coprano
 DODGE = {"B_names": -0.6, "B_nonames": -0.2, "D_names": 0.2, "D_nonames": 0.6}
 
 
 def _series(ax: Any, part: pd.DataFrame, metric: str) -> None:
+    """Draws one line per configuration of a measure as a function of m, with error bars.
+
+    Args:
+        ax: Panel of the figure.
+        part: Rows of the panel.
+        metric: Column of the measure.
+    """
     for label in LABELS:
         s = part[part["config"] == label].sort_values("m")
         if s.empty:
@@ -629,6 +871,15 @@ def _series(ax: Any, part: pd.DataFrame, metric: str) -> None:
 
 
 def _save(fig: Any, out_dir: Path, name: str, caption: str, captions: list[str]) -> None:
+    """Saves a figure as PDF and PNG with the chance note and adds its caption.
+
+    Args:
+        fig: Figure to save.
+        out_dir: Folder ``figures`` of ``--out``, where the PDF and PNG files are written.
+        name: File name, without extension.
+        caption: Text that describes the figure, for the README.
+        captions: Captions of the figures, to which the caption of this figure is added.
+    """
     fig.text(
         0.01,
         0.003,
@@ -652,7 +903,14 @@ METRIC_TITLE = {
 
 
 def fig_clean(rows: pd.DataFrame, out_dir: Path, captions: list[str], mcss: pd.DataFrame) -> None:
-    """(a) TPR e message_accuracy in funzione di m senza attacco, un pannello per livello."""
+    """Draws figure (a): TPR and message_accuracy against m without attack, one panel per level.
+
+    Args:
+        rows: Rows of ``Report.build_rows``.
+        out_dir: Folder ``figures`` of ``--out``, where the PDF and PNG files are written.
+        captions: Captions of the figures, to which the caption of this figure is added.
+        mcss: MCSS of P6 without attack (``Report.mcss_reference``), empty if not available.
+    """
     plt = _plt()
     part = rows[(rows["table"] == CLEAN) & (rows["model"] == MEAN)]
     fig, axes = plt.subplots(2, 3, figsize=(11, 6), sharex=True)
@@ -694,7 +952,13 @@ def fig_clean(rows: pd.DataFrame, out_dir: Path, captions: list[str], mcss: pd.D
 
 
 def fig_attacks(rows: pd.DataFrame, out_dir: Path, captions: list[str]) -> None:
-    """(b) piccoli multipli: un pannello per attacco, TPR o message_accuracy in funzione di m."""
+    """Draws figures (b): one panel per attack, TPR or message_accuracy as a function of m.
+
+    Args:
+        rows: Rows of ``Report.build_rows``.
+        out_dir: Folder ``figures`` of ``--out``, where the PDF and PNG files are written.
+        captions: Captions of the figures, to which the caption of this figure is added.
+    """
     plt = _plt()
     for level in LEVELS:
         points = POINTS["L3" if level == "L3" else "L12"]
@@ -740,7 +1004,13 @@ def fig_attacks(rows: pd.DataFrame, out_dir: Path, captions: list[str]) -> None:
 
 
 def fig_sites(sites: pd.DataFrame, out_dir: Path, captions: list[str]) -> None:
-    """(c) frazione di programmi e di funzioni con N ≥ B in funzione di m, per livello."""
+    """Draws figure (c): share of programs and functions with N ≥ B as a function of m, per level.
+
+    Args:
+        sites: Rows of ``sites_analysis``.
+        out_dir: Folder ``figures`` of ``--out``, where the PDF and PNG files are written.
+        captions: Captions of the figures, to which the caption of this figure is added.
+    """
     plt = _plt()
     part = sites[sites["model"] == MEAN]
     fig, axes = plt.subplots(2, 3, figsize=(11, 6), sharex=True, sharey=True)
@@ -788,7 +1058,13 @@ def fig_sites(sites: pd.DataFrame, out_dir: Path, captions: list[str]) -> None:
 
 
 def fig_status(rows: pd.DataFrame, out_dir: Path, captions: list[str]) -> None:
-    """(d) barre impilate OK/PARTIAL/FAILED in funzione di m, per configurazione e livello."""
+    """Draws figure (d): stacked OK/PARTIAL/FAILED bars against m, per configuration and level.
+
+    Args:
+        rows: Rows of ``Report.build_rows``.
+        out_dir: Folder ``figures`` of ``--out``, where the PDF and PNG files are written.
+        captions: Captions of the figures, to which the caption of this figure is added.
+    """
     plt = _plt()
     part = rows[(rows["table"] == CLEAN) & (rows["model"] == MEAN)]
     fig, axes = plt.subplots(3, 4, figsize=(12, 7.5), sharex=True, sharey=True)
@@ -839,11 +1115,26 @@ def fig_status(rows: pd.DataFrame, out_dir: Path, captions: list[str]) -> None:
     )
 
 
-# ============================================================================ lettura dello store
 class Report:
-    """Lettura dello store e costruzione delle righe (sola lettura)."""
+    """Reads the store and builds the rows (read only).
+
+    Attributes:
+        cfg: Experiment configuration.
+        store: Store of the artifacts read.
+        n_boot: Number of bootstrap resamples.
+        models: Generator models of the configuration.
+        missing: Paths of the artifacts not found.
+        problems: Problems found by the checks; any of them makes the script exit with 1.
+    """
 
     def __init__(self, cfg: Any, store: Any, n_boot: int) -> None:
+        """Keeps the configuration and the store; no artifact is read here.
+
+        Args:
+            cfg: Experiment configuration.
+            store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+            n_boot: Number of bootstrap resamples.
+        """
         self.cfg, self.store, self.n_boot = cfg, store, n_boot
         self.models = list(cfg.models)
         self._adapters: dict[str, Any] = {}
@@ -851,8 +1142,12 @@ class Report:
         self.missing: list[str] = []
         self.problems: list[str] = []
 
-    # --------------------------------------------------------------------- utilità
     def adapter(self, method: str) -> Any:
+        """Returns the adapter of a method, created once.
+
+        Args:
+            method: Name of the method in the registry (for example ``multimark_m8``).
+        """
         from bench.pipeline.stages.watermark import make_adapter
 
         if method not in self._adapters:
@@ -860,7 +1155,7 @@ class Report:
         return self._adapters[method]
 
     def cells(self) -> list[tuple[int, str, str, str, str]]:
-        """(m, etichetta, metodo, hash, fonte) delle 22 configurazioni più le 2 di P6."""
+        """Returns (m, label, method, hash, source) of the 22 configurations plus the 2 of P6."""
         from bench.methods.adapters.multimark_p8 import (
             P8_CAMPAIGN_LABELS,
             P8_CHECK_LABELS,
@@ -880,6 +1175,12 @@ class Report:
         return found
 
     def read(self, ref: Any, cache: bool = False) -> pd.DataFrame | None:
+        """Returns a table of the store; ``None``, with the path in ``missing``, if it is absent.
+
+        Args:
+            ref: Location of the table in the store, as built by the ``*_ref`` functions.
+            cache: Whether to keep the table in memory for the next reads.
+        """
         if ref.path in self._tables:
             return self._tables[ref.path]
         if not self.store.exists(ref):
@@ -893,6 +1194,18 @@ class Report:
     def metrics(
         self, method: str, model: str, h: str, level: str, attack: tuple[str, str] | None = None
     ) -> dict[str, tuple[float, Any, Any, Any]] | None:
+        """Returns the pipeline metrics of a cell: name -> (value, CI low, CI high, n).
+
+        Args:
+            method: Name of the method in the registry.
+            model: Identifier of the generator model.
+            h: ``config_hash`` of the cell.
+            level: Data level of the cell.
+            attack: (attack, params_hash), ``None`` without attack.
+
+        Returns:
+            The metrics, or ``None`` if the table is missing.
+        """
         from bench.pipeline.stages.metrics import metrics_ref
 
         t = self.read(metrics_ref(method, model, h, level, LANGUAGE, SPLIT, FINAL, attack))
@@ -904,6 +1217,13 @@ class Report:
         }
 
     def tau(self, method: str, model: str, h: str) -> float:
+        """Returns the frozen L1+L2 threshold of a cell.
+
+        Args:
+            method: Name of the method in the registry.
+            model: Identifier of the generator model.
+            h: ``config_hash`` of the cell.
+        """
         from bench.domain.models import ThresholdSet
         from bench.pipeline.stages.calibrate import threshold_ref
 
@@ -920,6 +1240,18 @@ class Report:
         split: str = SPLIT,
         cache: bool = False,
     ) -> pd.DataFrame | None:
+        """Returns the primary view of a detection table, or ``None`` if it is missing.
+
+        Args:
+            method: Name of the method in the registry.
+            model: Identifier of the generator model.
+            h: ``config_hash`` of the cell.
+            subject: Subject of the detection (``positives``, ``neg_human``, an attacked
+                subject...).
+            level: Data level of the cell.
+            split: Data split (``test`` by default).
+            cache: Whether to keep the table in memory for the next reads.
+        """
         from bench.pipeline.stages.calibrate import primary_view
         from bench.pipeline.stages.detect import detection_ref
 
@@ -929,12 +1261,21 @@ class Report:
         return primary_view(t, self.adapter(method))
 
     def seed(self, *parts: Any) -> int:
+        """Returns the bootstrap seed of a row.
+
+        Args:
+            *parts: Fields that identify the row, joined with ``|``.
+        """
         from bench.metrics.uncertainty import bootstrap_seed
 
         return bootstrap_seed(int(self.cfg.global_seed), "p8_report", "|".join(map(str, parts)))
 
-    # --------------------------------------------------------------------- congelamento
     def check_frozen(self, cells: Sequence[tuple[int, str, str, str, str]]) -> None:
+        """Checks that every cell is in the freeze record and that the P6 hashes are as expected.
+
+        Args:
+            cells: (m, label, method, hash, source) of the configurations (``Report.cells``).
+        """
         from bench.hpo.freeze import load_freeze
 
         for m, label, method, h, source in cells:
@@ -945,8 +1286,12 @@ class Report:
             if source == "P6" and P6_HASHES[label] != h:
                 self.problems.append(f"P6 {label}: hash {h}, expected m{m} {P6_HASHES[label]}")
 
-    # --------------------------------------------------------------------- righe
     def build_rows(self, cells: Sequence[tuple[int, str, str, str, str]]) -> pd.DataFrame:
+        """Returns the rows of every configuration, level and table, per model and for the mean.
+
+        Args:
+            cells: (m, label, method, hash, source) of the configurations (``Report.cells``).
+        """
         rows: list[dict[str, Any]] = []
         for m, label, method, h, source in cells:
             bits = int(self.adapter(method).message_bits)
@@ -984,13 +1329,23 @@ class Report:
                     if len(per_model) == len(self.models):
                         seed = self.seed(method, MEAN, h, level, table)
                         rows.append(mean_row(base, per_model, datas, bits, seed, self.n_boot))
-            self._tables.clear()  # positivi puliti di questa configurazione: non servono più
+            self._tables.clear()  # clean positives of this configuration: no longer needed
             out(f"   m{m:<2} {label:<10} {source}: rows {len(rows)}")
         return pd.DataFrame(rows)
 
     def cell_data(
         self, method: str, model: str, h: str, level: str, bits: int, attack: tuple[str, str] | None
     ) -> CellData | None:
+        """Returns the data of a cell, or ``None`` if an artifact is missing.
+
+        Args:
+            method: Name of the method in the registry.
+            model: Identifier of the generator model.
+            h: ``config_hash`` of the cell.
+            level: Data level of the cell.
+            bits: Message length in bits.
+            attack: (attack, params_hash), ``None`` without attack.
+        """
         from bench.pipeline.stages.attack import attacked_subject
 
         clean_metrics = self.metrics(method, model, h, level)
@@ -1012,7 +1367,10 @@ class Report:
         return CellData(arrays, att_metrics, clean_metrics, embed, (failed, len(att)), unpaired)
 
     def mcss_reference(self) -> pd.DataFrame:
-        """TPR e message_accuracy di MCSS di P6 senza attacco (media dei modelli), se c'è."""
+        """Returns TPR and message_accuracy of MCSS of P6 without attack (mean of the models).
+
+        The frame is empty if the reference is not available.
+        """
         from bench.hpo.freeze import load_freeze
         from bench.pipeline.stages.metrics import MetricsStage
 
@@ -1022,7 +1380,7 @@ class Report:
                 return pd.DataFrame()
             bits = stage._message_bits("mcss")
             record = load_freeze(self.store, "mcss")
-        except Exception as exc:  # riferimento facoltativo: si segnala e si va avanti
+        except Exception as exc:  # optional reference: reported, and the report goes on
             out(f"   MCSS reference skipped: {exc}")
             return pd.DataFrame()
         if record is None:
@@ -1059,9 +1417,15 @@ class Report:
         return pd.DataFrame(rows)
 
 
-# ============================================================================ siti sufficienti
 def import_library(root: Path = LIBRARY) -> Any:
-    """``multimark`` della copia di P8 (si ferma se viene da un'altra cartella)."""
+    """Returns ``multimark`` of the P8 copy.
+
+    Args:
+        root: Folder of the P8 copy of the library (``LIBRARY``).
+
+    Raises:
+        RuntimeError: If ``multimark`` is imported from another folder.
+    """
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
     import multimark
@@ -1073,7 +1437,12 @@ def import_library(root: Path = LIBRARY) -> Any:
 
 
 def library_config(adapter: Any, overrides: dict[str, Any]) -> Any:
-    """``Config`` della libreria come la costruisce lo shim (``shim_base.setup``)."""
+    """Returns the ``Config`` of the library as the shim builds it (``shim_base.setup``).
+
+    Args:
+        adapter: Adapter of a ``multimark_m*`` method, which translates the options.
+        overrides: Options of the P8 configuration (``P8_CONFIGS``).
+    """
     from multimark.config import Config
 
     native = dict(adapter.to_native_hparams(overrides))
@@ -1083,8 +1452,17 @@ def library_config(adapter: Any, overrides: dict[str, Any]) -> Any:
 
 
 def layout_counts(code: str, configs: dict[str, Any], key: int) -> dict[str, Any] | None:
-    """Per configurazione: (siti strutturali, posizioni di bit, [(strutturali, bit) per
-    funzione]); ``None`` se il codice non si analizza."""
+    """Returns, per configuration, the structural sites, the bit positions and both per function.
+
+    Args:
+        code: Source code of the program.
+        configs: ``Config`` of the library per configuration.
+        key: Watermark key the layout is built with (``k1`` of the adapter).
+
+    Returns:
+        Configuration -> (structural sites, bit positions, [(structural, bits) per function]);
+        ``None`` if the code cannot be parsed.
+    """
     from multimark._astindex import AstIndex
     from multimark.layout import build_layout
 
@@ -1108,8 +1486,16 @@ def layout_counts(code: str, configs: dict[str, Any], key: int) -> dict[str, Any
 
 
 def site_arrays(programs: pd.DataFrame, label: str, b: int, kind: str) -> tuple[Arrays, Arrays]:
-    """Arrays per programma e per funzione con ``N ≥ B`` (``kind`` = ``struct`` o ``bits``);
-    i programmi non analizzabili contano come N = 0 e senza funzioni."""
+    """Returns the arrays per program and per function with ``N ≥ B``.
+
+    The programs that cannot be parsed count as N = 0 and without functions.
+
+    Args:
+        programs: Parent programs with the counts of ``layout_counts``.
+        label: Configuration of P8 (for example ``B_names``).
+        b: Codeword length B.
+        kind: ``struct`` (structural sites) or ``bits`` (bit positions).
+    """
     col = 0 if kind == "struct" else 1
     prog_keys, prog_ok, func_keys, func_ok = [], [], [], []
     for key, counts in zip(programs["problem_key"], programs["counts"], strict=True):
@@ -1131,9 +1517,15 @@ def site_arrays(programs: pd.DataFrame, label: str, b: int, kind: str) -> tuple[
 def parent_programs(
     rep: Report, cells: Sequence[tuple[int, str, str, str, str]]
 ) -> dict[tuple[str, str], pd.DataFrame]:
-    """Codice di partenza dei positivi di test (genitori dei positivi di ``multimark_m24``
-    B_nonames) con i conteggi della libreria per le quattro configurazioni, per livello e
-    modello."""
+    """Returns the starting code of the test positives with the library counts, per level and model.
+
+    The programs are the parents of the positives of ``multimark_m24`` B_nonames; the counts are
+    those of the four configurations.
+
+    Args:
+        rep: Reader of the store, which collects missing artifacts and problems.
+        cells: (m, label, method, hash, source) of the configurations (``Report.cells``).
+    """
     from bench.methods.adapters.multimark_p8 import P8_CONFIGS
     from bench.pipeline.stages.generate_baseline import baseline_ref
 
@@ -1176,7 +1568,15 @@ def parent_programs(
 def site_rows(
     rep: Report, programs_by: dict[tuple[str, str], pd.DataFrame], level: str, m: int, fam: str
 ) -> list[dict[str, Any]]:
-    """Righe per modello e media di (livello, m, famiglia): frazioni con N ≥ B e IC."""
+    """Returns the rows per model and the mean for (level, m, family): shares with N ≥ B and CI.
+
+    Args:
+        rep: Reader of the store, which collects missing artifacts and problems.
+        programs_by: Parent programs per (level, model) (``parent_programs``).
+        level: Data level of the rows.
+        m: Message length in bits.
+        fam: Family of the configurations (``B`` or ``D``).
+    """
     b = B_OF[m]
     rows = []
     per: dict[str, list[Arrays]] = defaultdict(list)
@@ -1209,7 +1609,12 @@ def site_rows(
 
 
 def sites_analysis(rep: Report, cells: Sequence[tuple[int, str, str, str, str]]) -> pd.DataFrame:
-    """Frazioni di programmi e funzioni con N ≥ B per m, livello, famiglia e modello."""
+    """Returns the shares of programs and functions with N ≥ B per m, level, family and model.
+
+    Args:
+        rep: Reader of the store, which collects missing artifacts and problems.
+        cells: (m, label, method, hash, source) of the configurations (``Report.cells``).
+    """
     programs_by = parent_programs(rep, cells)
     rows = [
         r
@@ -1227,7 +1632,15 @@ def cross_check_sites(
     cells: Sequence[tuple[int, str, str, str, str]],
     programs_by: dict[tuple[str, str], pd.DataFrame],
 ) -> None:
-    """Siti strutturali dei record ``sites`` (positivi puliti senza nomi) contro la libreria."""
+    """Compares the structural sites of the ``sites`` records with the count of the library.
+
+    The records are those of the clean positives of the configurations without names.
+
+    Args:
+        rep: Reader of the store, which collects missing artifacts and problems.
+        cells: (m, label, method, hash, source) of the configurations (``Report.cells``).
+        programs_by: Parent programs per (level, model) (``parent_programs``).
+    """
     out(
         "   cross-check: structural sites in the detection records (clean positives without names) "
         "vs the library on the parent code"
@@ -1262,11 +1675,15 @@ def cross_check_sites(
             )
 
 
-# ============================================================================ verifiche
-Failures = tuple[int, int, int, Counter[str]]  # (totale, falliti, no_sites, altri motivi)
+Failures = tuple[int, int, int, Counter[str]]
 
 
 def describe_failures(v: Failures) -> str:
+    """Returns the summary of a set of failures: failed/total, ``no_sites`` and the other reasons.
+
+    Args:
+        v: Counts of ``count_failures``.
+    """
     tot, failed, ns, other = v
     pct = 100 * failed / tot if tot else math.nan
     rest = f", other {sum(other.values())}" + (f" {dict(other.most_common(3))}" if other else "")
@@ -1274,6 +1691,11 @@ def describe_failures(v: Failures) -> str:
 
 
 def count_failures(tables: Iterable[pd.DataFrame]) -> Failures:
+    """Counts the detections, the failed ones, those with ``no_sites`` and the other reasons.
+
+    Args:
+        tables: Detection tables (``status``, ``extra_json``).
+    """
     tot = failed = no_sites = 0
     other: Counter[str] = Counter()
     for t in tables:
@@ -1301,7 +1723,12 @@ DEV_TEST_PARTS = (
 
 
 def check_a(rep: Report, cells: Sequence[tuple[int, str, str, str, str]]) -> None:
-    """(a) negativi falliti (sviluppo e test) e positivi FAILED di L1: ``no_sites`` o altro."""
+    """Prints check (a): failed negatives (dev, test) and FAILED L1 positives, by reason.
+
+    Args:
+        rep: Reader of the store, which collects missing artifacts and problems.
+        cells: (m, label, method, hash, source) of the configurations (``Report.cells``).
+    """
     out("## check a: failed detections (no_sites or other), P8 configurations, both models summed")
     by_part: dict[tuple[str, str, str, str], dict[int, Failures]] = defaultdict(dict)
     for m, label, method, h, source in cells:
@@ -1349,7 +1776,19 @@ def check_a(rep: Report, cells: Sequence[tuple[int, str, str, str, str]]) -> Non
 def exec_table(
     rep: Report, cell_kwargs: dict[str, Any], h: str | None, excluded: set[str]
 ) -> pd.DataFrame | None:
-    """Esecuzioni di L3 come in ``metrics``: solo ClassEval, senza le classi di D41."""
+    """Returns the L3 executions as in ``metrics``: ClassEval only, without the classes of D41.
+
+    D41 is a row of ``docs/deviations.md``.
+
+    Args:
+        rep: Reader of the store, which collects missing artifacts and problems.
+        cell_kwargs: Fields of the ``Cell`` of the executions.
+        h: ``config_hash`` of the cell, ``None`` for the baseline.
+        excluded: ``problem_key`` excluded from Pass@1.
+
+    Returns:
+        The executions, or ``None`` if the table is missing.
+    """
     from bench.pipeline.stage import Cell
     from bench.pipeline.stages.execute import execution_ref
     from bench.pipeline.stages.metrics import TESTED_L3
@@ -1362,7 +1801,11 @@ def exec_table(
 
 
 def id_map(table: pd.DataFrame | None) -> dict[str, str]:
-    """``sample_id`` → ``parent_id``."""
+    """Returns ``sample_id`` -> ``parent_id`` of a table (empty if the table is ``None``).
+
+    Args:
+        table: Table of marked or attacked samples.
+    """
     if table is None:
         return {}
     return dict(zip(table["sample_id"].astype(str), table["parent_id"].astype(str), strict=True))
@@ -1371,8 +1814,16 @@ def id_map(table: pd.DataFrame | None) -> dict[str, str]:
 def broken_samples(
     sub: pd.DataFrame, to_base: dict[str, str], base: pd.DataFrame
 ) -> tuple[list[str], int]:
-    """Campioni di un problema rotti (baseline ``PASSED``, prova no: stato, durate, ultima riga
-    di stderr) e numero di riparati (baseline non ``PASSED``, prova sì)."""
+    """Returns the broken samples of a problem and the number of fixed ones.
+
+    A sample is broken if the baseline is ``PASSED`` and it is not (it is described with statuses,
+    durations and the last line of stderr); it is fixed if the baseline is not ``PASSED`` and it is.
+
+    Args:
+        sub: Executions of the problem.
+        to_base: ``sample_id`` -> ``sample_id`` of the baseline sample.
+        base: Executions of the baseline.
+    """
     status_of = dict(zip(base["sample_id"].astype(str), base["status"], strict=True))
     dur_of = dict(zip(base["sample_id"].astype(str), base["duration_s"], strict=True))
     broken, fixed = [], 0
@@ -1403,7 +1854,17 @@ def l3_changes(
     base: pd.DataFrame,
     excluded: set[str],
 ) -> list[dict[str, Any]]:
-    """Problemi di L3 con Pass@1 diverso dalla baseline in una configurazione (pulito, attacchi)."""
+    """Returns the L3 problems whose Pass@1 differs from the baseline in a configuration.
+
+    Both the marked samples and the attacked ones are compared.
+
+    Args:
+        rep: Reader of the store, which collects missing artifacts and problems.
+        model: Identifier of the generator model.
+        cell: (m, label, method, hash, source) of the configuration.
+        base: Executions of the baseline.
+        excluded: ``problem_key`` excluded from Pass@1.
+    """
     from bench.pipeline.stages.attack import attacked_ref
     from bench.pipeline.stages.watermark import watermarked_ref
 
@@ -1436,7 +1897,17 @@ def l3_changes(
 
 
 def check_b(rep: Report, cells: Sequence[tuple[int, str, str, str, str]]) -> pd.DataFrame:
-    """(b) problemi di L3 con Pass@1 diverso dalla baseline (fasi 3 e 4), per modello."""
+    """Prints check (b): L3 problems whose Pass@1 differs from the baseline, per model.
+
+    The marked samples are those of phase 3, the attacked ones those of phase 4.
+
+    Args:
+        rep: Reader of the store, which collects missing artifacts and problems.
+        cells: (m, label, method, hash, source) of the configurations (``Report.cells``).
+
+    Returns:
+        One row per (cell, problem) that changes, written to ``CHANGES_CSV``.
+    """
     from bench.pipeline.stages.metrics import MetricsStage
 
     out(
@@ -1485,7 +1956,14 @@ def check_b(rep: Report, cells: Sequence[tuple[int, str, str, str, str]]) -> pd.
 
 
 def check_c(rows: pd.DataFrame) -> pd.DataFrame:
-    """(c) celle con FPR sul codice umano di test sopra l'1%, con Clopper-Pearson."""
+    """Prints check (c): cells with FPR on the human test code above 1%, with Clopper-Pearson.
+
+    Args:
+        rows: Rows of ``Report.build_rows``.
+
+    Returns:
+        The rows above the limit.
+    """
     out(
         f"## check c: cells with human FPR on test above {100 * FPR_LIMIT:.0f}% "
         "(Clopper-Pearson 95%)"
@@ -1507,8 +1985,16 @@ def check_c(rows: pd.DataFrame) -> pd.DataFrame:
 
 
 def identity_l1(rep: Report, label: str, h: str, model: str) -> bool:
-    """Positivi di L1 di ``multimark_m24`` (fase 1) e di P6: stessi stati, punteggi e decisioni
-    con la soglia di P6, genitore per genitore."""
+    """Tells whether the L1 positives of ``multimark_m24`` (phase 1) and of P6 are the same.
+
+    The statuses, scores and decisions with the P6 threshold are compared parent by parent.
+
+    Args:
+        rep: Reader of the store, which collects missing artifacts and problems.
+        label: Configuration of P8 at m = 24 with names.
+        h: ``config_hash`` of the P6 cell.
+        model: Identifier of the generator model.
+    """
     p6 = rep.detection("multimark", model, h, "positives", "L1", cache=True)
     p8 = rep.detection("multimark_m24", model, h, "positives", "L1")
     if p6 is None or p8 is None:
@@ -1535,7 +2021,13 @@ def identity_l1(rep: Report, label: str, h: str, model: str) -> bool:
 def check_d(
     rep: Report, cells: Sequence[tuple[int, str, str, str, str]], rows: pd.DataFrame
 ) -> None:
-    """(d) m = 24 con i nomi = P6."""
+    """Prints check (d): m = 24 with names = P6.
+
+    Args:
+        rep: Reader of the store, which collects missing artifacts and problems.
+        cells: (m, label, method, hash, source) of the configurations (``Report.cells``).
+        rows: Rows of ``Report.build_rows``.
+    """
     out("## check d: m = 24 with names = P6")
     for _m, label, _method, h, source in cells:
         if source != "P6":
@@ -1556,7 +2048,11 @@ def check_d(
 
 
 def sites_latex(mean_sites: pd.DataFrame) -> str:
-    """Tabella LaTeX dei siti sufficienti (media dei modelli, valori con IC)."""
+    """Returns the LaTeX table of the sufficient sites (mean of the models, values with CI).
+
+    Args:
+        mean_sites: Rows of the mean of ``sites_analysis``.
+    """
     part = mean_sites.sort_values(["level", "m", "family"])
     cols = {
         "prog_struct": "programmi, strutturali",
@@ -1581,8 +2077,15 @@ def sites_latex(mean_sites: pd.DataFrame) -> str:
     return latex(disp.astype(str), caption)
 
 
-# ============================================================================ main
 def readme(out_dir: Path, written: Iterable[str], captions: Sequence[str], header: str) -> None:
+    """Writes the README of ``--out``: header, notes, captions of the figures and list of files.
+
+    Args:
+        out_dir: Folder given with ``--out``, where ``README.md`` is written.
+        written: Files written, relative to ``--out``.
+        captions: One Markdown line per figure (``_save``).
+        header: First line of the log: date, host, store and bootstrap resamples.
+    """
     lines = [
         "# Report di P8: lunghezza del messaggio dei post-hoc (ADR-020)",
         "",
@@ -1622,9 +2125,15 @@ def readme(out_dir: Path, written: Iterable[str], captions: Sequence[str], heade
 
 
 def check_rows(rep: Report, rows: pd.DataFrame, n_cells: int) -> None:
-    """Numero di righe, valori ricalcolati uguali a quelli della pipeline, attaccati appaiati."""
+    """Checks the row count, the recomputed values against the pipeline and the attacked pairs.
+
+    Args:
+        rep: Reader of the store, which collects missing artifacts and problems.
+        rows: Rows of ``Report.build_rows``.
+        n_cells: Number of configurations (P8 and P6) whose rows are expected.
+    """
     n_model = int((rows["model"] != MEAN).sum()) if not rows.empty else 0
-    want = 2 * n_cells * (3 + 2 * 8 + 3)  # pulite (3 livelli) + attacchi (L1, L2: 8; L3: 3)
+    want = 2 * n_cells * (3 + 2 * 8 + 3)  # clean (3 levels) + attacks (L1, L2: 8; L3: 3)
     out(f"   rows per model {n_model} (expected {want}), mean rows {len(rows) - n_model}")
     if n_model != want:
         rep.problems.append(f"rows per model {n_model}, expected {want}")
@@ -1643,6 +2152,11 @@ def check_rows(rep: Report, rows: pd.DataFrame, n_cells: int) -> None:
 
 
 def print_sites(mean_sites: pd.DataFrame) -> None:
+    """Prints the table of the sufficient sites (mean of the models).
+
+    Args:
+        mean_sites: Rows of the mean of ``sites_analysis``.
+    """
     out(
         "   level  m  B  fam  programs struct | programs struct+names | functions struct | "
         "functions struct+names (mean of models)"
@@ -1664,7 +2178,17 @@ def write_outputs(
     fpr: pd.DataFrame,
     header: str,
 ) -> None:
-    """Tabelle, siti, verifiche, figure e README in ``out_dir`` (nuova)."""
+    """Writes tables, sites, checks, figures and README in ``out_dir`` (new).
+
+    Args:
+        rep: Reader of the store, which collects missing artifacts and problems.
+        out_dir: Folder ``--out``, which must not exist.
+        rows: Rows of ``Report.build_rows``.
+        sites: Rows of ``sites_analysis``.
+        changes: Rows of ``check_b``.
+        fpr: Rows of ``check_c``.
+        header: First line of the log: date, host, store and bootstrap resamples.
+    """
     out_dir.mkdir(parents=True)
     written = write_tables(rows, out_dir / "tables")
     sdir = out_dir / "sites"
@@ -1693,6 +2217,11 @@ def write_outputs(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Writes the report; returns 0, or 1 on an error, a missing artifact or a problem.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--out", type=Path, required=True, help="new folder (must not exist)")
     p.add_argument(

@@ -1,65 +1,82 @@
-"""Rilevazione aggregata su k campioni dei metodi post-hoc multi-bit (§5.10 della PIPELINE di
-multimark; decisioni dell'utente del 24 novembre 2026, v1.3.16 punto 7).
+"""Aggregated detection over k samples for the multi-bit post-hoc methods (§5.10 of the pipeline).
 
-Per ``mcss`` e ``multimark`` il punteggio è una funzione dei voti salvati in ``extra``
-(``agreement`` A con il messaggio atteso del campione, cioè registro ``N_reg = 1``, e ``n_votes``
-N, §3.10.4), quindi si **somma** su k campioni senza rilanciare niente::
+The pipeline is ``PIPELINE_metodo.md``, the specification of the MultiMark library, and v1.x.y are
+its versions; the rules come from the decisions of the user of 24 November 2026 (v1.3.16, item 7).
+For ``mcss`` and ``multimark`` the score is a function of the votes saved in ``extra``
+(``agreement`` A with the expected message of the sample, that is register ``N_reg = 1``, and
+``n_votes`` N, §3.10.4), so it is **summed** over k samples without running anything again::
 
     score_k = -log10 P[Bin(ΣN, 1/2) >= ΣA]
 
-(esatto con ``math.comb`` come la libreria; con pesi non interi l'approssimazione normale della
-libreria). Un campione con rilevazione non riuscita porta 0 voti; un gruppo senza voti non è mai
-rilevato (``MIN_SCORE``, come i ``FAILED`` della calibrazione). I positivi con inserimento
-``FAILED`` sono esclusi (I2).
+(exact with ``math.comb`` as the library; with non-integer weights the normal approximation of the
+library). A sample whose detection failed brings 0 votes; a group without votes is never detected
+(``MIN_SCORE``, as the ``FAILED`` samples of the calibration). The positives whose embedding is
+``FAILED`` are excluded (I2).
 
-**Gruppi.** Per ``k ∈ {1, 2, 4, 8, 16}`` si estraggono 1.000 gruppi di k campioni da **problemi
-distinti** (k problemi senza reinserimento, poi un campione a caso di ciascuno) con il seme
-``derive_seed(global_seed, "aggregate", metodo, livello, str(k))`` (livello ``L1L2`` per i negativi
-di sviluppo): a parità di metodo, livello e k le configurazioni e le condizioni (senza attacco e con
-attacco) usano le stesse estrazioni di indici. Se i problemi sono meno di k, quel k non si calcola.
+**Groups.** For ``k ∈ {1, 2, 4, 8, 16}`` the script draws 1,000 groups of k samples from **distinct
+problems** (k problems without replacement, then one random sample of each) with the seed
+``derive_seed(global_seed, "aggregate", method, level, str(k))`` (level ``L1L2`` for the dev
+negatives): for the same method, level and k, the configurations and the conditions (without attack
+and with an attack) use the same draws of indices. If there are fewer than k problems, that k is not
+computed.
 
-**Fasi** (sottocomandi; tutto da tabelle ``detection`` già calcolate):
+**Phases** (subcommands; everything from ``detection`` tables already computed):
 
-- ``verify`` (solo ``split=dev``, prima del congelamento): (1) a k = 1 il punteggio ricalcolato da
-  (A, N) coincide con lo ``score`` salvato riga per riga (scarto < 1e-9); (2) metà dei problemi
-  dei negativi di sviluppo per calibrare τ_k, l'altra metà per misurare l'FPR, e viceversa
-  (metà fissata da ``derive_seed(global_seed, "aggregate-half", problem_key) % 2``): l'FPR deve
-  restare sotto obiettivo + 2σ, con σ² = t(1−t)(1/n_cal + 1/n_out) (errore della soglia stimata
-  su una metà più quello della misura sull'altra; controllo informativo, WARN: i punteggi sono
-  discreti e la soglia all'1% da 1.000 gruppi è rumorosa; l'FPR della metà di misura si stampa
-  sempre anche per livello, nativi L1, nativi L2 e integrazione, anche in ``calibrate``);
-  (3) τ_k confrontata con la soglia teorica ``score_k >= 2``; (4) TPR dei positivi di dev non
-  decrescente in k (oltre 2σ della differenza), con righe, problemi distinti, punteggio medio
-  per k e il calo più grande con il 2σ per n = gruppi e per n = problemi; (5) due esecuzioni
-  danno le stesse soglie (determinismo). Bloccanti: (1), (5) e (4) **senza attacco**; (4) con un
-  attacco è un avviso (modifica fatta dopo il FAIL di mcss sotto T2.5 in
-  ``P6_aggregated_dev.txt``, decisione dell'utente; soglie e risultati invariati). Gli intervalli
-  di Wilson per livello hanno anche la versione con n = problemi distinti. Non scrive soglie;
-- ``calibrate`` (solo dev, metodo non ancora congelato): τ_k all'FPR obiettivo sui gruppi dei
-  negativi umani di sviluppo L1+L2 (le stesse parti di ``calibrate``: nativi di L1, nativi di L2,
-  integrazione combinata), regola di :class:`ThresholdCalibrator`. Scrive
-  ``aggregated/<metodo>/<modello>/<cfg>/L1L2_python.json`` sotto gli artefatti (mai sovrascritto);
-  il congelamento ne registra lo sha256;
-- ``evaluate``: TPR@τ_k dei positivi (senza attacco e con gli attacchi T1.4 natural r = 1,0,
-  T2.1 b = all, T1.6 convert, T2.5 (2, around)) e FPR dei negativi umani della stessa parte, con
-  intervalli di Wilson e **bootstrap per gruppo** (ricampionamento dei 1.000 gruppi, percentili
-  2,5–97,5). Sul test legge solo soglie congelate (sha256 del record ``freeze/<metodo>.json``);
-  per ClassEval (L3, nessuna parte di sviluppo) si usano le τ_k di L1+L2 dev, dichiarato nel
-  report. La τ_k è unica (L1+L2 dev, nessuna soglia per livello): l'FPR si riporta **per
-  livello** (``neg_human`` del livello), con Wilson per gruppi, Wilson per problemi distinti e
-  bootstrap, in una tabella a parte del report. Scrive ``aggregated_<livello>.csv`` in ``--out``.
+- ``verify`` (``split=dev`` only, before the freeze): (1) at k = 1 the score recomputed from (A, N)
+  matches the saved ``score`` row by row (difference < 1e-9); (2) half of the problems of the dev
+  negatives calibrate τ_k and the other half measure the FPR, and the other way round (half fixed by
+  ``derive_seed(global_seed, "aggregate-half", problem_key) % 2``): the FPR must stay below target +
+  2σ, with σ² = t(1−t)(1/n_cal + 1/n_out) (error of the threshold estimated on one half plus that of
+  the measurement on the other; informative check, WARN: the scores are discrete and the 1%
+  threshold from 1,000 groups is noisy; the FPR of the measurement half is always printed also by
+  level, L1 natives, L2 natives and integration, also in ``calibrate``); (3) τ_k compared with the
+  theoretical threshold ``score_k >= 2``; (4) TPR of the dev positives not decreasing in k (beyond
+  2σ of the difference), with rows, distinct problems, mean score per k and the largest drop with
+  the 2σ for n = groups and for n = problems; (5) two runs give the same thresholds (determinism).
+  Blocking: (1), (5) and (4) **without attack**; (4) with an attack is a warning (change made after
+  the FAIL of ``mcss`` under T2.5 in ``P6_aggregated_dev.txt``, decision of the user; thresholds and
+  results unchanged). The Wilson intervals by level also have the version with n = distinct
+  problems. It writes no thresholds;
+- ``calibrate`` (dev only, method not frozen yet): τ_k at the target FPR on the groups of the L1+L2
+  human dev negatives (the same parts as the ``calibrate`` stage: L1 natives, L2 natives, combined
+  integration), with the rule of :class:`ThresholdCalibrator`. It writes
+  ``aggregated/<method>/<model>/<cfg>/L1L2_python.json`` under the artifacts (never overwritten);
+  the freeze records its sha256;
+- ``evaluate``: TPR@τ_k of the positives (without attack and with the attacks T1.4 natural r = 1.0,
+  T2.1 b = all, T1.6 convert, T2.5 (2, around)) and FPR of the human negatives of the same split,
+  with Wilson intervals and **bootstrap by group** (resampling of the 1,000 groups, percentiles
+  2.5–97.5). On the test split it reads only frozen thresholds (sha256 of the record
+  ``freeze/<method>.json``); for ClassEval (L3, no dev split) the τ_k of L1+L2 dev are used, as
+  stated in the report. There is a single τ_k (L1+L2 dev, no threshold per level): the FPR is
+  reported **by level** (``neg_human`` of the level), with Wilson by groups, Wilson by distinct
+  problems and bootstrap, in a separate table of the report. It writes ``aggregated_<level>.csv`` in
+  ``--out``.
 
-Per MCGMark non si calcola: il suo punteggio non è additivo per campione.
+For MCGMark nothing is computed: its score is not additive over samples.
 
-Uso (bench-core, in un job o con srun: legge solo tabelle; minuti)::
+Usage (bench-core, in a job or with srun: it only reads tables; minutes)::
 
     python scripts/report_aggregated.py verify --report /tmp/P6_aggregated_dev_v2.txt
     python scripts/report_aggregated.py calibrate --report /tmp/P6_aggregated_calibrate.txt
     python scripts/report_aggregated.py evaluate --split test --levels L1 L2 L3 \\
         --out $WMB/artifacts/tables --report /tmp/P6_aggregated_test.txt
 
-Le configurazioni sono quelle del registro ``configs/freeze/posthoc.yaml`` (``--config
-metodo:hash:etichetta`` per altre, solo con ``verify``). I report non si sovrascrivono.
+The configurations are those of the registry ``configs/freeze/posthoc.yaml`` (``--config
+method:hash:label`` for others, with ``verify`` only). The reports are never overwritten.
+
+Attributes:
+    FloatArray: Type of the arrays of floats (scores, sums of votes, hits).
+    KS: Group sizes k.
+    N_GROUPS: Number of groups drawn for every k.
+    N_BOOT: Number of bootstrap resamples of the groups.
+    THEORETICAL: Theoretical threshold ``score >= 2`` (§3.10.3, secondary metric).
+    MIN_SCORE: Score of a group without votes (never detected).
+    IDENTITY_TOL: Largest difference allowed in the k = 1 identity check.
+    LANGUAGE: Language of the cells (``python`` only).
+    DEV_LEVEL: Level of the seed for the dev negatives (L1 and L2 together).
+    ATTACKS: Attacked cells of the aggregated detection (v1.3.16, item 7): attack and parameters the
+        point must have.
+    Subjects: Sequence of (label, subject) of the attacked cells.
 """
 
 from __future__ import annotations
@@ -85,12 +102,11 @@ FloatArray = npt.NDArray[np.float64]
 KS: tuple[int, ...] = (1, 2, 4, 8, 16)
 N_GROUPS = 1000
 N_BOOT = 1000
-THEORETICAL = 2.0  # soglia teorica score >= 2 (§3.10.3, metrica secondaria)
+THEORETICAL = 2.0
 MIN_SCORE = -math.inf
 IDENTITY_TOL = 1e-9
 LANGUAGE = "python"
 DEV_LEVEL = "L1L2"
-# Celle attaccate dell'aggregata (v1.3.16 punto 7): (attacco, parametri contenuti nel punto).
 ATTACKS: tuple[tuple[str, dict[str, Any]], ...] = (
     ("T1.4", {"ratio": 1.0, "name_kind": "natural"}),
     ("T2.1", {"b": "all"}),
@@ -101,7 +117,13 @@ ATTACKS: tuple[tuple[str, dict[str, Any]], ...] = (
 
 @dataclass(frozen=True)
 class Config:
-    """Configurazione da aggregare: metodo, hash ed etichetta."""
+    """A configuration to aggregate.
+
+    Attributes:
+        method: Name of the post-hoc method (``mcss`` or ``multimark``).
+        config_hash: ``config_hash`` of the method configuration.
+        label: Label printed in the report and written in the outputs.
+    """
 
     method: str
     config_hash: str
@@ -109,16 +131,29 @@ class Config:
 
     @classmethod
     def parse(cls, text: str) -> Config:
+        """Parses ``method:hash:label`` (the type of ``--config``).
+
+        Args:
+            text: Command-line value, for example ``multimark:59a04735824c:base``.
+
+        Raises:
+            argparse.ArgumentTypeError: If the value does not have three non-empty parts.
+        """
         parts = text.split(":")
         if len(parts) != 3 or not all(parts):  # noqa: PLR2004
             raise argparse.ArgumentTypeError(f"expected method:hash:label, got {text!r}")
         return cls(*parts)
 
 
-# --------------------------------------------------------------------------- punteggio
 def binom_score(n: float, a: float) -> float:
-    """``-log10 P[Bin(n, 1/2) >= a]`` come la libreria (``multimark.detect``): esatto con pesi
-    interi, approssimazione normale altrimenti; ``MIN_SCORE`` senza voti."""
+    """Returns ``-log10 P[Bin(n, 1/2) >= a]`` as the library does (``multimark.detect``).
+
+    Exact with integer weights, normal approximation otherwise; ``MIN_SCORE`` without votes.
+
+    Args:
+        n: Number of votes N.
+        a: Votes in agreement with the expected message, A.
+    """
     if n <= 0:
         return MIN_SCORE
     if float(a).is_integer() and float(n).is_integer():
@@ -135,8 +170,16 @@ def binom_score(n: float, a: float) -> float:
 
 
 def votes(table: pd.DataFrame, positives: bool) -> pd.DataFrame:
-    """``problem_key``, A e N per riga; rilevazione non riuscita = 0 voti; i positivi con
-    inserimento ``FAILED`` sono esclusi (I2)."""
+    """Returns ``problem_key``, A and N per row of a detection table.
+
+    A detection that did not succeed counts as 0 votes; the positives whose embedding is ``FAILED``
+    are excluded (I2). The ``part`` column, if present, is kept.
+
+    Args:
+        table: Detection table (``status``, ``extra_json``, ``problem_key``).
+        positives: Whether the table holds positives (only then the ``FAILED`` embeddings are
+            dropped).
+    """
     t = table
     if positives and "embed_status" in t.columns:
         t = t[t["embed_status"].astype(str) != "FAILED"]
@@ -148,13 +191,22 @@ def votes(table: pd.DataFrame, positives: bool) -> pd.DataFrame:
         n_list.append(float(extra.get("n_votes") or 0) if ok else 0.0)
     out = pd.DataFrame({"problem_key": t["problem_key"].astype(str).to_numpy(),
                         "A": a_list, "N": n_list})  # fmt: skip
-    if "part" in t.columns:  # livello dei negativi di sviluppo (dev_negatives)
+    if "part" in t.columns:  # level of the dev negatives (dev_negatives)
         out["part"] = t["part"].astype(str).to_numpy()
     return out
 
 
 def identity(table: pd.DataFrame) -> dict[str, float]:
-    """Righe ``OK`` in cui il punteggio da (A, N) differisce dallo ``score`` salvato."""
+    """Counts the ``OK`` rows whose score from (A, N) differs from the saved ``score``.
+
+    A row without ``n_votes`` or ``agreement`` counts as a mismatch.
+
+    Args:
+        table: Detection table (``status``, ``score``, ``extra_json``).
+
+    Returns:
+        ``n`` (rows checked), ``mismatch`` and ``max_diff`` (largest absolute difference).
+    """
     n = bad = 0
     worst: float = 0.0
     for status, score, raw in zip(table["status"], table["score"], table["extra_json"],
@@ -175,16 +227,34 @@ def identity(table: pd.DataFrame) -> dict[str, float]:
     return {"n": n, "mismatch": bad, "max_diff": worst}
 
 
-# --------------------------------------------------------------------------- gruppi
 def seed_for(global_seed: int, method: str, level: str, k: int) -> int:
+    """Returns the seed of the draws of the groups for a method, a level and a k.
+
+    Args:
+        global_seed: Global seed of the experiment.
+        method: Post-hoc method (``mcss`` or ``multimark``), part of the seed.
+        level: Data level (``L1L2`` for the dev negatives).
+        k: Group size.
+    """
     from bench.domain.ids import derive_seed
 
     return int(derive_seed(global_seed, "aggregate", method, level, str(k)))
 
 
 def groups(pool: pd.DataFrame, k: int, n_groups: int, seed: int) -> FloatArray | None:
-    """Somme (ΣA, ΣN) di ``n_groups`` gruppi di k campioni da problemi distinti; ``None`` se i
-    problemi sono meno di k. Estrazione deterministica e indipendente dall'ordine delle righe."""
+    """Returns the sums (ΣA, ΣN) of ``n_groups`` groups of k samples from distinct problems.
+
+    The draw is deterministic and does not depend on the order of the rows.
+
+    Args:
+        pool: Votes per row (``votes``).
+        k: Group size.
+        n_groups: Number of groups to draw.
+        seed: Value of ``seed_for`` for the method, the level and k.
+
+    Returns:
+        One row (ΣA, ΣN) per group, or ``None`` if there are fewer than k problems.
+    """
     pool = pool.sort_values(["problem_key", "A", "N"], kind="mergesort").reset_index(drop=True)
     keys = sorted(pool["problem_key"].unique())
     if len(keys) < k or k < 1:
@@ -201,11 +271,24 @@ def groups(pool: pd.DataFrame, k: int, n_groups: int, seed: int) -> FloatArray |
 
 
 def scores(sums: FloatArray) -> FloatArray:
+    """Returns the aggregated score of every group.
+
+    Args:
+        sums: Sums (ΣA, ΣN) of the groups (``groups``).
+    """
     return np.array([binom_score(n, a) for a, n in sums], dtype=float)
 
 
 def calibrate(neg_scores: FloatArray, target_fpr: float) -> dict[str, float]:
-    """τ_k con la regola della calibrazione (il più piccolo candidato con FPR ≤ obiettivo)."""
+    """Returns τ_k with the rule of the calibration (the smallest candidate with FPR ≤ target).
+
+    Args:
+        neg_scores: Aggregated scores of the groups of negatives.
+        target_fpr: False positive rate the threshold must not exceed (``detection.target_fpr``).
+
+    Returns:
+        ``threshold``, ``achieved_fpr`` and ``n_groups``.
+    """
     from bench.metrics.calibration import ThresholdCalibrator
 
     fit = ThresholdCalibrator(target_fpr=target_fpr, min_negatives=1).fit(neg_scores.tolist())
@@ -214,7 +297,17 @@ def calibrate(neg_scores: FloatArray, target_fpr: float) -> dict[str, float]:
 
 
 def rate(hits: FloatArray, boot_seed: int, n_boot: int = N_BOOT) -> dict[str, float]:
-    """Proporzione con Wilson e bootstrap per gruppo (percentili 2,5 e 97,5)."""
+    """Returns a proportion with the Wilson interval and the bootstrap by group (2.5-97.5).
+
+    Args:
+        hits: One value per group, 1 if detected and 0 otherwise.
+        boot_seed: Value of ``boot_seed`` for the cell, so that the resamples are reproducible.
+        n_boot: Number of bootstrap resamples.
+
+    Returns:
+        ``value``, ``n``, ``wilson_low``, ``wilson_high``, ``boot_low`` and ``boot_high`` (NaN
+        without groups).
+    """
     from bench.metrics.stats import wilson
 
     n = int(hits.size)
@@ -231,31 +324,71 @@ def rate(hits: FloatArray, boot_seed: int, n_boot: int = N_BOOT) -> dict[str, fl
 
 
 def boot_seed(global_seed: int, *parts: str) -> int:
+    """Returns the seed of the bootstrap of a cell.
+
+    Args:
+        global_seed: Global seed of the experiment.
+        *parts: Fields that identify the cell (method, hash, model, level, condition, k).
+    """
     from bench.domain.ids import derive_seed
 
     return int(derive_seed(global_seed, "aggregate-boot", *parts))
 
 
 def half_limit(target: float, n_cal: int, n_out: int) -> float:
-    """FPR massimo ammesso sulla metà di misura: obiettivo + 2σ, con σ² = t(1−t)(1/n_cal +
-    1/n_out) (la soglia stimata su una metà ha il suo errore di campionamento, che si somma a
-    quello della misura sull'altra; la sola Wilson della misura sarebbe troppo stretta)."""
+    """Returns the largest FPR allowed on the measurement half: target + 2σ.
+
+    σ² = t(1−t)(1/n_cal + 1/n_out): the threshold estimated on one half has its own sampling error,
+    which adds to that of the measurement on the other half; the Wilson interval of the measurement
+    alone would be too narrow.
+
+    Args:
+        target: False positive rate t that the limit starts from.
+        n_cal: Size of the calibration half.
+        n_out: Size of the measurement half.
+    """
     return target + 2 * math.sqrt(target * (1 - target) * (1 / max(1, n_cal) + 1 / max(1, n_out)))
 
 
 def decreases(before: float, after: float, n: int = N_GROUPS) -> bool:
-    """TPR che cala da un k al successivo oltre 2σ della differenza (gruppi indipendenti)."""
+    """Tells whether the TPR drops from one k to the next beyond 2σ of the difference.
+
+    The groups of the two k are taken as independent.
+
+    Args:
+        before: TPR at the smaller k.
+        after: TPR at the next k.
+        n: Number of groups behind each TPR.
+    """
     sigma = math.sqrt((before * (1 - before) + after * (1 - after)) / n)
     return after < before - max(2 * sigma, 1e-9)
 
 
 def half_of(global_seed: int, key: str) -> int:
+    """Returns the half (0 or 1) of a problem in the split-halves check.
+
+    Args:
+        global_seed: Global seed of the experiment.
+        key: ``problem_key`` of the problem.
+    """
     from bench.domain.ids import derive_seed
 
     return int(derive_seed(global_seed, "aggregate-half", key)) % 2
 
 
 def threshold_for(neg: pd.DataFrame, k: int, seed: int, target: float) -> dict[str, float] | None:
+    """Returns τ_k calibrated on the groups of a set of negatives.
+
+    Args:
+        neg: Votes per row of the negatives (``votes``).
+        k: Group size.
+        seed: Value of ``seed_for`` for the method, the level and k.
+        target: False positive rate the threshold must not exceed.
+
+    Returns:
+        The fields of ``calibrate`` plus ``theoretical_fpr`` (FPR at ``score >= 2``), ``n_problems``
+        and ``n_rows``; ``None`` if there are fewer than k problems.
+    """
     sums = groups(neg, k, N_GROUPS, seed)
     if sums is None:
         return None
@@ -268,32 +401,64 @@ def threshold_for(neg: pd.DataFrame, k: int, seed: int, target: float) -> dict[s
 
 
 def group_scores(pool: pd.DataFrame, k: int, seed: int) -> FloatArray | None:
+    """Returns the aggregated scores of the groups, or ``None`` with fewer than k problems.
+
+    Args:
+        pool: Votes per row (``votes``).
+        k: Group size.
+        seed: Value of ``seed_for`` for the method, the level and k.
+    """
     sums = groups(pool, k, N_GROUPS, seed)
     return None if sums is None else scores(sums)
 
 
 def hits_at(pool: pd.DataFrame, k: int, seed: int, tau: float) -> FloatArray | None:
+    """Returns 1 per group detected at τ, 0 otherwise; ``None`` with fewer than k problems.
+
+    Args:
+        pool: Votes per row (``votes``).
+        k: Group size.
+        seed: Value of ``seed_for`` for the method, the level and k.
+        tau: Threshold τ_k.
+    """
     s = group_scores(pool, k, seed)
     return None if s is None else (s >= tau).astype(float)
 
 
 def mean_score(s: FloatArray) -> str:
-    """Media dei punteggi aggregati dei gruppi con voti (i gruppi senza voti a parte)."""
+    """Returns the mean aggregated score of the groups with votes (the groups without votes apart).
+
+    Args:
+        s: Aggregated scores of the groups.
+    """
     finite = s[np.isfinite(s)]
     text = f"{finite.mean():.3f}" if finite.size else "nan"
     return text + (f"({s.size - finite.size} no votes)" if finite.size < s.size else "")
 
 
 def problem_wilson(rate_value: float, n_problems: int) -> tuple[float, float]:
-    """Wilson con n = problemi distinti: i 1.000 gruppi riusano gli stessi problemi, quindi la
-    Wilson con n = gruppi è troppo stretta quando i problemi sono pochi (v1.3.16, dichiarato)."""
+    """Returns the Wilson interval with n = distinct problems.
+
+    The 1,000 groups reuse the same problems, so the Wilson interval with n = groups is too narrow
+    when the problems are few (v1.3.16, stated in the report).
+
+    Args:
+        rate_value: Proportion measured on the groups.
+        n_problems: Number of distinct problems.
+    """
     from bench.metrics.stats import wilson
 
     return wilson(round(rate_value * n_problems), n_problems)
 
 
 def worst_drop(vals: Sequence[float], n_groups: int, n_problems: int) -> tuple[float, float, float]:
-    """Calo più grande fra k consecutivi e il suo 2σ con n = gruppi e con n = problemi."""
+    """Returns the largest drop between consecutive k, with its 2σ for n = groups and n = problems.
+
+    Args:
+        vals: TPR per k (NaN for the k not computed).
+        n_groups: Number of groups per k.
+        n_problems: Number of distinct problems.
+    """
     best = (0.0, 0.0, 0.0)
     finite = [v for v in vals if not math.isnan(v)]
     for a, b in itertools.pairwise(finite):
@@ -303,8 +468,17 @@ def worst_drop(vals: Sequence[float], n_groups: int, n_problems: int) -> tuple[f
     return best
 
 
-# --------------------------------------------------------------------------- dati
 def _det(store: Any, c: Config, model: str, subject: str, level: str, split: str) -> Any:
+    """Returns the detection table of a cell, or ``None`` if it does not exist.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        c: Configuration of the cell (method, hash and label).
+        model: Identifier of the generator model.
+        subject: Subject of the detection (``positives``, ``neg_human``, an attacked subject...).
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        split: Data split (``dev`` or ``test``).
+    """
     from bench.pipeline.stages.detect import detection_ref
 
     ref = detection_ref(c.method, model, c.config_hash, subject, level, LANGUAGE, split)
@@ -312,8 +486,19 @@ def _det(store: Any, c: Config, model: str, subject: str, level: str, split: str
 
 
 def dev_negatives(store: Any, c: Config, model: str) -> pd.DataFrame | None:
-    """Negativi umani di sviluppo L1+L2 con le parti di ``calibrate``: nativi di L1 (senza
-    l'integrazione di L1), nativi di L2, integrazione combinata L1+L2."""
+    """Returns the L1+L2 human dev negatives with the parts of the ``calibrate`` stage.
+
+    The parts are the L1 natives (without the L1 integration), the L2 natives and the combined L1+L2
+    integration.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        c: Configuration of the cell (method, hash and label).
+        model: Identifier of the generator model.
+
+    Returns:
+        The rows with a ``part`` column, or ``None`` if a table is missing.
+    """
     from bench.domain.enums import Language
     from bench.pipeline.stages.prepare_data import native_ref
 
@@ -331,7 +516,7 @@ def dev_negatives(store: Any, c: Config, model: str) -> pd.DataFrame | None:
 
 
 def attack_subjects() -> list[tuple[str, str]]:
-    """(etichetta, soggetto) delle celle attaccate dell'aggregata."""
+    """Returns (label, subject) of the attacked cells of the aggregated detection."""
     from bench.attacks.base import grid_attacks
     from bench.pipeline.stages.attack import attacked_subject
 
@@ -351,31 +536,82 @@ Subjects = Sequence[tuple[str, str]]
 def conditions(
     store: Any, c: Config, model: str, level: str, split: str, subjects: Subjects
 ) -> list[tuple[str, pd.DataFrame | None]]:
-    """(condizione, positivi) senza attacco e con gli attacchi dell'aggregata."""
+    """Returns (condition, positives) without attack and with each attack of the aggregation.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        c: Configuration of the cell (method, hash and label).
+        model: Identifier of the generator model.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        split: Data split (``dev`` or ``test``).
+        subjects: (label, subject) of the attacked cells (``attack_subjects``).
+
+    Returns:
+        One pair per condition; the table is ``None`` if the detection is missing.
+    """
     out = [("no attack", _det(store, c, model, "positives", level, split))]
     out += [(label, _det(store, c, model, subj, level, split)) for label, subj in subjects]
     return out
 
 
 def sha256_file(path: Path) -> str:
+    """Returns the sha256 of a file.
+
+    Args:
+        path: File whose bytes are hashed (a threshold file of ``calibrate``).
+    """
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-# --------------------------------------------------------------------------- fasi
 class Aggregated:
-    """Letture e calcoli comuni alle tre fasi."""
+    """Reads and computations shared by the three phases.
+
+    Attributes:
+        store: Store of the artifacts read.
+        seed: Global seed of the experiment.
+        target: False positive rate of the calibration (``detection.target_fpr``).
+        configs: Configurations to aggregate.
+        models: Identifiers of the generator models (the ``models`` of the configuration by
+            default).
+        out: Lines of the report.
+        warnings: Split-halves comparisons above the limit.
+        comparisons: Split-halves comparisons made.
+        tpr_warnings: Attacked rows whose TPR decreases in k.
+    """
 
     def __init__(self, store: Any, global_seed: int, target_fpr: float,
                  configs: Sequence[Config], models: Sequence[str]) -> None:  # fmt: skip
+        """Keeps the inputs and starts an empty report.
+
+        Args:
+            store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+            global_seed: Global seed of the experiment.
+            target_fpr: False positive rate the threshold must not exceed
+                (``detection.target_fpr``).
+            configs: Configurations to aggregate.
+            models: Identifiers of the generator models (the ``models`` of the configuration by
+                default).
+        """
         self.store, self.seed, self.target = store, global_seed, target_fpr
         self.configs, self.models = list(configs), list(models)
         self.out: list[str] = []
         self.warnings = self.comparisons = self.tpr_warnings = 0
 
     def w(self, line: str = "") -> None:
+        """Adds a line to the report.
+
+        Args:
+            line: Text of the line, without the final newline.
+        """
         self.out.append(line)
 
     def thresholds(self, neg: pd.DataFrame, method: str) -> dict[int, dict[str, float]]:
+        """Returns τ_k for every k that can be computed, on the groups of the negatives.
+
+        Args:
+            neg: Votes per row of the negatives (``votes``).
+            method: Name of the method (part of the seed).
+        """
         found = {}
         for k in KS:
             t = threshold_for(neg, k, seed_for(self.seed, method, DEV_LEVEL, k), self.target)
@@ -383,8 +619,8 @@ class Aggregated:
                 found[k] = t
         return found
 
-    # ---- verify
     def verify(self) -> bool:
+        """Runs the ``verify`` checks; returns ``True`` if all the blocking ones pass."""
         ok = True
         subjects = attack_subjects()
         self.w(f"# rilevazione aggregata, verifica su dev (§5.10, v1.3.16): k {list(KS)}, "
@@ -428,6 +664,17 @@ class Aggregated:
         return ok
 
     def _verify_identity(self, name: str, c: Config, model: str, neg: pd.DataFrame) -> bool:
+        """Checks the k = 1 identity on the dev negatives and on the L1 and L2 dev positives.
+
+        Args:
+            name: Name of the configuration and model, as printed in the report.
+            c: Configuration of the cell (method, hash and label).
+            model: Identifier of the generator model.
+            neg: L1+L2 human dev negatives (``dev_negatives``).
+
+        Returns:
+            ``True`` if no row differs.
+        """
         tables = [("dev negatives", neg)]
         for lv in ("L1", "L2"):
             t = _det(self.store, c, model, "positives", lv, "dev")
@@ -444,6 +691,16 @@ class Aggregated:
         return good
 
     def _verify_halves(self, name: str, c: Config, neg: pd.DataFrame) -> tuple[int, int]:
+        """Calibrates τ_k on one half of the problems and measures the FPR on the other.
+
+        Args:
+            name: Name of the configuration and model, as printed in the report.
+            c: Configuration of the cell (method, hash and label).
+            neg: L1+L2 human dev negatives (``dev_negatives``).
+
+        Returns:
+            The comparisons above the limit and all the comparisons.
+        """
         from bench.metrics.stats import wilson
 
         pool = votes(neg, positives=False)
@@ -482,8 +739,17 @@ class Aggregated:
         return above, total
 
     def _half_levels(self, other: pd.DataFrame, k: int, seed: int, tau: float) -> None:
-        """FPR della metà di misura per livello (nativi L1, nativi L2, integrazione), con i
-        gruppi estratti dentro il livello e la stessa τ_k; sempre nel log (v1.3.16)."""
+        """Reports the FPR of the measurement half by level (L1 natives, L2 natives, integration).
+
+        The groups are drawn inside the level and use the same τ_k; the lines are always in the log
+        (v1.3.16).
+
+        Args:
+            other: Votes per row of the measurement half, with the ``part`` column.
+            k: Group size.
+            seed: Value of ``seed_for`` for the method, the level and k.
+            tau: Threshold τ_k of the calibration half.
+        """
         from bench.metrics.stats import wilson
 
         if "part" not in other.columns:
@@ -505,14 +771,25 @@ class Aggregated:
 
     def _verify_tpr(self, name: str, c: Config, model: str, full: dict[int, dict[str, float]],
                     subjects: Subjects) -> bool:  # fmt: skip
-        """TPR non decrescente in k: bloccante senza attacco, avviso (WARN) con attacco.
+        """Checks that the TPR does not decrease in k: blocking without attack, WARN with an attack.
 
-        Con un attacco che toglie quasi tutto il segnale (mcss sotto T2.5, TPR ≈ 0,07) non c'è
-        niente da accumulare e, con ~50 problemi su L2, i 1.000 gruppi a k grande riusano gli
-        stessi problemi: il 2σ con n = gruppi è sottostimato. Modifica fatta dopo il FAIL di
-        ``P6_aggregated_dev.txt`` (decisione dell'utente, v1.3.16); non cambia soglie né
-        risultati. Sotto ogni riga: righe, problemi distinti, punteggio medio per k e il calo
-        più grande con il 2σ per n = gruppi e per n = problemi."""
+        With an attack that removes almost all the signal (``mcss`` under T2.5, TPR ≈ 0.07) there is
+        nothing to accumulate and, with about 50 problems on L2, the 1,000 groups at large k reuse
+        the same problems: the 2σ with n = groups is underestimated. Change made after the FAIL of
+        ``P6_aggregated_dev.txt`` (decision of the user, v1.3.16); it changes neither thresholds nor
+        results. Below every row: rows, distinct problems, mean score per k and the largest drop
+        with the 2σ for n = groups and for n = problems.
+
+        Args:
+            name: Name of the configuration and model, as printed in the report.
+            c: Configuration of the cell (method, hash and label).
+            model: Identifier of the generator model.
+            full: τ_k on all the dev negatives, per k.
+            subjects: (label, subject) of the attacked cells.
+
+        Returns:
+            ``True`` if the TPR without attack never decreases.
+        """
         good = True
         self.w(f"## {name}: TPR of the dev positives at τ_k (must not decrease in k; blocking "
                "without attack, WARN with an attack)")  # fmt: skip
@@ -544,8 +821,18 @@ class Aggregated:
                        f"2σ problems {s_problems:.3f}")  # fmt: skip
         return good
 
-    # ---- calibrate
     def calibrate_all(self, commit: str | None) -> list[tuple[Path, dict[str, Any]]]:
+        """Computes τ_k of every configuration and model and prepares the threshold files.
+
+        Args:
+            commit: Commit of wm-bench recorded in the files (``None`` if unknown).
+
+        Returns:
+            (path, content) of every file to write; nothing is written here.
+
+        Raises:
+            SystemExit: If the dev negatives of a cell are missing.
+        """
         from bench.hpo.posthoc_freeze import aggregated_path
 
         out = []
@@ -576,10 +863,19 @@ class Aggregated:
                     for k, v in found.items()))  # fmt: skip
         return out
 
-    # ---- evaluate
     def evaluate(
         self, levels: Sequence[str], split: str, thresholds: dict[tuple[str, str, str], Any]
     ) -> pd.DataFrame:
+        """Measures TPR@τ_k of every condition and the FPR of the human negatives of the same split.
+
+        Args:
+            levels: Data levels to measure.
+            split: Data split (``dev`` or ``test``).
+            thresholds: Threshold files by (method, model, hash) (``load_thresholds``).
+
+        Returns:
+            One row per cell, condition and k, with the Wilson and bootstrap intervals.
+        """
         rows = []
         subjects = attack_subjects()
         for c in self.configs:
@@ -634,7 +930,11 @@ class Aggregated:
 
 
 def evaluate_lines(frame: pd.DataFrame) -> list[str]:
-    """Tabella del report: TPR (Wilson, bootstrap) e FPR per k."""
+    """Returns the report table: TPR (Wilson, bootstrap) and FPR per k, then the FPR by level.
+
+    Args:
+        frame: Rows of ``Aggregated.evaluate``.
+    """
     out = ["# rilevazione aggregata (§5.10): TPR@τ_k e FPR dei negativi umani della stessa parte;"
            " τ_k dai negativi di sviluppo L1+L2 (ClassEval/L3: nessuna parte di sviluppo, τ_k di"
            " L1+L2 dev, dichiarato)"]  # fmt: skip
@@ -651,9 +951,15 @@ def evaluate_lines(frame: pd.DataFrame) -> list[str]:
 
 
 def fpr_lines(frame: pd.DataFrame) -> list[str]:
-    """FPR dell'aggregata **per livello** (τ_k unica di L1+L2 dev, nessuna soglia per livello):
-    Wilson con n = gruppi (troppo stretta, i gruppi riusano i problemi), con n = problemi
-    distinti e bootstrap per gruppo (v1.3.16, da riportare così nella tesi)."""
+    """Returns the table of the FPR of the aggregated detection **by level**.
+
+    There is a single τ_k from L1+L2 dev and no threshold per level. The table gives the Wilson
+    interval with n = groups (too narrow: the groups reuse the problems), with n = distinct
+    problems, and the bootstrap by group (v1.3.16, to be reported this way in the thesis).
+
+    Args:
+        frame: Rows of ``Aggregated.evaluate``.
+    """
     out = ["", "# FPR of the aggregated detection by level (single τ_k from L1+L2 dev; Wilson with "
            "n = groups is too narrow, Wilson with n = distinct problems is conservative)",
            f"  {'config':<16}{'model':<22}{'level':<6}{'k':>3}{'FPR':>8}{'Wilson groups':>18}"
@@ -671,8 +977,8 @@ def fpr_lines(frame: pd.DataFrame) -> list[str]:
     return out
 
 
-# --------------------------------------------------------------------------- main
 def registered_configs() -> list[Config]:
+    """Returns the configurations of the registry ``configs/freeze/posthoc.yaml``."""
     from bench.hpo.posthoc_freeze import load_registry
 
     reg = load_registry()
@@ -681,7 +987,19 @@ def registered_configs() -> list[Config]:
 
 def load_thresholds(store: Any, configs: Sequence[Config], models: Sequence[str], split: str
                     ) -> dict[tuple[str, str, str], dict[str, Any]]:  # fmt: skip
-    """Soglie aggregate scritte da ``calibrate``; sul test devono essere quelle congelate."""
+    """Returns the aggregated thresholds written by ``calibrate`` (frozen ones on the test split).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        configs: Configurations to aggregate.
+        models: Identifiers of the generator models (the ``models`` of the configuration by
+            default).
+        split: Data split (``dev`` or ``test``).
+
+    Raises:
+        SystemExit: If on the test split a method is not frozen, if a file is missing, or if its
+            sha256 differs from the freeze record.
+    """
     from bench.hpo.freeze import load_freeze
     from bench.hpo.posthoc_freeze import aggregated_path
 
@@ -703,6 +1021,11 @@ def load_thresholds(store: Any, configs: Sequence[Config], models: Sequence[str]
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    """Parses the command line; Hydra overrides given after ``--models`` or ``--levels`` are moved.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("command", choices=("verify", "calibrate", "evaluate"))
     p.add_argument("--config", type=Config.parse, action="append", default=None,
@@ -714,7 +1037,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     p.add_argument("--report", type=Path, required=True, help="text report (never overwritten)")
     p.add_argument("overrides", nargs="*", help="Hydra overrides (default paths=cluster)")
     args = p.parse_args(argv)
-    # gli override Hydra (con «=») scritti dopo --models o --levels finiscono in quelle liste
+    # Hydra overrides (with «=») written after --models or --levels end up in those lists
     for name in ("models", "levels"):
         values = getattr(args, name) or []
         args.overrides += [v for v in values if "=" in v]
@@ -724,13 +1047,27 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def write_new(path: Path, text: str) -> None:
-    """Scrive un file nuovo; uno già esistente non si tocca."""
+    """Writes a new file; a file that already exists is not touched.
+
+    Args:
+        path: Destination; its parent folders are created.
+        text: Text written as UTF-8 with LF line endings.
+
+    Raises:
+        FileExistsError: If the file already exists.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "x", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
 
 
 def main(argv: Sequence[str] | None = None, store: Any = None) -> int:
+    """Runs the requested phase and writes the report; returns 0, or 1 on an error or failed check.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+        store: Artifact store (the one of ``paths.artifacts`` if ``None``).
+    """
     args = parse_args(argv)
     if args.report.exists():
         print(f"[ERROR] {args.report} exists: not overwritten", file=sys.stderr)
@@ -773,6 +1110,15 @@ def main(argv: Sequence[str] | None = None, store: Any = None) -> int:
 
 
 def _calibrate(agg: Aggregated, store: Any, configs: Iterable[Config]) -> int:
+    """Writes the aggregated thresholds of the ``calibrate`` phase; returns 0, or 1 on an error.
+
+    Nothing is written if a method is already frozen or if a threshold file already exists.
+
+    Args:
+        agg: Shared state of the phases.
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        configs: Configurations to aggregate.
+    """
     from bench.hpo.freeze import load_freeze
 
     frozen = sorted({c.method for c in configs if load_freeze(store, c.method) is not None})

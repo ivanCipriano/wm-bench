@@ -1,52 +1,69 @@
-"""Ultimo giro su sviluppo prima del congelamento (P4+P5 ridotte, pipeline v1.3.11 e v1.3.14).
+"""Last round on dev before the freeze (P4+P5 reduced, multimark pipeline v1.3.11 and v1.3.14).
 
-Stesso impianto del giro 4 (``scripts/report_round4.py``) su tutte le configurazioni passate con
-``--config metodo:hash[:etichetta]``: i punti di P4 alla libreria b2b6c18 (``mcss``, B, D e le
-cinque ablazioni rispetto a B), quelli dei giri precedenti e, come riferimento, le ``mcss``. Per
-ogni configurazione, su L1 e L2 dev e per ogni modello:
+The pipeline is ``PIPELINE_metodo.md``, the specification of the MultiMark library, P4 and P5 are
+its phases and v1.x.y are its versions. Same structure as round 4 (``scripts/report_round4.py``) on
+all the configurations given with ``--config method:hash[:label]``: the points of P4 at library
+commit b2b6c18 (``mcss``, B, D and the five ablations of B), those of the earlier rounds and, as a
+reference, the ``mcss`` configurations. For every configuration, on L1 and L2 dev and for every
+model:
 
-1. **inserimento identico** (``--pair metodo:nuovo:vecchio[:etichetta]``,
-   ``scripts/check_embed_identity.py``): mcss, B e D a b2b6c18 contro le celle già misurate con le
-   stesse opzioni. Con ``--same nuovo=vecchio`` (etichette) l'AUROC di ``adversarial_logreg`` e di
-   ``adversarial_unixcoder`` della configurazione nuova si legge dalla cella vecchia: la loro
-   impercettibilità non si rimisura (decisione dell'utente del 23 novembre 2026). Il report lo
-   segna (``borrowed``) e lo vale solo se il controllo dell'identità è riuscito;
-2. vincoli, AUROC di ``adversarial_logreg`` e rinomine incoerenti per cella e le **regole 1 e 2
-   di v1.3.10** su tutti i punti di ``multimark`` passati, per conferma (``Round4``);
-3. **ablazioni affiancate a B** (``--b`` e ``--ablation``), per condizione: senza attacco, i punti
-   di S, i due punti di T1.6 e i tre di T2.5; TPR alla soglia calibrata, media semplice delle
-   quattro celle (v1.3.4) con la differenza da B, poi per cella; sotto, media su S, ΔPass@1
-   massimo, FPR su codice umano alla soglia teorica, AUROC di ``adversarial_logreg`` e
-   ``adversarial_unixcoder`` (media delle celle e differenza massima da B), rinomine incoerenti e
-   siti medi. Le ablazioni di ``--one-bit`` (V0 e V1) girano a 1 bit per nome
-   (``names.bits_per_name = 2`` è ammesso solo con V2), quindi una seconda tabella le affianca
-   anche alla base ``--base`` (``3c1bd11758fc``, V2 a 1 bit per nome), da cui differiscono solo
-   per la variante dei nomi (richiesta dell'utente del 23 novembre 2026);
-4. **T2.5 per punto e per metodo**: per configurazione (prima ``mcss``, poi ``multimark``) e per
-   punto di T2.5, TPR alla soglia calibrata e alla soglia teorica ``score >= 2`` per cella e
-   media, differenza dal marcato senza attacco, quota di campioni ``APPLIED`` e righe di codice
-   aggiunte in media (``attack_detail.added_loc``);
-5. **lettura a 8 e 16 bit** per B e D (``--bits``; PIPELINE §6.3 riga «lunghezza del messaggio» e
-   §5.11, v1.3.2), senza reinserire: il punteggio principale non dipende dalla lunghezza del
-   messaggio ma dal numero K di identificativi fra cui si attribuisce, quindi la lettura a
-   ``m`` bit è il punto K = 2^m della curva di attribuzione (decisione dell'utente del 23 novembre
-   2026). Dai ``(A, N)`` già salvati, p = 10^(−score) e ``score_K = −log10(1 − (1 − p)^K)``
-   (Šidák, ``report_round3.sidak``): TPR con ``score_K >= 2`` (soglia teorica) per K = 1 (il
-   registro di un solo messaggio), 2^8, 2^16 e 2^24, per fascia di siti, sui marcati senza
-   attacco e sotto T1.4 natural r = 1,0 (``report_round3.CURVE_POINT``). La curva intera è in
+1. **identical embedding** (``--pair method:new:old[:label]``, ``scripts/check_embed_identity.py``):
+   ``mcss``, B and D at b2b6c18 against the cells already measured with the same options. With
+   ``--same new=old`` (labels) the AUROC of ``adversarial_logreg`` and of ``adversarial_unixcoder``
+   of the new configuration is read from the old cell: their imperceptibility is not measured again
+   (decision of the user of 23 November 2026). The report marks it (``borrowed``), and it holds only
+   if the identity check succeeded;
+2. constraints, AUROC of ``adversarial_logreg`` and inconsistent renamings per cell, and **rules 1
+   and 2 of v1.3.10** on all the ``multimark`` points given, as a confirmation (``Round4``);
+3. **ablations next to B** (``--b`` and ``--ablation``), per condition: without attack, the points
+   of S, the two points of T1.6 and the three of T2.5; TPR at the calibrated threshold, simple mean
+   of the four cells (v1.3.4) with the difference from B, then per cell; below, mean over S, largest
+   ΔPass@1, FPR on human code at the theoretical threshold, AUROC of ``adversarial_logreg`` and
+   ``adversarial_unixcoder`` (mean of the cells and largest difference from B), inconsistent
+   renamings and mean sites. The ablations of ``--one-bit`` (V0 and V1) run at 1 bit per name
+   (``names.bits_per_name = 2`` is allowed only with V2), so a second table also puts them next to
+   the base ``--base`` (``3c1bd11758fc``, V2 at 1 bit per name), from which they differ only in the
+   names variant (request of the user of 23 November 2026);
+4. **T2.5 per point and per method**: per configuration (first ``mcss``, then ``multimark``) and per
+   point of T2.5, TPR at the calibrated threshold and at the theoretical threshold ``score >= 2``
+   per cell and on average, difference from the marked samples without attack, share of ``APPLIED``
+   samples and mean added lines of code (``attack_detail.added_loc``);
+5. **reading at 8 and 16 bits** for B and D (``--bits``; PIPELINE §6.3, row "message length", and
+   §5.11, v1.3.2), without embedding again: the main score does not depend on the message length but
+   on the number K of identifiers among which the sample is attributed, so the reading at ``m`` bits
+   is the point K = 2^m of the attribution curve (decision of the user of 23 November 2026). From
+   the ``(A, N)`` already saved, p = 10^(−score) and ``score_K = −log10(1 − (1 − p)^K)`` (Šidák,
+   ``report_round3.sidak``): TPR with ``score_K >= 2`` (theoretical threshold) for K = 1 (the
+   register of a single message), 2^8, 2^16 and 2^24, per site band, on the marked samples without
+   attack and under T1.4 natural r = 1.0 (``report_round3.CURVE_POINT``). The whole curve is in
    ``P4_capacity_dev.txt``.
 
-Rinomine incoerenti: ``multimark.rename_check`` (``scripts/check_rename_dev.py``) dalla copia
-``--multimark`` (commit che deve cominciare con ``--expect-commit``).
+Inconsistent renamings: ``multimark.rename_check`` (``scripts/check_rename_dev.py``) from the copy
+``--multimark`` (commit that must start with ``--expect-commit``).
 
-Gira in **bench-core**, solo lettura, solo sviluppo::
+It runs in **bench-core**, read only, dev only::
 
     python scripts/report_p4.py --config mcss:<hash>:mcss_new ... --config multimark:<hash>:B ...
         --b B --ablation B_V0 ... --bits B D --same B=r4_B ... --pair multimark:<new>:<old>:B ...
         [--base multimark] [--mcss mcss_new] [--multimark DIR] [--expect-commit SHA]
         [--levels L1 L2] [--report FILE] [override ...]
 
-``--report`` non deve esistere (i log non si sovrascrivono); ``--split test`` non è ammesso.
+``--report`` must not exist (logs are never overwritten); ``--split test`` is not allowed.
+
+Attributes:
+    REPO_ROOT: Root of the repository, parent of the ``scripts`` folder.
+    r4: Module ``report_round4.py``, loaded from its file.
+    cei: Module ``check_embed_identity.py``, loaded from its file.
+    r3: Module ``report_round3.py``, as loaded by ``r4``.
+    crd: Module ``check_rename_dev.py``, as loaded by ``r4``.
+    rad: Module ``report_attacks_dev.py``, as loaded by ``r4``.
+    Config: ``report_attacks_dev.Config``: a configuration given with ``--config``.
+    _v: ``report_attacks_dev._v``: formats a rate.
+    _pct: ``report_round4._pct``: formats a fraction as a percentage.
+    P4_COMMIT: Commit of the MultiMark library of P4 (default of ``--expect-commit``).
+    EXTRA_ATTACKS: Attacks added to the conditions of round 4.
+    UNIXCODER: Name of the ``adversarial_unixcoder`` AUROC metric.
+    BITS_K: (bits, K) pairs of the reading at m bits: the reading at m bits is K = 2^m.
 """
 
 from __future__ import annotations
@@ -65,7 +82,11 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _load(name: str) -> Any:
-    """Uno script di ``scripts/`` come modulo (lo stesso caricatore di ``report_round4``)."""
+    """Returns a script of ``scripts/`` as a module (the same loader as ``report_round4``).
+
+    Args:
+        name: File name of the script, without ``.py``.
+    """
     import importlib.util
 
     if name in sys.modules:
@@ -87,12 +108,25 @@ _v, _pct = rad._v, r4._pct
 P4_COMMIT = "b2b6c18"
 EXTRA_ATTACKS = ("T1.6", "T2.5")
 UNIXCODER = "adversarial_unixcoder_auroc_oof"
-BITS_K = ((24, 1), (8, 2**8), (16, 2**16), (24, 2**24))  # (bit, K): lettura a m bit = K = 2^m
+BITS_K = ((24, 1), (8, 2**8), (16, 2**16), (24, 2**24))
 
 
 def imperceptibility_cell(store: Any, c: Any, model: str, level: str, lang: str, split: str,
                           name: str) -> tuple[float, float, float]:  # fmt: skip
-    """AUROC out-of-fold di un classificatore con IC (``metrics_imperceptibility``)."""
+    """Returns the out-of-fold AUROC of a classifier with its CI (``metrics_imperceptibility``).
+
+    Args:
+        store: Store of the artifacts read.
+        c: Configuration of the cell.
+        model: Generator model of the cell (``model_id``).
+        level: Data level of the cell (``L1`` or ``L2``).
+        lang: Language of the cell.
+        split: Data split of the cell (``dev``).
+        name: Name of the metric (for example ``adversarial_unixcoder_auroc_oof``).
+
+    Returns:
+        Value, lower and upper bound; NaN if the table or the metric is missing.
+    """
     from bench.pipeline.stages.imperceptibility import imperceptibility_ref
 
     ref = imperceptibility_ref(c.method, model, c.config_hash, level, lang, split)
@@ -105,14 +139,23 @@ def imperceptibility_cell(store: Any, c: Any, model: str, level: str, lang: str,
     row = rows.iloc[0]
 
     def num(x: Any) -> float:
+        """Returns a value as a float, NaN if it is missing."""
         return math.nan if x is None or (isinstance(x, float) and math.isnan(x)) else float(x)
 
     return num(row["value"]), num(row.get("ci_low")), num(row.get("ci_high"))
 
 
 def attack_detail_stats(table: Any) -> dict[str, float]:
-    """Quota ``APPLIED`` e righe aggiunte in media (``attack_detail.added_loc``, campioni
-    ``APPLIED``) di una tabella di campioni attaccati."""
+    """Returns the ``APPLIED`` share and the mean added lines of a table of attacked samples.
+
+    The mean of ``attack_detail.added_loc`` is taken over the ``APPLIED`` samples.
+
+    Args:
+        table: Attacked samples (``attack_status``, ``attack_detail``).
+
+    Returns:
+        ``n``, ``applied`` and ``added_loc``.
+    """
     n = len(table)
     if not n:
         return {"n": 0, "applied": math.nan, "added_loc": math.nan}
@@ -126,7 +169,13 @@ def attack_detail_stats(table: Any) -> dict[str, float]:
 
 
 def bits_stats(table: Any, cap: Any, bands: Sequence[Any]) -> dict[str, dict[str, float]]:
-    """Per fascia: ``n`` e TPR con ``score_K >= 2`` per i K di ``BITS_K``."""
+    """Returns, per site band, ``n`` and the TPR with ``score_K >= 2`` for the K of ``BITS_K``.
+
+    Args:
+        table: Detection table of the cell (``score``, ``status``, ``embed_status``, ``n_sites``).
+        cap: Module ``report_capacity.py``, with the band functions.
+        bands: Site bands (``report_capacity.SITE_BANDS``).
+    """
     import pandas as pd
 
     t = table.reset_index(drop=True)
@@ -148,26 +197,56 @@ def bits_stats(table: Any, cap: Any, bands: Sequence[Any]) -> dict[str, dict[str
 
 
 def _mean(values: Sequence[float]) -> float:
+    """Returns the mean of the values, NaN if there are none or one is NaN.
+
+    Args:
+        values: Measures of the cells, one per cell.
+    """
     vals = list(values)
     return math.nan if not vals or any(math.isnan(x) for x in vals) else sum(vals) / len(vals)
 
 
 def _dmax(values: Sequence[float]) -> float:
+    """Returns the largest of the values, NaN if there are none or one is NaN.
+
+    Args:
+        values: Differences from the reference, one per cell.
+    """
     vals = list(values)
     return math.nan if not vals or any(math.isnan(x) for x in vals) else max(vals)
 
 
 class P4(r4.Round4):
-    """Misure del giro 4 più T1.6, T2.5, ``adversarial_unixcoder`` e la lettura a 8/16 bit."""
+    """Measures of round 4 plus T1.6, T2.5, ``adversarial_unixcoder`` and the reading at 8/16 bits.
+
+    Attributes:
+        same: New configuration name -> name of the cell with the same embedding (``--same``).
+        extra_points: Points of T1.6 and T2.5.
+        extra: Configuration -> condition -> cell -> measures (``all``).
+        unix: Configuration -> cell -> AUROC of ``adversarial_unixcoder`` with its CI.
+        t25: Configuration -> point of T2.5 -> cell -> ``APPLIED`` share and added lines.
+        clean: Configuration -> cell -> measures without attack (``all``).
+        lang: Language of the cells.
+        split: Data split of the cells.
+    """
 
     def __init__(self, rep: Any, configs: Sequence[Any], check: Any, language: str,
                  same: dict[str, str] | None = None) -> None:  # fmt: skip
+        """Prepares the measures of round 4 and the extra conditions.
+
+        Args:
+            rep: ``report_attacks_dev.Reporter`` that reads the artifacts.
+            configs: Configurations of the report.
+            check: ``check_renaming`` of the imported MultiMark copy.
+            language: Language of the cells (``--language``, ``python`` by default).
+            same: New configuration name -> name of the cell with the same embedding.
+        """
         super().__init__(rep, configs, check, language)
-        self.same = dict(same or {})  # nome nuovo -> nome della cella con lo stesso inserimento
+        self.same = dict(same or {})  # new name -> name of the cell with the same embedding
         self.extra_points = rad.attack_points(language, EXTRA_ATTACKS)
         self.extra: dict[str, dict[str, dict[str, dict[str, float]]]] = {
             c.name: {} for c in configs
-        }  # config -> condizione -> cella -> misure ("all")
+        }  # config -> condition -> cell -> measures ("all")
         self.unix: dict[str, dict[str, tuple[float, float, float]]] = {c.name: {} for c in configs}
         self.t25: dict[str, dict[str, dict[str, dict[str, float]]]] = {c.name: {} for c in configs}
         self.clean: dict[str, dict[str, dict[str, float]]] = {c.name: {} for c in configs}
@@ -175,9 +254,21 @@ class P4(r4.Round4):
 
     @property
     def conditions(self) -> list[str]:
+        """Returns the conditions of round 3 followed by the points of T1.6 and T2.5."""
         return [*self.r3.conditions, *(p.label for p in self.extra_points)]
 
     def collect(self, models: Sequence[str], levels: Sequence[str], lang: str, split: str) -> None:
+        """Collects the measures of round 4 and those of T1.6, T2.5 and ``adversarial_unixcoder``.
+
+        The configurations of ``--same`` take the imperceptibility of the cell with the same
+        embedding.
+
+        Args:
+            models: Generator models of the cells (``model_id``).
+            levels: Data levels of the cells (L1 and L2 dev).
+            lang: Language of the cells.
+            split: Data split of the cells (``dev``).
+        """
         super().collect(models, levels, lang, split)
         self.lang, self.split = lang, split
         rep = self.rep
@@ -190,7 +281,7 @@ class P4(r4.Round4):
                     )
                     try:
                         d = rep.cell(c, model, level, lang, split)
-                    except Exception:  # cella senza attacco mancante: misure assenti
+                    except Exception:  # cell without attack missing: measures absent
                         continue
                     self.clean[c.name][cell] = d.clean["all"]
                     for point in [*self.r3.points, *self.extra_points]:
@@ -208,6 +299,16 @@ class P4(r4.Round4):
 
     def _t25_detail(self, c: Any, point: Any, model: str, level: str, lang: str,
                     split: str) -> dict[str, float]:  # fmt: skip
+        """Returns ``APPLIED`` share and added lines of a T2.5 point in a cell.
+
+        Args:
+            c: Configuration of the cell.
+            point: Point of T2.5.
+            model: Generator model of the cell (``model_id``).
+            level: Data level of the cell (``L1`` or ``L2``).
+            lang: Language of the cell.
+            split: Data split of the cell (``dev``).
+        """
         from bench.pipeline.stages.attack import attacked_ref
 
         ref = attacked_ref(point.attack_id, point.params_hash, c.method, model, c.config_hash,
@@ -216,21 +317,38 @@ class P4(r4.Round4):
             return {"n": 0, "applied": math.nan, "added_loc": math.nan}
         return attack_detail_stats(self.rep.store.read_table(ref))
 
-    # ------------------------------------------------------------------ misure per condizione
     def cond_cell(self, name: str, cond: str, cell: str, key: str = "tpr_cal") -> float:
-        """TPR di una condizione in una cella (``nan`` se manca)."""
+        """Returns a measure of a condition in a cell (NaN if it is missing).
+
+        Args:
+            name: Configuration name: label and ``config_hash`` (``Config.name``).
+            cond: Condition (``report_round3.NO_ATTACK`` or the label of a point).
+            cell: Cell, ``"<model> <level>"``.
+            key: Measure to read (TPR at the calibrated threshold by default).
+        """
         if cond == r3.NO_ATTACK:
             return float(self.clean[name].get(cell, {}).get(key, math.nan))
         stats = self.extra[name].get(cond, {}).get(cell)
         return math.nan if stats is None else float(stats.get(key, math.nan))
 
     def cond_mean(self, name: str, cond: str) -> float:
-        """Media semplice delle celle (v1.3.4; per S coincide con ``Round3``)."""
+        """Returns the simple mean of the cells (v1.3.4; for S it matches ``Round3``).
+
+        Args:
+            name: Configuration name: label and ``config_hash`` (``Config.name``).
+            cond: Condition (``report_round3.NO_ATTACK`` or the label of a point).
+        """
         return _mean([self.cond_cell(name, cond, cell) for cell in self.cells])
 
-    # ------------------------------------------------------------------ sezioni
     def identity_lines(self, pairs: Sequence[Any], models: Sequence[str],
                        levels: Sequence[str]) -> tuple[list[str], bool]:  # fmt: skip
+        """Returns the lines of the embedding identity check and whether all pairs are identical.
+
+        Args:
+            pairs: Pairs of ``--pair`` (new and old configuration).
+            models: Generator models of the cells.
+            levels: Data levels of the cells.
+        """
         if not pairs:
             return [], True
         body, ok = cei.run(self.rep.store, pairs, models, levels, self.lang, self.split)
@@ -239,6 +357,11 @@ class P4(r4.Round4):
         return [*head, *body, ""], ok
 
     def borrowed_lines(self, identical: bool) -> list[str]:
+        """Returns the line that lists the imperceptibility borrowed with ``--same``.
+
+        Args:
+            identical: Whether the embedding identity check succeeded.
+        """
         if not self.same:
             return []
         state = ("identity verified" if identical
@@ -249,8 +372,17 @@ class P4(r4.Round4):
 
     def ablation_section(self, b: Any, ablations: Sequence[Any], base: Any = None,
                          one_bit: Sequence[Any] = ()) -> list[str]:  # fmt: skip
-        """Ablazioni affiancate a B per condizione (sezione 3 della docstring); quelle a 1 bit per
-        nome (``one_bit``: V0 e V1) anche alla base ``base`` (1 bit per nome, V2)."""
+        """Returns the ablations next to B per condition (section 3 of the module docstring).
+
+        The ablations at 1 bit per name (``one_bit``: V0 and V1) are also put next to ``base`` (1
+        bit per name, V2).
+
+        Args:
+            b: Configuration B (``--b``).
+            ablations: Ablations of B (``--ablation``).
+            base: Base configuration (``--base``).
+            one_bit: Ablations at 1 bit per name (``--one-bit``).
+        """
         if not ablations:
             return []
         out = self._compare(
@@ -271,7 +403,13 @@ class P4(r4.Round4):
         return out
 
     def _compare(self, b: Any, others: Sequence[Any], header: str) -> list[str]:
-        """Tabella di ``others`` affiancati al riferimento ``b`` (Δ da ``b``)."""
+        """Returns the table of ``others`` next to the reference ``b`` (Δ from ``b``).
+
+        Args:
+            b: Reference configuration.
+            others: Configurations compared with ``b``.
+            header: First line of the table.
+        """
         cols = [b, *others]
         width = max(18, *(len(c.label) + 2 for c in cols))
         tag = b.label
@@ -329,7 +467,11 @@ class P4(r4.Round4):
         return [*out, ""]
 
     def t25_section(self, configs: Sequence[Any]) -> list[str]:
-        """T2.5 per punto e per metodo (sezione 4 della docstring)."""
+        """Returns T2.5 per point and per method (section 4 of the module docstring).
+
+        Args:
+            configs: Configurations of the section (``--t25``).
+        """
         points = [p for p in self.extra_points if p.attack_id == "T2.5"]
         if not points:
             return []
@@ -372,7 +514,11 @@ class P4(r4.Round4):
         return out
 
     def bits_section(self, configs: Sequence[Any]) -> list[str]:
-        """Lettura a 8 e 16 bit (sezione 5 della docstring)."""
+        """Returns the reading at 8 and 16 bits (section 5 of the module docstring).
+
+        Args:
+            configs: Configurations read at 8 and 16 bits (``--bits``).
+        """
         if not configs:
             return []
         rep = self.rep
@@ -391,7 +537,7 @@ class P4(r4.Round4):
                     what = "no attack" if point is None else point.label
                     try:
                         table = rep.table(rep.info(c, model, level, self.lang, self.split, point))
-                    except Exception as exc:  # rilevazione mancante: si segnala
+                    except Exception as exc:  # detection missing: reported
                         out.append(f"  {c.name:<34}{cell:<26}{what:<26}no detection "
                                    f"({type(exc).__name__})")  # fmt: skip
                         continue
@@ -405,6 +551,16 @@ class P4(r4.Round4):
 
 
 def _labels(by_label: dict[str, Any], labels: Sequence[str], flag: str) -> list[Any]:
+    """Returns the configurations of the labels, in order.
+
+    Args:
+        by_label: Configurations of ``--config``, keyed by their label.
+        labels: Labels given with the option, in the order wanted.
+        flag: Option that gave the labels, for the error message.
+
+    Raises:
+        ValueError: If a label is not among those of ``--config``.
+    """
     missing = [x for x in labels if x not in by_label]
     if missing:
         raise ValueError(f"{flag} {missing}: not among the labels {list(by_label)}")
@@ -412,6 +568,11 @@ def _labels(by_label: dict[str, Any], labels: Sequence[str], flag: str) -> list[
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    """Parses the command line.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--config", type=Config.parse, action="append", required=True,
                    help="method:hash[:label], repeatable")  # fmt: skip
@@ -442,12 +603,17 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def resolve_labels(args: argparse.Namespace) -> dict[str, Any]:
-    """Configurazioni delle etichette di ``--base``, ``--mcss``, ``--b``, ``--ablation``,
-    ``--bits``, ``--t25`` (default: le coppie, B, le ablazioni e i punti letti a 8/16 bit) e
+    """Returns the configurations of the labels of the options.
+
+    The options are ``--base``, ``--mcss``, ``--b``, ``--ablation``, ``--one-bit``, ``--bits``,
+    ``--t25`` (default: the pairs, B, the ablations and the points read at 8/16 bits) and
     ``--same``.
 
+    Args:
+        args: Parsed command-line arguments.
+
     Raises:
-        ValueError: etichetta sconosciuta o ``--same`` malformato.
+        ValueError: If a label is unknown or ``--same`` is malformed.
     """
     by_label = {c.label: c for c in args.config}
     base, mcss, b = _labels(by_label, [args.base, args.mcss, args.b], "--base/--mcss/--b")
@@ -470,6 +636,11 @@ def resolve_labels(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Prints or writes the report; returns 0, or 1 on an error.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     args = parse_args(argv)
     if args.split == "test":
         print("[ERROR] development round only: --split test is not allowed", file=sys.stderr)
