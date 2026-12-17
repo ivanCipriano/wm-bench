@@ -1,41 +1,83 @@
-"""Catene di lavoro della chiusura (M13, M14, SWEET): passi, dipendenze, stato e invio.
+"""Work chains of the closing (milestones M13, M14, SWEET): steps, dependencies, state and
+submission.
 
-Decisioni dell'utente del 30 ottobre 2026 (``docs/milestone_logs/M13_M14_plan.md``):
+Decisions of the user of 30 October 2026 (``docs/milestone_logs/M13_M14_plan.md``):
 
-- un **passo** è un invio di ``bench submit`` (fase + override Hydra) con un proprietario
-  (``ivan`` o ``simone``): ognuno lancia solo i propri passi, con i suoi 10 posti (MaxSubmit);
-- un passo è **finito** quando esistono tutti gli output delle sue celle (gli stessi che la fase
-  salterebbe): rilanciare non rifà il lavoro completo. I passi ``once`` (scelta rifatta con
-  ``force=true``) sono finiti quando un loro invio è terminato con successo;
-- un passo parte quando i passi da cui dipende sono finiti, oppure subito con
-  ``--dependency=afterok`` sui job ancora attivi di quei passi; un job in attesa con
-  ``DependencyNeverSatisfied`` (un passo precedente fallito) si cancella e il passo si ritenta,
-  senza che la cancellazione consumi uno dei suoi tentativi (il fallimento è a monte);
-- un passo che dipende da un passo ``FAILED`` (3 tentativi, nessun job attivo), anche
-  indirettamente, non va in coda: è ``DEP_FAILED`` (fermo, come ``FAILED``), e i suoi job ancora in
-  attesa di quella dipendenza si cancellano senza contare un tentativo (decisione dell'utente del
-  27 novembre 2026, P7.a: prima finivano in coda dietro job che non sarebbero mai partiti);
-- la rilevazione resta su ``gpuq`` (``bench.pipeline.submit.DETECT_STAGES``); la generazione può
-  andare su ``aiq`` (``gpu="auto"``: la partizione con meno job in attesa), e una volta scelta la
-  GPU di un passo resta la stessa nei tentativi successivi (una cella tutta su un tipo di GPU);
-- i passi di ACW su L2 test e L3 partono solo con ``--with-acw`` (licenza di Sourcery confermata
-  dall'utente).
+- a **step** is one ``bench submit`` (stage + Hydra overrides) with an owner (``ivan`` or
+  ``simone``): each one launches only their own steps, with their 10 slots (MaxSubmit);
+- a step is **done** when all the outputs of its cells exist (the same that the stage would skip):
+  launching again does not redo completed work. The ``once`` steps (a choice redone with
+  ``force=true``) are done when one of their submissions ended successfully;
+- a step starts when the steps it depends on are done, or at once with ``--dependency=afterok`` on
+  the jobs of those steps still active; a pending job with ``DependencyNeverSatisfied`` (a previous
+  step failed) is cancelled and the step is retried, without the cancellation using one of its
+  attempts (the failure is upstream);
+- a step that depends on a ``FAILED`` step (3 attempts, no active job), even indirectly, is not
+  queued: it is ``DEP_FAILED`` (stopped, like ``FAILED``), and its jobs still waiting for that
+  dependency are cancelled without counting an attempt (decision of the user of 27 November 2026,
+  P7.a: before, they ended up queued behind jobs that would never start);
+- the detection stays on ``gpuq`` (``bench.pipeline.submit.DETECT_STAGES``); the generation can go
+  to ``aiq`` (``gpu="auto"``: the partition with fewer pending jobs), and once the GPU of a step is
+  chosen it stays the same in the following attempts (a cell all on one GPU type);
+- the ACW steps on L2 test and L3 start only with ``--with-acw`` (Sourcery licence confirmed by the
+  user).
 
-Ordine obbligatorio di SWEET: estensione D31 su L1 e L2 dev → soglie e scelta su L1+L2 →
-congelamento → fase 0 sul test → attacchi T1-T4 → M12 → L2 test e L3; nessun passo sul test prima
-del congelamento (i passi di test dipendono da ``sweet/freeze``).
+Mandatory order of SWEET: extension D31 (a row of ``docs/deviations.md``) on L1 and L2 dev →
+thresholds and choice on L1+L2 → freeze → phase 0 on the test split → attacks T1-T4 → M12 → L2 test
+and L3; no step on the test split before the freeze (the test steps depend on ``sweet/freeze``).
 
-Metodi post-hoc ``mcss`` e ``multimark`` (P6, PIPELINE di multimark v1.3.16, decisioni dell'utente
-del 24 novembre 2026; :func:`posthoc_steps`): solo i passi sul test, che restano non pianificabili
-(«held») finché il metodo non è congelato (il ``CellPlanner`` li rifiuta, ADR-019). Congelamento,
-seconda chiave su dev e ``freeze_k2`` sono fuori dalle catene (``scripts/run_p6.sh``). Tre
-configurazioni (``mcss`` main, ``multimark`` prudent e high_capacity: un passo di ``multimark``
-copre le due), tutto su CPU salvo perplexity, ``adversarial_unixcoder`` e T2.2; L1 test con la
-suite completa, L2 test con l'insieme S più T1.6, T2.4k e T2.5, L3 = solo ClassEval
-(``posthoc_datasets=[classeval]``) con T2.4k, T2.5, T1.4 natural r = 1,0 e T1.6 convert.
+Post-hoc methods ``mcss`` and ``multimark`` (phase P6 of ``PIPELINE_metodo.md`` v1.3.16, the
+specification of the MultiMark library, ``third_party/multimark``; decisions of the user of 24
+November 2026; :func:`posthoc_steps`): only the steps on the test split, which stay not plannable
+("held") until the method is frozen (the ``CellPlanner`` refuses them, ADR-019). Freeze, second key
+on dev and ``freeze_k2`` are outside the chains (``scripts/run_p6.sh``). Three configurations
+(``mcss`` main, ``multimark`` prudent and high_capacity: one ``multimark`` step covers both),
+everything on CPU except perplexity, ``adversarial_unixcoder`` and T2.2; L1 test with the complete
+suite, L2 test with the set S plus T1.6, T2.4k and T2.5, L3 = ClassEval only
+(``posthoc_datasets=[classeval]``) with T2.4k, T2.5, T1.4 natural r = 1.0 and T1.6 convert.
 
-P7.a (v1.3.18, ADR-018 §5; :func:`p7a_steps`): T1.6 e T2.5 su L1 e L2 test, solo python, per ACW,
-STONE e MCGMark (proprietario ivan), in coda a :func:`all_steps`; si lanciano con ``--only``.
+P7.a (``PIPELINE_metodo.md`` v1.3.18, ADR-018 §5; :func:`p7a_steps`): T1.6 and T2.5 on L1 and L2
+test, Python only, for ACW, STONE and MCGMark (owner ivan), at the end of :func:`all_steps`; they
+are launched with ``--only``.
+
+Attributes:
+    logger: Logger of the module.
+    OWNERS: People who launch the steps, each with their own queue slots.
+    MAX_JOBS: MaxSubmit per user (cluster_info §4).
+    MAX_ATTEMPTS: Submissions of a step before it is ``FAILED``.
+    LANGS: Hydra list of the languages of each method.
+    METHOD_OWNER: Owner of the steps of each method.
+    DETECT_JOBS: Detection jobs per step, when not 2: the detection of SWEET (with Qwen) is the
+        bottleneck of the chains (overall estimate, ``M13_closing_cost_4.txt``); at most the free
+        slots.
+    POSTHOC: Post-hoc methods of the P6 registry.
+    POSTHOC_ATTACKS: Attacks of the post-hoc methods on the test split per level (point 5 of
+        ``PIPELINE_metodo.md`` v1.3.16); T3.1 apart (:func:`t3_1_steps`).
+    POSTHOC_POINTS: Chosen points (``attack_params_hash``, ``attack_points``) of the attacks that do
+        not run with the whole grid; ``tests/unit/test_chains.py`` checks the parameters again.
+    POSTHOC_L3_DATASETS: Datasets of the post-hoc methods on L3.
+    P7A_METHODS: Methods of P7.a (``PIPELINE_metodo.md`` v1.3.18, decisions of the user of 26
+        November 2026; ADR-018 §5): T1.6 and T2.5 on the test split of the Python methods of owner
+        ivan, Python only, L1 and L2, with the frozen configurations and thresholds.
+    P7A_ATTACKS: Attacks of P7.a (T1.6 and T2.5).
+    P7A_LEVELS: Levels whose test split P7.a covers (L1 and L2).
+    P7A_REDUCED: Points of the reduced variant of ACW (steps ``<attack>-reduced``): T1.6 caps =
+        convert and T2.5 n = 2, position = around.
+    SWEET_ATTACKS: Attacks of SWEET on L1 test.
+    ACTIVE: SLURM states of an active job.
+    FAILED: SLURM states of a failed job.
+    QUERY_TIMEOUT_S: Time limit of the SLURM queries and cancellations, in seconds (P7.a, 27
+        November 2026: one round of the loop got stuck without errors); a timeout is an error like
+        the others and the loop tries again at the next round.
+    SUBMIT_TIMEOUT_S: Time limit of ``bench submit``, in seconds; when it expires
+        :class:`SubmitTimeout` stops the loop (the job may have been submitted without the state
+        knowing it: ``squeue`` must be checked).
+    SOURCERY_TOKEN_FILE: Sourcery token file of ACW.
+    SOURCERY_TOKEN_MAX_DAYS: Age beyond which the estimate and the rounds warn about the token: the
+        trials expired after about 15 days (26 October → 10 November; 10 November → failures of 27
+        November).
+    DoneCheck: Completion check of a step; ``None`` means not plannable yet (for example a method
+        not frozen).
 """
 
 from __future__ import annotations
@@ -54,7 +96,7 @@ from typing import Any, Protocol
 logger = logging.getLogger(__name__)
 
 OWNERS = ("ivan", "simone")
-MAX_JOBS = 10  # MaxSubmit per utente (cluster_info §4)
+MAX_JOBS = 10
 MAX_ATTEMPTS = 3
 LANGS = {
     "sweet": "[python,java,cpp,javascript]",
@@ -67,37 +109,28 @@ LANGS = {
 }
 METHOD_OWNER = {"sweet": "simone", "promptmark": "simone", "stone": "ivan", "mcgmark": "ivan",
                 "acw": "ivan", "mcss": "ivan", "multimark": "ivan"}  # fmt: skip
-# job di rilevazione per passo: la rilevazione di SWEET (con Qwen) è il collo di bottiglia
-# delle catene (stima complessiva, M13_closing_cost_4.txt); al più i posti liberi
 DETECT_JOBS = {"sweet": 8}
 POSTHOC = ("mcss", "multimark")
-# Attacchi dei post-hoc sul test per livello (v1.3.16, punto 5); T3.1 a parte (t3_1_steps).
 POSTHOC_ATTACKS = {
     "L1": ("T1.1", "T1.2", "T1.3", "T1.4", "T1.5", "T1.6", "T2.1", "T2.2", "T2.4", "T2.5",
            "T4.1"),
     "L2": ("T1.4", "T1.5", "T1.6", "T2.1", "T2.4", "T2.4k", "T2.5", "T4.1"),
     "L3": ("T1.4", "T1.6", "T2.4k", "T2.5"),
 }  # fmt: skip
-# Punti scelti (attack_params_hash, ``attack_points``) degli attacchi che non girano con tutta la
-# griglia; tests/unit/test_chains.py ricontrolla i parametri.
 POSTHOC_POINTS: dict[str, dict[str, tuple[str, ...]]] = {
     "L2": {
-        "T1.4": ("23f6be2801c3", "e2770ff72bae"),  # natural r = 1,0; random r = 0,5
+        "T1.4": ("23f6be2801c3", "e2770ff72bae"),  # natural r = 1.0; random r = 0.5
         "T1.5": ("705d07d343b2",),  # k = 5
         "T2.1": ("f39d410e0723",),  # b = all
-        "T2.4": ("214ddb2cb794",),  # p = 0,5
+        "T2.4": ("214ddb2cb794",),  # p = 0.5
         "T4.1": ("fe396d74371a",),  # rename = true
     },
     "L3": {
-        "T1.4": ("23f6be2801c3",),  # natural r = 1,0
+        "T1.4": ("23f6be2801c3",),  # natural r = 1.0
         "T1.6": ("9ad68973c317",),  # convert
     },
 }
 POSTHOC_L3_DATASETS = "[classeval]"
-# P7.a (PIPELINE di multimark v1.3.18, decisioni dell'utente del 26 novembre 2026; ADR-018 §5):
-# T1.6 e T2.5 sul test dei metodi Python del proprietario ivan, solo python, L1 e L2, con le
-# configurazioni e le soglie congelate. Variante ridotta di ACW (passi ``<attacco>-reduced``):
-# T1.6 convert e T2.5 n = 2 around.
 P7A_METHODS = ("acw", "stone", "mcgmark")
 P7A_ATTACKS = ("T1.6", "T2.5")
 P7A_LEVELS = ("L1", "L2")
@@ -109,28 +142,32 @@ SWEET_ATTACKS = ("T1.1", "T1.2", "T1.3", "T1.4", "T1.5", "T2.1", "T2.2", "T2.4",
 ACTIVE = ("PENDING", "RUNNING", "CONFIGURING", "COMPLETING", "REQUEUED", "RESIZING", "SUSPENDED")
 FAILED = ("FAILED", "TIMEOUT", "CANCELLED", "NODE_FAIL", "OUT_OF_MEMORY", "BOOT_FAIL", "DEADLINE",
           "PREEMPTED")  # fmt: skip
-# Limiti di tempo dei comandi SLURM (P7.a, 27 novembre 2026: un giro del ciclo si è bloccato senza
-# errori). Interrogazioni e cancellazioni: un errore come gli altri, il ciclo riprova al giro dopo.
-# ``bench submit``: limite largo e, se scade, :class:`SubmitTimeout` (il ciclo si ferma: il job
-# potrebbe essere stato inviato senza che lo stato lo sappia, va guardato ``squeue``).
 QUERY_TIMEOUT_S = 300
 SUBMIT_TIMEOUT_S = 1800
-# Token di Sourcery (ACW): le prove sono scadute dopo circa 15 giorni (26 ottobre → 10 novembre;
-# 10 novembre → fallimenti del 27 novembre); oltre questa età la stima e i giri lo segnalano.
 SOURCERY_TOKEN_FILE = Path.home() / ".config" / "wmb" / "sourcery_token"
 SOURCERY_TOKEN_MAX_DAYS = 12
 
 
 class SubmitTimeout(RuntimeError):
-    """``bench submit`` non ha risposto entro :data:`SUBMIT_TIMEOUT_S`."""
+    """``bench submit`` did not answer within :data:`SUBMIT_TIMEOUT_S`."""
 
 
 def sourcery_token_warning(
     path: Path | None = None, now: float | None = None, max_days: float = SOURCERY_TOKEN_MAX_DAYS
 ) -> str | None:
-    """Avviso se il file del token di Sourcery manca o ha più di ``max_days`` giorni (dalla data
-    di modifica, cioè dall'ultimo ``update_sourcery_token.sh``); ``None`` se è recente.
-    Non legge mai il contenuto del file."""
+    """Returns a warning if the Sourcery token file is missing or older than ``max_days`` days.
+
+    The age comes from the modification date, that is from the last ``update_sourcery_token.sh``.
+    The content of the file is never read.
+
+    Args:
+        path: Token file; :data:`SOURCERY_TOKEN_FILE` if ``None``.
+        now: Current time in seconds since the epoch; the clock if ``None``.
+        max_days: Age in days beyond which the warning is given.
+
+    Returns:
+        The warning, or ``None`` if the token is recent.
+    """
     import time
 
     path = SOURCERY_TOKEN_FILE if path is None else path
@@ -150,18 +187,18 @@ def sourcery_token_warning(
 
 @dataclass(frozen=True)
 class Step:
-    """Un invio di ``bench submit``.
+    """One ``bench submit``.
 
     Attributes:
-        key: identificativo unico (``<catena>/<passo>``).
-        owner: chi lo lancia (``ivan`` o ``simone``).
-        stage: fase della pipeline.
-        overrides: override Hydra (oltre a ``stage=``).
-        jobs: job paralleli al più.
-        needs: passi da cui dipende.
-        gpu: ``None`` (CPU o rilevazione), ``"a100"`` o ``"auto"`` (generazione: gpuq o aiq).
-        once: finito quando un invio è terminato con successo (scelta rifatta con ``force``).
-        acw: passo di ACW su dati nuovi (solo con ``--with-acw``).
+        key: Unique identifier (``<chain>/<step>``).
+        owner: Who launches it (``ivan`` or ``simone``).
+        stage: Pipeline stage submitted.
+        overrides: Hydra overrides (besides ``stage=``).
+        jobs: Maximum number of parallel jobs.
+        needs: Keys of the steps it depends on.
+        gpu: ``None`` (CPU or detection), ``"a100"`` or ``"auto"`` (generation: gpuq or aiq).
+        once: Done when one submission ended successfully (a choice redone with ``force``).
+        acw: ACW step on new data (only with ``--with-acw``).
     """
 
     key: str
@@ -176,16 +213,29 @@ class Step:
 
     @property
     def chain(self) -> str:
+        """Returns the chain of the step: the key without its last part."""
         return self.key.rsplit("/", 1)[0]
 
 
-DoneCheck = Callable[[Step], bool | None]  # None: non pianificabile (es. metodo non congelato)
+DoneCheck = Callable[[Step], bool | None]
 
 
-# --------------------------------------------------------------------------- definizione
 def _test(
     method: str, level: str, attacks: str = "[]", languages: str | None = None
 ) -> tuple[str, ...]:
+    """Returns the overrides of the test split of a method on a level.
+
+    Post-hoc methods on L3 get only the ClassEval problems.
+
+    Args:
+        method: Name of the method (a key of :data:`LANGS`).
+        level: Data level (``L1``, ``L2`` or ``L3``).
+        attacks: Hydra list of the attacks.
+        languages: Hydra list of the languages, instead of those of the method.
+
+    Returns:
+        The overrides.
+    """
     posthoc_l3 = method in POSTHOC and level == "L3"
     only = (f"posthoc_datasets={POSTHOC_L3_DATASETS}",) if posthoc_l3 else ()
     langs = languages or LANGS[method]
@@ -194,12 +244,24 @@ def _test(
 
 
 def _image(wmb: str) -> tuple[str, ...]:
+    """Returns the overrides of the L3 sandbox image under the data folder ``wmb``."""
     return (f"execution.image_sif={wmb}/containers/sandbox_l3.sif",
             f"execution.image_dir={wmb}/containers/sandbox_l3_dir")  # fmt: skip
 
 
 def baseline_steps(wmb: str) -> list[Step]:
-    """Baseline e canoniche di L2 test (già fatte nella M9) e di L3 (M13): prerequisiti."""
+    """Returns the prerequisite steps: baseline and canonical solutions of L2 test (already done in
+    M9) and of L3 (M13).
+
+    They include the negative control of T2.2(b) (D34): the L1 test baseline rewritten once for all
+    the methods.
+
+    Args:
+        wmb: Data folder on the cluster (``$WMB``).
+
+    Returns:
+        The steps.
+    """
     l3 = ("levels=[L3]", "splits=[test]")
     l2 = ("levels=[L2]", "splits=[test]")
     l1 = ("levels=[L1]", "splits=[test]")
@@ -213,7 +275,7 @@ def baseline_steps(wmb: str) -> list[Step]:
             jobs=2,
             needs=("base/L1/baseline",),
         ),  # fmt: skip
-        # controllo negativo di T2.2(b) (D34): baseline di L1 test riscritta, una volta per tutti
+        # negative control of T2.2(b) (D34): L1 test baseline rewritten, once for everyone
         Step(
             "base/L1/T2.2/control_attack",
             "simone",
@@ -251,15 +313,27 @@ def baseline_steps(wmb: str) -> list[Step]:
 
 
 def test_phase(method: str, level: str, wmb: str, after: Sequence[str] = ()) -> list[Step]:
-    """Fase 0 di un metodo congelato su un livello (ADR-013): [gemella], watermark, execute,
-    detect, metrics; ``after`` = passi da cui dipende tutto (es. il congelamento di SWEET)."""
+    """Returns phase 0 of a frozen method on a level (ADR-013).
+
+    The steps are [twin], watermark, execute, detect, metrics. Post-hoc methods and ACW use no GPU
+    for watermark (static proposer).
+
+    Args:
+        method: Name of the method (a key of :data:`METHOD_OWNER`).
+        level: Data level (``L1``, ``L2`` or ``L3``).
+        wmb: Data folder on the cluster (``$WMB``).
+        after: Steps everything depends on (for example the freeze of SWEET).
+
+    Returns:
+        The steps.
+    """
     owner, prefix = METHOD_OWNER[method], f"{method}/{level}"
     test = _test(method, level)
     base = (f"base/{level}/baseline",)
     base_exec = (f"base/{level}/execute",)
     image = _image(wmb) if level == "L3" else ()
     acw = method == "acw" and level in ("L2", "L3")
-    gpu = None if method == "acw" or method in POSTHOC else "auto"  # post-hoc: proponente statico
+    gpu = None if method == "acw" or method in POSTHOC else "auto"  # post-hoc: static proposer
     steps: list[Step] = []
     first = (*after, *base)
     sources = "[llm_watermarked]"
@@ -315,15 +389,31 @@ def attack_steps(
     acw: bool | None = None,
     after: Sequence[str] = (),
 ) -> list[Step]:
-    """Un attacco sul test di un livello: attack, execute, detect, metrics (M10, M11); con
-    ``points`` solo quei punti dell'attacco (``attack_points``, P6).
+    """Returns the steps of one attack on the test split of a level: attack, execute, detect,
+    metrics (M10, M11).
 
-    Argomenti di P7.a (i default lasciano i passi come prima): ``languages`` al posto di quelli
-    del metodo; ``clean_needs=False`` senza dipendenze dai passi senza attacco del livello (su L1
-    i cinque metodi li hanno fatti fuori dalle catene, nella M10: gli artefatti ci sono e le fasi
-    li leggono); ``suffix`` nel nome della catena (``<attacco><suffix>``, es. la variante ridotta
-    di ACW); ``acw`` al posto della regola di ACW (L2 e L3); ``after`` passi in più da cui dipende
-    l'attacco (P7.a: la variante completa di ACW dopo la ridotta)."""
+    With ``points`` only those points of the attack (``attack_points``, P6). The arguments of P7.a
+    leave the steps as before with their defaults.
+
+    Args:
+        method: Name of the method (a key of :data:`METHOD_OWNER`).
+        attack: ID of the attack (for example ``T2.5``).
+        level: Data level (``L1``, ``L2`` or ``L3``).
+        wmb: Data folder on the cluster (``$WMB``).
+        points: ``attack_params_hash`` of the chosen points; all if empty.
+        languages: Hydra list of the languages, instead of those of the method.
+        clean_needs: ``False`` for no dependency on the steps without an attack of the level (on L1
+            the five methods ran them outside the chains, in M10: the artifacts exist and the stages
+            read them).
+        suffix: Suffix of the chain name (``<attack><suffix>``, for example the reduced variant of
+            ACW).
+        acw: Value of ``Step.acw``, instead of the ACW rule (L2 and L3).
+        after: Additional steps the attack depends on (P7.a: the complete variant of ACW after the
+            reduced one).
+
+    Returns:
+        The steps.
+    """
     owner, prefix = METHOD_OWNER[method], f"{method}/{level}/{attack}{suffix}"
     chosen = (f"attack_points=[{','.join(repr(h) for h in points)}]",) if points else ()
     test = (*_test(method, level, f"[{attack}]", languages), *chosen)
@@ -375,18 +465,31 @@ def attack_steps(
 
 
 def p7a_steps(method: str, wmb: str) -> list[Step]:
-    """P7.a (ADR-018 §5): T1.6 e T2.5 con tutti i loro punti su L1 e L2 test, solo python.
+    """Returns the P7.a steps (ADR-018 §5): T1.6 and T2.5 with all their points on L1 and L2 test,
+    Python only.
 
-    Su L1 nessuna dipendenza dai passi senza attacco (fatti fuori dalle catene, M10); su L2 da
-    quelli delle catene (:func:`test_phase`). I passi di ACW hanno ``acw=True`` anche su L1 (la
-    rilevazione usa Sourcery: partono solo con ``--with-acw``); per ACW anche la variante ridotta
-    :data:`P7A_REDUCED` (catene ``acw/<livello>/<attacco>-reduced``).
+    On L1 there is no dependency on the steps without an attack (done outside the chains, M10); on
+    L2 on those of the chains (:func:`test_phase`). The ACW steps have ``acw=True`` also on L1 (the
+    detection uses Sourcery: they start only with ``--with-acw``); for ACW also the reduced variant
+    :data:`P7A_REDUCED` (chains ``acw/<level>/<attack>-reduced``).
 
-    Le celle della variante ridotta sono un sottoinsieme di quelle della completa: stessi
-    ``attack_params_hash``, quindi stessi artefatti e stesse cartelle di lavoro del worker. Perché
-    le due varianti non scrivano mai insieme le stesse celle, l'attacco della completa dipende dalle
-    metriche della ridotta: la completa parte solo a ridotta finita (e rifà solo i punti che
-    mancano). Lanciare la completa vuol dire quindi dare ``--only`` per tutte e due."""
+    The cells of the reduced variant are a subset of those of the complete one: same
+    ``attack_params_hash``, so same artifacts and same work folders of the worker. So that the two
+    variants never write the same cells together, the attack of the complete variant depends on the
+    metrics of the reduced one: the complete variant starts only when the reduced one is done (and
+    redoes only the missing points). Launching the complete variant therefore means giving
+    ``--only`` for both.
+
+    Args:
+        method: Name of the method (one of :data:`P7A_METHODS`).
+        wmb: Data folder on the cluster (``$WMB``).
+
+    Returns:
+        The steps.
+
+    Raises:
+        ValueError: If the method is not a P7.a method.
+    """
     if method not in P7A_METHODS:
         raise ValueError(f"P7.a: {method} is not among {P7A_METHODS}")
     is_acw = method == "acw"
@@ -400,20 +503,30 @@ def p7a_steps(method: str, wmb: str) -> list[Step]:
                 reduced = attack_steps(method, attack, level, wmb, P7A_REDUCED[attack],
                                        suffix="-reduced", **common)  # fmt: skip
                 steps += reduced
-                after = (reduced[-1].key,)  # metriche della ridotta
+                after = (reduced[-1].key,)  # metrics of the reduced variant
             steps += attack_steps(method, attack, level, wmb, after=after, **common)
     return steps
 
 
 def sweet_steps(wmb: str) -> list[Step]:
-    """SWEET in pari con gli altri metodi, nell'ordine obbligatorio."""
+    """Returns the steps that bring SWEET level with the other methods, in the mandatory order.
+
+    The D31 extension uses the ``local`` points of ``configs/hpo/sweet.yaml``; the negative control
+    of T2.2(b) (D34) reuses the rewritten baseline of ``base/L1/T2.2/control_attack``.
+
+    Args:
+        wmb: Data folder on the cluster (``$WMB``).
+
+    Returns:
+        The steps.
+    """
     o, langs = "simone", LANGS["sweet"]
     sweep = ("hpo.grid=sweet",)
     dev = {lv: ("methods=[sweet]", f"levels=[{lv}]", "splits=[dev]", f"languages={langs}")
            for lv in ("L1", "L2")}  # fmt: skip
     final = ("methods=[sweet]", "levels=[L1,L2]", "splits=[dev]", f"languages={langs}")
     steps: list[Step] = []
-    for lv in ("L1", "L2"):  # estensione D31 (punti `local` di configs/hpo/sweet.yaml)
+    for lv in ("L1", "L2"):  # D31 extension (``local`` points of configs/hpo/sweet.yaml)
         p = f"sweet/d31/{lv}"
         steps += [
             Step(f"{p}/watermark", o, "watermark", (*sweep, *dev[lv]), jobs=6, gpu="a100"),
@@ -455,7 +568,7 @@ def sweet_steps(wmb: str) -> list[Step]:
     steps += test_phase("sweet", "L1", wmb, after=frozen)
     for attack in SWEET_ATTACKS:
         steps += attack_steps("sweet", attack, "L1", wmb)
-    # controllo negativo di T2.2(b) (D34): la baseline riscritta esiste già (control_attack all)
+    # negative control of T2.2(b) (D34): the rewritten baseline already exists (control_attack all)
     t22 = _test("sweet", "L1", "[T2.2]")
     steps += [
         Step(
@@ -484,9 +597,20 @@ def sweet_steps(wmb: str) -> list[Step]:
 def t3_1_steps(
     method: str, wmb: str, after: Sequence[str], dev: bool = True, gpu: str | None = "auto"
 ) -> list[Step]:
-    """T3.1 con la seconda chiave (ADR-014 §3), nell'ordine di ``submit_attacks_l1.sh``. Con
-    ``dev=False`` senza i passi su dev e il congelamento di k2 (post-hoc, P6: fatti prima del
-    congelamento da ``scripts/run_p6.sh``); ``gpu=None``: ri-marcatura su CPU (post-hoc)."""
+    """Returns the steps of T3.1 with the second key (ADR-014 §3), in the order of
+    ``submit_attacks_l1.sh``.
+
+    Args:
+        method: Name of the method (a key of :data:`METHOD_OWNER`).
+        wmb: Data folder on the cluster (``$WMB``).
+        after: Steps the first step depends on.
+        dev: ``False`` for no steps on dev and no k2 freeze (post-hoc, P6: done before the freeze by
+            ``scripts/run_p6.sh``).
+        gpu: GPU of the re-marking; ``None`` runs it on CPU (post-hoc).
+
+    Returns:
+        The steps.
+    """
     o, langs, p = METHOD_OWNER[method], LANGS[method], f"{method}/L1/T3.1"
     k2 = (f"methods=[{method}]", f"languages={langs}", "attacks=[]")
     test = _test(method, "L1", "[T3.1]")
@@ -558,7 +682,16 @@ def t3_1_steps(
 def m12_steps(
     method: str, after: Sequence[str], sources: str = "[llm_baseline,llm_watermarked,baseline_twin]"
 ) -> list[Step]:
-    """Impercettibilità (M12, ADR-015) sul test di L1 (post-hoc: senza gemella)."""
+    """Returns the imperceptibility steps (M12, ADR-015) on L1 test.
+
+    Args:
+        method: Name of the method (a key of :data:`METHOD_OWNER`).
+        after: Steps everything depends on.
+        sources: Hydra list of the perplexity sources (post-hoc methods: without the twin).
+
+    Returns:
+        The steps.
+    """
     o, p = METHOD_OWNER[method], f"{method}/M12"
     test = _test(method, "L1")
     return [
@@ -584,7 +717,9 @@ def m12_steps(
 
 
 def k_curve_steps(method: str, wmb: str) -> list[Step]:
-    """T2.4 in k (ADR-014 §2.3) su ClassEval (L3) e sui programmi CodeNet di L2 test."""
+    """Returns the steps of T2.4 in k (ADR-014 §2.3) on ClassEval (L3) and on the CodeNet
+    programs of L2 test.
+    """
     steps: list[Step] = []
     for level in ("L2", "L3"):
         steps += attack_steps(method, "T2.4k", level, wmb)
@@ -592,9 +727,19 @@ def k_curve_steps(method: str, wmb: str) -> list[Step]:
 
 
 def posthoc_steps(method: str, wmb: str) -> list[Step]:
-    """Parte di test di un metodo post-hoc (P6, v1.3.16): fase 0 su L1, L2 e ClassEval, attacchi
-    per livello (:data:`POSTHOC_ATTACKS`, punti di :data:`POSTHOC_POINTS`), controllo negativo di
-    T2.2(b), T3.1 su CPU e impercettibilità su L1. Nessun passo su dev né di congelamento."""
+    """Returns the test steps of a post-hoc method (P6, ``PIPELINE_metodo.md`` v1.3.16).
+
+    Phase 0 on L1, L2 and ClassEval, attacks per level (:data:`POSTHOC_ATTACKS`, points of
+    :data:`POSTHOC_POINTS`), negative control of T2.2(b), T3.1 on CPU and imperceptibility on L1. No
+    step on dev and no freeze.
+
+    Args:
+        method: Name of the post-hoc method (``mcss`` or ``multimark``).
+        wmb: Data folder on the cluster (``$WMB``).
+
+    Returns:
+        The steps.
+    """
     o = METHOD_OWNER[method]
     steps: list[Step] = []
     for level, attacks in POSTHOC_ATTACKS.items():
@@ -627,7 +772,19 @@ def posthoc_steps(method: str, wmb: str) -> list[Step]:
 
 
 def all_steps(wmb: str) -> list[Step]:
-    """Tutti i passi, in ordine di priorità (SWEET per primo sulle GPU)."""
+    """Returns all the steps, in priority order (SWEET first on the GPUs).
+
+    The P7.a steps come last and are launched only with ``--only``.
+
+    Args:
+        wmb: Data folder on the cluster (``$WMB``).
+
+    Returns:
+        The steps.
+
+    Raises:
+        ValueError: If two steps have the same key or a dependency is unknown.
+    """
     steps = sweet_steps(wmb) + k_curve_steps("sweet", wmb) + baseline_steps(wmb)
     for method in ("promptmark", "stone", "mcgmark", "acw"):
         for level in ("L2", "L3"):
@@ -635,7 +792,7 @@ def all_steps(wmb: str) -> list[Step]:
         steps += k_curve_steps(method, wmb)
     for method in POSTHOC:
         steps += posthoc_steps(method, wmb)
-    for method in P7A_METHODS:  # P7.a: in coda, lanciati solo con --only
+    for method in P7A_METHODS:  # P7.a: at the end, launched only with --only
         steps += p7a_steps(method, wmb)
     keys = [s.key for s in steps]
     duplicates = sorted({k for k in keys if keys.count(k) > 1})
@@ -647,12 +804,17 @@ def all_steps(wmb: str) -> list[Step]:
     return steps
 
 
-# --------------------------------------------------------------------------- completamento
 def artifact_done(base: Sequence[str]) -> DoneCheck:
-    """Controllo sugli artefatti: un passo è finito se esistono tutti gli output delle sue celle.
+    """Returns the completion check on the artifacts: a step is done if all the outputs of its cells
+    exist.
 
-    ``None`` se le celle non si possono ancora pianificare (es. metodo non congelato).
-    ``base``: override comuni (percorsi del cluster o dello smoke test).
+    The check returns ``None`` if the cells cannot be planned yet (for example a method not frozen).
+
+    Args:
+        base: Common overrides (paths of the cluster or of the smoke test).
+
+    Returns:
+        The check.
     """
     from bench.config.builder import load_experiment
     from bench.domain.errors import BenchError
@@ -661,6 +823,9 @@ def artifact_done(base: Sequence[str]) -> DoneCheck:
     from bench.store.artifact_store import ArtifactStore
 
     def done(step: Step) -> bool | None:
+        """Tells whether all the outputs of the cells of a step exist; ``None`` if the step
+        cannot be planned.
+        """
         import bench.pipeline.stages  # noqa: F401  (popola STAGES)
 
         try:
@@ -679,24 +844,23 @@ def artifact_done(base: Sequence[str]) -> DoneCheck:
     return done
 
 
-# --------------------------------------------------------------------------- SLURM
 class Slurm(Protocol):
-    """Interfaccia verso SLURM (sostituibile nei test)."""
+    """Interface to SLURM (replaceable in the tests)."""
 
     def active(self, job_ids: Iterable[str]) -> dict[str, tuple[str, str]]:
-        """Job attivi fra quelli dati: id → (stato, motivo)."""
+        """Returns the active jobs among those given: ID → (state, reason)."""
         ...
 
     def final(self, job_ids: Iterable[str]) -> dict[str, str]:
-        """Stato finale (``sacct``) dei job dati."""
+        """Returns the final state (``sacct``) of the jobs given."""
         ...
 
     def queued(self) -> int:
-        """Job dell'utente in coda o in esecuzione."""
+        """Returns the number of jobs of the user queued or running."""
         ...
 
     def pending_on(self, partition: str) -> int:
-        """Job in attesa su una partizione (tutti gli utenti)."""
+        """Returns the number of pending jobs on a partition (all the users)."""
         ...
 
     def cancel(self, job_ids: Iterable[str]) -> None: ...
@@ -709,10 +873,18 @@ class Slurm(Protocol):
 def _run(
     cmd: Sequence[str], env: dict[str, str] | None = None, timeout: float = QUERY_TIMEOUT_S
 ) -> str:
-    """Esegue un comando SLURM; stdin chiuso (nessuna attesa sul terminale).
+    """Runs a SLURM command with stdin closed (no wait on the terminal).
+
+    Args:
+        cmd: Command and arguments.
+        env: Environment of the command; that of the process if ``None``.
+        timeout: Time limit in seconds.
+
+    Returns:
+        The standard output.
 
     Raises:
-        RuntimeError: exit code diverso da zero o tempo scaduto.
+        RuntimeError: If the exit code is not zero or the time expired.
     """
     try:
         out = subprocess.run(list(cmd), capture_output=True, text=True, check=False, env=env,
@@ -725,17 +897,20 @@ def _run(
 
 
 class RealSlurm:
-    """``squeue``, ``sacct``, ``scancel`` e ``bench submit``."""
+    """``squeue``, ``sacct``, ``scancel`` and ``bench submit``."""
 
     def active(self, job_ids: Iterable[str]) -> dict[str, tuple[str, str]]:
+        """Returns the active jobs among those given: ID → (state, reason).
+
+        A job that ended long ago leaves the memory of the controller: with a single ID ``squeue``
+        answers "Invalid job id specified" instead of an empty list, which is read as no active job.
+        """
         ids = [j for j in job_ids if j]
         if not ids:
             return {}
         try:
             out = _run(["squeue", "-h", "-j", ",".join(ids), "-o", "%i|%T|%r"])
         except RuntimeError as exc:
-            # un job finito da tempo esce dalla memoria del controller: con un solo id squeue
-            # risponde "Invalid job id specified" invece di una lista vuota
             if "Invalid job id" in str(exc):
                 return {}
             raise
@@ -746,6 +921,7 @@ class RealSlurm:
         return found
 
     def final(self, job_ids: Iterable[str]) -> dict[str, str]:
+        """Returns the final state (``sacct``) of the jobs given."""
         ids = [j for j in job_ids if j]
         if not ids:
             return {}
@@ -757,18 +933,37 @@ class RealSlurm:
         return found
 
     def queued(self) -> int:
+        """Returns the number of jobs of the user queued or running."""
         return len(_run(["squeue", "-h", "-u", os.environ.get("USER", "")]).splitlines())
 
     def pending_on(self, partition: str) -> int:
+        """Returns the number of pending jobs on a partition (all the users)."""
         return len(_run(["squeue", "-h", "-p", partition, "-t", "PD"]).splitlines())
 
     def cancel(self, job_ids: Iterable[str]) -> None:
+        """Cancels the jobs given."""
         ids = [j for j in job_ids if j]
         if ids:
             _run(["scancel", *ids])
 
     def submit(self, step: Step, n_jobs: int, after: Sequence[str], gpu: str | None,
                extra: Sequence[str]) -> list[str]:  # fmt: skip
+        """Submits a step with ``bench submit`` and returns the IDs of the jobs.
+
+        Args:
+            step: Step to submit, with stage and overrides.
+            n_jobs: Number of parallel jobs.
+            after: Jobs that must end successfully first (``--after-ok``).
+            gpu: GPU type passed in ``WMB_GPU``, if any.
+            extra: Additional overrides.
+
+        Returns:
+            The IDs of the submitted jobs.
+
+        Raises:
+            SubmitTimeout: If ``bench submit`` does not answer in time.
+            RuntimeError: If ``bench submit`` fails.
+        """
         cmd = ["bench", "submit", "--jobs", str(n_jobs), "--allow-concurrent"]
         if after:
             cmd += ["--after", ":".join(after), "--after-ok"]
@@ -788,10 +983,17 @@ class RealSlurm:
         return re.findall(r"^SLURM job (\S+) ", out, flags=re.M)
 
 
-# --------------------------------------------------------------------------- stato
 @dataclass
 class StepState:
-    """Stato salvato di un passo (``<cartella>/state_<proprietario>.json``)."""
+    """Saved state of a step (``<folder>/state_<owner>__<runner>.json``).
+
+    Attributes:
+        jobs: IDs of the jobs of the current submission.
+        gpu: GPU type chosen for the step, kept across attempts.
+        attempts: Submissions counted so far.
+        succeeded: Whether a submission ended successfully (``once`` steps).
+        history: Log of submissions, endings and resets.
+    """
 
     jobs: list[str] = field(default_factory=list)
     gpu: str | None = None
@@ -801,6 +1003,7 @@ class StepState:
 
 
 def load_state(path: Path) -> dict[str, StepState]:
+    """Returns the saved states of the steps, empty if the file does not exist."""
     if not path.is_file():
         return {}
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -808,6 +1011,7 @@ def load_state(path: Path) -> dict[str, StepState]:
 
 
 def save_state(path: Path, state: dict[str, StepState]) -> None:
+    """Writes the states of the steps atomically (temporary file, then rename)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps({k: v.__dict__ for k, v in state.items()}, indent=1), "utf-8")
@@ -816,35 +1020,56 @@ def save_state(path: Path, state: dict[str, StepState]) -> None:
 
 @dataclass
 class Report:
-    """Esito di un passo dopo un giro."""
+    """Outcome of a step after a round.
+
+    Attributes:
+        key: Key of the step (``<chain>/<step>``).
+        owner: Owner of the step (``ivan`` or ``simone``).
+        status: DONE, RUNNING, PENDING, SUBMITTED, READY, WAITING, BLOCKED, FAILED, DEP_FAILED, HELD
+            or TODO (BLOCKED = not plannable yet; DEP_FAILED = depends on a FAILED step).
+        detail: Explanation shown next to the status.
+    """
 
     key: str
     owner: str
-    # DONE, RUNNING, PENDING, SUBMITTED, READY, WAITING, BLOCKED, FAILED, DEP_FAILED, HELD
-    # (BLOCKED = non ancora pianificabile; DEP_FAILED = dipende da un passo FAILED)
     status: str
     detail: str = ""
 
 
 class Chains:
-    """Avanza le catene di un proprietario (un giro di ``run``).
+    """Advances the chains of an owner (one round of ``run``).
 
-    Args:
-        steps: tutti i passi (``all_steps``).
-        done: controllo di completamento sugli artefatti.
-        slurm: interfaccia verso SLURM.
-        state_dir: cartella degli stati (una per proprietario).
-        extra: override in più per ogni invio (smoke test: percorsi della cartella separata).
-        with_acw: lancia anche i passi di ACW su dati nuovi.
+    Attributes:
+        steps: All the steps (``all_steps``).
+        runner: Account that launches; every account has its own state file per owner, so two
+            accounts can advance chains of the same owner (with disjoint ``--only``).
+        skip: Check that marks steps as already done (smoke test), if any.
+        by_key: Steps indexed by key, to resolve the dependencies.
+        done: Completion check on the artifacts.
+        slurm: Interface to SLURM (``RealSlurm`` or a fake in the tests).
+        state_dir: Folder of the state files.
+        extra: Additional overrides for every submission (smoke test: paths of the separate folder).
+        with_acw: Whether the ACW steps on new data are launched too.
     """
 
     def __init__(self, steps: Sequence[Step], done: DoneCheck, slurm: Slurm, state_dir: Path,
                  extra: Sequence[str] = (), with_acw: bool = False,
                  skip: Callable[[Step], bool] | None = None,
                  runner: str | None = None) -> None:  # fmt: skip
+        """Initializes the chains.
+
+        Args:
+            steps: All the steps (``all_steps``).
+            done: Completion check on the artifacts.
+            slurm: Interface to SLURM (``RealSlurm`` or a fake in the tests).
+            state_dir: Folder of the state files.
+            extra: Additional overrides for every submission (smoke test: paths of the separate
+                folder).
+            with_acw: Whether the ACW steps on new data are launched too.
+            skip: Check that marks steps as already done (smoke test), if any.
+            runner: Account that launches; ``$USER`` if ``None``.
+        """
         self.steps = list(steps)
-        # chi lancia (account): ogni account ha il suo file di stato per proprietario, così due
-        # account possono avanzare catene dello stesso proprietario (con --only disgiunti)
         self.runner = re.sub(r"[^A-Za-z0-9_.-]", "_", runner or os.environ.get("USER", "") or "me")
         self.skip = skip
         self.by_key = {s.key: s for s in steps}
@@ -854,15 +1079,21 @@ class Chains:
         self.extra = tuple(extra)
         self.with_acw = with_acw
         self._done: dict[str, bool | None] = {}
-        self._others: dict[str, StepState] = {}  # stati degli altri account (giro corrente)
-        self._dead: dict[str, bool] = {}  # dipendenze fallite (memoria dentro un passo)
+        self._others: dict[str, StepState] = {}  # states of the other accounts (current round)
+        self._dead: dict[str, bool] = {}  # failed dependencies (memory within one step)
 
     def state_path(self, owner: str) -> Path:
+        """Returns the state file of an owner for the account that launches."""
         return self.state_dir / f"state_{owner}__{self.runner}.json"
 
     def is_done(self, step: Step, state: dict[str, StepState]) -> bool | None:
+        """Tells whether a step is done, with a cache per round.
+
+        Steps skipped by ``skip`` are done (smoke test); ``once`` steps are done when a submission
+        succeeded; the others ask the completion check (``None``: not plannable yet).
+        """
         if step.key not in self._done:
-            if self.skip is not None and self.skip(step):  # smoke test: passi già "fatti"
+            if self.skip is not None and self.skip(step):  # smoke test: steps already "done"
                 self._done[step.key] = True
             elif step.once:
                 st = state.get(step.key)
@@ -872,8 +1103,17 @@ class Chains:
         return self._done[step.key]
 
     def _all_state(self, exclude: Path | None = None) -> dict[str, StepState]:
-        """Stati di tutti gli account (``state_*.json``, anche quelli senza account del primo
-        formato), uniti per passo: job e storia di tutti, successo se uno è riuscito."""
+        """Returns the states of all the accounts merged by step.
+
+        All the ``state_*.json`` files are read, also those without an account of the first format:
+        jobs and history of all, success if one succeeded.
+
+        Args:
+            exclude: State file to leave out, if any.
+
+        Returns:
+            The merged states.
+        """
         merged: dict[str, StepState] = {}
         for path in sorted(self.state_dir.glob("state_*.json")):
             if exclude is not None and path == exclude:
@@ -892,14 +1132,19 @@ class Chains:
         return merged
 
     def _refresh(self, step: Step, st: StepState) -> tuple[str, str]:
-        """Stato dei job registrati del passo: ACTIVE, FAILED, ENDED o NONE."""
+        """Updates the registered jobs of the step and returns their state: ACTIVE, FAILED, ENDED or
+        NONE.
+
+        A job that never started because of ``DependencyNeverSatisfied`` is cancelled and its
+        attempt is given back (the failure is upstream).
+        """
         if not st.jobs:
             return "NONE", ""
         active = self.slurm.active(st.jobs)
         never = [j for j, (_, reason) in active.items() if "DependencyNeverSatisfied" in reason]
         if never:
             self.slurm.cancel(active)
-            # il job non è mai partito: il tentativo si restituisce (fallimento a monte)
+            # the job never started: the attempt is given back (upstream failure)
             st.attempts = max(0, st.attempts - 1)
             st.history.append({"at": _now(), "jobs": st.jobs, "end": "DependencyNeverSatisfied",
                                "attempt_refunded": True})  # fmt: skip
@@ -918,10 +1163,20 @@ class Chains:
         return ("FAILED", ",".join(bad)) if bad else ("ENDED", "")
 
     def run(self, owner: str, dry_run: bool = False, only: Sequence[str] = ()) -> list[Report]:
-        """Un giro: aggiorna lo stato, cancella le attese impossibili, invia i passi pronti.
+        """Runs one round: updates the state, cancels the impossible waits, submits the ready steps.
 
-        ``only``: solo i passi il cui nome inizia con uno dei prefissi (es. ``promptmark/``), per
-        dividere le catene di un proprietario fra due account senza sovrapposizioni.
+        The state is saved even if the round stops (a SLURM command in error or timed out): the jobs
+        already submitted stay in the state, so the next round does not submit them again.
+
+        Args:
+            owner: Owner whose steps are advanced.
+            dry_run: Whether to only report, without submitting or saving.
+            only: Only the steps whose key starts with one of these prefixes (for example
+                ``promptmark/``), to split the chains of an owner between two accounts without
+                overlaps.
+
+        Returns:
+            One report per step considered.
         """
         path = self.state_path(owner)
         state = load_state(path)
@@ -938,20 +1193,22 @@ class Chains:
                 reports.append(self._advance(step, st, everyone, free, dry_run))
                 if reports[-1].status == "SUBMITTED":
                     free -= len(st.jobs)
-                if st.jobs or step.key not in everyone:  # i job dell'altro account restano visibili
+                if st.jobs or step.key not in everyone:  # jobs of the other account stay visible
                     everyone[step.key] = st
         finally:
-            # anche se il giro si interrompe (comando SLURM in errore o scaduto): i job già
-            # inviati restano nello stato, così il giro dopo non li rimanda
             if not dry_run:
                 save_state(path, state)
         return reports
 
     def _is_dead(self, key: str, everyone: dict[str, StepState]) -> bool:
-        """``True`` se il passo è ``FAILED`` (non finito, tentativi esauriti, nessun job attivo)
-        o dipende, anche indirettamente, da un passo così: non finirà senza un ``reset``."""
+        """Tells whether a step is ``FAILED`` or depends, even indirectly, on such a step.
+
+        ``FAILED`` means not done, attempts exhausted and no active job: the step will not finish
+        without a ``reset``. The result is cached for the current step; the cache is set to
+        ``False`` first, which also protects against cycles.
+        """
         if key not in self._dead:
-            self._dead[key] = False  # nessun ciclo nelle dipendenze; protegge comunque
+            self._dead[key] = False  # no cycle in the dependencies; it protects anyway
             step = self.by_key[key]
             st = everyone.get(key, StepState())
             other = self._others.get(key)
@@ -968,15 +1225,22 @@ class Chains:
         return self._dead[key]
 
     def _failed_need(self, step: Step, everyone: dict[str, StepState]) -> str | None:
-        """Prima dipendenza non finita che non finirà (:meth:`_is_dead`), o ``None``."""
+        """Returns the first unfinished dependency that will not finish (:meth:`_is_dead`), or
+        ``None``.
+        """
         return next((n for n in step.needs if self._is_dead(n, everyone)), None)
 
     def _cancel_behind_failure(
         self, step: Step, st: StepState, everyone: dict[str, StepState]
     ) -> Report | None:
-        """Job tutti in attesa (afterok) di una dipendenza che non partirà più: si cancellano
-        subito, senza aspettare che SLURM li segni ``DependencyNeverSatisfied`` e senza contare
-        il tentativo. ``None`` se nessuna dipendenza è fallita."""
+        """Cancels jobs that all wait (afterok) for a dependency that will never start.
+
+        They are cancelled at once, without waiting for SLURM to mark them
+        ``DependencyNeverSatisfied`` and without counting the attempt.
+
+        Returns:
+            A ``DEP_FAILED`` report, or ``None`` if no dependency failed.
+        """
         failed = self._failed_need(step, everyone)
         if failed is None:
             return None
@@ -991,6 +1255,11 @@ class Chains:
     def _advance(  # noqa: PLR0911, PLR0912 - un esito per stato del passo
         self, step: Step, st: StepState, everyone: dict[str, StepState], free: int, dry_run: bool
     ) -> Report:
+        """Advances one step and returns its report (one outcome per state of the step).
+
+        Attempts are counted at submission. A GPU chosen in an earlier attempt, also by another
+        account, is kept.
+        """
         if step.acw and not self.with_acw:
             return Report(step.key, step.owner, "HELD", "ACW on new data: needs --with-acw")
         job_state, info = self._refresh(step, st) if not dry_run else ("NONE", "")
@@ -1005,7 +1274,7 @@ class Chains:
         done = self.is_done(step, everyone)
         if done:
             return Report(step.key, step.owner, "DONE")
-        if st.attempts >= MAX_ATTEMPTS:  # i tentativi si contano all'invio
+        if st.attempts >= MAX_ATTEMPTS:  # attempts are counted at submission
             last = st.history[-1] if st.history else "-"
             return Report(step.key, step.owner, "FAILED", f"{st.attempts} attempts; last: {last}")
         wait: list[str] = []
@@ -1037,6 +1306,9 @@ class Chains:
         return Report(step.key, step.owner, "SUBMITTED", f"{jobs} gpu={gpu} after={wait}")
 
     def _gpu(self, step: Step) -> str | None:
+        """Returns the GPU of a step: for ``auto`` the H100 (aiq) if it has fewer pending jobs
+        than gpuq, otherwise the A100.
+        """
         if step.gpu == "auto":
             return (
                 "h100" if self.slurm.pending_on("aiq") < self.slurm.pending_on("gpuq") else "a100"
@@ -1044,7 +1316,11 @@ class Chains:
         return step.gpu
 
     def status(self) -> list[Report]:
-        """Stato di tutte le catene (entrambi i proprietari), senza inviare nulla."""
+        """Returns the state of all the chains (both owners) without submitting anything.
+
+        A step is HELD only if it never started: when submitted by a loop with ``--with-acw``, its
+        real state (queued, running, failed) shows in ``status`` also without the option.
+        """
         everyone = self._all_state()
         self._others = {}
         reports = []
@@ -1052,8 +1328,6 @@ class Chains:
             self._dead = {}
             st = everyone.get(step.key, StepState())
             active = self.slurm.active(st.jobs) if st.jobs else {}
-            # HELD solo se il passo non è mai partito: inviato da un ciclo con --with-acw, il suo
-            # stato vero (in coda, in esecuzione, fallito) si vede anche da `status` senza opzione
             never_sent = not st.jobs and not st.history
             if step.acw and not self.with_acw and never_sent and not self.is_done(step, everyone):
                 reports.append(Report(step.key, step.owner, "HELD", "needs --with-acw"))
@@ -1078,12 +1352,21 @@ class Chains:
         return reports
 
     def reset(self, owner: str, prefixes: Sequence[str], reason: str) -> list[str]:
-        """Azzera i tentativi dei passi del proprietario che iniziano con uno dei prefissi, dopo
-        aver tolto la causa dei fallimenti (es. token scaduto); la storia resta, con una riga
-        ``reset``. Rifiuta i passi con job ancora attivi.
+        """Resets the attempts of the steps of the owner that start with one of the prefixes.
+
+        To be used after removing the cause of the failures (for example an expired token); the
+        history stays, with a ``reset`` line. Steps with active jobs are refused.
+
+        Args:
+            owner: Owner of the steps (``ivan`` or ``simone``).
+            prefixes: Prefixes of the step keys to reset.
+            reason: Reason recorded in the history.
+
+        Returns:
+            The keys of the steps reset.
 
         Raises:
-            RuntimeError: se un passo scelto ha job attivi.
+            RuntimeError: If a chosen step has active jobs.
         """
         path = self.state_path(owner)
         state = load_state(path)
@@ -1100,4 +1383,5 @@ class Chains:
 
 
 def _now() -> str:
+    """Returns the current UTC time in ISO format, to the second."""
     return datetime.now(UTC).isoformat(timespec="seconds")

@@ -1,8 +1,26 @@
-"""Diagnostica dell'installazione: ``bench doctor`` (SPEC §16.4, cluster_info).
+"""Diagnostics of the installation: ``bench doctor`` (SPEC §16.4, cluster_info).
 
-Ogni controllo è una strategia (``DoctorCheck``) che restituisce uno o più
-``CheckResult``. I controlli che richiedono una GPU girano solo con ``gpu=True``,
-perché il doctor si lancia di norma dal nodo di login.
+Every check is a strategy (``DoctorCheck``) that returns one or more ``CheckResult``. The checks
+that need a GPU run only with ``gpu=True``, because the doctor is normally launched from the login
+node.
+
+Attributes:
+    EXPECTED_SUBMODULES: Expected submodules: the 8 of ADR-002 plus ``third_party/multimark``
+        (library of mcss and multimark, §0.4 of ``PIPELINE_metodo.md``, its specification). The
+        expected values come from cluster_info §3, §5, §9 and ADR-002.
+    EXPECTED_APPTAINER: Expected Apptainer version.
+    BENCH_CORE_PYTHON: Python version of the bench-core environment.
+    MIN_WORKER_PYTHON: Minimum Python version of the method environments.
+    ENV_PROBE_TIMEOUT_S: Time limit of the probe of one environment, in seconds.
+    GPU_PROBE_TIMEOUT_S: Time limit of the CUDA probe of one environment, in seconds.
+    _GITLINK_MODE: Mode of a gitlink in ``git ls-files --stage``.
+    _LS_FILES_MIN_FIELDS: Fields of a valid ``git ls-files --stage`` line.
+    _MAX_SHOWN: Missing paths shown per dataset.
+    _ENV_PROBE: Code that prints Python version and ``bench_contracts`` of an environment as JSON.
+    _GPU_PROBE: Code that prints the CUDA state of torch in an environment as JSON.
+    Runner: Function that runs an external command (replaceable in the tests).
+    TIMEOUT_EXIT: Exit code of :func:`run_command` when the time expires.
+    DEFAULT_CHECKS: Checks run by default, in report order.
 """
 
 from __future__ import annotations
@@ -29,8 +47,6 @@ from bench.config.schema import ClusterProfile, ExperimentConfig
 from bench.domain.enums import P8_METHODS
 from bench.domain.errors import ConfigError
 
-# Valori attesi (fonti: cluster_info §3, §5, §9; ADR-002).
-# 8 di ADR-002 più third_party/multimark (libreria di mcss e multimark, PIPELINE_metodo.md §0.4)
 EXPECTED_SUBMODULES = 9
 EXPECTED_APPTAINER = "1.1.9"
 BENCH_CORE_PYTHON = (3, 11)
@@ -54,7 +70,7 @@ _GPU_PROBE = (
 
 
 class Status(StrEnum):
-    """Esito di un controllo."""
+    """Outcome of a check."""
 
     OK = "OK"
     WARN = "WARN"
@@ -64,7 +80,14 @@ class Status(StrEnum):
 
 @dataclass(frozen=True)
 class CheckResult:
-    """Esito di un singolo controllo."""
+    """Outcome of a single check.
+
+    Attributes:
+        category: Category of the check, the group in the report.
+        name: Name of the checked item (environment, model, profile...).
+        status: Outcome (OK, WARN, FAIL or SKIP).
+        detail: Explanation shown next to the outcome.
+    """
 
     category: str
     name: str
@@ -74,7 +97,13 @@ class CheckResult:
 
 @dataclass(frozen=True)
 class CommandResult:
-    """Esito di un comando esterno."""
+    """Outcome of an external command.
+
+    Attributes:
+        returncode: Exit code (127 if the command was not found, 124 on timeout).
+        stdout: Standard output.
+        stderr: Standard error.
+    """
 
     returncode: int
     stdout: str
@@ -90,7 +119,17 @@ def run_command(
     env: Mapping[str, str] | None = None,
     cwd: Path | None = None,
 ) -> CommandResult:
-    """Esegue un comando senza mai sollevare: 127 se non trovato, 124 in caso di timeout."""
+    """Runs a command without ever raising: 127 if not found, 124 on timeout.
+
+    Args:
+        cmd: Command and arguments.
+        timeout: Time limit in seconds.
+        env: Environment of the command; that of the process if ``None``.
+        cwd: Folder where the command runs, if any.
+
+    Returns:
+        The outcome of the command.
+    """
     try:
         proc = subprocess.run(
             list(cmd),
@@ -110,7 +149,16 @@ def run_command(
 
 @dataclass
 class DoctorContext:
-    """Dipendenze dei controlli (iniettabili nei test)."""
+    """Dependencies of the checks (injectable in the tests).
+
+    Attributes:
+        cfg: Configuration of the experiment (environments, models, datasets, paths).
+        repo: Root of the repository.
+        profiles: Cluster profiles by name.
+        run: Function that runs the external commands.
+        gpu: Whether the GPU checks run.
+        environ: Environment variables of the process.
+    """
 
     cfg: ExperimentConfig
     repo: Path
@@ -120,15 +168,21 @@ class DoctorContext:
     environ: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
 
     def clean_env(self) -> dict[str, str]:
-        """Ambiente per i sottoprocessi senza ``PYTHONPATH``/``PYTHONHOME``."""
+        """Returns the environment for the subprocesses, without ``PYTHONPATH``/``PYTHONHOME``."""
         return {k: v for k, v in self.environ.items() if k not in {"PYTHONPATH", "PYTHONHOME"}}
 
 
 def load_cluster_profiles(cluster_dir: Path) -> dict[str, ClusterProfile]:
-    """Carica tutti i profili ``configs/cluster/*.yaml``.
+    """Loads all the profiles ``configs/cluster/*.yaml``.
+
+    Args:
+        cluster_dir: Folder with the cluster profiles (``configs/cluster``).
+
+    Returns:
+        The profiles by name.
 
     Raises:
-        ConfigError: se la cartella non contiene profili o un profilo non è valido.
+        ConfigError: If the folder holds no profile or a profile is not valid.
     """
     paths = sorted(cluster_dir.glob("*.yaml"))
     if not paths:
@@ -147,12 +201,22 @@ def load_cluster_profiles(cluster_dir: Path) -> dict[str, ClusterProfile]:
 def build_doctor_context(
     cfg: ExperimentConfig, gpu: bool = False, run: Runner = run_command
 ) -> DoctorContext:
-    """Costruisce il contesto del doctor dalla configurazione."""
+    """Builds the context of the doctor from the configuration.
+
+    The profiles are those of the running code: they are the ones that ``bench submit`` will use.
+
+    Args:
+        cfg: Configuration of the experiment.
+        gpu: Whether the GPU checks run.
+        run: Function that runs the external commands.
+
+    Returns:
+        The context.
+    """
     repo = cfg.paths.repo
     return DoctorContext(
         cfg=cfg,
         repo=repo,
-        # Profili del codice in esecuzione: sono quelli che userà ``bench submit``.
         profiles=load_cluster_profiles(config_dir() / "cluster"),
         run=run,
         gpu=gpu,
@@ -160,21 +224,25 @@ def build_doctor_context(
 
 
 class DoctorCheck(ABC):
-    """Strategia di controllo."""
+    """Check strategy.
+
+    Attributes:
+        category: Category of the results of the check.
+    """
 
     category: ClassVar[str]
 
     @abstractmethod
     def run(self, ctx: DoctorContext) -> list[CheckResult]:
-        """Esegue il controllo."""
+        """Runs the check and returns its results."""
 
     def result(self, name: str, status: Status, detail: str = "") -> CheckResult:
-        """Crea un risultato della categoria del controllo."""
+        """Creates a result of the category of the check."""
         return CheckResult(self.category, name, status, detail)
 
 
 def _short(path: Path, base: Path) -> str:
-    """Percorso relativo a ``base`` (con ``<base>/`` davanti) se vi è contenuto."""
+    """Returns the path relative to ``base`` (with ``<base>/`` in front) if it lies inside it."""
     try:
         return f"<{base.name}>/{path.relative_to(base).as_posix()}"
     except ValueError:
@@ -182,6 +250,7 @@ def _short(path: Path, base: Path) -> str:
 
 
 def _parse_json_line(text: str) -> dict[str, object] | None:
+    """Returns the last line of the text that is a JSON object, or ``None``."""
     for line in reversed(text.strip().splitlines()):
         try:
             value = json.loads(line)
@@ -192,15 +261,15 @@ def _parse_json_line(text: str) -> dict[str, object] | None:
     return None
 
 
-# ----------------------------------------------------------------------------- controlli
 
 
 class EnvironmentsCheck(DoctorCheck):
-    """Interpreti dei 7 ambienti e import di ``bench_contracts`` (cluster_info §3)."""
+    """Interpreters of the 7 environments and import of ``bench_contracts`` (cluster_info §3)."""
 
     category = "environments"
 
     def run(self, ctx: DoctorContext) -> list[CheckResult]:
+        """Checks interpreter, Python version and ``bench_contracts`` of every environment."""
         results: list[CheckResult] = []
         expected_pkg = (ctx.repo / "packages" / "bench-contracts").resolve()
         for name, spec in sorted(ctx.cfg.envs.items()):
@@ -252,7 +321,7 @@ class EnvironmentsCheck(DoctorCheck):
 
 
 def _gitlinks(ctx: DoctorContext) -> dict[str, str]:
-    """Submodule dichiarati in ``.gitmodules`` → commit del gitlink nell'indice."""
+    """Returns the submodules declared in ``.gitmodules`` → commit of the gitlink in the index."""
     out = ctx.run(
         ["git", "config", "-f", ".gitmodules", "--get-regexp", r"submodule\..*\.path"],
         60,
@@ -270,14 +339,20 @@ def _gitlinks(ctx: DoctorContext) -> dict[str, str]:
 
 
 class SubmodulesCheck(DoctorCheck):
-    """Commit e pulizia dei submodule (``EXPECTED_SUBMODULES``); stato del repository."""
+    """Commit and cleanliness of the submodules (``EXPECTED_SUBMODULES``); state of the
+    repository.
+    """
 
     category = "submodules"
 
     def run(self, ctx: DoctorContext) -> list[CheckResult]:
+        """Checks the commit of the repository and the state of every submodule.
+
+        The check is read-only: ``git status`` is run with ``--no-optional-locks``, otherwise it
+        rewrites the index (see ``store/manifest.py``).
+        """
         results: list[CheckResult] = []
         head = ctx.run(["git", "rev-parse", "HEAD"], 60, None, ctx.repo)
-        # sola lettura: senza --no-optional-locks git status riscrive l'indice (store/manifest.py)
         dirty = ctx.run(
             ["git", "--no-optional-locks", "status", "--porcelain", "--untracked-files=no"],
             60,
@@ -342,28 +417,31 @@ class SubmodulesCheck(DoctorCheck):
 
 
 class PatchedCopiesCheck(DoctorCheck):
-    """Copie patchate in ``build/patched/`` aggiornate rispetto a submodule e patch.
+    """Patched copies in ``build/patched/`` up to date with submodules and patches.
 
-    La copia di un metodo è ``patched_dir`` della sua configurazione: i file accanto
-    (``<copia>.source_commit``, ``<copia>.patches.sha256``) e le patch (``patches/<copia>/``) hanno
-    il nome della copia, non del metodo. Così ``mcss``, che usa ``build/patched/multimark``, si
-    controlla sulla copia di ``multimark`` (``bash scripts/apply_patches.sh multimark``).
+    The copy of a method is the ``patched_dir`` of its configuration: the files next to it
+    (``<copy>.source_commit``, ``<copy>.patches.sha256``) and the patches (``patches/<copy>/``) have
+    the name of the copy, not of the method. So ``mcss``, which uses ``build/patched/multimark``, is
+    checked on the copy of ``multimark`` (``bash scripts/apply_patches.sh multimark``).
 
-    Metodi di P8 (``multimark_m4`` … ``multimark_m24``, copia ``build/patched/multimark_p8``,
-    ADR-020): la copia serve solo a P8, quindi se manca o è vecchia il controllo è bloccante (FAIL)
-    solo quando un metodo di P8 è fra quelli richiesti (``methods``); altrimenti dà WARN e l'esito
-    del doctor per gli altri metodi resta quello di prima di P8.
+    Methods of phase P8 of ``PIPELINE_metodo.md`` (``multimark_m4`` … ``multimark_m24``, copy
+    ``build/patched/multimark_p8``, ADR-020): the copy serves only P8, so if it is missing or old
+    the check blocks (FAIL) only when a P8 method is among the requested ones (``methods``);
+    otherwise it gives WARN and the outcome of the doctor for the other methods stays as before P8.
     """
 
     category = "patched"
 
     def run(self, ctx: DoctorContext) -> list[CheckResult]:
+        """Checks the copy of every method, with the P8 copy optional when not requested."""
         requested = set(ctx.cfg.methods)
         return [self._p8_optional(r, requested) for r in self._copies(ctx)]
 
     @staticmethod
     def _p8_optional(result: CheckResult, requested: set[str]) -> CheckResult:
-        """FAIL → WARN per i metodi di P8 non richiesti (copia ``multimark_p8`` facoltativa)."""
+        """Turns FAIL into WARN for the P8 methods not requested (optional ``multimark_p8``
+        copy).
+        """
         if (
             result.status is Status.FAIL
             and result.name in P8_METHODS
@@ -375,6 +453,9 @@ class PatchedCopiesCheck(DoctorCheck):
         return result
 
     def _copies(self, ctx: DoctorContext) -> list[CheckResult]:
+        """Checks that the copy of every method exists, comes from the submodule gitlink and has
+        the current patches.
+        """
         results: list[CheckResult] = []
         links = _gitlinks(ctx)
         for name, method in sorted(ctx.cfg.methods_catalog.items()):
@@ -419,15 +500,16 @@ class PatchedCopiesCheck(DoctorCheck):
         return results
 
 
-TIMEOUT_EXIT = 124  # codice di run_command allo scadere del tempo
+TIMEOUT_EXIT = 124
 
 
 class ApptainerCheck(DoctorCheck):
-    """Versione di Apptainer (cluster_info §5)."""
+    """Version of Apptainer (cluster_info §5)."""
 
     category = "apptainer"
 
     def run(self, ctx: DoctorContext) -> list[CheckResult]:
+        """Checks the Apptainer version and the sandbox image."""
         proc = ctx.run(["apptainer", "--version"], 60, None, None)
         if proc.returncode != 0:
             version_result = self.result(
@@ -443,7 +525,16 @@ class ApptainerCheck(DoctorCheck):
         return [version_result, *self._image(ctx, proc.returncode == 0)]
 
     def _image(self, ctx: DoctorContext, apptainer_ok: bool) -> list[CheckResult]:
-        """Immagine della sandbox: ``.sif`` con hash, directory derivata, esecuzione senza rete."""
+        """Checks the sandbox image: ``.sif`` with its hash, derived folder, execution without
+        network.
+
+        Args:
+            ctx: Context of the checks.
+            apptainer_ok: Whether Apptainer answered; without it the execution is not tried.
+
+        Returns:
+            The results of the image.
+        """
         execution = ctx.cfg.execution
         sif, image_dir = execution.image_sif, execution.image_dir
         sha_file = Path(f"{sif}.sha256")
@@ -477,7 +568,7 @@ class ApptainerCheck(DoctorCheck):
         if not apptainer_ok:
             results.append(self.result("sandbox exec", Status.SKIP, "apptainer not available"))
             return results
-        # La rete deve risultare assente (--network none, ADR-001).
+        # The network must be absent (--network none, ADR-001).
         probe = (
             "import socket\n"
             "try:\n"
@@ -491,7 +582,7 @@ class ApptainerCheck(DoctorCheck):
         proc = ctx.run([*cmd, str(image_dir), "python3", "-c", probe], 120, None, None)
         output = proc.stdout.strip()
         if proc.returncode == TIMEOUT_EXIT:
-            # Su beegfs exec può bloccarsi; i job usano la copia sul disco del nodo (ADR-001).
+            # On beegfs exec can hang; the jobs use the copy on the node's local disk (ADR-001).
             status, detail = Status.WARN, "timed out on beegfs (jobs use a node-local copy)"
         elif proc.returncode != 0:
             status, detail = Status.FAIL, (proc.stderr.strip() or output)[-300:]
@@ -504,11 +595,12 @@ class ApptainerCheck(DoctorCheck):
 
 
 class ModelsCheck(DoctorCheck):
-    """Snapshot dei modelli nella cache HF condivisa (cluster_info §7)."""
+    """Snapshots of the models in the shared HF cache (cluster_info §7)."""
 
     category = "models"
 
     def run(self, ctx: DoctorContext) -> list[CheckResult]:
+        """Checks snapshot, ``config.json`` and tokenizer of every model of the catalog."""
         results: list[CheckResult] = []
         for model_id, spec in sorted(ctx.cfg.models_catalog.items()):
             if not spec.path.is_dir():
@@ -537,11 +629,12 @@ class ModelsCheck(DoctorCheck):
 
 
 class DatasetsCheck(DoctorCheck):
-    """File e cartelle dei dataset locali (cluster_info §8)."""
+    """Files and folders of the local datasets (cluster_info §8)."""
 
     category = "datasets"
 
     def run(self, ctx: DoctorContext) -> list[CheckResult]:
+        """Checks that the declared files and folders of every dataset exist."""
         results: list[CheckResult] = []
         for name, spec in sorted(ctx.cfg.datasets.items()):
             root = ctx.cfg.paths.datasets
@@ -563,11 +656,12 @@ class DatasetsCheck(DoctorCheck):
 
 
 class SourceryTokenCheck(DoctorCheck):
-    """Presenza (mai il valore) di ``SOURCERY_TOKEN``, necessario ad ACW."""
+    """Presence (never the value) of ``SOURCERY_TOKEN``, needed by ACW."""
 
     category = "secrets"
 
     def run(self, ctx: DoctorContext) -> list[CheckResult]:
+        """Gives OK if ``SOURCERY_TOKEN`` is set, WARN otherwise."""
         present = bool(ctx.environ.get("SOURCERY_TOKEN"))
         if present:
             return [self.result("SOURCERY_TOKEN", Status.OK, "set")]
@@ -575,17 +669,23 @@ class SourceryTokenCheck(DoctorCheck):
 
 
 class SlurmProfilesCheck(DoctorCheck):
-    """Coerenza dei profili SLURM con partizioni, account, QoS e limiti (cluster_info §4)."""
+    """Consistency of the SLURM profiles with partitions, account, QoS and limits (cluster_info
+    §4).
+    """
 
     category = "slurm"
 
     def run(self, ctx: DoctorContext) -> list[CheckResult]:
+        """Checks the profiles, the profile chosen for every resource class and the worker
+        timeouts.
+        """
         policy = ResourcePolicy(ctx.cfg.resources, ctx.profiles, ctx.cfg.slurm)
         results = self._profiles(ctx)
         chosen, policy_results = self._policy(policy)
         return results + policy_results + self._timeouts(ctx, policy, chosen)
 
     def _profiles(self, ctx: DoctorContext) -> list[CheckResult]:
+        """Validates every SLURM profile against the SLURM configuration."""
         results: list[CheckResult] = []
         for name, profile in sorted(ctx.profiles.items()):
             if profile.kind != "slurm":
@@ -608,6 +708,7 @@ class SlurmProfilesCheck(DoctorCheck):
     def _policy(
         self, policy: ResourcePolicy
     ) -> tuple[dict[ResourceClass, ClusterProfile], list[CheckResult]]:
+        """Returns the profile chosen for every resource class, with one result each."""
         chosen: dict[ResourceClass, ClusterProfile] = {}
         results: list[CheckResult] = []
         for resource in ResourceClass:
@@ -626,6 +727,16 @@ class SlurmProfilesCheck(DoctorCheck):
         policy: ResourcePolicy,
         chosen: dict[ResourceClass, ClusterProfile],
     ) -> list[CheckResult]:
+        """Checks that the worker timeout of every method is shorter than the time limit of its job.
+
+        Args:
+            ctx: Context of the checks.
+            policy: Resource policy that maps the stages to resource classes.
+            chosen: Profile chosen for every resource class.
+
+        Returns:
+            One result per method.
+        """
         results: list[CheckResult] = []
         for name, method in sorted(ctx.cfg.methods_catalog.items()):
             limits: list[str] = []
@@ -652,11 +763,12 @@ class SlurmProfilesCheck(DoctorCheck):
 
 
 class PathsCheck(DoctorCheck):
-    """Radici scrivibili per artefatti e file temporanei."""
+    """Writable roots for artifacts and temporary files."""
 
     category = "paths"
 
     def run(self, ctx: DoctorContext) -> list[CheckResult]:
+        """Creates the roots if needed and writes a temporary file in each one."""
         results: list[CheckResult] = []
         for label, path in (("artifacts", ctx.cfg.paths.artifacts), ("tmp", ctx.cfg.paths.tmp)):
             try:
@@ -670,10 +782,11 @@ class PathsCheck(DoctorCheck):
 
 
 def gpu_envs(cfg: ExperimentConfig) -> set[str]:
-    """Ambienti che richiedono CUDA: bench-core e i metodi con almeno una fase su GPU.
+    """Returns the environments that need CUDA: bench-core and the methods with at least one stage
+    on GPU.
 
-    Le fasi per metodo vengono da ``resources.gpu_methods_by_stage``: un metodo solo CPU
-    (es. ACW) può non avere torch nel proprio ambiente.
+    The stages per method come from ``resources.gpu_methods_by_stage``: a CPU-only method (for
+    example ACW) may have no torch in its environment.
     """
     envs = {"bench-core"}
     for by_method in cfg.resources.gpu_methods_by_stage.values():
@@ -684,11 +797,12 @@ def gpu_envs(cfg: ExperimentConfig) -> set[str]:
 
 
 class GpuCheck(DoctorCheck):
-    """CUDA negli ambienti che la richiedono (solo con ``--gpu``, su un nodo NVIDIA)."""
+    """CUDA in the environments that need it (only with ``--gpu``, on an NVIDIA node)."""
 
     category = "gpu"
 
     def run(self, ctx: DoctorContext) -> list[CheckResult]:
+        """Probes torch and CUDA in every environment that needs them."""
         if not ctx.gpu:
             return [self.result("cuda", Status.SKIP, "use 'bench doctor --gpu' on a GPU node")]
         results: list[CheckResult] = []
@@ -731,11 +845,12 @@ class GpuCheck(DoctorCheck):
 
 
 class AttackToolsCheck(DoctorCheck):
-    """Versioni degli strumenti degli attacchi (installati in Milestone 10)."""
+    """Versions of the attack tools (installed in milestone M10)."""
 
     category = "attack tools"
 
     def run(self, ctx: DoctorContext) -> list[CheckResult]:
+        """Returns a SKIP result: the tools are checked by the attack stages."""
         return [self.result("tools", Status.SKIP, "installed in Milestone 10")]
 
 
@@ -754,26 +869,29 @@ DEFAULT_CHECKS: tuple[type[DoctorCheck], ...] = (
 )
 
 
-# ----------------------------------------------------------------------------- report
 
 
 @dataclass
 class DoctorReport:
-    """Risultati del doctor."""
+    """Results of the doctor.
+
+    Attributes:
+        results: Results of all the checks, in order.
+    """
 
     results: list[CheckResult]
 
     def count(self, status: Status) -> int:
-        """Numero di risultati con lo stato dato."""
+        """Returns the number of results with the given status."""
         return sum(r.status is status for r in self.results)
 
     @property
     def exit_code(self) -> int:
-        """1 se almeno un controllo è FAIL, altrimenti 0."""
+        """Returns 1 if at least one check is FAIL, otherwise 0."""
         return 1 if self.count(Status.FAIL) else 0
 
     def render(self) -> str:
-        """Report testuale raggruppato per categoria."""
+        """Returns the text report grouped by category."""
         width = max((len(r.name) for r in self.results), default=10)
         lines = ["bench doctor", "=" * 12]
         category = None
@@ -792,7 +910,7 @@ class DoctorReport:
         return "\n".join(lines) + "\n"
 
     def to_json(self) -> str:
-        """Report in JSON."""
+        """Returns the report in JSON."""
         return json.dumps(
             {"exit_code": self.exit_code, "results": [asdict(r) for r in self.results]},
             indent=2,
@@ -801,27 +919,35 @@ class DoctorReport:
 
 
 class Doctor:
-    """Esegue i controlli e raccoglie il report.
+    """Runs the checks and collects the report.
 
-    Args:
-        ctx: contesto dei controlli.
-        checks: classi di controllo da eseguire (default: tutte).
+    Attributes:
+        ctx: Context of the checks.
+        checks: Classes of the checks to run.
     """
 
     def __init__(
         self, ctx: DoctorContext, checks: Sequence[type[DoctorCheck]] = DEFAULT_CHECKS
     ) -> None:
+        """Initializes the doctor.
+
+        Args:
+            ctx: Context of the checks.
+            checks: Classes of the checks to run (default: all).
+        """
         self.ctx = ctx
         self.checks = list(checks)
 
     def run(self) -> DoctorReport:
-        """Esegue tutti i controlli; un controllo che solleva diventa un FAIL."""
+        """Runs all the checks; a check that raises becomes a FAIL, so a broken check does not
+        stop the report.
+        """
         results: list[CheckResult] = []
         for check_cls in self.checks:
             check = check_cls()
             try:
                 results.extend(check.run(self.ctx))
-            except Exception as exc:  # un controllo rotto non deve fermare il report
+            except Exception as exc:
                 results.append(
                     CheckResult(check.category, "<check>", Status.FAIL, f"check crashed: {exc!r}")
                 )

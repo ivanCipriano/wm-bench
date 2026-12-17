@@ -1,49 +1,76 @@
-"""Report finale (M14, SPEC §22): tabelle, figure ed efficienza dai soli artefatti.
+"""Final report (milestone M14, SPEC §22): tables, figures and efficiency from the artifacts only.
 
-Un comando (``scripts/report.py``) rigenera tutto in ``<out>/``:
+One command (``scripts/report.py``) regenerates everything in ``<out>/``:
 
-- ``tables/metrics_long.csv``: tutte le metriche (metodo, modello, livello, linguaggio, attacco,
-  parametri, nome, valore, intervallo, n, metodo dell'intervallo), con la colonna
-  ``contamination_risk`` (I6) e le deviazioni che si applicano (``deviations``);
-- ``tables/main_<livello>.{csv,tex}``: rilevabilità e preservazione funzionale delle celle senza
-  attacco (LaTeX con ``booktabs``); in L3 Pass@1 solo su ClassEval e, per CodeSearchNet e The
-  Stack, la validità tree-sitter (I6: niente conclusioni sulla correttezza funzionale);
-- ``tables/main_L3_by_dataset.{csv,tex}``: rilevabilità di L3 per dataset (ClassEval, CodeSearchNet,
-  The Stack), con il rischio di contaminazione (I6);
-- ``tables/imperceptibility_L1.{csv,tex}`` e ``figures/imperceptibility_adversarial_L1``:
-  impercettibilità della M12 (CodeBLEU, ΔNLL, ΔPPL, AUROC dei classificatori avversari);
-- ``tables/attacks_L1.{csv,tex}``: TPR e AUROC per attacco e parametri, con l'intensità
+- ``tables/metrics_long.csv``: all the metrics (method, model, level, language, attack, parameters,
+  name, value, interval, n, interval method), with the column ``contamination_risk`` (invariant I6)
+  and the deviations that apply (``deviations``);
+- ``tables/main_<level>.{csv,tex}``: detectability and functional preservation of the cells without
+  an attack (LaTeX with ``booktabs``); in L3 Pass@1 only on ClassEval and, for CodeSearchNet and The
+  Stack, the tree-sitter validity (I6: no conclusions on functional correctness);
+- ``tables/main_L3_by_dataset.{csv,tex}``: L3 detectability per dataset (ClassEval, CodeSearchNet,
+  The Stack), with the contamination risk (I6);
+- ``tables/imperceptibility_L1.{csv,tex}`` and ``figures/imperceptibility_adversarial_L1``:
+  imperceptibility of M12 (CodeBLEU, ΔNLL, ΔPPL, AUROC of the adversarial classifiers);
+- ``tables/attacks_L1.{csv,tex}``: TPR and AUROC per attack and parameters, with the intensity
   (``changed_fraction``, ``codebleu_distance``);
-- ``figures/roc_<metodo>_<modello>_<livello>_<linguaggio>.{pdf,png}``: curve ROC (positivi contro
-  negativi umani, punteggio principale del metodo come nelle metriche);
-- ``figures/tpr_vs_intensity_<attacco>.{pdf,png}`` e ``figures/k_curve_<livello>.{pdf,png}``;
-- ``tables/efficiency.{csv,tex}``: secondi per campione di generazione e rilevazione dai worker,
-  per tipo di GPU (manifest), con la nota su MCGMark (patch 0003, speed-up 3,11× sull'oracle);
-  una riga per campione (l'ultima: i tentativi ripetuti dopo una ripresa non si contano due volte);
-- ``README.md``: indice, esclusioni I6 e note sulle deviazioni
+- ``figures/roc_<method>_<model>_<level>_<language>.{pdf,png}``: ROC curves (positives against human
+  negatives, main score of the method as in the metrics);
+- ``figures/tpr_vs_intensity_<attack>.{pdf,png}`` and ``figures/k_curve_<level>.{pdf,png}``;
+- ``tables/efficiency.{csv,tex}``: seconds per sample of generation and detection from the workers,
+  per GPU type (manifest), with the note on MCGMark (patch 0003, speed-up 3.11× on the oracle); one
+  row per sample (the last one: attempts repeated after a resume are not counted twice);
+- ``README.md``: index, I6 exclusions and notes on the deviations
   (``configs/report/annotations.yaml``).
 
-**Metodi post-hoc** (``mcss``, ``multimark``; P6, ADR-019), solo con ``methods`` che li comprende
-(``scripts/report.py --with-posthoc``): più configurazioni congelate per (modello, linguaggio),
-distinte dalla colonna ``label`` (``prudent``, ``high_capacity``; vuota per i cinque metodi) in
-tutte le tabelle e figure; attacchi anche T1.6 e T2.5; tabelle ``attacks_L2`` e ``attacks_L3``
-(insieme S, T1.6, T2.4k, T2.5 su L2; ClassEval su L3). Senza i post-hoc (default) tabelle, figure
-e file scritti sono quelli di prima, byte per byte.
+**Post-hoc methods** (``mcss``, ``multimark``; phase P6 of ``PIPELINE_metodo.md``, the specification
+of the MultiMark library; ADR-019), only with ``methods`` that includes them (``scripts/report.py
+--with-posthoc``): several frozen configurations per (model, language), told apart by the column
+``label`` (``prudent``, ``high_capacity``; empty for the five methods) in all the tables and
+figures; attacks also T1.6 and T2.5; tables ``attacks_L2`` and ``attacks_L3`` (set S, T1.6, T2.4k,
+T2.5 on L2; ClassEval on L3). Without the post-hoc methods (default) the tables, figures and files
+written are the previous ones, byte for byte.
 
-**Opzioni della tesi per i cinque metodi** (28 novembre 2026; ``scripts/report.py --with-p7a``,
-``--with-capacity``), spente per default (report di prima, byte per byte):
+**Thesis options for the five methods** (28 November 2026; ``scripts/report.py --with-p7a``,
+``--with-capacity``), off by default (the previous report, byte for byte):
 
-- ``p7a`` (P7.a, ADR-018 §5): T1.6 e T2.5 di ACW, STONE e MCGMark sul test di L1 e L2 entrano in
-  ``tables/metrics_long.csv`` e nella tabella separata ``tables/attacks_P7a.{csv,tex}``; le altre
-  tabelle e le figure restano senza questi attacchi. Non si combina con i post-hoc (che
-  raccolgono già T1.6 e T2.5 per tutti i metodi);
-- ``capacity``: nelle tabelle degli attacchi (``attacks_L1`` e ``attacks_P7a``) le colonne
-  ``message_accuracy``, ``bit_accuracy`` e ``message_accuracy_detected``, valorizzate solo per
-  MCGMark; curva capacità–lunghezza di MCGMark sul test senza attacco (L1, L2, L3):
-  ``figures/capacity_by_sites_mcgmark_<livello>`` (fasce a giri di 24 posizioni, 1–23, 24–47,
-  48–95, 96+) e ``figures/capacity_by_loc_mcgmark_<livello>`` (fasce di ``loc_to_generate``, solo
-  dove il dato c'è), con le tabelle ``tables/capacity_by_sites_mcgmark`` e
+- ``p7a`` (P7.a, ADR-018 §5): T1.6 and T2.5 of ACW, STONE and MCGMark on the test split of L1 and L2
+  enter ``tables/metrics_long.csv`` and the separate table ``tables/attacks_P7a.{csv,tex}``; the
+  other tables and the figures stay without these attacks. It is not combined with the post-hoc
+  methods (which already collect T1.6 and T2.5 for all the methods);
+- ``capacity``: in the attack tables (``attacks_L1`` and ``attacks_P7a``) the columns
+  ``message_accuracy``, ``bit_accuracy`` and ``message_accuracy_detected``, set only for MCGMark;
+  capacity–length curve of MCGMark on the test split without an attack (L1, L2, L3):
+  ``figures/capacity_by_sites_mcgmark_<level>`` (bands of rounds of 24 positions, 1–23, 24–47,
+  48–95, 96+) and ``figures/capacity_by_loc_mcgmark_<level>`` (bands of ``loc_to_generate``, only
+  where the value exists), with the tables ``tables/capacity_by_sites_mcgmark`` and
   ``tables/capacity_by_loc_mcgmark``.
+
+Attributes:
+    logger: Logger of the module.
+    METHODS: The five methods of the benchmark, the default of the report.
+    POSTHOC_METHODS: Post-hoc methods (P6), only when ``methods`` includes them.
+    POSTHOC_ATTACKS: Attacks run only for the post-hoc methods (P6).
+    LEVELS: Data levels of the report.
+    ATTACKS: Attacks of the five methods collected in the report.
+    MAIN_METRICS: Columns of the main tables.
+    IMPERCEPTIBILITY_METRICS: Main metrics of M12 (main reference: the baseline; for MCGMark the
+        twin, D20, a row of ``docs/deviations.md``).
+    L3_DATASET_METRICS: Metrics of the L3 table per dataset.
+    ATTACK_METRICS: Columns of the attack tables.
+    P7A_METHODS: Methods of P7.a (ADR-018 §5): T1.6 and T2.5 on the test split of L1 and L2, Python
+        only, for the methods of ivan.
+    P7A_ATTACKS: Attacks of P7.a (T1.6 and T2.5).
+    P7A_LEVELS: Levels whose test split P7.a covers (L1 and L2).
+    CAPACITY_METHODS: Methods with capacity under attack in the attack tables and the
+        capacity–length curve (MCGMark only, the only multi-bit method among the five).
+    CAPACITY_METRICS: Capacity columns of the attack tables.
+    CAPACITY_PANELS: Metric and title of each panel of the capacity figures.
+    NO_GPU_NOTE: Note of the efficiency table for the stages run before M13, whose manifests have no
+        GPU.
+    MCGMARK_NOTE: Note of the efficiency table on the timings of MCGMark with patch 0003.
+    LANG_STYLE: Line style of each language in the figures.
+    LANG_MARKER: Marker of each language in the figures.
 """
 
 from __future__ import annotations
@@ -71,8 +98,8 @@ from bench.store.artifact_store import ArtifactStore
 logger = logging.getLogger(__name__)
 
 METHODS = ("sweet", "acw", "stone", "promptmark", "mcgmark")
-POSTHOC_METHODS = ("mcss", "multimark")  # P6: solo con methods che li comprende
-POSTHOC_ATTACKS = ("T1.6", "T2.5")  # attacchi girati solo per i post-hoc (P6)
+POSTHOC_METHODS = ("mcss", "multimark")
+POSTHOC_ATTACKS = ("T1.6", "T2.5")
 LEVELS = ("L1", "L2", "L3")
 ATTACKS = (
     "T1.1",
@@ -98,7 +125,6 @@ MAIN_METRICS = (
     "tree_sitter_valid",
     "delta_tree_sitter_valid_pp",
 )
-# Metriche principali della M12 (riferimento principale: baseline; per MCGMark la gemella, D20)
 IMPERCEPTIBILITY_METRICS = (
     "codebleu",
     "codebleu_natural",
@@ -116,12 +142,9 @@ ATTACK_METRICS = (
     "codebleu_distance",
     "delta_pass_at_1_pp_vs_marked",
 )
-# P7.a (ADR-018 §5): T1.6 e T2.5 sul test di L1 e L2, solo python, per i metodi di ivan.
 P7A_METHODS = ("acw", "stone", "mcgmark")
 P7A_ATTACKS = ("T1.6", "T2.5")
 P7A_LEVELS = ("L1", "L2")
-# Capacità sotto attacco nelle tabelle degli attacchi e curva capacità–lunghezza (solo MCGMark,
-# l'unico multi-bit fra i cinque).
 CAPACITY_METHODS = ("mcgmark",)
 CAPACITY_METRICS = ("message_accuracy", "bit_accuracy", "message_accuracy_detected")
 CAPACITY_PANELS = (("tpr_at_fpr", "TPR at 1% FPR"), ("message_accuracy", "message accuracy"),
@@ -135,7 +158,18 @@ MCGMARK_NOTE = (
 
 @dataclass(frozen=True)
 class Annotation:
-    """Deviazione da segnalare nelle tabelle (``configs/report/annotations.yaml``)."""
+    """Deviation to flag in the tables (``configs/report/annotations.yaml``).
+
+    Attributes:
+        deviation: Identifier of the deviation (a row of ``docs/deviations.md``, for example
+            ``D34``).
+        note: Text shown in the table notes and in the README.
+        methods: Methods it applies to; all if empty.
+        levels: Levels it applies to; all if empty.
+        attacks: Attacks it applies to (empty string for no attack); all if empty.
+        languages: Languages it applies to; all if empty.
+        scope: ``metrics`` or ``imperceptibility``; empty means both.
+    """
 
     deviation: str
     note: str
@@ -143,12 +177,24 @@ class Annotation:
     levels: tuple[str, ...] = ()
     attacks: tuple[str, ...] = ()
     languages: tuple[str, ...] = ()
-    scope: str = ""  # "metrics" o "imperceptibility"; vuoto = entrambe
+    scope: str = ""
 
     def applies(
         self, method: str, level: str, attack: str | None, scope: str = "metrics",
         language: str | None = None,
     ) -> bool:  # fmt: skip
+        """Tells whether the annotation applies to a metric row.
+
+        Args:
+            method: Name of the method of the row (for example ``mcgmark``).
+            level: Data level of the row (``L1``, ``L2`` or ``L3``).
+            attack: Attack of the row, or ``None``.
+            scope: Source of the row (``metrics`` or ``imperceptibility``).
+            language: Language of the row (for example ``python``), if any.
+
+        Returns:
+            ``True`` if every non-empty filter matches.
+        """
         return (
             (not self.methods or method in self.methods)
             and (not self.levels or level in self.levels)
@@ -159,6 +205,7 @@ class Annotation:
 
 
 def load_annotations(path: Path) -> list[Annotation]:
+    """Loads the annotations of the deviations from a YAML file."""
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     return [
         Annotation(
@@ -174,17 +221,20 @@ def load_annotations(path: Path) -> list[Annotation]:
     ]
 
 
-# --------------------------------------------------------------------------- raccolta
 def labelled(methods: Sequence[str]) -> bool:
-    """Report con i post-hoc: colonna ``label`` (più configurazioni per modello e linguaggio)."""
+    """Tells whether the report includes the post-hoc methods: then it has the column ``label``
+    (several configurations per model and language).
+    """
     return any(m in POSTHOC_METHODS for m in methods)
 
 
 def frozen_configs(
     store: ArtifactStore, methods: Sequence[str] = METHODS
 ) -> list[tuple[str, str, str, str, str]]:
-    """(metodo, modello, linguaggio, hash congelato, etichetta) dei metodi congelati; etichetta
-    vuota per i record senza (i cinque metodi)."""
+    """Returns (method, model, language, frozen hash, label) of the frozen methods.
+
+    The label is empty for the records without one (the five methods).
+    """
     out = []
     for method in methods:
         record = load_freeze(store, method)
@@ -201,12 +251,14 @@ def frozen_configs(
 def frozen_cells(
     store: ArtifactStore, methods: Sequence[str] = METHODS
 ) -> list[tuple[str, str, str, str]]:
-    """(metodo, modello, linguaggio, hash congelato) dei metodi congelati."""
+    """Returns (method, model, language, frozen hash) of the frozen methods."""
     return [(m, model, lang, h) for m, model, lang, h, _ in frozen_configs(store, methods)]
 
 
 def _keys(frame: pd.DataFrame, *rest: str) -> list[str]:
-    """Colonne chiave: ``method``, ``label`` se c'è (report con i post-hoc), poi ``rest``."""
+    """Returns the key columns: ``method``, ``label`` if present (report with the post-hoc
+    methods), then ``rest``.
+    """
     return ["method", *(["label"] if "label" in frame.columns else []), *rest]
 
 
@@ -216,10 +268,23 @@ def collect(
     methods: Sequence[str] = METHODS,
     p7a: bool = False,
 ) -> pd.DataFrame:
-    """Tutte le metriche di test (soglie L1+L2), senza e con attacco, e quelle d'impercettibilità
-    (colonna ``source``: ``metrics`` o ``imperceptibility``), in formato lungo; con i post-hoc
-    anche la colonna ``label`` e gli attacchi T1.6 e T2.5. Con ``p7a`` (solo senza i post-hoc)
-    anche T1.6 e T2.5 di :data:`P7A_METHODS` sui livelli :data:`P7A_LEVELS`."""
+    """Returns all the test metrics in long format.
+
+    The metrics use the L1+L2 thresholds, without and with an attack, plus those of imperceptibility
+    (column ``source``: ``metrics`` or ``imperceptibility``); with the post-hoc methods also the
+    column ``label`` and the attacks T1.6 and T2.5. With ``p7a`` (only without the post-hoc methods)
+    also T1.6 and T2.5 of :data:`P7A_METHODS` on the levels :data:`P7A_LEVELS`.
+
+    Args:
+        store: Artifact store with the metrics.
+        annotations: Deviations to attach to the rows.
+        methods: Methods to include (the five by default; with ``mcss`` and ``multimark`` the
+            post-hoc report).
+        p7a: Whether to collect the P7.a attacks.
+
+    Returns:
+        The long table of the metrics.
+    """
     rows: list[dict[str, Any]] = []
     with_label = labelled(methods)
     if p7a and with_label:
@@ -284,15 +349,18 @@ def collect(
 
 
 def _has_grid(attack_id: str) -> bool:
+    """Tells whether an attack has a grid; an attack turned off or without a grid does not enter
+    the report.
+    """
     try:
         attack_grid(attack_id)
-    except Exception:  # attacco spento o senza griglia: non entra nel report
+    except Exception:
         return False
     return True
 
 
-# --------------------------------------------------------------------------- tabelle
 def fmt_value(value: float, low: Any, high: Any) -> str:
+    """Formats a value with its interval as ``v [low, high]``, or ``--`` if missing."""
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return "--"
     text = f"{value:.3f}"
@@ -302,15 +370,16 @@ def fmt_value(value: float, low: Any, high: Any) -> str:
 
 
 def _source(long: pd.DataFrame, source: str) -> pd.Series:
-    """Righe di una sorgente (``metrics`` o ``imperceptibility``); senza la colonna, tutte
-    ``metrics``."""
+    """Returns the rows of one source (``metrics`` or ``imperceptibility``); without the column,
+    all the rows are ``metrics``.
+    """
     if "source" not in long.columns:
         return pd.Series(source == "metrics", index=long.index)
     return long["source"] == source
 
 
 def main_table(long: pd.DataFrame, level: str) -> pd.DataFrame:
-    """Una riga per (metodo, modello, linguaggio), una colonna per metrica (valore e IC)."""
+    """Returns one row per (method, model, language) and one column per metric (value and CI)."""
     part = long[(long["level"] == level) & long["attack"].isna() & _source(long, "metrics")]
     return _ci_table(part, MAIN_METRICS)
 
@@ -318,7 +387,9 @@ def main_table(long: pd.DataFrame, level: str) -> pd.DataFrame:
 def _ci_table(
     part: pd.DataFrame, metrics: Sequence[str], extra_index: Sequence[str] = ()
 ) -> pd.DataFrame:
-    """Una riga per (metodo, modello, linguaggio, ...), una colonna per metrica (valore e IC)."""
+    """Returns one row per (method, model, language, ...) and one column per metric (value and
+    CI).
+    """
     part = part[part["metric"].isin(metrics)]
     if part.empty:
         return pd.DataFrame()
@@ -336,7 +407,7 @@ def _ci_table(
 
 
 def l3_dataset_table(long: pd.DataFrame) -> pd.DataFrame:
-    """Rilevabilità di L3 per dataset (metriche ``<nome>|<dataset>``), con il rischio I6."""
+    """Returns the L3 detectability per dataset (metrics ``<name>|<dataset>``), with the I6 risk."""
     part = long[(long["level"] == "L3") & long["attack"].isna() & _source(long, "metrics")]
     part = part[part["metric"].str.contains("|", regex=False)]
     if part.empty:
@@ -348,36 +419,45 @@ def l3_dataset_table(long: pd.DataFrame) -> pd.DataFrame:
 
 
 def imperceptibility_table(long: pd.DataFrame, level: str = "L1") -> pd.DataFrame:
-    """Impercettibilità (M12) per (metodo, modello, linguaggio), valori con IC."""
+    """Returns the imperceptibility (M12) per (method, model, language), values with CIs."""
     part = long[(long["level"] == level) & _source(long, "imperceptibility")]
     return _ci_table(part, IMPERCEPTIBILITY_METRICS)
 
 
 def attack_table(long: pd.DataFrame, level: str = "L1", capacity: bool = False) -> pd.DataFrame:
-    """Metriche delle celle con attacco di un livello; con ``capacity`` anche le colonne
-    :data:`CAPACITY_METRICS`, valorizzate solo per :data:`CAPACITY_METHODS`."""
+    """Returns the metrics of the cells with an attack of a level.
+
+    With ``capacity`` also the columns :data:`CAPACITY_METRICS`, set only for
+    :data:`CAPACITY_METHODS`.
+    """
     part = long[(long["level"] == level) & long["attack"].notna() & _source(long, "metrics")]
     return _attack_pivot(part, ["attack", "params", *_keys(part, "model_id", "language")],
                          capacity)  # fmt: skip
 
 
 def _attack_pivot(part: pd.DataFrame, index: list[str], capacity: bool) -> pd.DataFrame:
+    """Returns one row per attack, parameters and cell, and one column per attack metric.
+
+    The capacity columns are always present and at the end, in the order of
+    :data:`CAPACITY_METRICS`; for the methods other than MCGMark their rows are not used.
+    """
     metrics = (*ATTACK_METRICS, *CAPACITY_METRICS) if capacity else ATTACK_METRICS
     part = part[part["metric"].isin(metrics)]
-    if capacity:  # capacità solo per MCGMark: per gli altri metodi le righe non si usano
+    if capacity:
         part = part[~part["metric"].isin(CAPACITY_METRICS) | part["method"].isin(CAPACITY_METHODS)]
     if part.empty:
         return pd.DataFrame()
     table = part.pivot_table(index=index, columns="metric", values="value", aggfunc="first")
-    if capacity:  # colonne sempre presenti e in fondo, nell'ordine di CAPACITY_METRICS
+    if capacity:
         base = [c for c in table.columns if c not in CAPACITY_METRICS]
         table = table.reindex(columns=[*base, *CAPACITY_METRICS])
     return table.reset_index()
 
 
 def p7a_table(long: pd.DataFrame, capacity: bool = False) -> pd.DataFrame:
-    """T1.6 e T2.5 di P7.a (ADR-018 §5) su L1 e L2: una riga per (attacco, parametri, livello,
-    metodo, modello, linguaggio)."""
+    """Returns T1.6 and T2.5 of P7.a (ADR-018 §5) on L1 and L2: one row per (attack, parameters,
+    level, method, model, language).
+    """
     part = long[long["attack"].isin(P7A_ATTACKS) & long["method"].isin(P7A_METHODS)
                 & long["level"].isin(P7A_LEVELS) & _source(long, "metrics")]  # fmt: skip
     return _attack_pivot(part, ["attack", "params", "level", "method", "model_id", "language"],
@@ -385,12 +465,13 @@ def p7a_table(long: pd.DataFrame, capacity: bool = False) -> pd.DataFrame:
 
 
 def to_latex(table: pd.DataFrame, caption: str) -> str:
-    """Tabella ``booktabs`` (senza dipendenze oltre pandas)."""
+    """Returns the table as ``booktabs`` LaTeX (with no dependency beyond pandas)."""
     if table.empty:
         return f"% {caption}: no data\n"
     cols = list(table.columns)
 
     def esc(x: Any) -> str:
+        """Returns a cell as text with the LaTeX special characters escaped."""
         text = "--" if x is None or (isinstance(x, float) and math.isnan(x)) else str(x)
         return text.replace("_", r"\_").replace("%", r"\%").replace("&", r"\&").replace("#", r"\#")
 
@@ -411,14 +492,16 @@ def to_latex(table: pd.DataFrame, caption: str) -> str:
 
 
 def write_table(table: pd.DataFrame, out: Path, name: str, caption: str) -> None:
+    """Writes a table as ``<name>.csv`` and ``<name>.tex`` in ``out``."""
     out.mkdir(parents=True, exist_ok=True)
     table.to_csv(out / f"{name}.csv", index=False)
     (out / f"{name}.tex").write_text(to_latex(table, caption), encoding="utf-8")
 
 
-# --------------------------------------------------------------------------- figure
 def roc_points(pos: Any, neg: Any) -> tuple[Any, Any]:
-    """Curva ROC (FPR, TPR) per soglie decrescenti, con gli estremi (0, 0) e (1, 1)."""
+    """Returns the ROC curve (FPR, TPR) for decreasing thresholds, with the ends (0, 0) and (1,
+    1).
+    """
     thresholds = np.unique(np.concatenate([pos, neg]))[::-1]
     fpr = np.array([0.0, *[(neg >= t).mean() for t in thresholds], 1.0])
     tpr = np.array([0.0, *[(pos >= t).mean() for t in thresholds], 1.0])
@@ -426,15 +509,18 @@ def roc_points(pos: Any, neg: Any) -> tuple[Any, Any]:
 
 
 def _yerr(value: Any, low: Any, high: Any) -> list[list[float]]:
-    """Barre d'errore asimmetriche (sotto, sopra) come liste: con una matrice 2xN e N = 1
-    matplotlib converte in scalare un array di un elemento (DeprecationWarning di NumPy 1.25,
-    errore nelle versioni future)."""
+    """Returns asymmetric error bars (below, above) as lists.
+
+    With a 2xN array and N = 1, matplotlib turns a one-element array into a scalar
+    (DeprecationWarning of NumPy 1.25, an error in future versions).
+    """
     below = np.nan_to_num(np.asarray(value, dtype=float) - np.asarray(low, dtype=float))
     above = np.nan_to_num(np.asarray(high, dtype=float) - np.asarray(value, dtype=float))
     return [below.tolist(), above.tolist()]
 
 
 def save_figure(fig: Any, out: Path, name: str) -> None:
+    """Saves a figure as ``<name>.pdf`` and ``<name>.png`` in ``out``."""
     out.mkdir(parents=True, exist_ok=True)
     for ext in ("pdf", "png"):
         fig.savefig(out / f"{name}.{ext}", bbox_inches="tight", dpi=150)
@@ -443,6 +529,20 @@ def save_figure(fig: Any, out: Path, name: str) -> None:
 def roc_figures(
     store: ArtifactStore, cfg: Any, out: Path, methods: Sequence[str] = METHODS
 ) -> list[str]:
+    """Draws the ROC curve of every frozen configuration on the test split of each level.
+
+    Post-hoc methods get one curve per configuration.
+
+    Args:
+        store: Artifact store with the detections.
+        cfg: Configuration of the experiment, for the adapters.
+        out: Folder where the figures are written.
+        methods: Methods to include (the five by default; with ``mcss`` and ``multimark`` the
+            post-hoc report).
+
+    Returns:
+        The names of the figures written.
+    """
     import matplotlib
 
     matplotlib.use("Agg")
@@ -453,7 +553,7 @@ def roc_figures(
     written = []
     for method, model, lang, h, label in frozen_configs(store, methods):
         adapter = make_adapter(cfg, method)
-        tag = f"{method}_{label}" if label else method  # post-hoc: una curva per configurazione
+        tag = f"{method}_{label}" if label else method  # post-hoc: one curve per configuration
         for level in LEVELS:
             pos_ref = detection_ref(method, model, h, "positives", level, lang, "test")
             neg_ref = detection_ref(method, model, h, "neg_human", level, lang, "test")
@@ -485,11 +585,23 @@ LANG_MARKER = {"python": "o", "java": "s", "cpp": "^", "javascript": "D"}
 def _panel_figure(
     wide: pd.DataFrame, x_of: Any, kind: str, xlabel: str, title: str
 ) -> tuple[Any, Any]:
-    """Un pannello per metodo (per metodo ed etichetta nei report con i post-hoc), colore per
-    modello, tratto (``line``) o simbolo (``scatter``) per linguaggio, legenda sotto i pannelli:
-    con più di 10 serie in un solo pannello i colori di matplotlib si ripetevano e la legenda
-    copriva i dati. ``x_of(frame)`` dà le ascisse delle righe di ``frame``; ordinate
-    ``tpr_at_fpr``."""
+    """Draws one panel per method of ``tpr_at_fpr`` against an x value.
+
+    One panel per method (per method and label in the reports with the post-hoc methods), color per
+    model, line (``line``) or marker (``scatter``) per language, legend below the panels: with more
+    than 10 series in a single panel the colors of matplotlib repeated and the legend covered the
+    data. ``x_of(frame)`` gives the x values of the rows of ``frame``.
+
+    Args:
+        wide: Rows to draw, with ``tpr_at_fpr``.
+        x_of: Function that gives the x values of a frame.
+        kind: ``line`` or ``scatter``.
+        xlabel: Label of the x axis.
+        title: Title written above the panels.
+
+    Returns:
+        The figure and its axes.
+    """
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
 
@@ -525,16 +637,21 @@ def _panel_figure(
             handles.append(Line2D([], [], color="black", ls="", marker=LANG_MARKER.get(lang, "o"),
                                   label=lang))  # fmt: skip
     fig.suptitle(title, fontsize=9)
-    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.94))  # spazio per il titolo, etichette nella figura
+    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.94))  # room for the title, labels inside the figure
     fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.0),
                ncol=len(handles), fontsize=6, frameon=False)  # fmt: skip
     return fig, axes
 
 
 def line_figures(long: pd.DataFrame, out: Path) -> list[str]:
-    """TPR contro intensità (per attacco, L1) e curva in k (T2.4k, L2 e L3): un pannello per
-    metodo, colore per modello, tratto o simbolo per linguaggio, legenda fuori dai dati
-    (:func:`_panel_figure`)."""
+    """Draws TPR against intensity (per attack, L1) and the curve in k (T2.4k, L2 and L3).
+
+    One panel per method, color per model, line or marker per language, legend outside the data
+    (:func:`_panel_figure`).
+
+    Returns:
+        The names of the figures written.
+    """
     import matplotlib
 
     matplotlib.use("Agg")
@@ -578,8 +695,14 @@ def line_figures(long: pd.DataFrame, out: Path) -> list[str]:
 
 
 def imperceptibility_figure(long: pd.DataFrame, out: Path, level: str = "L1") -> list[str]:
-    """AUROC dei due classificatori avversari per cella, con l'IC bootstrap per problema
-    (0,5: il codice marcato non si distingue dal riferimento)."""
+    """Draws the AUROC of the two adversarial classifiers per cell, with the per-problem bootstrap
+    CI.
+
+    0.5 means that the marked code cannot be told apart from the reference.
+
+    Returns:
+        The names of the figures written.
+    """
     import matplotlib
 
     matplotlib.use("Agg")
@@ -613,13 +736,24 @@ def imperceptibility_figure(long: pd.DataFrame, out: Path, level: str = "L1") ->
     return [name]
 
 
-# --------------------------------------------------------------------------- capacità
 def capacity_rows(store: ArtifactStore, cfg: Any, methods: Sequence[str] = METHODS) -> pd.DataFrame:
-    """Capacità per fascia sul test senza attacco (L1, L2, L3) dei metodi di
-    :data:`CAPACITY_METHODS`: per ``n_sites`` con :data:`MCGMARK_SITE_BANDS` (``kind`` =
-    ``sites``) e per ``loc_to_generate`` con :data:`LOC_BANDS` (``kind`` = ``loc``), con le
-    funzioni di ``scripts/report_capacity.py`` (:mod:`bench.metrics.capacity_bands`). Soglia
-    congelata della cella (L1+L2), lunghezza del messaggio dall'adapter."""
+    """Returns the capacity per band on the test split without an attack (L1, L2, L3) of
+    :data:`CAPACITY_METHODS`.
+
+    By ``n_sites`` with :data:`MCGMARK_SITE_BANDS` (``kind`` = ``sites``) and by ``loc_to_generate``
+    with :data:`LOC_BANDS` (``kind`` = ``loc``), with the functions of
+    ``scripts/report_capacity.py`` (:mod:`bench.metrics.capacity_bands`). Frozen threshold of the
+    cell (L1+L2), message length from the adapter (``Detector``, ADR-017).
+
+    Args:
+        store: Artifact store with detections and marked samples.
+        cfg: Configuration of the experiment, for the adapters.
+        methods: Methods to include (the five by default; with ``mcss`` and ``multimark`` the
+            post-hoc report).
+
+    Returns:
+        One row per method, model, level, kind, band and metric.
+    """
     from bench.domain.ids import derive_seed
     from bench.domain.models import ThresholdSet
     from bench.metrics.capacity_bands import LOC_BANDS, MCGMARK_SITE_BANDS, band_rows, cell_table
@@ -656,11 +790,17 @@ def capacity_rows(store: ArtifactStore, cfg: Any, methods: Sequence[str] = METHO
 
 
 def capacity_figures(rows: pd.DataFrame, out: Path) -> list[str]:
-    """Una figura per (metodo, ``kind``, livello): TPR, ``message_accuracy`` e ``bit_accuracy``
-    per fascia, una linea per modello, con l'intervallo di :func:`capacity_rows` e il numero di
-    campioni ``n`` scritto sopra ogni punto (un modello sopra l'altro, nel colore della
-    linea). La riga dei campioni fuori dalle fasce resta solo nella tabella; senza
-    campioni nelle fasce (es. ``loc_to_generate`` assente) la figura non si scrive."""
+    """Draws one figure per (method, ``kind``, level): TPR, ``message_accuracy`` and
+    ``bit_accuracy`` per band.
+
+    One line per model, with the interval of :func:`capacity_rows` and the number of samples ``n``
+    written above every point (one model above the other, in the color of the line, so they do not
+    overlap). The row of the samples outside the bands stays only in the table; without samples in
+    the bands (for example ``loc_to_generate`` missing) the figure is not written.
+
+    Returns:
+        The names of the figures written.
+    """
     import matplotlib
 
     matplotlib.use("Agg")
@@ -690,7 +830,7 @@ def capacity_figures(rows: pd.DataFrame, out: Path) -> list[str]:
                 for xi, yi, ni in zip(x, value, counts, strict=True):
                     if np.isnan(yi) or np.isnan(ni):
                         continue
-                    lift = 6 + 8 * i  # un modello sopra l'altro: niente sovrapposizioni
+                    lift = 6 + 8 * i  # one model above the other: no overlaps
                     ax.annotate(f"n={int(ni)}", (float(xi), float(yi)), xytext=(0, lift),
                                 textcoords="offset points", ha="center", fontsize=5,
                                 color=color)  # fmt: skip
@@ -709,9 +849,10 @@ def capacity_figures(rows: pd.DataFrame, out: Path) -> list[str]:
     return written
 
 
-# --------------------------------------------------------------------------- efficienza
 def efficiency(store: ArtifactStore, methods: Sequence[str] = METHODS) -> pd.DataFrame:
-    """Secondi per campione dei worker sul test (generazione e rilevazione dei positivi)."""
+    """Returns the seconds per sample of the workers on the test split (generation and detection
+    of the positives).
+    """
     rows = []
     runs = store.root / "_runs"
     with_label = labelled(methods)
@@ -746,10 +887,10 @@ def efficiency(store: ArtifactStore, methods: Sequence[str] = METHODS) -> pd.Dat
 
 
 def _elapsed(path: Path) -> tuple[float, int]:
-    """Secondi totali e campioni dei risultati di un worker, una volta per campione.
+    """Returns total seconds and samples of the results of a worker, once per sample.
 
-    Dopo una ripresa (requeue, rilancio) lo stesso campione può comparire più volte: vale l'ultima
-    riga per ``(item_id, sample_index)``.
+    After a resume (requeue, relaunch) the same sample can appear several times: the last row per
+    ``(item_id, sample_index)`` counts.
     """
     last: dict[tuple[Any, Any], float] = {}
     for i, line in enumerate(path.read_text(encoding="utf-8").splitlines()):
@@ -764,6 +905,21 @@ def _elapsed(path: Path) -> tuple[float, int]:
 def _gpu(
     store: ArtifactStore, method: str, model: str, h: str, level: str, lang: str, phase: str
 ) -> str | None:
+    """Returns the GPU (or else the SLURM partition) recorded in the manifest of a generation or
+    detection.
+
+    Args:
+        store: Artifact store with the manifests.
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        model: Identifier of the generator model.
+        h: Frozen ``config_hash``.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        lang: Language of the cell.
+        phase: ``generation`` or detection.
+
+    Returns:
+        The GPU type, the partition, or ``None``.
+    """
     from bench.pipeline.stages.watermark import watermarked_ref
 
     ref = (
@@ -776,7 +932,6 @@ def _gpu(
     return hw.get("gpu") or hw.get("slurm_partition")
 
 
-# --------------------------------------------------------------------------- tutto
 def build_report(
     store: ArtifactStore,
     cfg: Any,
@@ -786,14 +941,31 @@ def build_report(
     p7a: bool = False,
     capacity: bool = False,
 ) -> list[str]:
-    """Rigenera tabelle, figure ed efficienza in ``out``; restituisce i file scritti. Con i
-    post-hoc in ``methods`` anche la colonna ``label`` e le tabelle degli attacchi su L2 e L3.
-    Con ``p7a`` e ``capacity`` le aggiunte della tesi per i cinque metodi (docstring del modulo);
-    senza, il report di prima byte per byte."""
+    """Regenerates tables, figures and efficiency in ``out``.
+
+    With the post-hoc methods in ``methods`` also the column ``label`` and the attack tables on L2
+    and L3. With ``p7a`` and ``capacity`` the additions of the thesis for the five methods (module
+    docstring); without them, the previous report byte for byte. P7.a goes only in ``metrics_long``
+    and ``attacks_P7a``: the usual tables and figures stay without T1.6 and T2.5. With the post-hoc
+    methods (P6) the attacks are also on L2 (set S and others) and on ClassEval.
+
+    Args:
+        store: Artifact store with the results.
+        cfg: Configuration of the experiment, for the adapters.
+        out: Folder where tables, figures and README are written.
+        annotations_path: YAML file of the deviation annotations; ignored if missing.
+        methods: Methods to include (the five by default; with ``mcss`` and ``multimark`` the
+            post-hoc report).
+        p7a: Whether to add the P7.a attacks.
+        capacity: Whether to add the capacity columns and figures.
+
+    Returns:
+        The files written.
+    """
     annotations = load_annotations(annotations_path) if annotations_path.is_file() else []
     with_label = labelled(methods)
     full = collect(store, annotations, methods, p7a=p7a)
-    # P7.a solo in metrics_long e in attacks_P7a: tabelle e figure di sempre senza T1.6 e T2.5
+    # P7.a only in metrics_long and attacks_P7a: the usual tables and figures without T1.6 and T2.5
     long = full[~full["attack"].isin(P7A_ATTACKS)] if p7a and not full.empty else full
     tables, figures = out / "tables", out / "figures"
     tables.mkdir(parents=True, exist_ok=True)
@@ -830,7 +1002,7 @@ def build_report(
             write_table(p7a_table(full, capacity), tables, "attacks_P7a",
                         "P7.a: T1.6 e T2.5 su L1 e L2 test (ACW, STONE, MCGMark)")  # fmt: skip
             written.append("tables/attacks_P7a")
-        if with_label:  # post-hoc (P6): attacchi anche su L2 (insieme S e altri) e su ClassEval
+        if with_label:  # post-hoc (P6): attacks also on L2 (set S and others) and on ClassEval
             for level in ("L2", "L3"):
                 write_table(attack_table(long, level), tables, f"attacks_{level}",
                             f"Attacchi su {level} test")  # fmt: skip
@@ -863,6 +1035,9 @@ def _readme(
     p7a: bool = False,
     capacity: bool = False,
 ) -> None:
+    """Writes ``README.md`` of the report: index of the files, I6 exclusions and notes on the
+    deviations.
+    """
     lines = [
         "# Report (M14)",
         "",
