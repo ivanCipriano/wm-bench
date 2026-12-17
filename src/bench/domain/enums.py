@@ -1,15 +1,17 @@
 """Enumerations of the domain (SPEC §5.2) and the sets of known methods.
 
 Attributes:
-    BENCHMARK_METHODS: The five methods of the benchmark (SPEC §1, D10), the default ``methods``
-        list.
-    THESIS_METHODS: Post-hoc methods of the thesis (``PIPELINE_metodo.md`` of multimark, P2). They
-        are in ``methods_catalog`` but not in the default ``methods``, so the runs of the five
-        methods do not change.
-    P8_METHODS: P8 methods (ADR-020): MultiMark with messages of 4 to 24 bits, one method per
-        length, using the same library in a separate copy (``build/patched/multimark_p8``). They
-        are in the catalog but never among the default methods.
-    KNOWN_METHODS: All the methods above.
+    BENCHMARK_METHODS: The five methods of the benchmark (SPEC §1; D10, a row of
+        ``docs/deviations.md``), the default ``methods`` list.
+    THESIS_METHODS: Post-hoc methods of the thesis, added in phase P2 of ``PIPELINE_metodo.md``
+        (the specification of the MultiMark library, ``third_party/multimark``). They are in
+        ``methods_catalog`` but not in the default ``methods``, so the runs of the five methods
+        do not change.
+    P8_METHODS: Methods of phase P8 of the same specification (ADR-020): MultiMark with messages
+        of 4 to 24 bits, one method per length, using the same library in a separate copy
+        (``build/patched/multimark_p8``). They are in the catalog but never among the default
+        methods.
+    KNOWN_METHODS: Union of the three sets above: the names accepted in ``methods``.
     LOCKED_GLOBAL_SEED: Global seed fixed by the user on 1 October 2026 (cluster_info §10); it
         cannot be changed.
 """

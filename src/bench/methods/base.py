@@ -47,6 +47,8 @@ KEY_MODULUS = 2**31
 def merge_runs(runs: Sequence[WorkerRun]) -> WorkerRun:
     """Merges several worker runs (decoding groups, D40) into one.
 
+    D numbers, here and below, are rows of ``docs/deviations.md``.
+
     Args:
         runs: Runs of the worker, at least one.
 
@@ -73,9 +75,9 @@ class EmbedRun:
     """Marked samples of an ``embed_from_prompts`` call and diagnostics of the worker.
 
     Attributes:
-        samples: Marked samples.
+        samples: Marked samples, one per baseline sample or per generated sample.
         worker: Run of the worker, or ``None`` if it was not called.
-        native_hparams: Native hyperparameters used.
+        native_hparams: Native hyperparameters sent to the worker, recorded in the manifest.
         request: Request to the worker as a dictionary, or ``None``.
         metrics: Embedding measures per sample (order of ``samples``), columns
             ``EMBED_COLUMNS``.
@@ -105,14 +107,14 @@ class MethodAdapter(ABC):
     """Adapter of a method (SPEC §7.2).
 
     Attributes:
-        name: Name of the method.
-        family: Family of the method.
+        name: Name of the method in the registry (for example ``multimark``).
+        family: Family of the method (logits, prompt or post-hoc).
         gpu_for_embed: Whether the embedding needs a GPU.
         gpu_for_detect: Whether the detection needs a GPU.
         secrets: Names of the secrets passed to the worker.
-        method_cfg: Static configuration of the method.
-        cfg: Configuration of the experiment.
-        worker: Client of the workers.
+        method_cfg: Static configuration of the method (``configs/method/<name>.yaml``).
+        cfg: Configuration of the experiment (global seed, prompts, decoding).
+        worker: Client that runs the worker processes in the environment of the method.
     """
 
     name: ClassVar[str]
@@ -129,7 +131,7 @@ class MethodAdapter(ABC):
         Args:
             method_cfg: Static configuration of the method (``configs/method/<name>.yaml``).
             cfg: Configuration of the experiment (global seed, prompts, decoding).
-            worker: Client of the workers.
+            worker: Client that runs the worker processes in the environment of the method.
 
         Raises:
             ConfigError: If ``method_cfg`` belongs to another method.
@@ -186,7 +188,7 @@ class MethodAdapter(ABC):
         """Maps the protocol hyperparameters to the native names of the repository (from the audit).
 
         Args:
-            hp: Protocol hyperparameters.
+            hp: Configuration of the method with the protocol names.
 
         Returns:
             The native hyperparameters.
@@ -196,7 +198,7 @@ class MethodAdapter(ABC):
         """Hashes the effective configuration (native hyperparameters + contract + commit).
 
         Args:
-            hp: Protocol hyperparameters.
+            hp: Configuration of the method with the protocol names.
 
         Returns:
             The configuration hash.
@@ -210,7 +212,7 @@ class MethodAdapter(ABC):
         configuration uses the same twin (MCGMark: ``outlier_scale``, D32).
 
         Args:
-            hp: Protocol hyperparameters.
+            hp: Configuration of the method with the protocol names.
 
         Returns:
             The hyperparameters of the twin.
@@ -221,7 +223,7 @@ class MethodAdapter(ABC):
         """Derives the secret key (SPEC §9.6).
 
         Args:
-            key_id: Key.
+            key_id: Watermark key (``k1``; ``k2`` for the re-marking T3.1).
 
         Returns:
             ``derive_seed(global_seed, "wm-key", method, key_id)`` modulo ``2**31``.
@@ -242,14 +244,14 @@ class MethodAdapter(ABC):
         """Builds the ``WorkerRequest``, with stable paths in ``run_dir`` (for resuming).
 
         Args:
-            op: Operation of the worker.
-            model: Model.
-            hp: Protocol hyperparameters.
-            key_id: Key.
-            decoding: Decoding parameters.
-            system_prompt: System prompt.
-            run_dir: Work folder of the worker.
-            device: Device.
+            op: Operation of the worker (``WorkerOp.EMBED`` or ``WorkerOp.DETECT``).
+            model: Specification of the model loaded by the worker (paths, snapshot).
+            hp: Configuration of the method with the protocol names.
+            key_id: Watermark key (``k1``; ``k2`` for the re-marking T3.1).
+            decoding: Decoding parameters passed to the worker (temperature, ``top_p``, tokens).
+            system_prompt: Text of the system prompt given to the generator.
+            run_dir: Work folder of the worker (items, results and log, for resuming).
+            device: Torch device of the worker (for example ``cuda:0`` or ``cpu``).
 
         Returns:
             The request.
@@ -276,8 +278,8 @@ class MethodAdapter(ABC):
         """Calls the worker of the method (Template Method, common step).
 
         Args:
-            request: Request to the worker.
-            items: Items of the request.
+            request: Request to the worker, built by :meth:`build_request`.
+            items: Items to process: prompts to generate or codes to mark or detect.
 
         Returns:
             The run of the worker.
@@ -330,7 +332,7 @@ class PromptEmbedder(MethodAdapter):
         """Returns the values of ``EMBED_COLUMNS`` from a worker result (``None`` if not measured).
 
         Args:
-            result: Result of the worker, or ``None``.
+            result: Result of the worker for one sample, or ``None`` if it is missing.
 
         Returns:
             Column → value.
@@ -345,7 +347,7 @@ class PromptEmbedder(MethodAdapter):
         the ``config_hash``, so the same configuration has the same hash on all the levels.
 
         Args:
-            problems: Problems of the request.
+            problems: Problems sent to the worker in the request.
 
         Returns:
             The extra parameters; none here.
@@ -375,15 +377,15 @@ class PromptEmbedder(MethodAdapter):
         (``hparams.watermark``), ``llm_baseline`` samples with ``method`` set.
 
         Args:
-            problems: Problems.
-            hp: Protocol hyperparameters.
-            model: Generator model.
-            key_id: Key.
-            decoding: Decoding of the cell.
-            n: Samples per problem.
-            prompts: Builder of the prompts.
-            run_dir: Work folder of the worker.
-            device: Device.
+            problems: Problems of the cell, in order.
+            hp: Configuration of the method with the protocol names.
+            model: Specification of the generator model (paths, snapshot, ``model_id``).
+            key_id: Watermark key (``k1``; ``k2`` for the re-marking T3.1).
+            decoding: Decoding parameters of the cell (temperature, ``top_p``, tokens).
+            n: Number of samples to generate for each problem.
+            prompts: Builder of the chat messages of each problem.
+            run_dir: Work folder of the worker (items, results and log, for resuming).
+            device: Torch device of the worker (for example ``cuda:0`` or ``cpu``).
             extractor: Code extractor; ``FencedCodeExtractor`` by default.
             watermark: ``False`` for the twin baseline.
             decoding_by_dataset: Decoding of the datasets that do not use the one of the cell
@@ -470,15 +472,15 @@ class PromptEmbedder(MethodAdapter):
         the parameters of the level (:meth:`request_hparams`) come from ``problems``.
 
         Args:
-            items: Items of the worker.
-            problems: Problems of the items.
-            hp: Protocol hyperparameters.
-            model: Generator model.
-            key_id: Key.
-            decoding: Decoding parameters.
-            system_prompt: System prompt.
-            run_dir: Work folder of the worker.
-            device: Device.
+            items: Items with the samples to rewrite and their expected messages.
+            problems: Problems of the items; they give the parameters of the level.
+            hp: Configuration of the method with the protocol names.
+            model: Specification of the generator model (paths, snapshot, ``model_id``).
+            key_id: Watermark key (``k1``; ``k2`` for the re-marking T3.1).
+            decoding: Decoding parameters passed to the worker (temperature, ``top_p``, tokens).
+            system_prompt: Text of the system prompt given to the generator.
+            run_dir: Work folder of the worker (items, results and log, for resuming).
+            device: Torch device of the worker (for example ``cuda:0`` or ``cpu``).
 
         Returns:
             The raw run of the worker.
@@ -504,8 +506,8 @@ class PromptEmbedder(MethodAdapter):
         The seed is the one of the sample (one sample per item) or the one of the problem.
 
         Args:
-            problems: Problems.
-            model: Generator model.
+            problems: Problems of the cell, in order.
+            model: Specification of the generator model (paths, snapshot, ``model_id``).
 
         Returns:
             A function ``(problem, index) -> seed``.
@@ -541,12 +543,12 @@ class PromptEmbedder(MethodAdapter):
         A problem without results (unsupported language) gives N ``NOT_APPLICABLE`` rows.
 
         Args:
-            problems: Problems.
+            problems: Problems of the cell, in order.
             results: Worker results by ``(problem, index)``.
-            hp: Protocol hyperparameters.
-            model: Generator model.
-            key_id: Key.
-            n: Samples per problem.
+            hp: Configuration of the method with the protocol names.
+            model: Specification of the generator model (paths, snapshot, ``model_id``).
+            key_id: Watermark key (``k1``; ``k2`` for the re-marking T3.1).
+            n: Number of samples to generate for each problem.
             extractor: Code extractor; ``FencedCodeExtractor`` by default.
             watermark: ``False`` for the twin baseline.
 
@@ -611,10 +613,10 @@ class PromptEmbedder(MethodAdapter):
         """Builds the items of the worker: one per problem (n samples) or one per sample.
 
         Args:
-            problems: Problems.
-            model: Generator model.
-            prompts: Builder of the prompts.
-            n: Samples per problem.
+            problems: Problems of the cell, in order.
+            model: Specification of the generator model (paths, snapshot, ``model_id``).
+            prompts: Builder of the chat messages of each problem.
+            n: Number of samples to generate for each problem.
             seed_of: Function ``(problem, index) -> seed``.
 
         Returns:
@@ -673,17 +675,17 @@ class PromptEmbedder(MethodAdapter):
         from the normal baseline, and no key.
 
         Args:
-            problem: Problem.
-            model: Generator model.
-            cfg_hash: Configuration hash.
-            key_id: Key.
-            index: Index of the sample.
-            seed: Seed of the sample.
-            raw: Raw output, if any.
-            code: Extracted code.
+            problem: Problem of the sample (key, dataset, level, split).
+            model: Specification of the generator model (paths, snapshot, ``model_id``).
+            cfg_hash: ``config_hash`` of the configuration that generated the sample.
+            key_id: Watermark key (``k1``; ``k2`` for the re-marking T3.1).
+            index: Index of the sample within its problem.
+            seed: Seed used to generate the sample, recorded in ``CodeSample.seed``.
+            raw: Raw output of the generator, if any.
+            code: Code extracted from ``raw`` with rule D4 (empty if it failed).
             ok: Whether the extraction succeeded.
-            status: Embedding status.
-            expected_message: Expected message, if any.
+            status: Embedding status returned by the worker.
+            expected_message: Expected message of the multi-bit methods, if any.
             watermark: ``False`` for the twin baseline.
 
         Returns:
@@ -733,12 +735,12 @@ class DetectInput:
     """Code to evaluate: identity, language and conditioning context (SPEC §9.1).
 
     Attributes:
-        item_id: Identifier of the item.
-        language: Language.
-        code: Code.
+        item_id: Identifier of the item, returned in the result (usually the sample id).
+        language: Language of the code (``python``, ``java``, ``cpp`` or ``javascript``).
+        code: Source code to evaluate.
         prompt_messages: Messages of the prompt, if the detection uses them.
-        context_prompt: Conditioning context, if any.
-        expected_message: Expected message, if any.
+        context_prompt: Conditioning context for the detection, if any (SWEET, STONE).
+        expected_message: Expected message of the multi-bit methods, if any.
     """
 
     item_id: str
@@ -752,9 +754,9 @@ class DetectInput:
 class CodeEmbedder(MethodAdapter):
     """Post-hoc methods that mark existing code (SPEC §7.2; ACW).
 
-    The input is the baseline samples (§9.2): one item per sample, with the extracted code; the
-    output is one ``llm_watermarked`` sample per baseline sample, with ``parent_id`` equal to the
-    starting sample.
+    The input is the baseline samples (SPEC §9.2): one item per sample, with the extracted code;
+    the output is one ``llm_watermarked`` sample per baseline sample, with ``parent_id`` equal to
+    the starting sample.
     """
 
     def embed_from_code(
@@ -773,12 +775,12 @@ class CodeEmbedder(MethodAdapter):
         which counts for Pass@1 (I2 for the TPR).
 
         Args:
-            samples: Baseline samples.
-            hp: Protocol hyperparameters.
+            samples: Baseline samples whose code is marked.
+            hp: Configuration of the method with the protocol names.
             model: Generator model of the samples.
-            key_id: Key.
-            run_dir: Work folder of the worker.
-            device: Device.
+            key_id: Watermark key (``k1``; ``k2`` for the re-marking T3.1).
+            run_dir: Work folder of the worker (items, results and log, for resuming).
+            device: Torch device of the worker (for example ``cuda:0`` or ``cpu``).
 
         Returns:
             The marked samples with the diagnostics.
@@ -868,7 +870,7 @@ class CodeEmbedder(MethodAdapter):
         """Returns the values of ``EMBED_COLUMNS`` from a worker result (``None`` if not measured).
 
         Args:
-            result: Result of the worker, or ``None``.
+            result: Result of the worker for one sample, or ``None`` if it is missing.
 
         Returns:
             Column → value.
@@ -907,8 +909,8 @@ class Detector(MethodAdapter):
         """Returns a secondary score from the ``extra`` of a detection (higher = more marked).
 
         Args:
-            name: Name of the secondary score.
-            extra: ``extra`` of the detection.
+            name: Name of the secondary score (a key of ``secondary_scores``).
+            extra: ``extra`` of the detection, with the values of the secondary scores.
 
         Returns:
             The score, or ``None`` if missing.
@@ -924,10 +926,10 @@ class Detector(MethodAdapter):
         ``None`` for the methods without a message (MCGMark overrides it, SPEC §9.5).
 
         Args:
-            model: Generator model.
-            problem_key: Problem.
-            language: Language.
-            index: Index of the sample, or ``None``.
+            model: Specification of the generator model (paths, snapshot, ``model_id``).
+            problem_key: Key of the problem of the code.
+            language: Language of the code (``python``, ``java``, ``cpp`` or ``javascript``).
+            index: Index of the sample within its problem, or ``None`` for a negative.
 
         Returns:
             The message, or ``None``.
@@ -967,13 +969,13 @@ class Detector(MethodAdapter):
         The unsupported languages give ``NOT_APPLICABLE`` without calling the worker.
 
         Args:
-            inputs: Codes to evaluate.
-            hp: Protocol hyperparameters.
-            model: Model.
-            key_id: Key.
-            decoding: Decoding parameters.
-            run_dir: Work folder of the worker.
-            device: Device.
+            inputs: Codes to evaluate, with their identifiers and contexts.
+            hp: Configuration of the method with the protocol names.
+            model: Specification of the model loaded by the worker (paths, snapshot).
+            key_id: Watermark key (``k1``; ``k2`` for the re-marking T3.1).
+            decoding: Decoding parameters passed to the worker (temperature, ``top_p``, tokens).
+            run_dir: Work folder of the worker (items, results and log, for resuming).
+            device: Torch device of the worker (for example ``cuda:0`` or ``cpu``).
 
         Returns:
             One ``WorkerResult`` per input, in the given order (I1).

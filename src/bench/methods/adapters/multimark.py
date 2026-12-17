@@ -1,4 +1,9 @@
-"""Adapter of ``multimark`` and the base shared with ``mcss`` (multimark PIPELINE_metodo.md, P2).
+"""Adapter of ``multimark`` and the base shared with ``mcss`` (phase P2 of PIPELINE_metodo.md).
+
+``PIPELINE_metodo.md`` is the specification of the MultiMark library; P1–P8 are its phases and
+v1.x.y its versions; § numbers without a document refer to it. MD numbers are the deviations from
+the MCSS paper listed in ``docs/audit/mcss.md``; D numbers are rows of ``docs/deviations.md``;
+lettered decisions (decision J…) are those of ``PIPELINE_metodo.md``.
 
 Both methods are profiles of the same library ``multimark`` (submodule ``third_party/multimark``,
 copy ``build/patched/multimark`` without patches). They are post-hoc (``CodeEmbedder``): they mark
@@ -8,8 +13,9 @@ the extracted code of the baseline samples and detect with the expected message.
 - **Hyperparameters** (§3.11, protocol names → library names, 1:1): ``t``, ``linking``,
   ``mask``, ``canonical``, ``names.variant``, ``names.proposer``, ``names.include_params``,
   ``channels``, ``names.module_level``, ``code.matrix``, ``names.single_letter``,
-  ``names.bits_per_name``, ``canonical.same_kind`` (library a4e6972, v1.3.2),
-  ``canonical.natural_forms``, ``names.suffix_by_type`` (library 0664817, v1.3.9, MD29 and MD30),
+  ``names.bits_per_name``, ``canonical.same_kind`` (library a4e6972, PIPELINE_metodo.md v1.3.2),
+  ``canonical.natural_forms``, ``names.suffix_by_type`` (library 0664817,
+  PIPELINE_metodo.md v1.3.9, MD29 and MD30),
   ``voting``, ``channel_weights``.
   - ``canonical.natural_forms`` and ``names.suffix_by_type`` enter the native hyperparameters
     (and the ``config_hash``) only when different from ``off``: with the options off, the hashes
@@ -25,7 +31,7 @@ the extracted code of the baseline samples and detect with the expected message.
   - ``names.proposer=neural`` (library b2b6c18, P3, MD31): for ``multimark`` only (``mcss``
     fixes it to ``static``) and only with ``names.variant`` V2 or V2b. The names model is
     ``NEURAL_MODEL`` of the model catalog (``Qwen/Qwen2.5-Coder-1.5B-Instruct``, decision J of
-    v1.3.13). Only with the neural proposer the native hyperparameters also have
+    PIPELINE_metodo.md v1.3.13). Only with the neural proposer the native hyperparameters also have
     ``names_neural_model`` (repository and snapshot) and ``names_neural_dtype``, which enter the
     ``config_hash``, and ``names_neural_path`` (local snapshot passed to ``NeuralProposer``),
     ``names_neural_cache`` (on-disk cache of the answers, shared by the configurations) and
@@ -58,7 +64,8 @@ Attributes:
     NOT_HASHED: Native keys that do not enter the ``config_hash`` (§3.11): the global seed is
         constant; the path of the names model, the cache folder and the library commit depend on
         the machine or are already in the hash (the commit).
-    NEURAL_MODEL: Model of the neural proposer (P3, decision J of v1.3.13): key of
+    NEURAL_MODEL: Model of the neural proposer (P3, decision J of PIPELINE_metodo.md v1.3.13):
+        key of
         ``models_catalog``.
     PROPOSER_VARIANTS: Name variants that use the proposer (V0, V1 and V1b do not).
     OMITTED_WHEN_OFF: Options of library 0664817 (MD29, MD30): in the native hyperparameters
@@ -135,7 +142,7 @@ def flatten(hp: Mapping[str, Any], prefix: str = "") -> dict[str, Any]:
     use nested or dotted keys.
 
     Args:
-        hp: Hyperparameters, possibly nested.
+        hp: Hyperparameters of a configuration, with nested or dotted keys.
         prefix: Prefix of the keys, used by the recursion.
 
     Returns:
@@ -162,12 +169,12 @@ def message_bits(
     """Derives the expected 24-bit message (§3.7), also for the negatives, from their ids.
 
     Args:
-        global_seed: Global seed.
-        method: Method (``mcss`` or ``multimark``).
-        problem_key: Problem.
-        language: Language.
-        model_id: Model.
-        index: Index of the sample, or ``None``.
+        global_seed: Global seed of the benchmark.
+        method: Name of the method in the seed (``mcss`` or ``multimark``).
+        problem_key: Key of the problem of the code.
+        language: Language of the code (``python``, ``java``, ``cpp`` or ``javascript``).
+        model_id: Identifier of the generator model; for a negative, the model of the cell.
+        index: Index of the sample within its problem, or ``None`` for a negative.
 
     Returns:
         The message as a string of 24 bits.
@@ -182,7 +189,8 @@ class PosthocMultibitAdapter(CodeEmbedder, Detector):
     Attributes:
         gpu_for_embed: Whether the embedding may use the GPU: only with
             ``names.proposer=neural`` (``embed_device``).
-        secondary_scores: Secondary scores and their fields in ``extra``.
+        secondary_scores: Name of each secondary score → its field in the ``extra`` of the
+            detection (registry of 16 and 1024 decoys, decoding accuracy).
         PROFILE: Hyperparameters of the profile of the method.
         FIXED: Keys that the method does not let change (the value must be the one of the
             profile).
@@ -307,7 +315,7 @@ class PosthocMultibitAdapter(CodeEmbedder, Detector):
         """Hashes the native hyperparameters except ``NOT_HASHED`` (§3.11), plus contract, commit.
 
         Args:
-            hp: Protocol hyperparameters.
+            hp: Configuration of the method with the protocol names.
 
         Returns:
             The configuration hash.
@@ -335,8 +343,8 @@ class PosthocMultibitAdapter(CodeEmbedder, Detector):
         ``CodeEmbedder`` does not put it there.
 
         Args:
-            request: Request to the worker.
-            items: Items of the request.
+            request: Request to the worker, built by :meth:`build_request`.
+            items: Items of the request, one per baseline sample.
 
         Returns:
             The run of the worker.
@@ -363,11 +371,11 @@ class PosthocMultibitAdapter(CodeEmbedder, Detector):
         (unsupported language: ``NOT_APPLICABLE``) get no message.
 
         Args:
-            samples: Baseline samples.
-            hp: Protocol hyperparameters.
-            model: Generator model of the samples.
-            key_id: Key.
-            run_dir: Work folder of the worker.
+            samples: Baseline samples whose code is marked.
+            hp: Configuration of the method with the protocol names.
+            model: Generator model of the samples, used for the expected messages.
+            key_id: Watermark key (``k1``; ``k2`` for the re-marking T3.1).
+            run_dir: Work folder of the worker (items, results and log, for resuming).
             device: Device, replaced by ``embed_device`` when that is not the CPU.
 
         Returns:
@@ -400,7 +408,7 @@ class PosthocMultibitAdapter(CodeEmbedder, Detector):
         the vote (decision L of §7).
 
         Args:
-            result: Result of the worker.
+            result: Result of the worker for one detected code.
 
         Returns:
             The number of correct bits, or ``None`` if the status is not ``OK`` or the value is
@@ -422,14 +430,15 @@ class MultimarkAdapter(PosthocMultibitAdapter):
 
             - ``names.proposer``: ``neural`` in P3 (MD31), two points of the P3 round;
             - ``names.include_params``: decision C (closed on 13 November);
-            - ``names.module_level``: decision O, closed with ``True`` (v1.3.1);
+            - ``names.module_level``: decision O, closed with ``True`` (PIPELINE_metodo.md v1.3.1);
             - ``code.matrix``: MD18, passed the check of §3.8;
             - ``names.single_letter``: decision R in P5;
-            - ``names.bits_per_name``: MD27, 2 only in the ablation (v1.3.2);
-            - ``canonical.same_kind``: MD28, ``binding_order`` only in the ablation (v1.3.2);
+            - ``names.bits_per_name``: MD27, 2 only in the ablation (PIPELINE_metodo.md v1.3.2);
+            - ``canonical.same_kind``: MD28, ``binding_order`` only in the ablation
+              (PIPELINE_metodo.md v1.3.2);
             - ``canonical.natural_forms``: MD29, ``const_left`` / ``const_left_zero`` in round
-              4 (v1.3.9);
-            - ``names.suffix_by_type``: MD30 (v1.3.9).
+              4 (PIPELINE_metodo.md v1.3.9);
+            - ``names.suffix_by_type``: MD30 (PIPELINE_metodo.md v1.3.9).
     """
 
     name: ClassVar[str] = "multimark"

@@ -41,17 +41,19 @@ class FrozenCell(FrozenModel):
     """Frozen configuration of a (model, language) pair.
 
     Attributes:
-        model_id: Model.
-        language: Language.
-        label: Label of the configuration for the post-hoc methods of the registry (P6: several
+        model_id: Identifier of the generator model (for example ``qwen25_coder_7b``).
+        language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+        label: Label of the configuration for the post-hoc methods of the registry (phase P6 of
+            ``PIPELINE_metodo.md``, the specification of the MultiMark library: several
             configurations per (model, language), for example ``prudent`` and
             ``high_capacity``); ``None`` for the other methods.
         not_applicable: Whether the method does not support the language.
         config_hash: Hash of the frozen configuration.
         hparams: Hyperparameters of the frozen configuration.
-        selected_sha256: sha256 of the selection artifact.
-        threshold: Final threshold.
-        threshold_sha256: sha256 of the threshold artifact.
+        selected_sha256: sha256 of the selection artifact (``hpo/selected_L1L2/``), from its
+            manifest.
+        threshold: Final detection threshold of the configuration (1% FPR on L1+L2 dev).
+        threshold_sha256: sha256 of the threshold artifact, from its manifest.
         constraint_satisfied: Whether the selected configuration meets the Pass@1 constraint.
     """
 
@@ -71,12 +73,13 @@ class FreezeRecord(FrozenModel):
     """Freeze of a method: the choices that hold for the test split.
 
     Attributes:
-        method: Method.
+        method: Name of the frozen method.
         frozen_at: Time of the freeze.
         levels: Levels of thresholds and selection.
-        grid_sha256: sha256 of the grid file.
+        grid_sha256: sha256 of ``configs/hpo/<method>.yaml`` at the time of the freeze.
         candidate_hashes: Configuration hashes of the candidates.
-        cells: Frozen cells.
+        cells: One frozen configuration per (model, language), or per label for the
+            post-hoc methods.
         library_commit: Post-hoc methods of the registry only (P6, ADR-019): commit of the
             library.
         library_patches_sha256: Post-hoc methods only: sha256 of the patch files of the patched
@@ -108,8 +111,8 @@ class FreezeRecord(FrozenModel):
         """Returns the frozen cell of a (model, language) pair.
 
         Args:
-            model_id: Model.
-            language: Language.
+            model_id: Identifier of the generator model of the cell.
+            language: Language of the cell (for example ``python``).
             config_hash: Configuration to look for, for registries with several configurations;
                 ``None`` returns the first cell of the pair.
 
@@ -125,8 +128,8 @@ class FreezeRecord(FrozenModel):
         """Returns the frozen cells of a (model, language) pair, in the order of the record.
 
         Args:
-            model_id: Model.
-            language: Language.
+            model_id: Identifier of the generator model of the cell.
+            language: Language of the cell (for example ``python``).
 
         Returns:
             The cells of the pair.
@@ -138,8 +141,8 @@ def freeze_ref(method: str, key_id: str = MAIN_KEY_ID) -> ArtifactRef:
     """Returns the reference of the freeze record of a method.
 
     Args:
-        method: Method.
-        key_id: Key; with a key other than ``k1`` the record of the thresholds of that key
+        method: Name of the method (for example ``multimark``).
+        key_id: Watermark key; with a key other than ``k1`` the record of the thresholds of that key
             (``freeze/<method>.<key_id>.json``, T3.1).
 
     Returns:
@@ -156,9 +159,9 @@ def load_freeze(
     """Reads the freeze record of a method.
 
     Args:
-        store: Artifact store.
-        method: Method.
-        key_id: Key of the record.
+        store: Artifact store that holds the freeze records.
+        method: Name of the method (for example ``multimark``).
+        key_id: Watermark key of the record (``k1`` main key, ``k2`` for T3.1).
 
     Returns:
         The record, or ``None`` if the method (for that key) is not frozen.
@@ -173,8 +176,8 @@ def data_sha256(store: ArtifactStore, ref: ArtifactRef) -> str | None:
     """Returns the sha256 of the data of an artifact, from its manifest.
 
     Args:
-        store: Artifact store.
-        ref: Artifact.
+        store: Artifact store that holds the artifact.
+        ref: Reference of the artifact whose manifest is read.
 
     Returns:
         The sha256, or ``None`` without a manifest.
@@ -187,7 +190,7 @@ def file_sha256(path: Any) -> str | None:
     """Returns the sha256 of a configuration file.
 
     Args:
-        path: Path of the file.
+        path: Path of the configuration file to hash.
 
     Returns:
         The sha256, or ``None`` if the file does not exist.
@@ -205,8 +208,8 @@ def ensure_not_frozen(
     """Refuses a stage that would change the thresholds or the selection of a frozen method.
 
     Args:
-        store: Artifact store.
-        method: Method.
+        store: Artifact store that holds the freeze records.
+        method: Name of the method the stage would change.
         stage: Name of the stage, used in the error message.
         override: Value of ``hpo.allow_frozen_override``.
         key_id: Key of the freeze record.
@@ -236,10 +239,10 @@ def selected_hash(store: ArtifactStore, method: str, model_id: str, language: st
     """Returns the hash of the frozen configuration of a (method, model, language) triple.
 
     Args:
-        store: Artifact store.
-        method: Method.
-        model_id: Model.
-        language: Language.
+        store: Artifact store that holds the freeze records.
+        method: Name of the frozen method.
+        model_id: Identifier of the generator model of the cell.
+        language: Language of the cell (for example ``python``).
 
     Returns:
         The hash, or ``None`` if the language is not applicable for the method.

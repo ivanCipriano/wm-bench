@@ -1,4 +1,7 @@
-"""T2.5 dilution: human functions added to the file (ADR-018 §4; multimark PIPELINE §5.5).
+"""T2.5 dilution: human functions added to the file (ADR-018 §4; ``PIPELINE_metodo.md`` §5.5).
+
+``PIPELINE_metodo.md`` is the specification of the MultiMark library (``third_party/multimark``);
+§ numbers without a document refer to it.
 
 Python only (``NOT_APPLICABLE`` on the other languages), file level. For every sample, ``n``
 distinct functions are drawn from the pool of the stage ``function_pools`` with the RNG of the
@@ -58,7 +61,7 @@ def insertion_line(tree: ast.Module) -> int:
     """Returns the number of lines of the file before the ``before`` insertion point.
 
     Args:
-        tree: Parsed module.
+        tree: ``ast`` module of the code of the sample.
 
     Returns:
         The last line of the initial part made of the module docstring and the ``import``
@@ -82,8 +85,8 @@ def rename_def(code: str, new: str) -> str:
     """Renames the outermost ``def`` of a function (the first one).
 
     Args:
-        code: Code of the function.
-        new: New name.
+        code: Source code of a function of the pool.
+        new: Name to give to the function.
 
     Returns:
         The renamed code.
@@ -100,10 +103,10 @@ def dilute(code: str, functions: list[str], position: str, tree: ast.Module) -> 
     """Inserts functions into the code (see the module docstring).
 
     Args:
-        code: Code of the sample.
-        functions: Functions to insert.
+        code: Python source code of the sample.
+        functions: Source codes of the functions to insert, in order.
         position: ``before``, ``after`` or ``around``.
-        tree: Parsed ``code``.
+        tree: ``ast`` module of ``code``.
 
     Returns:
         The diluted code.
@@ -133,10 +136,10 @@ class DilutionAttack(Attack):
     """T2.5: ``n`` human functions added at module level, never called.
 
     Attributes:
-        attack_id: ID of the attack.
-        group: Group of the attack.
+        attack_id: ``T2.5``.
+        group: ``T2``.
         supported_languages: Python only.
-        needs_function_pool: The attack uses the function pool.
+        needs_function_pool: ``True``: the functions come from the stage ``function_pools``.
     """
 
     attack_id: ClassVar[str] = "T2.5"
@@ -148,7 +151,7 @@ class DilutionAttack(Attack):
         """Initializes the attack and checks the parameters.
 
         Args:
-            params: ``n`` and ``position``.
+            params: Parameters of the cell: ``n`` (functions to add) and ``position``.
 
         Raises:
             ConfigError: If ``n`` is not a positive integer or ``position`` is not one of
@@ -165,9 +168,9 @@ class DilutionAttack(Attack):
         """Runs ``apply`` as the base class does, but empty code is ``NOT_APPLICABLE`` (§5.5).
 
         Args:
-            code: Code of the sample.
-            language: Language.
-            ctx: Context of the attack.
+            code: Python source code of the sample.
+            language: Language of the sample (``python``, ``java``, ``cpp`` or ``javascript``).
+            ctx: Random generator, parsers and pools for the sample.
 
         Returns:
             The outcome.
@@ -180,8 +183,8 @@ class DilutionAttack(Attack):
         """Adds ``n`` functions of the pool to a sample.
 
         Args:
-            code: Code of the sample.
-            language: Language.
+            code: Python source code of the sample.
+            language: Language of the sample (Python, checked by ``safe_apply``).
             ctx: Context of the attack (seeded generator, function pool).
 
         Returns:

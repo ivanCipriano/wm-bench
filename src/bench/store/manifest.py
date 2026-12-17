@@ -113,17 +113,17 @@ class Manifest(BaseModel):
 
     Attributes:
         manifest_version: Version of the manifest format.
-        kind: Kind of the artifact.
+        kind: Kind of the artifact (``ArtifactRef.kind``, for example ``baseline``).
         stage: Stage that wrote the artifact.
-        cell: Coordinates of the cell.
-        config: Configuration used.
-        config_sha256: sha256 of the configuration.
+        cell: Coordinates of the cell that wrote the artifact (``Cell.as_dict``).
+        config: Full configuration of the run (``ExperimentConfig`` as JSON).
+        config_sha256: sha256 of the canonical JSON of ``config``.
         config_hash: Configuration hash of the method, if any.
         global_seed: Global seed of the run.
-        provenance: Provenance of the run.
+        provenance: Code, environment and node of the run (:class:`Provenance`).
         worker_env: Environment of the method worker, if any.
         worker_packages_sha256: sha256 of the packages of the worker environment, if any.
-        sandbox_image_hash: Hash of the sandbox image, if any.
+        sandbox_image_hash: Hash of the sandbox image that ran the tests, if any.
         inputs: Input artifacts used.
         extra: Diagnostics of the stage (for example the sampling).
         started_at: Start time.
@@ -131,7 +131,7 @@ class Manifest(BaseModel):
         n_rows_in: Number of input rows, if known.
         n_rows_out: Number of output rows, if known.
         n_rows_expected: Expected number of output rows, if known.
-        data_sha256: sha256 of the data file.
+        data_sha256: sha256 of the data file, set by the store when the file is complete.
         data_size: Size of the data file in bytes.
         status: ``"running"``, ``"complete"`` or ``"failed"``.
     """

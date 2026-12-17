@@ -1,5 +1,7 @@
 """Adapters of the P8 methods (ADR-020): MultiMark with m-bit messages, one method per length.
 
+P8 and P6 are phases of ``PIPELINE_metodo.md``, the specification of the MultiMark library.
+
 Experiment on the length of the message (decisions of the user of 10 December 2026). Pairs
 (message bits m, parity bits p) and matrix of the compact code:
 
@@ -105,7 +107,7 @@ class MultimarkP8Adapter(MultimarkAdapter):
 
     Attributes:
         gpu_for_embed: ``False``: ``names.proposer`` is fixed to ``static``.
-        message_bits: Bits of the message.
+        message_bits: Length m of the message of the method, set by each subclass.
         PARITY_BITS: Parity bits (``Config.parity_bits``); ``None`` means 4t and is omitted from
             the native hyperparameters.
         FIXED: Keys that cannot change; ``code.matrix`` is checked apart
@@ -125,7 +127,7 @@ class MultimarkP8Adapter(MultimarkAdapter):
         gives it.
 
         Args:
-            hp: Protocol hyperparameters.
+            hp: Configuration of the method with the protocol names.
 
         Returns:
             The native hyperparameters.
@@ -167,7 +169,7 @@ class MultimarkP8Adapter(MultimarkAdapter):
         """Returns the key of ``multimark`` (SPEC §9.6 with the P6 method name).
 
         Args:
-            key_id: Key.
+            key_id: Watermark key (``k1``; ``k2`` for the re-marking T3.1).
 
         Returns:
             The numeric key.
@@ -180,10 +182,10 @@ class MultimarkP8Adapter(MultimarkAdapter):
         """Returns the last m digits of the 24-bit message of ``multimark`` (= value % 2**m).
 
         Args:
-            model: Generator model.
-            problem_key: Problem.
-            language: Language.
-            index: Index of the sample, or ``None``.
+            model: Generator model of the code; for a negative, the model of the cell.
+            problem_key: Key of the problem of the code.
+            language: Language of the code (``python``, ``java``, ``cpp`` or ``javascript``).
+            index: Index of the sample within its problem, or ``None`` for a negative.
 
         Returns:
             The message as a string of m bits.

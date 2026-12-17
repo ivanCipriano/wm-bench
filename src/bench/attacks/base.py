@@ -107,13 +107,13 @@ class MethodSetup:
     """Generator of the method for the re-marking (T3.1, ADR-014 §3).
 
     Attributes:
-        adapter: Adapter of the method.
-        hp: Frozen configuration of the method.
-        model: Model.
+        adapter: Adapter of the marked method, used to regenerate or re-embed.
+        hp: Frozen configuration of the method (protocol hyperparameters).
+        model: Specification of the generator model of the marked samples.
         decoding: Generation decoding of the level.
         problems: Problems of the cell, by identifier.
         run_dir: Work folder of the worker (for resuming).
-        device: Device of the model.
+        device: Torch device of the worker (for example ``cuda:0``).
     """
 
     adapter: Any
@@ -131,8 +131,9 @@ class AttackOutcome:
 
     Attributes:
         code: Attacked code; the original one if the attack was not applied.
-        status: Status of the attack.
-        detail: Details of the attack.
+        status: Outcome of the attack (``APPLIED``, ``UNCHANGED``, ``TOOL_ERROR`` or
+            ``NOT_APPLICABLE``).
+        detail: Counters and diagnostics of the attack, saved in ``attack_detail``.
     """
 
     code: str
@@ -144,9 +145,9 @@ def outcome(original: str, new: str, detail: dict[str, Any] | None = None) -> At
     """Builds the outcome of an attack from the original and the new code.
 
     Args:
-        original: Original code.
-        new: Attacked code.
-        detail: Details of the attack.
+        original: Code of the sample before the attack.
+        new: Code returned by the attack.
+        detail: Counters and diagnostics of the attack, saved in ``attack_detail``.
 
     Returns:
         ``APPLIED`` with the new code if it changed, otherwise ``UNCHANGED`` with the original.
@@ -162,9 +163,9 @@ def tool_error(original: str, error: str, detail: dict[str, Any] | None = None) 
     The sample keeps its original code and is still executed and detected (I5).
 
     Args:
-        original: Original code.
+        original: Code of the sample before the attack, kept as the outcome code.
         error: Error message; only its first 2000 characters are kept.
-        detail: Details of the attack.
+        detail: Counters and diagnostics of the attack, added to the error.
 
     Returns:
         A ``TOOL_ERROR`` outcome with the original code.
@@ -180,9 +181,9 @@ def attack_params_hash(
     """Computes the hash of a combination of parameters.
 
     Args:
-        attack_id: ID of the attack.
+        attack_id: ID of the attack in the catalog (for example ``T1.4``).
         params: Parameters of the combination.
-        version: Version of the implementation.
+        version: Version of the implementation of the attack (``Attack.version``).
         catalog_version: Version of the catalog of the language of the cell; it enters the hash
             only when different from 1, so the hashes of version 1 do not change.
 
@@ -199,8 +200,8 @@ class Attack(ABC):
     """Robustness attack (SPEC §7.7).
 
     Attributes:
-        attack_id: ID of the attack.
-        group: Group of the attack.
+        attack_id: ID of the attack in the catalog (for example ``T1.4``).
+        group: Group of the attack (``T1`` to ``T4``), used by the resource rules.
         supported_languages: Languages to which the attack applies.
         requires_gpu: Whether the attack needs a GPU.
         needs_pools: Whether the attack uses the pools of comments and names.
@@ -210,7 +211,7 @@ class Attack(ABC):
         needs_llm: Whether the attack uses the attacker LLM.
         needs_method: Whether the attack uses the generator of the marked method (T3.1): the
             stage ``attack`` calls ``apply_with_method``.
-        version: Version of the implementation.
+        version: Version of the implementation; changing it changes the hashes of the cells.
         params: Parameters of the cell (one combination of the grid).
         catalog_versions: Version of the catalog per language (``catalog_version`` of the grid;
             1 by default).
@@ -240,7 +241,7 @@ class Attack(ABC):
         """Returns the version of the catalog for a language.
 
         Args:
-            language: Language, or ``None``.
+            language: Language of the cell, or ``None`` when not known.
 
         Returns:
             The version; 1 if it is not given or without a language.
@@ -273,9 +274,9 @@ class Attack(ABC):
         """Applies the attack to one sample.
 
         Args:
-            code: Code of the sample.
-            language: Language of the sample.
-            ctx: Context of the sample.
+            code: Source code of the sample to attack.
+            language: Language of the sample (``python``, ``java``, ``cpp`` or ``javascript``).
+            ctx: Random generator, parsers, tools and pools for the sample.
 
         Returns:
             The outcome.
@@ -290,8 +291,8 @@ class Attack(ABC):
         does not stop the others: it becomes ``TOOL_ERROR``.
 
         Args:
-            codes: Codes of the samples.
-            language: Language of the samples.
+            codes: Source codes of the samples to attack.
+            language: Language of the samples (``python``, ``java``, ``cpp`` or ``javascript``).
             ctxs: Contexts of the samples, in the same order.
 
         Returns:
@@ -314,10 +315,10 @@ class Attack(ABC):
         Only the attacks with ``needs_method`` override it.
 
         Args:
-            parents: Marked samples.
-            language: Language of the samples.
+            parents: Marked samples (``CodeSample``) to attack.
+            language: Language of the samples (``python``, ``java``, ``cpp`` or ``javascript``).
             ctxs: Contexts of the samples, in the same order.
-            setup: Generator of the method.
+            setup: Adapter, configuration and model of the marked method.
 
         Returns:
             The outcomes, in the same order.
@@ -331,9 +332,9 @@ class Attack(ABC):
         """Runs ``apply``, handling the common cases.
 
         Args:
-            code: Code of the sample.
-            language: Language of the sample.
-            ctx: Context of the sample.
+            code: Source code of the sample to attack.
+            language: Language of the sample (``python``, ``java``, ``cpp`` or ``javascript``).
+            ctx: Random generator, parsers, tools and pools for the sample.
 
         Returns:
             ``NOT_APPLICABLE`` for an unsupported language, ``UNCHANGED`` for empty code,
@@ -357,10 +358,10 @@ def sample_rng(global_seed: int, attack_id: str, params_hash: str, sample_id: st
     """Returns the random generator of an attacked sample (SPEC §18).
 
     Args:
-        global_seed: Global seed.
-        attack_id: ID of the attack.
+        global_seed: Global seed of the benchmark.
+        attack_id: ID of the attack in the catalog (for example ``T1.4``).
         params_hash: ``attack_params_hash`` of the cell.
-        sample_id: Identifier of the sample.
+        sample_id: Identifier of the attacked sample.
 
     Returns:
         The generator.
@@ -373,11 +374,12 @@ class AttackGrid:
     """Grid of an attack: configuration file and combinations of parameters.
 
     Attributes:
-        attack_id: ID of the attack.
-        path: Configuration file.
-        points: Combinations of parameters.
+        attack_id: ID of the attack in the catalog (for example ``T1.4``).
+        path: File ``configs/attack/<file>.yaml`` of the grid.
+        points: Combinations of parameters, one per cell.
         enabled: Whether the attack is enabled.
-        negative_control: Points with the negative control (additional measure, D34): the same
+        negative_control: Points with the negative control (additional measure, D34, a row of
+            ``docs/deviations.md``): the same
             attack applied to the baseline without watermark; each entry is a subset of the
             parameters that the point must have.
         catalog_version: Version of the catalog per language (``catalog_version``; the missing
@@ -448,7 +450,7 @@ def attack_grid(attack_id: str, root: Path | None = None) -> AttackGrid:
     """Returns the grid of an attack from ``configs/attack/*.yaml``.
 
     Args:
-        attack_id: ID of the attack.
+        attack_id: ID of the attack in the catalog (for example ``T1.4``).
         root: Folder of the attack configurations; ``configs/attack`` by default.
 
     Returns:
@@ -471,8 +473,8 @@ def make_attack(attack_id: str, params: Mapping[str, Any]) -> Attack:
     """Builds the registered attack with the given parameters.
 
     Args:
-        attack_id: ID of the attack.
-        params: Parameters of the attack.
+        attack_id: ID of the attack in the catalog (for example ``T1.4``).
+        params: Parameters of the attack (one combination of its grid).
 
     Returns:
         The attack.
@@ -492,7 +494,7 @@ def grid_attacks(
     """Builds the attacks of all the combinations of a grid.
 
     Args:
-        attack_id: ID of the attack.
+        attack_id: ID of the attack in the catalog (for example ``T1.4``).
         root: Folder of the attack configurations; ``configs/attack`` by default.
         language: Language of the cells, whose catalog version the hashes use.
 
@@ -514,9 +516,9 @@ def negative_control_attacks(
     """Returns the points of a grid with the negative control on the baseline.
 
     Args:
-        attack_id: ID of the attack.
+        attack_id: ID of the attack in the catalog (for example ``T1.4``).
         root: Folder of the attack configurations; ``configs/attack`` by default.
-        language: Language of the cells.
+        language: Language of the cells, whose catalog version the hashes use.
 
     Returns:
         ``attack_params_hash`` → attack, for the points that match ``negative_control`` (D34).
@@ -535,7 +537,7 @@ def resolve_attack(
     """Returns the attack of a cell from its hash.
 
     Args:
-        attack_id: ID of the attack.
+        attack_id: ID of the attack in the catalog (for example ``T1.4``).
         params_hash: ``attack_params_hash`` of the cell.
         language: Language of the cell, among whose hashes the search is made.
 

@@ -1,4 +1,7 @@
-"""Pool of Python functions for the dilution attack T2.5 (ADR-018 §4; multimark PIPELINE §5.5).
+"""Pool of Python functions for the dilution attack T2.5 (ADR-018 §4; PIPELINE_metodo.md §5.5).
+
+``PIPELINE_metodo.md`` is the specification of the MultiMark library (``third_party/multimark``);
+§ numbers without a document refer to it.
 
 Source: Python functions of the CodeSearchNet **train** split (``whole_func_string``), an
 auxiliary reference, never evaluation data. The rows are read in a random order fixed by the seed
@@ -32,7 +35,7 @@ common indentation, Unix line endings, no trailing empty lines), ``n_loc`` and
 Attributes:
     MIN_LOC: Minimum lines of code of a kept function.
     MAX_LOC: Maximum lines of code of a kept function.
-    MAX_FUNCTIONS: Size of the pool.
+    MAX_FUNCTIONS: Number of functions kept in the pool (the first that pass the filters).
     FUNCTION_FILTERS: Names of the filters, in the order of application.
     COLUMNS: Columns of the pool table.
 """
@@ -155,7 +158,7 @@ class FunctionPoolBuilder:
     """Collects the functions that pass the filters, with the counts of the dropped ones.
 
     Attributes:
-        max_functions: Size of the pool.
+        max_functions: Number of functions to keep; the builder is full when it is reached.
         rows: Kept functions, with the columns of ``COLUMNS``.
         drops: Number of dropped functions by filter.
         seen: Texts of the kept functions, for the ``duplicate`` filter.

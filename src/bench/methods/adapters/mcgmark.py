@@ -1,7 +1,7 @@
 """Adapter of MCGMark (SPEC §9.5; audit ``docs/audit/mcgmark.md``).
 
 Attributes:
-    PREFILL: Opening fence and newline (D20).
+    PREFILL: Opening fence and newline (D20; D numbers are rows of ``docs/deviations.md``).
     MESSAGE_BITS: Information payload (24 bits = 12 + 12 of error correction, D1).
     FIXED_NATIVE: Fixed configuration (audit §3): the bias is the largest gap of the logits (paper
         §4.2) and γ is fixed to 0.5 by patch 0001 (D18); ``delta`` is ignored by the repository
@@ -41,11 +41,11 @@ def message_bits(
     """Derives the expected 12-bit message (SPEC §9.5), also for the negatives, from their ids.
 
     Args:
-        global_seed: Global seed.
-        problem_key: Problem.
-        language: Language.
-        model_id: Model.
-        index: Index of the sample, or ``None``.
+        global_seed: Global seed of the benchmark.
+        problem_key: Key of the problem of the code.
+        language: Language of the code (``python``, ``java``, ``cpp`` or ``javascript``).
+        model_id: Identifier of the generator model; for a negative, the model of the cell.
+        index: Index of the sample within its problem, or ``None`` for a negative.
 
     Returns:
         The message as a string of 12 bits.
@@ -81,7 +81,7 @@ class McgmarkAdapter(PromptEmbedder, Detector):
         measure) and the native parameters are those before patch 0004: same ``config_hash``.
 
         Args:
-            hp: Protocol hyperparameters.
+            hp: Configuration of the method with the protocol names (only ``outlier_scale``).
 
         Returns:
             The native hyperparameters.
@@ -108,7 +108,7 @@ class McgmarkAdapter(PromptEmbedder, Detector):
         the configurations use the twin of the default (D32).
 
         Args:
-            hp: Protocol hyperparameters.
+            hp: Configuration of the method with the protocol names (only ``outlier_scale``).
 
         Returns:
             ``hp`` without ``outlier_scale``.
@@ -121,7 +121,7 @@ class McgmarkAdapter(PromptEmbedder, Detector):
         The unit is the generated token (audit §2); the twin baseline has no sites.
 
         Args:
-            result: Result of the worker, or ``None``.
+            result: Result of the worker for one sample, or ``None`` if it is missing.
 
         Returns:
             The measures of the base class with ``n_sites``.

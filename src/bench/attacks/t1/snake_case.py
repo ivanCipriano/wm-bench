@@ -1,4 +1,7 @@
-"""T1.6 names made uniform in ``snake_case`` (PEP 8; ADR-018, multimark PIPELINE §5.5).
+"""T1.6 names made uniform in ``snake_case`` (PEP 8; ADR-018, ``PIPELINE_metodo.md`` §5.5).
+
+``PIPELINE_metodo.md`` is the specification of the MultiMark library (``third_party/multimark``);
+§ numbers without a document refer to it.
 
 Python only (``NOT_APPLICABLE`` on the other languages); deterministic (it does not use the
 RNG). Grid ``caps ∈ {convert, keep}`` (decision of the user of 19 November 2026):
@@ -79,7 +82,7 @@ def norm(name: str) -> str:
     """Computes ``norm(n)`` of §3.6.2.
 
     Args:
-        name: Identifier.
+        name: Python identifier to convert or classify.
 
     Returns:
         The segments in lower case joined by ``_``; the underscores at the edges are dropped.
@@ -94,7 +97,7 @@ def snake_name(name: str) -> str:
     """Converts a name to ``snake_case``, keeping leading and trailing underscores.
 
     Args:
-        name: Identifier.
+        name: Python identifier to convert or classify.
 
     Returns:
         The converted name; the name itself if its core is empty, has characters outside
@@ -113,7 +116,7 @@ def is_all_caps(name: str) -> bool:
     """Tells whether a name is in ``ALL_CAPS`` (``MOD``, ``N``, ``MAX_N``, ``INF2``).
 
     Args:
-        name: Identifier.
+        name: Python identifier to convert or classify.
 
     Returns:
         ``True`` if the core has at least one letter and no lower-case letter.
@@ -146,7 +149,7 @@ def module_candidates(code: str, entry_point: str | None) -> list[Candidate]:
     See the module docstring for the rules.
 
     Args:
-        code: Python code.
+        code: Python source code of the sample.
         entry_point: Name of the entry point, which is never renamed.
 
     Returns:
@@ -210,7 +213,7 @@ def _rewrite(code: str, renames: list[tuple[Candidate, str]]) -> str:
     """Applies the renames to the code.
 
     Args:
-        code: Python code.
+        code: Python source code of the sample.
         renames: Candidates with their new names.
 
     Returns:
@@ -239,8 +242,8 @@ class SnakeCaseAttack(Attack):
     """T1.6: local variables, parameters and module names in ``snake_case``.
 
     Attributes:
-        attack_id: ID of the attack.
-        group: Group of the attack.
+        attack_id: ``T1.6``.
+        group: ``T1``.
         supported_languages: Python only.
     """
 
@@ -252,7 +255,7 @@ class SnakeCaseAttack(Attack):
         """Initializes the attack and checks the parameters.
 
         Args:
-            params: ``caps``.
+            params: Parameters of the cell: ``caps`` (``convert`` or ``keep``).
 
         Raises:
             ConfigError: If ``caps`` is not ``convert`` or ``keep``.
@@ -265,8 +268,8 @@ class SnakeCaseAttack(Attack):
         """Converts the candidates of a sample to ``snake_case``.
 
         Args:
-            code: Code of the sample.
-            language: Language.
+            code: Python source code of the sample.
+            language: Language of the sample (Python, checked by ``safe_apply``).
             ctx: Context of the attack (problem of the sample).
 
         Returns:

@@ -69,7 +69,7 @@ class ModelSpec(_Frozen):
         hf_repo: Hugging Face repository.
         snapshot: Commit of the snapshot (40 hexadecimal characters).
         path: Folder of the snapshot; its name must be ``snapshot``.
-        tokenizer_path: Folder of the tokenizer.
+        tokenizer_path: Folder from which the tokenizer is loaded.
         dtype: Data type used to load the model.
         chat_template: Chat template, or ``None``.
         role: Role of the model in the benchmark (for example ``"generator"``).
@@ -121,10 +121,10 @@ class DatasetSpec(_Frozen):
     """Local dataset (cluster_info §8): files and folders by role, expected rows by role.
 
     Attributes:
-        name: Name of the dataset.
+        name: Name of the dataset as used in the problem keys and in the catalog.
         version: Version of the dataset, if known.
-        files: Role → file.
-        dirs: Role → folder.
+        files: Role (for example ``"test"`` or ``"java/validation"``) → data file.
+        dirs: Role → data folder, for datasets stored as folders.
         expected_rows: Role → expected number of rows.
     """
 
@@ -244,9 +244,9 @@ class MethodConfig(_Frozen):
     """Static configuration of a method (``configs/method/*.yaml``).
 
     Attributes:
-        name: Name of the method.
-        env: Python environment of the method.
-        family: Family of the method.
+        name: Name of the method; it must match the key in ``methods_catalog``.
+        env: Python environment of the worker of the method (key of ``envs``).
+        family: Family of the method (logits, prompt or post-hoc).
         submodule: Submodule of the original code.
         patched_dir: Patched copy of the code.
         worker_timeout_s: Timeout of the worker, in seconds.
@@ -275,7 +275,7 @@ class PartitionSpec(_Frozen):
         qos: Quality of service, if any.
         max_time_min: Time limit, in minutes.
         usable: Whether the benchmark can use it.
-        note: Free note.
+        note: Free note for the reader of the configuration (not used by the code).
     """
 
     gpu: Literal["nvidia", "amd", "none"]
@@ -289,8 +289,8 @@ class SlurmConfig(_Frozen):
     """Account, partitions and time margin (``configs/slurm/partitions.yaml``).
 
     Attributes:
-        account: SLURM account.
-        partitions: Name → partition.
+        account: SLURM account charged for the jobs.
+        partitions: Partition name → its limits and usability.
         timeout_target_fraction: Largest fraction of the time limit of the partition that the time
             limit of a profile may take.
     """
@@ -304,14 +304,14 @@ class ClusterProfile(_Frozen):
     """Execution profile (``configs/cluster/*.yaml``).
 
     Attributes:
-        name: Name of the profile.
+        name: Name of the profile (file name in ``configs/cluster/``, for example ``slurm_gpu``).
         kind: Local or SLURM execution.
-        partition: SLURM partition, if any.
-        account: SLURM account, if any.
+        partition: SLURM partition of the jobs, if any.
+        account: SLURM account of the jobs, if different from the default one.
         qos: Quality of service, if any.
         gres: Generic resources requested (GPU), if any.
-        cpus_per_task: CPUs per task.
-        mem_gb: Memory, in GB.
+        cpus_per_task: CPUs requested for each job (``--cpus-per-task``).
+        mem_gb: Memory requested for each job, in GB.
         timeout_min: Time limit, in minutes, if any.
         provisional: Whether the profile is provisional.
         setup: Commands run at the start of every SLURM job of the profile (for example
@@ -356,7 +356,7 @@ class PromptConfig(_Frozen):
     """Prompts of the generation (``configs/prompt/default.yaml``, ADR-006).
 
     Attributes:
-        system_prompt_file: File of the system prompt.
+        system_prompt_file: Text file with the system prompt of the generation.
         system_prompt_sha256: Expected sha256 of the system prompt.
         template_dir: Folder of the prompt templates.
     """
@@ -382,9 +382,9 @@ class ExecutionConfig(_Frozen):
     """Test execution in the sandbox (``configs/execution/default.yaml``, SPEC §11, ADR-001).
 
     Attributes:
-        sandbox: Kind of sandbox.
-        image_dir: Folder of the images.
-        image_sif: Image of the sandbox.
+        sandbox: ``apptainer`` on the cluster, ``local`` (plain subprocesses) for tests on a PC.
+        image_dir: Sandbox image in folder format, extracted from ``image_sif``.
+        image_sif: Sandbox image in ``.sif`` format.
         network_none: Whether the network is disabled.
         node_local: Whether the image and the work folders are on the local disk of the node.
         apptainer_module: Module that provides Apptainer.
@@ -397,7 +397,7 @@ class ExecutionConfig(_Frozen):
         max_workers: Maximum parallel workers, if set.
         canonical_repeats: Repetitions of the canonical solutions.
         stderr_tail_chars: Characters of standard error kept.
-        evalplus: Parameters of EvalPlus.
+        evalplus: Time limits passed to EvalPlus for the Python tests.
     """
 
     sandbox: Literal["apptainer", "local"]
@@ -468,8 +468,9 @@ class HpoConfig(_Frozen):
         part: Part of the sweep (trajectories of PromptMark, ADR-009).
         points: Subset of the points of the sweep (``config_hash`` of the grid): only these
             cells; a hash that is not in the grid stops the planning. ``None`` means all the
-            points (P4 round on dev: imperceptibility only for the ablations, decision of the
-            user of 23 November 2026).
+            points. Used in the round on dev of phase P4 of ``PIPELINE_metodo.md`` (the
+            specification of the MultiMark library): imperceptibility only for the ablations,
+            decision of the user of 23 November 2026.
         allow_frozen_override: Whether a frozen method may be recalibrated or chosen again
             (ADR-013); only as a deviation recorded in ``docs/deviations.md``.
     """
@@ -487,38 +488,39 @@ class ExperimentConfig(_Frozen):
 
     Attributes:
         global_seed: Global seed; it must be ``LOCKED_GLOBAL_SEED``.
-        stage: Stage to run.
-        methods: Methods of the run.
-        models: Models of the run.
-        languages: Languages of the run.
-        levels: Levels of the run.
-        splits: Splits of the run.
-        attacks: Attacks of the run.
-        attack_points: Subset of the points of the attacks (``attack_params_hash``; P6, decision
-            of the user of 24 November 2026). An attack of ``attacks`` with at least one point in
-            this list keeps only those points, one without points in the list keeps them all; a
-            hash that is not a point of an attack of ``attacks`` stops the planning. ``None``
-            means all the points (the earlier behaviour).
+        stage: Name of the pipeline stage to run.
+        methods: Names of the methods whose cells are planned.
+        models: Identifiers of the generator models whose cells are planned.
+        languages: Languages whose cells are planned.
+        levels: Data levels (L1, L2, L3) whose cells are planned.
+        splits: Splits (``dev``, ``test``) whose cells are planned.
+        attacks: IDs of the attacks whose cells are planned (for example ``T1.4``).
+        attack_points: Subset of the points of the attacks (``attack_params_hash``; phase P6 of
+            ``PIPELINE_metodo.md``, decision of the user of 24 November 2026). An attack of
+            ``attacks`` with at least one point in this list keeps only those points, one without
+            points in the list keeps them all; a hash that is not a point of an attack of
+            ``attacks`` stops the planning. ``None`` means all the points (the earlier
+            behaviour).
         posthoc_datasets: Post-hoc methods: only the baseline samples of these datasets (P6: L3 =
             ClassEval only, decision of the user of 24 November 2026). ``None`` means all (the
             earlier behaviour).
         force: Whether existing artifacts are recomputed.
         log_level: Logging level, stored in upper case.
-        paths: Roots of the paths.
+        paths: Root folders of repository, data, artifacts and caches.
         envs: Name → Python environment.
         cluster: Execution profile.
         slurm: SLURM account and partitions.
-        resources: Rules of the resources.
+        resources: Rules that choose the execution profile of each stage and method.
         decoding: Name → decoding parameters.
         models_catalog: Model id → model.
-        datasets: Name → dataset.
+        datasets: Dataset name → files, folders and expected rows.
         methods_catalog: Name → method configuration.
         detection: Calibration of the thresholds.
         hpo: Selection of the hyperparameters.
-        split: Split by problem.
-        negatives: Human negatives.
-        prompt: Prompts of the generation.
-        execution: Execution of the tests.
+        split: Rules of the dev/test split of the problems.
+        negatives: Sources and sizes of the human negatives.
+        prompt: System prompt and templates of the generation.
+        execution: Sandbox, time and memory limits of the test execution.
     """
 
     global_seed: int

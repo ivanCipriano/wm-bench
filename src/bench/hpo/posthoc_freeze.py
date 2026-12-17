@@ -1,6 +1,8 @@
-"""Freeze and test-split check of the multi-bit post-hoc methods (P6, ADR-019).
+"""Freeze and test-split check of the multi-bit post-hoc methods (phase P6, ADR-019).
 
-Decisions of the user of 24 November 2026 (multimark PIPELINE v1.3.16, points 2 and 3):
+P6 is a phase of ``PIPELINE_metodo.md``, the specification of the MultiMark library
+(``third_party/multimark``). Decisions of the user of 24 November 2026 (points 2 and 3 of
+``PIPELINE_metodo.md`` v1.3.16):
 
 - **registry** ``configs/freeze/posthoc.yaml``: for ``mcss`` and ``multimark``, the
   configurations to freeze with a label (``main``; ``prudent`` and ``high_capacity``) and the
@@ -61,7 +63,7 @@ class PosthocRegistry(FrozenModel):
         """Returns the registered configurations of a method.
 
         Args:
-            method: Method.
+            method: Name of the method (for example ``mcss`` or ``multimark``).
 
         Returns:
             Label → configuration hash; empty for a method that is not registered.
@@ -79,7 +81,7 @@ def _load(path: str, mtime: float) -> PosthocRegistry:
     """Reads and validates the registry; cached by path and modification time.
 
     Args:
-        path: Path of the registry.
+        path: Path of ``configs/freeze/posthoc.yaml``, as a string (part of the cache key).
         mtime: Modification time of the file, part of the cache key.
 
     Returns:
@@ -127,7 +129,7 @@ def config_files(method: str, root: Path | None = None) -> list[str]:
     """Lists the configuration files frozen with a method.
 
     Args:
-        method: Method.
+        method: Name of the post-hoc method (for example ``mcss`` or ``multimark``).
         root: Folder of the configuration; ``configs/`` by default.
 
     Returns:
@@ -143,7 +145,7 @@ def config_files_sha256(method: str, root: Path | None = None) -> dict[str, str]
     """Computes the sha256 of the files of :func:`config_files`.
 
     Args:
-        method: Method.
+        method: Name of the post-hoc method (for example ``mcss`` or ``multimark``).
         root: Folder of the configuration; ``configs/`` by default.
 
     Returns:
@@ -157,7 +159,7 @@ def patches_sha256(adapter: Any) -> str | None:
     """Reads the list of the patches applied to the patched copy of a method.
 
     Args:
-        adapter: Adapter of the method.
+        adapter: Adapter of the method; its ``source()`` gives the patched copy.
 
     Returns:
         The content of ``build/patched/<copy>.patches.sha256``, stripped, or ``None`` if the
@@ -168,15 +170,17 @@ def patches_sha256(adapter: Any) -> str | None:
 
 
 def aggregated_path(method: str, model_id: str, cfg_hash: str, language: str = "python") -> str:
-    """Returns the path of the thresholds τ_k of the aggregated detection (§5.10).
+    """Returns the path of the thresholds τ_k of the aggregated detection.
+
+    The aggregated detection is described in ``PIPELINE_metodo.md`` §5.10.
 
     ``scripts/report_aggregated.py calibrate`` writes them; the freeze records their sha256.
 
     Args:
-        method: Method.
-        model_id: Model.
-        cfg_hash: Configuration hash.
-        language: Language.
+        method: Name of the post-hoc method.
+        model_id: Identifier of the generator model.
+        cfg_hash: ``config_hash`` of the configuration whose thresholds are wanted.
+        language: Language of the thresholds (only ``python`` for the post-hoc methods).
 
     Returns:
         The path, relative to the artifacts.
@@ -191,8 +195,8 @@ def _record_problems(
 
     Args:
         cfg: Configuration of the run.
-        method: Method.
-        store: Artifact store.
+        method: Name of the post-hoc method.
+        store: Artifact store with the aggregated thresholds and the freeze record.
         record: Freeze record of the method.
 
     Returns:
@@ -224,12 +228,14 @@ def _record_problems(
 
 
 def check_frozen(cfg: ExperimentConfig, method: str, store: ArtifactStore) -> FreezeRecord:
-    """Runs the checks of the test split for a method of the registry (point 3 of v1.3.16).
+    """Runs the checks of the test split for a method of the registry.
+
+    The checks are point 3 of ``PIPELINE_metodo.md`` v1.3.16 (see the module docstring).
 
     Args:
         cfg: Configuration of the run.
-        method: Method.
-        store: Artifact store.
+        method: Name of the post-hoc method.
+        store: Artifact store with the aggregated thresholds and the freeze record.
 
     Returns:
         The freeze record of the method.
@@ -271,8 +277,8 @@ def plan_cells(
 
     Args:
         cfg: Configuration of the run.
-        stage: Stage of the cells.
-        cells: Cells to plan.
+        stage: Stage class of the cells; ``frozen_config`` stages also expand dev cells.
+        cells: Cells planned so far, before the expansion into the frozen configurations.
         guard: ``False`` (read-only estimates only) skips the checks and uses the hashes of the
             registry when the method is not frozen.
 

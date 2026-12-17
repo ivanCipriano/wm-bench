@@ -8,9 +8,10 @@ The final code derives from the code marked with k1 (interpretation of the SPEC,
   Generation decoding of the method and of the level (the stage ``attack`` passes it in
   :class:`MethodSetup`), one sample per marked sample, seed from the RNG of the sample (SPEC
   §18); the expected message (MCGMark) is the one of the marked sample. Code extracted with rule
-  D4;
+  D4 (a row of ``docs/deviations.md``);
 - **post-hoc methods** (``CodeEmbedder``, ACW): the method applied again with k2 to the marked
-  code; for mcss and multimark (P6) ``PARTIAL`` is also a successful embedding and ``FAILED``
+  code; for mcss and multimark (phase P6 of ``PIPELINE_metodo.md``, the specification of the
+  MultiMark library) ``PARTIAL`` is also a successful embedding and ``FAILED``
   with ``no_sites`` is ``UNCHANGED`` (``_post_hoc_multibit``).
 
 **Statuses:** ``APPLIED`` if the code changes; ``UNCHANGED`` if it stays the same (ACW: no rule
@@ -53,8 +54,8 @@ class RemarkAttack(Attack):
     """T3.1: parameters in ``configs/attack/t3_1_remark.yaml``.
 
     Attributes:
-        attack_id: ID of the attack.
-        group: Group of the attack.
+        attack_id: ``T3.1``.
+        group: ``T3``.
         requires_gpu: The attack needs a GPU.
         needs_method: The attack uses the generator of the method.
         extractor: Extractor of the code from the raw output (rule D4).
@@ -125,10 +126,10 @@ class RemarkAttack(Attack):
         """Re-marks the marked samples with k2.
 
         Args:
-            parents: Marked samples.
-            language: Language of the samples.
+            parents: Samples marked with k1, to re-mark.
+            language: Language of the samples (``python``, ``java``, ``cpp`` or ``javascript``).
             ctxs: Contexts of the samples, in the same order.
-            setup: Generator of the method.
+            setup: Adapter, configuration and model of the marked method.
 
         Returns:
             The outcomes, in the same order; ``NOT_APPLICABLE`` for every sample if the method
@@ -149,8 +150,8 @@ class RemarkAttack(Attack):
         ACW is handled here; mcss and multimark go to :meth:`_post_hoc_multibit`.
 
         Args:
-            parents: Marked samples.
-            setup: Generator of the method.
+            parents: Samples marked with k1, to re-mark.
+            setup: Adapter, configuration and model of the marked method.
 
         Returns:
             The outcomes, in the order of ``parents``.
@@ -190,9 +191,10 @@ class RemarkAttack(Attack):
 
     @staticmethod
     def _post_hoc_multibit(parent: Any, res: WorkerResult | None) -> AttackOutcome:
-        """Builds the outcome of mcss and multimark (P6) re-marked with k2 (library statuses §3.9).
+        """Builds the outcome of mcss and multimark (P6) re-marked with k2 (library statuses).
 
-        ``PARTIAL`` (fewer sites than the 24 bits) is a successful embedding, as in the stage
+        The statuses are those of ``PIPELINE_metodo.md`` §3.9. ``PARTIAL`` (fewer sites than the
+        24 bits) is a successful embedding, as in the stage
         watermark (``PosthocMultibitAdapter.embed_from_code``): ``APPLIED`` if the code changes.
         ``FAILED`` with reason ``no_sites`` has nothing to re-mark: ``UNCHANGED`` (as ACW without
         rules). The other ``FAILED`` (``syntax_error``, ``rewrite_mismatch``, exceptions) are
@@ -200,7 +202,7 @@ class RemarkAttack(Attack):
         counted as successful and almost all the samples ended in ``TOOL_ERROR``.
 
         Args:
-            parent: Marked sample.
+            parent: Sample marked with k1.
             res: Result of the worker for the sample, or ``None``.
 
         Returns:
@@ -233,10 +235,10 @@ class RemarkAttack(Attack):
         """Rewrites the marked samples with the generator of the method and k2.
 
         Args:
-            parents: Marked samples.
-            language: Language of the samples.
+            parents: Samples marked with k1, to re-mark.
+            language: Language of the samples (``python``, ``java``, ``cpp`` or ``javascript``).
             ctxs: Contexts of the samples, in the same order.
-            setup: Generator of the method.
+            setup: Adapter, configuration and model of the marked method.
 
         Returns:
             The outcomes, in the order of ``parents``.
@@ -275,9 +277,9 @@ class RemarkAttack(Attack):
         """Builds the outcome of a rewritten sample, extracting its code.
 
         Args:
-            parent: Marked sample.
+            parent: Sample marked with k1.
             res: Result of the worker for the sample, or ``None``.
-            setup: Generator of the method.
+            setup: Adapter, configuration and model of the marked method.
 
         Returns:
             The outcome; ``TOOL_ERROR`` if the embedding failed or the extraction failed.

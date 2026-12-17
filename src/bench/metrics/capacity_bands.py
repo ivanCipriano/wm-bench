@@ -1,4 +1,7 @@
-"""Capacity per band of sites and of problem length (multimark PIPELINE §5.6).
+"""Capacity per band of sites and of problem length (``PIPELINE_metodo.md`` §5.6).
+
+``PIPELINE_metodo.md`` is the specification of the MultiMark library (``third_party/multimark``);
+§ numbers without a document refer to it.
 
 Functions shared by ``scripts/report_capacity.py`` (checks on dev, from the command line) and by
 the report (``bench.report``, option ``capacity``: capacity-length curve of MCGMark on test).
@@ -16,7 +19,8 @@ bands go to a separate row (``<column>=0/none``).
 
 Attributes:
     Band: A closed band ``(low, high)``; ``high`` is ``None`` for an open band.
-    SITE_BANDS: Site bands of §3.10.3 and the D32 band of MCSS (post-hoc methods, checks on dev).
+    SITE_BANDS: Site bands of §3.10.3 and the band of MCSS of D32 (a row of
+        ``docs/deviations.md``), for the post-hoc methods (checks on dev).
     MCGMARK_SITE_BANDS: MCGMark bands, in rounds of 24 positions (12 of information and 12 of
         correction). Below 24 positions there is no complete round and the message cannot be read
         (decision of the user of 28 November 2026).
@@ -82,8 +86,9 @@ def band_rows(
     Args:
         table: Samples of the cell, as returned by :func:`cell_table`.
         column: Column whose bands group the samples (for example ``n_sites``).
-        bands: Bands of ``column``.
-        message_bits: Number of bits of the message.
+        bands: Bands of ``column`` that give the rows, in order.
+        message_bits: Length of the message of the method; ``message_accuracy`` needs all of
+            them right and ``bit_accuracy`` divides ``bits_correct`` by it.
         tau: Detection threshold of the cell.
         seed: Seed of the bootstrap of ``bit_accuracy``.
 
