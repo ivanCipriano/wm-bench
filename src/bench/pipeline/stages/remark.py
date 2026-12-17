@@ -143,8 +143,9 @@ class _FrozenConfig:
     config: Any
 
     def _frozen(self, cell: Cell) -> Cell:
-        """Returns the cell with the frozen ``config_hash``, if it has none and has method, model
-        and language.
+        """Returns the cell with the frozen ``config_hash``.
+
+        Only cells without a hash and with method, model and language change.
         """
         if cell.config_hash is not None or not (cell.method and cell.model_id and cell.language):
             return cell
@@ -168,16 +169,18 @@ class DetectK2Stage(_FrozenConfig, DetectStage):
         return super().cell_config(self._frozen(cell))
 
     def subjects(self, method: str, level: str = "L1", split: str = "dev") -> tuple[str, ...]:
-        """Returns the subjects without an attack: human negatives, and on the dev split of L2
-        also the combined integration.
+        """Returns the subjects without an attack.
+
+        Human negatives; on the dev split of L2 also the combined integration.
         """
         if split != "dev":
             return ("neg_human",)
         return ("neg_human", "neg_integration") if level == "L2" else ("neg_human",)
 
     def _sample_refs(self, cell: Cell) -> dict[str, list[ArtifactRef]]:
-        """Returns the samples to detect: all of them with an attack, otherwise only the
-        :meth:`subjects`.
+        """Returns the samples to detect.
+
+        All of them with an attack, otherwise only the :meth:`subjects`.
         """
         refs = super()._sample_refs(cell)
         if cell.attack_id:

@@ -339,9 +339,7 @@ def _gitlinks(ctx: DoctorContext) -> dict[str, str]:
 
 
 class SubmodulesCheck(DoctorCheck):
-    """Commit and cleanliness of the submodules (``EXPECTED_SUBMODULES``); state of the
-    repository.
-    """
+    """Commit and cleanliness of the submodules (``EXPECTED_SUBMODULES``); repository state."""
 
     category = "submodules"
 
@@ -439,8 +437,9 @@ class PatchedCopiesCheck(DoctorCheck):
 
     @staticmethod
     def _p8_optional(result: CheckResult, requested: set[str]) -> CheckResult:
-        """Turns FAIL into WARN for the P8 methods not requested (optional ``multimark_p8``
-        copy).
+        """Turns FAIL into WARN for the P8 methods not requested.
+
+        The ``multimark_p8`` copy is optional for the other methods.
         """
         if (
             result.status is Status.FAIL
@@ -453,8 +452,9 @@ class PatchedCopiesCheck(DoctorCheck):
         return result
 
     def _copies(self, ctx: DoctorContext) -> list[CheckResult]:
-        """Checks that the copy of every method exists, comes from the submodule gitlink and has
-        the current patches.
+        """Checks that the copy of every method exists and is up to date.
+
+        The copy must come from the submodule gitlink and have the current patches.
         """
         results: list[CheckResult] = []
         links = _gitlinks(ctx)
@@ -525,8 +525,7 @@ class ApptainerCheck(DoctorCheck):
         return [version_result, *self._image(ctx, proc.returncode == 0)]
 
     def _image(self, ctx: DoctorContext, apptainer_ok: bool) -> list[CheckResult]:
-        """Checks the sandbox image: ``.sif`` with its hash, derived folder, execution without
-        network.
+        """Checks the sandbox image: ``.sif`` with hash, derived folder, run without network.
 
         Args:
             ctx: Context of the checks.
@@ -669,16 +668,15 @@ class SourceryTokenCheck(DoctorCheck):
 
 
 class SlurmProfilesCheck(DoctorCheck):
-    """Consistency of the SLURM profiles with partitions, account, QoS and limits (cluster_info
-    §4).
+    """Consistency of the SLURM profiles with partitions, account, QoS and limits.
+
+    See cluster_info §4.
     """
 
     category = "slurm"
 
     def run(self, ctx: DoctorContext) -> list[CheckResult]:
-        """Checks the profiles, the profile chosen for every resource class and the worker
-        timeouts.
-        """
+        """Checks the profiles, the profile of every resource class and the worker timeouts."""
         policy = ResourcePolicy(ctx.cfg.resources, ctx.profiles, ctx.cfg.slurm)
         results = self._profiles(ctx)
         chosen, policy_results = self._policy(policy)
@@ -782,8 +780,9 @@ class PathsCheck(DoctorCheck):
 
 
 def gpu_envs(cfg: ExperimentConfig) -> set[str]:
-    """Returns the environments that need CUDA: bench-core and the methods with at least one stage
-    on GPU.
+    """Returns the environments that need CUDA.
+
+    They are bench-core and the methods with at least one stage on GPU.
 
     The stages per method come from ``resources.gpu_methods_by_stage``: a CPU-only method (for
     example ACW) may have no torch in its environment.
@@ -939,8 +938,9 @@ class Doctor:
         self.checks = list(checks)
 
     def run(self) -> DoctorReport:
-        """Runs all the checks; a check that raises becomes a FAIL, so a broken check does not
-        stop the report.
+        """Runs all the checks; a check that raises becomes a FAIL.
+
+        A broken check does not stop the report.
         """
         results: list[CheckResult] = []
         for check_cls in self.checks:

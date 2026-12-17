@@ -1,5 +1,6 @@
-"""Imperceptibility stages (milestone M12; SPEC §13.4; ADR-015; D37, a row of
-``docs/deviations.md``).
+"""Imperceptibility stages (milestone M12; SPEC §13.4; ADR-015; D37).
+
+D numbers are rows of ``docs/deviations.md``.
 
 - ``perplexity`` (GPU): NLL per token with ``StarCoder2-7B`` of every sample of a source
   (``llm_baseline``, ``llm_watermarked``, ``baseline_twin``), as ``execute`` does for the sources;
@@ -266,15 +267,17 @@ class PerplexityStage(_MethodStage):
 
     @classmethod
     def sweep_cell(cls, cell: Cell) -> bool:
-        """Expands only the marked development samples (the baseline has no method, the twin
-        stays out).
+        """Expands only the marked development samples.
+
+        The baseline has no method and the twin stays out.
         """
         return cell.source == "llm_watermarked" and cell.split != "test"
 
     @classmethod
     def normalize_cell(cls, cell: Cell) -> Cell | None:
-        """Keeps the sources of ``PPL_SOURCES``; the baseline loses the method; the twin only for
-        methods that have one.
+        """Keeps the sources of ``PPL_SOURCES``.
+
+        The baseline loses the method; the twin is kept only for the methods that have one.
         """
         if cell.source not in PPL_SOURCES:
             return None
@@ -310,8 +313,9 @@ class PerplexityStage(_MethodStage):
         return [self._source_refs(cell)[1]]
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
-        """Computes the NLL of every sample with the observer on the GPU and writes it (empty
-        samples get an empty code).
+        """Computes the NLL of every sample with the observer on the GPU and writes it.
+
+        Empty samples are scored as empty code.
         """
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -359,8 +363,7 @@ class PerplexityStage(_MethodStage):
 
 
 class _AdversarialStage(_MethodStage):
-    """Base of the adversarial classifier stages: marked samples against each reference of the
-    method.
+    """Base of the adversarial classifier stages: marked samples against each reference.
 
     Attributes:
         variant: Classifier variant, used in the output paths.
@@ -415,8 +418,9 @@ class _AdversarialStage(_MethodStage):
         raise NotImplementedError
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
-        """Trains the classifier against each reference with folds disjoint by problem and writes
-        the predictions.
+        """Trains the classifier against each reference and writes the out-of-fold predictions.
+
+        The folds are disjoint by problem.
 
         The empty samples are left out. The fold seed does not depend on the classifier, so the two
         variants use the same folds.
@@ -575,9 +579,7 @@ class ImperceptibilityMetricsStage(_MethodStage):
         ]
 
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
-        """Returns samples and NLL of the marked samples and of every reference, plus the
-        predictions.
-        """
+        """Returns samples and NLL of marked samples and references, plus the predictions."""
         method = str(cell.method)
         refs = [self.samples(cell, None), self.ppl(cell, None)]
         for r in references(method):
@@ -609,8 +611,7 @@ class ImperceptibilityMetricsStage(_MethodStage):
         return None
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
-        """Computes the imperceptibility metrics of the cell against every reference and writes
-        them.
+        """Computes the imperceptibility metrics of the cell against each reference and writes them.
 
         For each reference: empty samples per side (D37), CodeBLEU (main, natural variability and
         difference), ΔNLL (main) and ΔPPL as difference of the per-problem means, and the
@@ -701,8 +702,7 @@ class ImperceptibilityMetricsStage(_MethodStage):
         self, marked: pd.DataFrame, ref: pd.DataFrame, method: str, language: str,
         score: Callable[[str, str], float], per_problem: Callable[..., None],
     ) -> None:  # fmt: skip
-        """Adds the metrics of the pairing by index (STONE, SWEET) or exact (ACW), as a secondary
-        measure.
+        """Adds the metrics of the secondary pairing: by index (STONE, SWEET) or exact (ACW).
 
         Args:
             marked: Marked samples with their NLL.

@@ -1,5 +1,4 @@
-"""Work chains of the closing (milestones M13, M14, SWEET): steps, dependencies, state and
-submission.
+"""Work chains of the closing (milestones M13, M14, SWEET): steps, state and submission.
 
 Decisions of the user of 30 October 2026 (``docs/milestone_logs/M13_M14_plan.md``):
 
@@ -250,8 +249,9 @@ def _image(wmb: str) -> tuple[str, ...]:
 
 
 def baseline_steps(wmb: str) -> list[Step]:
-    """Returns the prerequisite steps: baseline and canonical solutions of L2 test (already done in
-    M9) and of L3 (M13).
+    """Returns the prerequisite steps: baseline and canonical solutions of L2 test and L3.
+
+    Those of L2 test were already done in M9, those of L3 in M13.
 
     They include the negative control of T2.2(b) (D34): the L1 test baseline rewritten once for all
     the methods.
@@ -389,8 +389,9 @@ def attack_steps(
     acw: bool | None = None,
     after: Sequence[str] = (),
 ) -> list[Step]:
-    """Returns the steps of one attack on the test split of a level: attack, execute, detect,
-    metrics (M10, M11).
+    """Returns the steps of one attack on the test split of a level (M10, M11).
+
+    The steps are attack, execute, detect and metrics.
 
     With ``points`` only those points of the attack (``attack_points``, P6). The arguments of P7.a
     leave the steps as before with their defaults.
@@ -465,8 +466,9 @@ def attack_steps(
 
 
 def p7a_steps(method: str, wmb: str) -> list[Step]:
-    """Returns the P7.a steps (ADR-018 §5): T1.6 and T2.5 with all their points on L1 and L2 test,
-    Python only.
+    """Returns the P7.a steps (ADR-018 §5): T1.6 and T2.5 on L1 and L2 test, Python only.
+
+    All the points of the two attacks run.
 
     On L1 there is no dependency on the steps without an attack (done outside the chains, M10); on
     L2 on those of the chains (:func:`test_phase`). The ACW steps have ``acw=True`` also on L1 (the
@@ -597,8 +599,9 @@ def sweet_steps(wmb: str) -> list[Step]:
 def t3_1_steps(
     method: str, wmb: str, after: Sequence[str], dev: bool = True, gpu: str | None = "auto"
 ) -> list[Step]:
-    """Returns the steps of T3.1 with the second key (ADR-014 §3), in the order of
-    ``submit_attacks_l1.sh``.
+    """Returns the steps of T3.1 with the second key (ADR-014 §3).
+
+    The order is that of ``submit_attacks_l1.sh``.
 
     Args:
         method: Name of the method (a key of :data:`METHOD_OWNER`).
@@ -717,9 +720,7 @@ def m12_steps(
 
 
 def k_curve_steps(method: str, wmb: str) -> list[Step]:
-    """Returns the steps of T2.4 in k (ADR-014 §2.3) on ClassEval (L3) and on the CodeNet
-    programs of L2 test.
-    """
+    """Returns the steps of T2.4 in k (ADR-014 §2.3) on ClassEval (L3) and on CodeNet (L2 test)."""
     steps: list[Step] = []
     for level in ("L2", "L3"):
         steps += attack_steps(method, "T2.4k", level, wmb)
@@ -805,8 +806,9 @@ def all_steps(wmb: str) -> list[Step]:
 
 
 def artifact_done(base: Sequence[str]) -> DoneCheck:
-    """Returns the completion check on the artifacts: a step is done if all the outputs of its cells
-    exist.
+    """Returns the completion check on the artifacts.
+
+    A step is done if all the outputs of its cells exist.
 
     The check returns ``None`` if the cells cannot be planned yet (for example a method not frozen).
 
@@ -823,8 +825,9 @@ def artifact_done(base: Sequence[str]) -> DoneCheck:
     from bench.store.artifact_store import ArtifactStore
 
     def done(step: Step) -> bool | None:
-        """Tells whether all the outputs of the cells of a step exist; ``None`` if the step
-        cannot be planned.
+        """Tells whether all the outputs of the cells of a step exist.
+
+        ``None`` if the step cannot be planned yet.
         """
         import bench.pipeline.stages  # noqa: F401  (popola STAGES)
 
@@ -1132,8 +1135,9 @@ class Chains:
         return merged
 
     def _refresh(self, step: Step, st: StepState) -> tuple[str, str]:
-        """Updates the registered jobs of the step and returns their state: ACTIVE, FAILED, ENDED or
-        NONE.
+        """Updates the registered jobs of the step and returns their state.
+
+        The state is ACTIVE, FAILED, ENDED or NONE.
 
         A job that never started because of ``DependencyNeverSatisfied`` is cancelled and its
         attempt is given back (the failure is upstream).
@@ -1225,8 +1229,9 @@ class Chains:
         return self._dead[key]
 
     def _failed_need(self, step: Step, everyone: dict[str, StepState]) -> str | None:
-        """Returns the first unfinished dependency that will not finish (:meth:`_is_dead`), or
-        ``None``.
+        """Returns the first unfinished dependency that will not finish, or ``None``.
+
+        See :meth:`_is_dead`.
         """
         return next((n for n in step.needs if self._is_dead(n, everyone)), None)
 
@@ -1306,8 +1311,9 @@ class Chains:
         return Report(step.key, step.owner, "SUBMITTED", f"{jobs} gpu={gpu} after={wait}")
 
     def _gpu(self, step: Step) -> str | None:
-        """Returns the GPU of a step: for ``auto`` the H100 (aiq) if it has fewer pending jobs
-        than gpuq, otherwise the A100.
+        """Returns the GPU of a step.
+
+        For ``auto`` the H100 (aiq) if it has fewer pending jobs than gpuq, otherwise the A100.
         """
         if step.gpu == "auto":
             return (

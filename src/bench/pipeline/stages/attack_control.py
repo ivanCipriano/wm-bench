@@ -248,9 +248,7 @@ class DetectAttackControlStage(DetectStage):
 
 @STAGES.register("metrics_attack_control")
 class MetricsAttackControlStage(MetricsStage):
-    """False positives on the attacked baseline and AUROC between attacked marked and baseline
-    samples.
-    """
+    """False positives on the attacked baseline and AUROC against the attacked marked samples."""
 
     name: ClassVar[str] = "metrics_attack_control"
     output_kinds: ClassVar[frozenset[str]] = frozenset({"metrics_control"})

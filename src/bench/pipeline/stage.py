@@ -388,8 +388,7 @@ class CellPlanner:
         return out
 
     def _sweep(self, stage: type[Stage], cells: list[Cell]) -> list[Cell]:
-        """With ``hpo.grid``, expands the cells of the method into one cell per configuration of the
-        grid.
+        """With ``hpo.grid``, expands the cells of the method into one cell per grid configuration.
 
         The cells without a method (for example the execution of the baseline) stay as they are;
         those of other methods are dropped. The stages without ``sweep_roles`` do not expand. The

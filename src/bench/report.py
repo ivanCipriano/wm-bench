@@ -222,8 +222,9 @@ def load_annotations(path: Path) -> list[Annotation]:
 
 
 def labelled(methods: Sequence[str]) -> bool:
-    """Tells whether the report includes the post-hoc methods: then it has the column ``label``
-    (several configurations per model and language).
+    """Tells whether the report includes the post-hoc methods.
+
+    Then it has the column ``label`` (several configurations per model and language).
     """
     return any(m in POSTHOC_METHODS for m in methods)
 
@@ -256,8 +257,9 @@ def frozen_cells(
 
 
 def _keys(frame: pd.DataFrame, *rest: str) -> list[str]:
-    """Returns the key columns: ``method``, ``label`` if present (report with the post-hoc
-    methods), then ``rest``.
+    """Returns the key columns: ``method``, ``label`` if present, then ``rest``.
+
+    ``label`` exists only in the report with the post-hoc methods.
     """
     return ["method", *(["label"] if "label" in frame.columns else []), *rest]
 
@@ -349,8 +351,9 @@ def collect(
 
 
 def _has_grid(attack_id: str) -> bool:
-    """Tells whether an attack has a grid; an attack turned off or without a grid does not enter
-    the report.
+    """Tells whether an attack has a grid.
+
+    An attack turned off or without a grid does not enter the report.
     """
     try:
         attack_grid(attack_id)
@@ -370,8 +373,9 @@ def fmt_value(value: float, low: Any, high: Any) -> str:
 
 
 def _source(long: pd.DataFrame, source: str) -> pd.Series:
-    """Returns the rows of one source (``metrics`` or ``imperceptibility``); without the column,
-    all the rows are ``metrics``.
+    """Returns the rows of one source (``metrics`` or ``imperceptibility``).
+
+    Without the column, all the rows are ``metrics``.
     """
     if "source" not in long.columns:
         return pd.Series(source == "metrics", index=long.index)
@@ -387,8 +391,9 @@ def main_table(long: pd.DataFrame, level: str) -> pd.DataFrame:
 def _ci_table(
     part: pd.DataFrame, metrics: Sequence[str], extra_index: Sequence[str] = ()
 ) -> pd.DataFrame:
-    """Returns one row per (method, model, language, ...) and one column per metric (value and
-    CI).
+    """Returns one row per (method, model, language, ...) and one column per metric.
+
+    Every cell has the value and its CI.
     """
     part = part[part["metric"].isin(metrics)]
     if part.empty:
@@ -455,8 +460,9 @@ def _attack_pivot(part: pd.DataFrame, index: list[str], capacity: bool) -> pd.Da
 
 
 def p7a_table(long: pd.DataFrame, capacity: bool = False) -> pd.DataFrame:
-    """Returns T1.6 and T2.5 of P7.a (ADR-018 §5) on L1 and L2: one row per (attack, parameters,
-    level, method, model, language).
+    """Returns T1.6 and T2.5 of P7.a (ADR-018 §5) on L1 and L2.
+
+    One row per (attack, parameters, level, method, model, language).
     """
     part = long[long["attack"].isin(P7A_ATTACKS) & long["method"].isin(P7A_METHODS)
                 & long["level"].isin(P7A_LEVELS) & _source(long, "metrics")]  # fmt: skip
@@ -499,8 +505,9 @@ def write_table(table: pd.DataFrame, out: Path, name: str, caption: str) -> None
 
 
 def roc_points(pos: Any, neg: Any) -> tuple[Any, Any]:
-    """Returns the ROC curve (FPR, TPR) for decreasing thresholds, with the ends (0, 0) and (1,
-    1).
+    """Returns the ROC curve (FPR, TPR) for decreasing thresholds.
+
+    The curve includes the ends (0, 0) and (1, 1).
     """
     thresholds = np.unique(np.concatenate([pos, neg]))[::-1]
     fpr = np.array([0.0, *[(neg >= t).mean() for t in thresholds], 1.0])
@@ -695,8 +702,9 @@ def line_figures(long: pd.DataFrame, out: Path) -> list[str]:
 
 
 def imperceptibility_figure(long: pd.DataFrame, out: Path, level: str = "L1") -> list[str]:
-    """Draws the AUROC of the two adversarial classifiers per cell, with the per-problem bootstrap
-    CI.
+    """Draws the AUROC of the two adversarial classifiers per cell, with its CI.
+
+    The CI is the per-problem bootstrap.
 
     0.5 means that the marked code cannot be told apart from the reference.
 
@@ -737,8 +745,9 @@ def imperceptibility_figure(long: pd.DataFrame, out: Path, level: str = "L1") ->
 
 
 def capacity_rows(store: ArtifactStore, cfg: Any, methods: Sequence[str] = METHODS) -> pd.DataFrame:
-    """Returns the capacity per band on the test split without an attack (L1, L2, L3) of
-    :data:`CAPACITY_METHODS`.
+    """Returns the capacity per band of :data:`CAPACITY_METHODS` on the test split.
+
+    Only the cells without an attack of L1, L2 and L3 count.
 
     By ``n_sites`` with :data:`MCGMARK_SITE_BANDS` (``kind`` = ``sites``) and by ``loc_to_generate``
     with :data:`LOC_BANDS` (``kind`` = ``loc``), with the functions of
@@ -790,8 +799,9 @@ def capacity_rows(store: ArtifactStore, cfg: Any, methods: Sequence[str] = METHO
 
 
 def capacity_figures(rows: pd.DataFrame, out: Path) -> list[str]:
-    """Draws one figure per (method, ``kind``, level): TPR, ``message_accuracy`` and
-    ``bit_accuracy`` per band.
+    """Draws one figure per (method, ``kind``, level) with the capacity per band.
+
+    The panels are TPR, ``message_accuracy`` and ``bit_accuracy``.
 
     One line per model, with the interval of :func:`capacity_rows` and the number of samples ``n``
     written above every point (one model above the other, in the color of the line, so they do not
@@ -850,8 +860,9 @@ def capacity_figures(rows: pd.DataFrame, out: Path) -> list[str]:
 
 
 def efficiency(store: ArtifactStore, methods: Sequence[str] = METHODS) -> pd.DataFrame:
-    """Returns the seconds per sample of the workers on the test split (generation and detection
-    of the positives).
+    """Returns the seconds per sample of the workers on the test split.
+
+    They cover generation and detection of the positives.
     """
     rows = []
     runs = store.root / "_runs"
@@ -905,8 +916,9 @@ def _elapsed(path: Path) -> tuple[float, int]:
 def _gpu(
     store: ArtifactStore, method: str, model: str, h: str, level: str, lang: str, phase: str
 ) -> str | None:
-    """Returns the GPU (or else the SLURM partition) recorded in the manifest of a generation or
-    detection.
+    """Returns the GPU (or else the SLURM partition) recorded in a manifest.
+
+    The manifest is that of the generation or of the detection.
 
     Args:
         store: Artifact store with the manifests.
@@ -1035,8 +1047,9 @@ def _readme(
     p7a: bool = False,
     capacity: bool = False,
 ) -> None:
-    """Writes ``README.md`` of the report: index of the files, I6 exclusions and notes on the
-    deviations.
+    """Writes the ``README.md`` of the report.
+
+    It has the index of the files, the I6 exclusions and the notes on the deviations.
     """
     lines = [
         "# Report (M14)",

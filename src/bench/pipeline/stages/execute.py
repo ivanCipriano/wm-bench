@@ -395,8 +395,7 @@ class ExecuteStage(Stage):
         return executors
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
-        """Runs the tests of the cell in parallel, resuming from the partial file, and writes the
-        results.
+        """Runs the tests of the cell in parallel, resuming from the partial file, and writes them.
 
         The sandbox is created through the module attribute at every run: the tests replace it with
         a fake sandbox.
@@ -533,8 +532,9 @@ class ExecuteStage(Stage):
 
     @staticmethod
     def _final(first: dict[str, Any], retry: dict[str, Any] | None) -> ExecutionRecord:
-        """Returns the final record: the outcome of the repetition if there was one, with the
-        first outcome recorded.
+        """Returns the final record of a sample.
+
+        The outcome of the repetition if there was one, with the first outcome recorded.
         """
         first_record = ExecutionRecord.model_validate(first)
         if retry is None:
@@ -559,8 +559,7 @@ class ExecuteStage(Stage):
         versions: dict[str, str],
         partial: Path,
     ) -> None:
-        """Writes the execution results of the cell with the manifest, then removes the partial
-        file.
+        """Writes the execution results of the cell with the manifest and removes the partial file.
 
         Args:
             ctx: Context of the cell.

@@ -200,8 +200,9 @@ class DetectStage(Stage):
         return cell.method, cell.model_id, cell.level, cell.language, cell.split
 
     def cell_config(self, cell: Cell) -> tuple[dict[str, Any], str]:
-        """Returns hyperparameters and hash of the cell (default without ``config_hash``, HPO
-        sweep).
+        """Returns hyperparameters and hash of the cell.
+
+        Without ``config_hash`` the default of the method; in the HPO sweep the point of the cell.
         """
         hp, cfg_hash, _ = resolve(self._cfg(), self.adapter(str(cell.method)), cell.config_hash)
         return hp, cfg_hash

@@ -230,8 +230,9 @@ class AttackStage(Stage):
         )  # fmt: skip
 
     def config_hash(self, cell: Cell) -> str:
-        """Returns the configuration hash of the method of the cell (the frozen one on the test
-        split).
+        """Returns the configuration hash of the method of the cell.
+
+        On the test split it is the frozen one.
         """
         method = str(cell.method)
         if method not in self._adapters:
@@ -422,9 +423,7 @@ class AttackStage(Stage):
         return MethodSetup(adapter, hp, model, decoding, problems, run_dir, device)
 
     def method_uses_gpu(self, method: str) -> bool:
-        """Tells whether the generator of a method uses the GPU (``watermark`` rule of the
-        resources).
-        """
+        """Tells whether the generator of a method uses the GPU (``watermark`` resource rule)."""
         rule = self._cfg().resources.gpu_methods_by_stage.get("watermark", {})
         return bool(rule.get(method, True))
 

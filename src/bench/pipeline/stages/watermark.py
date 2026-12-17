@@ -292,8 +292,9 @@ class WatermarkStage(Stage):
         return [watermarked_ref(method, model_id, self.config_hash(cell), level, language, split)]
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
-        """Generates (or rebuilds from the trajectory) the marked samples of the cell and writes
-        them.
+        """Generates the marked samples of the cell and writes them.
+
+        Candidates of a trajectory are rebuilt instead of generated (ADR-009).
 
         ClassEval problems use the decoding override of their dataset (2,048 tokens, D40).
 
@@ -536,8 +537,7 @@ class WatermarkStage(Stage):
 def only_datasets(
     problems: list[Problem], parents: list[CodeSample], datasets: Sequence[str], where: str
 ) -> tuple[list[Problem], list[CodeSample]]:
-    """Keeps the problems and baseline samples of the given ``datasets`` only (``posthoc_datasets``,
-    P6).
+    """Keeps only the problems and baseline samples of ``datasets`` (``posthoc_datasets``, P6).
 
     Args:
         problems: Problems of the cell, sorted by key.
@@ -562,8 +562,9 @@ def only_datasets(
 
 @STAGES.register("generate_baseline_twin")
 class BaselineTwinStage(WatermarkStage):
-    """Twin baseline of the methods with ``twin_baseline`` (D20): the generation of the method
-    without watermark.
+    """Twin baseline of the methods with ``twin_baseline`` (D20).
+
+    It is the generation of the method without watermark.
     """
 
     name: ClassVar[str] = "generate_baseline_twin"

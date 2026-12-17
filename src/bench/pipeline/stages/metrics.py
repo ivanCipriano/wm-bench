@@ -107,8 +107,9 @@ def metrics_ref(
     threshold_levels: Sequence[str] = ("L1",),
     attack: tuple[str, str] | None = None,
 ) -> ArtifactRef:
-    """Returns the reference of the metrics of a cell with the thresholds calibrated on
-    ``threshold_levels``.
+    """Returns the reference of the metrics of a cell.
+
+    The thresholds are those calibrated on ``threshold_levels``.
 
     The folder is ``metrics_L1L2/`` for the final thresholds and ``metrics/`` for the provisional L1
     ones; with ``attack`` = (attack, params_hash) the subfolder
@@ -137,8 +138,9 @@ def metrics_ref(
 
 
 def _scores(table: pd.DataFrame, with_embed: bool = False) -> np.ndarray[Any, Any]:
-    """Returns the scores, with ``MIN_SCORE`` for failed detections or (positives) failed
-    embeddings.
+    """Returns the scores, with ``MIN_SCORE`` for failed detections or embeddings.
+
+    Failed embeddings count only for the positives (``with_embed``).
     """
     score = pd.to_numeric(table["score"], errors="coerce")
     bad = (table["status"] != "OK") | score.isna()
@@ -148,8 +150,9 @@ def _scores(table: pd.DataFrame, with_embed: bool = False) -> np.ndarray[Any, An
 
 
 def _detected(table: pd.DataFrame, threshold: float) -> pd.Series:
-    """Returns, for every row, whether the code is detected with the threshold (I2: a ``FAILED``
-    embedding is not).
+    """Returns, for every row, whether the code is detected with the threshold.
+
+    I2: a ``FAILED`` embedding is not detected.
     """
     return pd.Series(
         [
@@ -227,8 +230,9 @@ class MetricsStage(Stage):
 
     @classmethod
     def sweep_cell(cls, cell: Cell) -> bool:
-        """Tells whether a cell expands in the sweep: only the development cells, with or without an
-        attack.
+        """Tells whether a cell expands in the sweep: only the development cells do.
+
+        This holds with or without an attack.
 
         The test split uses only the frozen configuration (ADR-013; ADR-017 §5, §6). Exception: the
         methods of phase P8 of ``PIPELINE_metodo.md`` (the specification of the MultiMark library;
@@ -273,8 +277,9 @@ class MetricsStage(Stage):
         return load_pass1_excluded(spec.file("pass1_excluded"))
 
     def _read_exec(self, ctx: StageContext, ref: ArtifactRef) -> pd.DataFrame:
-        """Returns the executions without the problems excluded from Pass@1 (D41); the other
-        measures do not change.
+        """Returns the executions without the problems excluded from Pass@1 (D41).
+
+        The other measures do not change.
         """
         table = ctx.store.read_table(ref)
         excluded = self.pass1_excluded()
@@ -400,8 +405,7 @@ class MetricsStage(Stage):
     def _check_test(
         self, ctx: StageContext, cell: Cell, threshold: ArtifactRef, thresholds: ThresholdSet
     ) -> None:
-        """On the test split, checks that the thresholds are final (not provisional) and frozen
-        (ADR-013).
+        """On the test split, checks that the thresholds are final and frozen (ADR-013).
 
         For registries with several configurations (post-hoc, P6) the frozen cell is that of the
         configuration; for the other methods the only cell of (model, language), as before.
@@ -587,8 +591,7 @@ class MetricsStage(Stage):
         marked_exec: pd.DataFrame,
         reference: str,
     ) -> pd.DataFrame:
-        """Adds the code validity metrics of CodeSearchNet and The Stack and returns the ClassEval
-        executions.
+        """Adds the code validity metrics of CodeSearchNet and The Stack.
 
         Decisions of the user of 29 and 30 October 2026: ``tree_sitter_valid`` (main, all the
         languages), ``syntax_check`` (``py_compile``/``node --check``, a reliable additional check)
@@ -670,8 +673,9 @@ class MetricsStage(Stage):
         neg_human: pd.DataFrame,
         thresholds: ThresholdSet,
     ) -> None:
-        """Adds TPR and AUROC of the secondary scores (variants of the paper), each with its own
-        threshold.
+        """Adds TPR and AUROC of the secondary scores, each with its own threshold.
+
+        The secondary scores are the variants of the paper.
 
         Args:
             cell: Cell of the metrics; its key gives the bootstrap seeds.
@@ -853,14 +857,16 @@ class MetricsStage(Stage):
                 add(f"wrong_attribution_rate_{name}", k / n, wilson(k, n), "wilson", n)
 
     def _post_hoc(self, method: str) -> bool:
-        """Tells whether the method marks the code of the baseline (``CodeEmbedder``):
-        conditional preservation (ADR-017 §4).
+        """Tells whether the method marks the code of the baseline (``CodeEmbedder``).
+
+        These methods get the conditional preservation (ADR-017 §4).
         """
         return isinstance(self.adapter(method), CodeEmbedder)
 
     def _multibit(self, method: str) -> bool:
-        """Tells whether the method has a message (it overrides ``Detector.message_for``):
-        capacity, SPEC §13.5.
+        """Tells whether the method has a message (it overrides ``Detector.message_for``).
+
+        These methods get the capacity metrics (SPEC §13.5).
         """
         return type(self.adapter(method)).message_for is not Detector.message_for
 
@@ -946,8 +952,9 @@ class MetricsStage(Stage):
         marked_exec: pd.DataFrame,
         baseline_exec: pd.DataFrame,
     ) -> None:
-        """Adds, for post-hoc methods, P(correct after | correct before) on the correct baseline
-        samples (Wilson).
+        """Adds P(correct after | correct before) of a post-hoc method (Wilson).
+
+        Only the baseline samples that pass their tests count.
 
         Args:
             add: Function that appends a metric row.
@@ -1011,8 +1018,9 @@ class MetricsStage(Stage):
             add("message_accuracy_detected", k / n_hit, wilson(k, n_hit), "wilson", n_hit)
 
     def _correctness_loop(self, ctx: StageContext, cell: Cell) -> bool | None:
-        """Returns whether the correctness loop was on for the marked samples, from the manifest
-        (``native_hparams``).
+        """Returns whether the correctness loop was on for the marked samples of the cell.
+
+        The value comes from the manifest (``native_hparams``).
 
         ``None`` for methods other than PromptMark.
         """
