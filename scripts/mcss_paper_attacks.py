@@ -1,59 +1,60 @@
-"""Attacchi della Tabella 5 di MCSS sulla selezione CodeNet (PIPELINE_metodo.md di multimark §4.4
-punto 3; criterio (a) di P2).
+"""Attacks of Table 5 of the MCSS paper on the CodeNet selection (criterion (a) of P2).
 
-Per ogni file della selezione (``mcss_selftest_eel_<c>.jsonl`` di
-``scripts/select_mcss_selftest.py``, fascia 32–39 bit) e per ogni chiave (``--keys``, default 1):
+PIPELINE is ``PIPELINE_metodo.md``, the specification of the MultiMark library, and P2 one of its
+phases; this is point 3 of its §4.4. T1.4 is the renaming attack of the benchmark
+(``bench.attacks.t1.rename``). For every file of the selection (``mcss_selftest_eel_<c>.jsonl`` of
+``scripts/select_mcss_selftest.py``, 32–39 bit band) and for every key (``--keys``, default 1):
 
-1. messaggio di 24 bit e chiave dai semi ``derive_seed(global_seed, "mcss-paper-attacks-msg" |
-   "mcss-paper-attacks-key", sample_id, k)``, uguali per i due profili (confronto appaiato);
-2. inserimento con il profilo ``mcss`` e con il profilo ``multimark`` del benchmark (``PROFILES``:
-   gli stessi campi nativi degli adapter ``McssAdapter`` e ``MultimarkAdapter``, verificato da
-   ``tests/unit/test_mcss_paper_attacks.py``);
-3. attacco ``--attack`` sul codice marcato (Tabella 5, p. 8), con il seme
-   ``derive_seed(global_seed, <attacco>, sample_id, k)``:
+1. 24-bit message and key from the seeds ``derive_seed(global_seed, "mcss-paper-attacks-msg" |
+   "mcss-paper-attacks-key", sample_id, k)``, equal for the two profiles (paired comparison);
+2. embedding with the ``mcss`` profile and with the ``multimark`` profile of the benchmark
+   (``profiles``: the same native fields as the adapters ``McssAdapter`` and ``MultimarkAdapter``,
+   checked by ``tests/unit/test_mcss_paper_attacks.py``);
+3. attack ``--attack`` on the marked code (Table 5, p. 8), with the seed ``derive_seed(global_seed,
+   <attack>, sample_id, k)``:
 
    - ``none``;
-   - ``rename<r>``, r ∈ {2, 4, 8, 16}: r variabili sito del canale dei nomi (tutte se sono meno),
-     scelte a caso, rinominate in modo coerente con un nome casuale della raccolta di T1.4
-     (``--names-pool``, ``data/attack_pools/python.json``: attaccante realistico, lo stile è
-     quello che capita) che non sia già una parola del file, una parola riservata o un builtin;
-   - ``rename<r>_lower``: come sopra con una parola minuscola casuale di 5–8 lettere (un solo
-     segmento: per V1 ogni rinomina diventa una cancellazione). Le due letture sono una decisione
-     dell'utente del 23 novembre 2026 e si riportano affiancate;
-   - ``invert_<canale>`` per gli 8 canali di MCSS (Tabella 2): tutti i siti del canale nella forma
-     opposta (i siti non scrivibili restano);
-   - ``table5``: tutti gli attacchi qui sopra. Il riepilogo è la Tabella 5 per profilo, con gli
-     ordinamenti attesi su ``mcss`` (§4.4 punto 3: no-attack 100%; ``rename 2`` e ``rename 4``
-     ≥ 95%; ``rename 8`` < 10%; ``rename 16`` ≈ 0, cioè ≤ 2%; recupero non crescente in r;
-     ``operand_order`` il canale peggiore e ``none_check`` il migliore, pareggi ammessi) per le
-     due letture della rinomina, e quale delle due si avvicina di più all'andamento del paper
-     (più ordinamenti rispettati, poi scarto totale minore dai limiti);
-4. rilevazione con il messaggio atteso (``N_reg = 1``) e decodifica aperta (Teorema 5.2 di MCSS:
-   sole cancellazioni).
+   - ``rename<r>``, r ∈ {2, 4, 8, 16}: r site variables of the names channel (all of them if fewer),
+     chosen at random, renamed consistently with a random name of the T1.4 pool (``--names-pool``,
+     ``data/attack_pools/python.json``: realistic attacker, the style is whatever comes) that is not
+     already a word of the file, a reserved word or a builtin;
+   - ``rename<r>_lower``: as above with a random lowercase word of 5–8 letters (one segment only:
+     for V1 every renaming becomes an erasure). The two readings are a decision of the user of 23
+     November 2026 and are reported side by side;
+   - ``invert_<channel>`` for the 8 channels of MCSS (Table 2): all the sites of the channel in the
+     opposite form (the unwritable sites stay);
+   - ``table5``: all the attacks above. The summary is Table 5 per profile, with the expected
+     orderings on ``mcss`` (§4.4 point 3: no-attack 100%; ``rename 2`` and ``rename 4`` ≥ 95%;
+     ``rename 8`` < 10%; ``rename 16`` ≈ 0, that is ≤ 2%; recovery not increasing in r;
+     ``operand_order`` the worst channel and ``none_check`` the best, ties allowed) for the two
+     readings of the renaming, and which of the two comes closer to the trend of the paper (more
+     orderings respected, then smaller total gap from the limits);
+4. detection with the expected message (``N_reg = 1``) and open decoding (Theorem 5.2 of MCSS:
+   erasures only).
 
-Riepilogo per profilo, con intervalli di Wilson al 95%:
+Summary per profile, with 95% Wilson intervals:
 
-- stati dell'inserimento (``OK``, ``PARTIAL``, ``FAILED`` con i motivi);
-- ``message_accuracy``: decodifica aperta uguale al messaggio, su tutti i casi, come nel paper
-  (un inserimento fallito conta come messaggio non recuperato);
-- file con **tutte le B posizioni coperte** (almeno un voto per posizione dopo l'attacco) e
-  ``message_accuracy`` su quei file;
-- **messaggi sbagliati** (decodifica riuscita ma diversa dal messaggio) e **casi ambigui** (più
-  soluzioni; anche ``inconsistent``, nessuna soluzione), su tutti i casi e su quelli con N ≥ B;
-- ``bit_accuracy`` media (``bits_correct / 24``, decisione L di §7).
+- embedding statuses (``OK``, ``PARTIAL``, ``FAILED`` with the reasons);
+- ``message_accuracy``: open decoding equal to the message, on all the cases, as in the paper (a
+  failed embedding counts as a message not recovered);
+- files with **all the B positions covered** (at least one vote per position after the attack) and
+  ``message_accuracy`` on those files;
+- **wrong messages** (decoding succeeded but differs from the message) and **ambiguous cases**
+  (several solutions; also ``inconsistent``, no solution), on all the cases and on those with N ≥ B;
+- mean ``bit_accuracy`` (``bits_correct / 24``, decision L of §7).
 
-Con ``--attack none`` si scrive anche l'esito del criterio (a) di P2 (v1.2.5):
+With ``--attack none`` the outcome of criterion (a) of P2 (v1.2.5) is also written:
 
-- ``mcss``: ``message_accuracy`` = 1,00 su tutti i file;
-- ``multimark``: ``message_accuracy`` = 1,00 sui file con tutte le posizioni coperte e 0 messaggi
-  sbagliati su tutti; la frazione di file con N ≥ B e decodifica ambigua si riporta soltanto.
+- ``mcss``: ``message_accuracy`` = 1.00 on all the files;
+- ``multimark``: ``message_accuracy`` = 1.00 on the files with all the positions covered and 0 wrong
+  messages on all of them; the fraction of files with N ≥ B and ambiguous decoding is only reported.
 
-Gira nell'ambiente **posthoc** (Python >= 3.9, libreria standard e ``bench_contracts``), con la
-libreria importata da ``build/patched/multimark`` (``--library``); la copia deve venire dal commit
-del submodule (``.source_commit``), altrimenti lo script si ferma. ``--report`` e ``--records``
-non devono esistere (i log non si sovrascrivono).
+It runs in the **posthoc** environment (Python >= 3.9, standard library and ``bench_contracts``),
+with the library imported from ``build/patched/multimark`` (``--library``); the copy must come from
+the submodule commit (``.source_commit``), otherwise the script stops. ``--report`` and
+``--records`` must not exist (logs are never overwritten).
 
-Uso (``INV=$WMB/artifacts/_runs/diagnostics/inventory``)::
+Usage (``INV=$WMB/artifacts/_runs/diagnostics/inventory``)::
 
     <posthoc>/bin/python scripts/mcss_paper_attacks.py --attack none \\
         --selection $INV/mcss_selftest_eel_fb311767f65c.jsonl \\
@@ -62,6 +63,29 @@ Uso (``INV=$WMB/artifacts/_runs/diagnostics/inventory``)::
         --selection $INV/mcss_selftest_eel_fb311767f65c.jsonl \\
         --names-pool $WMB/artifacts/data/attack_pools/python.json \\
         --report docs/milestone_logs/P4_mcss_table5.txt
+
+Attributes:
+    REPO_ROOT: Root of the repository, parent of the ``scripts`` folder.
+    DEFAULT_LIBRARY: Patched copy of the MultiMark library imported by default.
+    GLOBAL_SEED: ``global_seed`` of ``configs/config.yaml`` (``docs/cluster_info.md`` §10).
+    METHODS: The two profiles compared.
+    MESSAGE_BITS: Length of the message, in bits.
+    Z95: 0.975 quantile of the standard normal.
+    MSG_LABEL: ``derive_seed`` label of the message of a case.
+    KEY_LABEL: ``derive_seed`` label of the key of a case.
+    AttackFn: Common signature of the attacks: (marked code, config, key, attack seed, name pool of
+        T1.4).
+    RENAME_R: Numbers of renamed variables of Table 5.
+    MCSS_CHANNELS: The 8 structural channels of MCSS (Table 2, p. 5;
+        ``multimark.channels.CHANNELS[:8]``).
+    LOWER: Letters of the lowercase names of ``rename<r>_lower``.
+    ATTACKS: Attacks by name. Table 5 of MCSS (p. 8): ``rename r`` (r variables renamed at random;
+        main reading with the names of the T1.4 pool, second reading with random lowercase words,
+        decision of the user of 23 November 2026) and inversion of all the sites of a channel.
+    TABLE5: Attacks of ``--attack table5``, in report order.
+    NEEDS_NAMES: Attacks that need ``--names-pool``.
+    EXISTS: Message of an output that already exists.
+    PAIRS: Paired outcomes (mcss ok, multimark ok), in report order.
 """
 
 from __future__ import annotations
@@ -86,23 +110,25 @@ from bench_contracts import derive_seed
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LIBRARY = REPO_ROOT / "build" / "patched" / "multimark"
-GLOBAL_SEED = 20261001  # configs/config.yaml (cluster_info §10)
+GLOBAL_SEED = 20261001
 METHODS = ("mcss", "multimark")
 MESSAGE_BITS = 24
-Z95 = 1.959963984540054  # quantile 0,975 della normale standard
+Z95 = 1.959963984540054
 MSG_LABEL, KEY_LABEL = "mcss-paper-attacks-msg", "mcss-paper-attacks-key"
 
 
 class AttackError(RuntimeError):
-    """Ingresso non valido, libreria non allineata o uscita già presente."""
+    """Invalid input, library not aligned, or output already present."""
 
 
-# ---------------------------------------------------------------------------------- libreria
 def import_library(library: Path) -> Any:
-    """Importa ``multimark`` da ``library`` prima di ogni altro percorso.
+    """Imports ``multimark`` from ``library`` before any other path.
+
+    Args:
+        library: Folder of the copy of the library.
 
     Raises:
-        AttackError: se la cartella manca o il pacchetto importato viene da altrove.
+        AttackError: If the folder is missing or the imported package comes from elsewhere.
     """
     library = library.resolve()
     if not (library / "multimark" / "__init__.py").is_file():
@@ -120,8 +146,14 @@ def import_library(library: Path) -> Any:
 
 
 def library_commit(library: Path) -> str:
-    """Commit della copia: ``<library>.source_commit`` (``apply_patches.sh``) o, per un checkout
-    git come ``third_party/multimark``, ``git rev-parse HEAD``."""
+    """Returns the commit of the copy.
+
+    It is ``<library>.source_commit`` (``apply_patches.sh``) or, for a git checkout as
+    ``third_party/multimark``, ``git rev-parse HEAD``.
+
+    Args:
+        library: Folder of the copy of the library.
+    """
     marker = library.with_name(library.name + ".source_commit")
     if marker.is_file():
         return marker.read_text(encoding="utf-8").strip()
@@ -131,7 +163,7 @@ def library_commit(library: Path) -> str:
 
 
 def submodule_commit() -> str | None:
-    """Commit registrato per ``third_party/multimark`` nell'indice del benchmark (gitlink)."""
+    """Returns the commit of ``third_party/multimark`` in the benchmark index (gitlink)."""
     proc = subprocess.run(
         ["git", "-C", str(REPO_ROOT), "ls-files", "--stage", "--", "third_party/multimark"],
         capture_output=True, text=True, check=False,
@@ -144,9 +176,11 @@ def submodule_commit() -> str | None:
 
 
 def profiles() -> dict[str, Any]:
-    """Configurazioni della libreria uguali ai profili degli adapter del benchmark (§3.11):
-    ``mcss`` = ``mcss_profile()``; ``multimark`` = ``multimark_base()`` con
-    ``names_module_level = True`` (decisione O, l'unica differenza dal default della libreria)."""
+    """Returns the library configurations equal to the profiles of the benchmark adapters (§3.11).
+
+    ``mcss`` = ``mcss_profile()``; ``multimark`` = ``multimark_base()`` with ``names_module_level =
+    True`` (decision O, the only difference from the library default).
+    """
     from multimark.config import mcss_profile, multimark_base  # type: ignore[import-not-found]
 
     return {
@@ -155,22 +189,32 @@ def profiles() -> dict[str, Any]:
     }
 
 
-# ---------------------------------------------------------------------------------- attacchi
-# Firma comune: (codice marcato, config, chiave, seme dell'attacco, raccolta di nomi di T1.4).
 AttackFn = Callable[[str, Any, int, int, Sequence[str]], str]
 RENAME_R = (2, 4, 8, 16)
-# Gli 8 canali strutturali di MCSS (Tabella 2, p. 5; ``multimark.channels.CHANNELS[:8]``).
 MCSS_CHANNELS = ("aug_assign", "compare_dir", "equality_dir", "list_comp", "ternary",
                  "operand_order", "empty_coll", "none_check")  # fmt: skip
 LOWER = "abcdefghijklmnopqrstuvwxyz"
 
 
 def attack_none(code: str, cfg: Any, key: int, seed: int, names: Sequence[str]) -> str:
-    """Nessun attacco (colonna «no attack» della Tabella 5)."""
+    """Returns the code unchanged (column «no attack» of Table 5).
+
+    Args:
+        code: Marked code to attack.
+        cfg: ``multimark.config.Config`` of the profile.
+        key: Watermark key of the case.
+        seed: ``derive_seed(global_seed, <attack>, sample_id, k)``, seed of the random choices.
+        names: Name pool of T1.4 (empty for the attacks that do not use it).
+    """
     return code
 
 
 def _taken(code: str) -> set[str]:
+    """Returns the words of the code plus keywords, soft keywords and builtins.
+
+    Args:
+        code: Code whose words cannot be used as new names.
+    """
     import builtins
     import keyword
     import re
@@ -180,7 +224,16 @@ def _taken(code: str) -> set[str]:
 
 
 def _pool_name(rng: Any, taken: set[str], names: Sequence[str]) -> str:
-    """Nome casuale della raccolta di T1.4 (``data/attack_pools/python.json``) non già usato."""
+    """Returns a random name of the T1.4 pool (``data/attack_pools/python.json``) not already used.
+
+    Args:
+        rng: Random generator of the attack.
+        taken: Names that cannot be used.
+        names: Name pool of T1.4.
+
+    Raises:
+        AttackError: If the pool has no free name.
+    """
     free = [n for n in names if n not in taken]
     if not free:
         raise AttackError("rename: the name pool has no free name (pass --names-pool)")
@@ -188,7 +241,13 @@ def _pool_name(rng: Any, taken: set[str], names: Sequence[str]) -> str:
 
 
 def _lower_name(rng: Any, taken: set[str], names: Sequence[str]) -> str:
-    """Parola minuscola casuale di 5–8 lettere: un solo segmento, stile illeggibile per V1."""
+    """Returns a random lowercase word of 5–8 letters: one segment, a style V1 cannot read.
+
+    Args:
+        rng: Random generator of the attack.
+        taken: Names that cannot be used.
+        names: Unused; same signature as :func:`_pool_name`.
+    """
     while True:
         word = "".join(rng.choice(LOWER) for _ in range(rng.randint(5, 8)))
         if word not in taken:
@@ -197,9 +256,20 @@ def _lower_name(rng: Any, taken: set[str], names: Sequence[str]) -> str:
 
 def rename_random(code: str, cfg: Any, key: int, seed: int, names: Sequence[str], r: int,
                   pick: Callable[[Any, set[str], Sequence[str]], str]) -> str:  # fmt: skip
-    """Rinomina ``r`` variabili sito del canale dei nomi (tutte se sono meno di ``r``), scelte a
-    caso con il seme dell'attacco; ``pick`` dà il nome nuovo. La rinomina è coerente (tutte le
-    occorrenze, ``multimark.rewrite.rename_variables``)."""
+    """Renames ``r`` site variables of the names channel (all if fewer than ``r``).
+
+    They are chosen at random with the seed of the attack; ``pick`` gives the new name. The renaming
+    is consistent (all the occurrences, ``multimark.rewrite.rename_variables``).
+
+    Args:
+        code: Marked code to attack.
+        cfg: ``multimark.config.Config`` of the profile.
+        key: Watermark key of the case.
+        seed: ``derive_seed(global_seed, <attack>, sample_id, k)``, seed of the random choices.
+        names: Name pool of T1.4 (empty for the attacks that do not use it).
+        r: Number of variables to rename.
+        pick: Function that gives a new name (:func:`_pool_name` or :func:`_lower_name`).
+    """
     import random
 
     from multimark._astindex import AstIndex  # type: ignore[import-not-found]
@@ -223,8 +293,18 @@ def rename_random(code: str, cfg: Any, key: int, seed: int, names: Sequence[str]
 
 def invert_channel(code: str, cfg: Any, key: int, seed: int, names: Sequence[str],
                    channel: str) -> str:  # fmt: skip
-    """Inverte la forma di tutti i siti di ``channel`` (canonica ↔ alternativa); i siti non
-    scrivibili restano come sono."""
+    """Inverts the form of all the sites of ``channel`` (canonical ↔ alternative).
+
+    The sites that cannot be written stay as they are.
+
+    Args:
+        code: Marked code to attack.
+        cfg: ``multimark.config.Config`` of the profile.
+        key: Watermark key of the case.
+        seed: ``derive_seed(global_seed, <attack>, sample_id, k)``, seed of the random choices.
+        names: Name pool of T1.4 (empty for the attacks that do not use it).
+        channel: Structural channel to invert.
+    """
     from multimark._astindex import AstIndex  # type: ignore[import-not-found]
     from multimark.layout import read_options  # type: ignore[import-not-found]
     from multimark.rewrite import WriteRequest, write_structural  # type: ignore[import-not-found]
@@ -237,22 +317,32 @@ def invert_channel(code: str, cfg: Any, key: int, seed: int, names: Sequence[str
 
 
 def _rename(r: int, pick: Callable[[Any, set[str], Sequence[str]], str]) -> AttackFn:
+    """Returns the ``rename<r>`` attack with the given name picker.
+
+    Args:
+        r: Number of variables to rename.
+        pick: Function that gives a new name.
+    """
     def fn(code: str, cfg: Any, key: int, seed: int, names: Sequence[str]) -> str:
+        """Runs :func:`rename_random` with the bound ``r`` and ``pick``."""
         return rename_random(code, cfg, key, seed, names, r, pick)
 
     return fn
 
 
 def _invert(channel: str) -> AttackFn:
+    """Returns the ``invert_<channel>`` attack.
+
+    Args:
+        channel: Structural channel to invert.
+    """
     def fn(code: str, cfg: Any, key: int, seed: int, names: Sequence[str]) -> str:
+        """Runs :func:`invert_channel` with the bound channel."""
         return invert_channel(code, cfg, key, seed, names, channel)
 
     return fn
 
 
-# Tabella 5 di MCSS (p. 8): ``rename r`` (r variabili rinominate a caso; lettura principale con i
-# nomi della raccolta di T1.4, seconda lettura con parole minuscole casuali, decisione dell'utente
-# del 23 novembre 2026) e inversione di tutti i siti di un canale.
 ATTACKS: dict[str, AttackFn] = {"none": attack_none}
 ATTACKS.update({f"rename{r}": _rename(r, _pool_name) for r in RENAME_R})
 ATTACKS.update({f"rename{r}_lower": _rename(r, _lower_name) for r in RENAME_R})
@@ -262,16 +352,29 @@ TABLE5 = ("none", *(f"rename{r}" for r in RENAME_R), *(f"rename{r}_lower" for r 
 NEEDS_NAMES = tuple(f"rename{r}" for r in RENAME_R)
 
 
-# ---------------------------------------------------------------------------------- casi
 def case_seeds(global_seed: int, sample_id: str, k: int) -> tuple[list[int], int]:
-    """Messaggio (24 bit) e chiave del caso ``(sample_id, k)``, uguali per i due profili."""
+    """Returns message (24 bits) and key of the case ``(sample_id, k)``, equal for the two profiles.
+
+    Args:
+        global_seed: Global seed of the cases.
+        sample_id: ``sample_id`` of the file of the selection.
+        k: Index of the key.
+    """
     value = derive_seed(global_seed, MSG_LABEL, sample_id, k) % (2**MESSAGE_BITS)
     message = [int(b) for b in format(value, f"0{MESSAGE_BITS}b")]
     return message, derive_seed(global_seed, KEY_LABEL, sample_id, k)
 
 
 def run_case(task: tuple[str, dict[str, Any], int, str, int, tuple[str, ...]]) -> dict[str, Any]:
-    """Inserimento, attacco e rilevazione di un file con un profilo e una chiave."""
+    """Runs embedding, attack and detection of a file with one profile and one key.
+
+    Args:
+        task: Library folder, selection row (with ``_method``), key index, attack, global seed and
+            name pool.
+
+    Returns:
+        The per-case record.
+    """
     library, rec, k, attack, global_seed, names = task
     import_library(Path(library))
     from multimark._astindex import AstIndex  # type: ignore[import-not-found]
@@ -324,9 +427,14 @@ def run_case(task: tuple[str, dict[str, Any], int, str, int, tuple[str, ...]]) -
     return out
 
 
-# ---------------------------------------------------------------------------------- statistiche
 def wilson(successes: int, n: int, z: float = Z95) -> tuple[float, float]:
-    """Intervallo di Wilson (come ``bench.metrics.stats.wilson`` con alpha = 0,05)."""
+    """Returns the Wilson interval (as ``bench.metrics.stats.wilson`` with alpha = 0.05).
+
+    Args:
+        successes: Cases whose message was recovered (or that meet the condition).
+        n: Cases in the denominator.
+        z: Quantile of the standard normal.
+    """
     if n == 0:
         return (math.nan, math.nan)
     p = successes / n
@@ -337,6 +445,13 @@ def wilson(successes: int, n: int, z: float = Z95) -> tuple[float, float]:
 
 
 def proportion(label: str, successes: int, n: int) -> str:
+    """Returns the line of a proportion with its 95% Wilson interval.
+
+    Args:
+        label: Description of the proportion, printed before the numbers.
+        successes: Cases whose message was recovered (or that meet the condition).
+        n: Cases in the denominator.
+    """
     if n == 0:
         return f"  {label}: 0/0 (n/a)"
     lo, hi = wilson(successes, n)
@@ -344,7 +459,13 @@ def proportion(label: str, successes: int, n: int) -> str:
 
 
 def summarise(rows: list[dict[str, Any]], method: str, b: int) -> tuple[list[str], dict[str, Any]]:
-    """Righe del riepilogo di un profilo e numeri per il criterio (a)."""
+    """Returns the summary lines of a profile and the numbers for criterion (a).
+
+    Args:
+        rows: Per-case records.
+        method: Profile (``mcss`` or ``multimark``).
+        b: Length of the codeword (B).
+    """
     n = len(rows)
     statuses = Counter(r["embed_status"] for r in rows)
     reasons = Counter(r["embed_reason"] for r in rows if r["embed_status"] == "FAILED")
@@ -384,7 +505,12 @@ def summarise(rows: list[dict[str, Any]], method: str, b: int) -> tuple[list[str
 
 
 def criterion(method: str, c: dict[str, Any]) -> str:
-    """Esito del criterio (a) di P2 (solo senza attacchi)."""
+    """Returns the outcome of criterion (a) of P2 (without attacks only).
+
+    Args:
+        method: Profile (``mcss`` or ``multimark``).
+        c: Numbers of :func:`summarise`.
+    """
     if method == "mcss":
         ok = c["n"] > 0 and c["ok"] == c["n"]
         rule = "message_accuracy = 1.00 on all files"
@@ -394,21 +520,34 @@ def criterion(method: str, c: dict[str, Any]) -> str:
     return f"  criterion (a) of P2 ({rule}): {'PASS' if ok else 'FAIL'}"
 
 
-# ---------------------------------------------------------------------------------- tabella 5
 RENAME_HIGH, RENAME_LOW, RENAME_ZERO = 0.95, 0.10, 0.02
 
 
 def accuracy(rows: Sequence[dict[str, Any]]) -> tuple[int, int]:
-    """(messaggi recuperati, casi)."""
+    """Returns (recovered messages, cases).
+
+    Args:
+        rows: Per-case records.
+    """
     return sum(bool(r["decoded_ok"]) for r in rows), len(rows)
 
 
 def _rate(rows: Sequence[dict[str, Any]]) -> float:
+    """Returns the fraction of recovered messages (NaN without cases).
+
+    Args:
+        rows: Per-case records.
+    """
     ok, n = accuracy(rows)
     return ok / n if n else math.nan
 
 
 def _cell(rows: Sequence[dict[str, Any]]) -> str:
+    """Returns the cell of Table 5: rate and count, or ``n/a``.
+
+    Args:
+        rows: Per-case records.
+    """
     ok, n = accuracy(rows)
     if not n:
         return "n/a"
@@ -417,8 +556,14 @@ def _cell(rows: Sequence[dict[str, Any]]) -> str:
 
 
 def rename_checks(rate: Callable[[str], float], suffix: str) -> list[tuple[str, bool, float]]:
-    """Ordinamenti attesi sulle rinomine (§4.4 punto 3) per una lettura: (regola, esito, scarto
-    dal limite, 0 se rispettato)."""
+    """Returns the expected orderings on the renamings (§4.4 point 3) for one reading.
+
+    Every entry is (rule, outcome, gap from the limit, 0 if respected).
+
+    Args:
+        rate: Recovery rate of an attack on ``mcss``.
+        suffix: ``""`` for the T1.4 names, ``"_lower"`` for the lowercase words.
+    """
     r2, r4, r8, r16 = (rate(f"rename{r}{suffix}") for r in RENAME_R)
     rules = [
         (f"rename 2 >= {RENAME_HIGH:.2f}", r2 >= RENAME_HIGH, max(0.0, RENAME_HIGH - r2)),
@@ -431,8 +576,14 @@ def rename_checks(rate: Callable[[str], float], suffix: str) -> list[tuple[str, 
 
 
 def table5_lines(rows: list[dict[str, Any]], methods: Sequence[str]) -> list[str]:
-    """Tabella 5 per profilo, le due letture della rinomina affiancate e gli ordinamenti attesi
-    (solo per ``mcss``: sono quelli del paper)."""
+    """Returns Table 5 per profile, the two readings of the renaming side by side and the orderings.
+
+    The expected orderings are checked only for ``mcss``: they are those of the paper.
+
+    Args:
+        rows: Per-case records.
+        methods: Profiles of the report.
+    """
     by: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for r in rows:
         by.setdefault((r["method"], r["attack"]), []).append(r)
@@ -458,6 +609,7 @@ def table5_lines(rows: list[dict[str, Any]], methods: Sequence[str]) -> list[str
         return lines
 
     def rate(attack: str) -> float:
+        """Returns the recovery rate of an attack on ``mcss``."""
         return _rate(by.get(("mcss", attack), []))
 
     lines += ["", "## expected orderings of Table 5 on mcss (PIPELINE §4.4 point 3; orderings, "
@@ -495,8 +647,15 @@ def table5_lines(rows: list[dict[str, Any]], methods: Sequence[str]) -> list[str
     return lines
 
 
-# ---------------------------------------------------------------------------------- ingresso/uscita
 def read_selection(path: Path) -> list[dict[str, Any]]:
+    """Returns the rows of the selection.
+
+    Args:
+        path: JSONL of the selection (``--selection``).
+
+    Raises:
+        AttackError: If a row lacks ``sample_id`` or ``code``, the file is empty or has duplicates.
+    """
     rows = []
     with path.open(encoding="utf-8") as fh:
         for i, line in enumerate(fh, 1):
@@ -513,11 +672,24 @@ def read_selection(path: Path) -> list[dict[str, Any]]:
 
 
 def sha256(path: Path) -> str:
+    """Returns the SHA-256 of a file.
+
+    Args:
+        path: Input file written in the header.
+    """
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def write_new(path: Path, text: str) -> None:
-    """Scrittura atomica di un file che non deve esistere."""
+    """Writes atomically a file that must not exist.
+
+    Args:
+        path: Report or records file.
+        text: Content to write.
+
+    Raises:
+        AttackError: If the file already exists.
+    """
     if path.exists():
         raise AttackError(f"{path} already exists: choose a new name (logs are never overwritten)")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -527,6 +699,11 @@ def write_new(path: Path, text: str) -> None:
 
 
 def native_fields(cfg: Any) -> dict[str, Any]:
+    """Returns the fields of a library configuration, by name.
+
+    Args:
+        cfg: ``multimark.config.Config`` of a profile.
+    """
     return {f.name: getattr(cfg, f.name) for f in dataclasses.fields(cfg)}
 
 
@@ -535,6 +712,11 @@ PAIRS = ((True, True), (True, False), (False, True), (False, False))
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    """Returns the parsed command-line arguments.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--selection", required=True, type=Path, help="mcss_selftest_eel_<c>.jsonl")
     p.add_argument(
@@ -559,10 +741,14 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def execute(args: argparse.Namespace) -> tuple[list[dict[str, Any]], list[str]]:
-    """Controlli, casi e intestazione del riepilogo.
+    """Runs checks and cases, and returns the records and the header of the summary.
+
+    Args:
+        args: Command-line arguments.
 
     Raises:
-        AttackError: uscita già presente, libreria non allineata o selezione non valida.
+        AttackError: If an output already exists, the library is not aligned or the selection is
+            invalid.
     """
     for out in (args.report, args.records):
         if out is not None and out.exists():
@@ -621,8 +807,14 @@ def execute(args: argparse.Namespace) -> tuple[list[dict[str, Any]], list[str]]:
 
 
 def report_lines(args: argparse.Namespace, rows: list[dict[str, Any]]) -> list[str]:
-    """Riepilogo per profilo, criterio (a) senza attacchi ed esito appaiato dei due profili; con
-    ``--attack table5`` la Tabella 5 e i suoi ordinamenti."""
+    """Returns the summary per profile, criterion (a) without attacks and the paired outcome.
+
+    With ``--attack table5`` it returns Table 5 and its orderings.
+
+    Args:
+        args: Command-line arguments.
+        rows: Per-case records.
+    """
     cfgs = profiles()
     if args.attack == "table5":
         head = [f"profile {m}: {json.dumps(native_fields(cfgs[m]), sort_keys=True)}"
@@ -650,6 +842,11 @@ def report_lines(args: argparse.Namespace, rows: list[dict[str, Any]]) -> list[s
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Runs the cases and writes the report; returns 0, or 1 on an ``AttackError``.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     args = parse_args(argv)
     try:
         rows, header = execute(args)

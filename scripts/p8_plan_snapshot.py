@@ -1,28 +1,32 @@
-"""Celle pianificate per i metodi esistenti, prima e dopo P8 (ADR-020, fase 0).
+"""Planned cells of the existing methods, before and after P8 (ADR-020, phase 0).
 
-``configs/config.yaml`` è condiviso: P8 aggiunge sei voci al catalogo e non deve cambiare né il
-numero né gli hash delle celle dei metodi che c'erano già (i cinque di default, quelli di Simone,
-``mcss`` e ``multimark`` di P6). Lo script fotografa le celle che :class:`CellPlanner` pianifica
-(guardia dei post-hoc compresa), fase per fase, per alcuni insiemi di override:
+P8 and P6 are phases of ``PIPELINE_metodo.md``, the specification of the MultiMark library.
+``configs/config.yaml`` is shared: P8 adds six entries to the catalogue and must change neither the
+number nor the hashes of the cells of the methods that were already there (the five default ones,
+those of the other thesis, ``mcss`` and ``multimark`` of P6). The script takes a snapshot of the
+cells that :class:`CellPlanner` plans (post-hoc guard included), stage by stage, for some sets of
+overrides:
 
-- ``default``: la configurazione così com'è (metodi, modelli, linguaggi, livelli, split di
-  default);
-- ``posthoc_dev`` e ``posthoc_test``: ``mcss`` e ``multimark`` solo Python, su sviluppo e sul test
-  (L1, L2, L3), cioè con il controllo del registro di P6;
-- ``method=<m>``: ogni metodo del catalogo che non è di P8, da solo, su sviluppo e test.
+- ``default``: the configuration as it is (default methods, models, languages, levels, splits);
+- ``posthoc_dev`` and ``posthoc_test``: ``mcss`` and ``multimark`` Python only, on dev and on test
+  (L1, L2, L3), that is with the check of the P6 registry;
+- ``method=<m>``: every method of the catalogue that is not of P8, alone, on dev and test.
 
-Per ogni insieme e fase registrata scrive le chiavi delle celle (``Cell.key()``, con
-``config_hash``) oppure l'errore di pianificazione, come testo: anche gli errori devono restare
-uguali. Lo stesso file gira con il codice di prima (``git show`` dal commit nuovo, prima del merge)
-e con quello di dopo; ``compare`` confronta le due foto.
+For every set and registered stage it writes the keys of the cells (``Cell.key()``, with
+``config_hash``) or the planning error, as text: the errors too must stay equal. The same file runs
+with the code before (``git show`` from the new commit, before the merge) and with the code after;
+``compare`` compares the two snapshots.
 
-Uso (bench-core, nodo di login, sola lettura; alcuni minuti)::
+Usage (bench-core, login node, read only; a few minutes)::
 
     python p8_plan_snapshot.py snapshot OUT.json [--paths cluster]
     python p8_plan_snapshot.py compare BEFORE.json AFTER.json
 
-``snapshot`` non sovrascrive ``OUT.json``. ``compare`` esce con 1 se una fase di un insieme ha celle
-o hash diversi; le chiavi in più ammesse sono solo quelle dei metodi di P8 (in nessun insieme qui).
+``snapshot`` does not overwrite ``OUT.json``. ``compare`` exits with 1 if a stage of a set has
+different cells or hashes; the only extra keys allowed are those of the P8 methods (in no set here).
+
+Attributes:
+    POSTHOC: Hydra list of the two post-hoc methods of P6.
 """
 
 from __future__ import annotations
@@ -40,7 +44,10 @@ POSTHOC = "[mcss,multimark]"
 
 
 def existing_methods() -> list[str]:
-    """Metodi del catalogo che non sono di P8 (con il codice di prima ``P8_METHODS`` non c'è)."""
+    """Returns the methods of the catalogue that are not of P8.
+
+    The code before P8 has no ``P8_METHODS``: then all the methods are returned.
+    """
     from bench.domain import enums
 
     p8 = getattr(enums, "P8_METHODS", frozenset())
@@ -48,6 +55,7 @@ def existing_methods() -> list[str]:
 
 
 def override_sets() -> dict[str, list[str]]:
+    """Returns the sets of Hydra overrides of the snapshot, by name."""
     sets: dict[str, list[str]] = {
         "default": [],
         "posthoc_dev": [f"methods={POSTHOC}", "languages=[python]", "splits=[dev]"],
@@ -64,7 +72,15 @@ def override_sets() -> dict[str, list[str]]:
 
 
 def plan(paths: str, overrides: list[str], stage: str) -> list[str] | str:
-    """Chiavi ordinate delle celle di una fase, o l'errore (tipo e prima riga)."""
+    """Returns the sorted keys of the cells of a stage, or the error (type and first line).
+
+    Errors are part of the snapshot too.
+
+    Args:
+        paths: Name of the ``paths`` configuration (``cluster`` or ``local``).
+        overrides: Hydra overrides of the set.
+        stage: Name of the stage to plan.
+    """
     from bench.config.builder import load_experiment
     from bench.pipeline.stage import CellPlanner
     from bench.registry import STAGES
@@ -72,22 +88,33 @@ def plan(paths: str, overrides: list[str], stage: str) -> list[str] | str:
     try:
         cfg = load_experiment([f"paths={paths}", f"stage={stage}", *overrides])
         cells = CellPlanner(cfg).cells_for(STAGES.get(stage))
-    except Exception as exc:  # anche gli errori fanno parte della foto
+    except Exception as exc:
         first = (str(exc).splitlines() or [""])[0]
         return f"ERROR {type(exc).__name__}: {first}"
     return sorted(c.key() for c in cells)
 
 
 def digest(keys: list[str]) -> str:
+    """Returns the sha256 of the keys joined by newlines.
+
+    Args:
+        keys: Sorted keys of the cells.
+    """
     return hashlib.sha256("\n".join(keys).encode("utf-8")).hexdigest()
 
 
 def snapshot(out: Path, paths: str) -> int:
+    """Writes the snapshot of every set and stage; returns 0, or 1 if ``out`` already exists.
+
+    Args:
+        out: JSON file of the snapshot (never overwritten).
+        paths: Name of the ``paths`` configuration (``cluster`` or ``local``).
+    """
     if out.exists():
         print(f"[ERROR] {out} already exists (never overwritten)", file=sys.stderr)
         return 1
     import bench
-    import bench.pipeline.stages  # popola STAGES
+    import bench.pipeline.stages  # fills STAGES
     from bench.config.builder import repo_root
     from bench.registry import STAGES
 
@@ -117,7 +144,14 @@ def snapshot(out: Path, paths: str) -> int:
 
 
 def compare(before: dict[str, Any], after: dict[str, Any]) -> tuple[list[str], bool]:
-    """Righe del confronto e se le due foto coincidono su tutti gli insiemi e le fasi di prima."""
+    """Returns the lines of the comparison and whether the two snapshots match.
+
+    They must match on all the sets and stages of the snapshot before.
+
+    Args:
+        before: Snapshot taken with the code before P8.
+        after: Snapshot taken with the code after P8.
+    """
     lines: list[str] = []
     ok = before["methods"] == after["methods"]
     if not ok:
@@ -159,6 +193,11 @@ def compare(before: dict[str, Any], after: dict[str, Any]) -> tuple[list[str], b
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Runs ``snapshot`` or ``compare``; returns 0, or 1 on an existing output or a difference.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("snapshot")

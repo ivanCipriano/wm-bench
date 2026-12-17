@@ -1,45 +1,68 @@
-"""Inventario dei siti di multimark sui campioni del benchmark (PIPELINE_metodo.md, P0).
+"""Inventory of the multimark sites on the samples of the benchmark (``PIPELINE_metodo.md``, P0).
 
-Gira nell'ambiente **posthoc** (Python >= 3.9, solo libreria standard più il pacchetto
-``multimark``). Il pacchetto si importa da ``build/patched/multimark`` (copia del submodule fatta
-da ``scripts/apply_patches.sh multimark``), come nei worker; lo script si ferma se ``multimark``
-viene da un'altra cartella. Nessun calcolo è reimplementato qui: per ogni campione
-``multimark.inventory.inventory_code``, per ogni gruppo ``multimark.inventory.summarize`` e
+``PIPELINE_metodo.md`` is the specification of the MultiMark library, PIPELINE for short, and P0 one
+of its phases; MD numbers are the deviations from the MCSS paper listed in ``docs/audit/mcss.md``.
+
+It runs in the **posthoc** environment (Python >= 3.9, standard library only plus the ``multimark``
+package). The package is imported from ``build/patched/multimark`` (copy of the submodule made by
+``scripts/apply_patches.sh multimark``), as in the workers; the script stops if ``multimark`` comes
+from another folder. No computation is reimplemented here: for every sample
+``multimark.inventory.inventory_code``, for every group ``multimark.inventory.summarize`` and
 ``format_summary``.
 
-Ingressi: i JSONL di ``scripts/export_inventory_inputs.py`` (bench-core), un file per gruppo, con
-i campi ``sample_id``, ``code``, ``dataset``, ``problem_key``, ``language``, ``source``,
+Inputs: the JSONL files of ``scripts/export_inventory_inputs.py`` (bench-core), one file per group,
+with the fields ``sample_id``, ``code``, ``dataset``, ``problem_key``, ``language``, ``source``,
 ``model_id``, ``sample_index``, ``split``, ``loc``.
 
-Uscite, in ``--out-dir``:
+Outputs, in ``--out-dir``:
 
-- ``<gruppo>.<variante>.csv``: per campione, i campi dell'ingresso (senza ``code``; ``loc``
-  rinominato ``loc_bench``) seguiti dalle colonne di ``inventory_code`` (``parse_ok``, ``error``,
-  ``n_sites_total``, ``n_sites_<canale>``, ``n_vars``, ``n_functions``, ``loc``, ...);
-- ``--summary`` (testo, di solito ``<out-dir>/summary.<variante>.txt``) e ``--summary-json``:
-  riepilogo di ogni gruppo, poi per dataset (se il gruppo ne ha più di uno), per fascia di
-  ``loc_bench`` (``LOC_BANDS``: 1–5, 6–10, 11–20, 21–40, 41+) e per fascia di ``n_sites_total``
-  (``SITE_BANDS``, come PIPELINE §5.6: 1–7, 8–12, 13–19, 20–31, 32–55, 56+). I campioni fuori da
-  ogni fascia (0 righe, 0 siti) si contano a parte.
+- ``<group>.<variant>.csv``: per sample, the fields of the input (without ``code``; ``loc`` renamed
+  ``loc_bench``) followed by the columns of ``inventory_code`` (``parse_ok``, ``error``,
+  ``n_sites_total``, ``n_sites_<channel>``, ``n_vars``, ``n_functions``, ``loc``, ...);
+- ``--summary`` (text, usually ``<out-dir>/summary.<variant>.txt``) and ``--summary-json``: summary
+  of every group, then per dataset (if the group has more than one), per band of ``loc_bench``
+  (``LOC_BANDS``: 1–5, 6–10, 11–20, 21–40, 41+) and per band of ``n_sites_total`` (``SITE_BANDS``,
+  as PIPELINE §5.6: 1–7, 8–12, 13–19, 20–31, 32–55, 56+). The samples outside every band (0 lines, 0
+  sites) are counted apart.
 
-``<variante>`` riassume le opzioni (``canonical-kind_guards-on_params-off`` per la base di
-multimark; con ``--module-level on`` si aggiunge ``_modlevel-on``, con ``--single-letter``
-diverso da ``exclude`` si aggiunge ``_singleletter-<valore>``, PIPELINE v1.2.6 §4.2 punto 9;
-con ``--linking`` diverso da ``function_channel`` si aggiunge ``_linking-<valore>``, con
-``--name-variant`` diverso da ``V2`` si aggiunge ``_names-<valore>``: sono le condizioni del
-lettore che dipendono dal legame e dalla variante dei nomi, MD20 e MD23 della libreria, per
-contare i siti di ``mcss`` con le regole della pipeline v1.3.0).
-``--channels`` (``mcss8``: canali 1-8 di MCSS; ``extended``: canali 1-14 della base di multimark)
-è obbligatorio, perché il default della libreria è cambiato in P1 (14 canali): non entra nel
-nome della variante ma nel riepilogo, e ``scripts/inventory_sites.sh`` separa le uscite per commit
-del submodule. Come le altre fasi, un file d'uscita che esiste già con lo stesso contenuto non si
-riscrive; con contenuto diverso lo script si ferma senza toccarlo.
+``<variant>`` sums up the options (``canonical-kind_guards-on_params-off`` for the multimark base;
+with ``--module-level on`` ``_modlevel-on`` is added, with ``--single-letter`` other than
+``exclude`` ``_singleletter-<value>`` is added, point 9 of PIPELINE v1.2.6 §4.2; with ``--linking``
+other than ``function_channel`` ``_linking-<value>`` is added, with ``--name-variant`` other than
+``V2`` ``_names-<value>`` is added: they are the conditions of the reader that depend on the linking
+and on the names variant, MD20 and MD23 of the library, to count the ``mcss`` sites with the rules
+of the pipeline v1.3.0). ``--channels`` (``mcss8``: channels 1-8 of MCSS; ``extended``: channels
+1-14 of the multimark base) is required, because the default of the library changed in P1 (14
+channels): it does not enter the name of the variant but the summary, and
+``scripts/inventory_sites.sh`` separates the outputs by submodule commit. As in the other phases, an
+output file that already exists with the same content is not rewritten; with a different content the
+script stops without touching it.
 
-Uso (vedi scripts/inventory_sites.sh, che lancia esportazione e inventario in un job)::
+Usage (see scripts/inventory_sites.sh, which runs export and inventory in one job)::
 
-    <posthoc>/bin/python scripts/inventory_sites.py --input DIR_O_FILE [...] --out-dir DIR \\
-        --channels extended --summary DIR/summary.canonical-kind_guards-on_params-off.txt \
+    <posthoc>/bin/python scripts/inventory_sites.py --input DIR_OR_FILE [...] --out-dir DIR \\
+        --channels extended --summary DIR/summary.canonical-kind_guards-on_params-off.txt \\
         [--include-params] [--module-level on]
+
+Attributes:
+    REPO_ROOT: Root of the repository, parent of the ``scripts`` folder.
+    DEFAULT_LIBRARY: Patched copy of the MultiMark library imported by default.
+    INPUT_FIELDS: Input fields copied into the table.
+    LOC_FIELD: Name of the column with the lines of code of the benchmark (input ``loc``).
+    OPTIONAL_FIELDS: Optional input fields, copied into the table and summarized apart if present
+        (``role`` of the CodeNet pool): the groups without them give the same outputs as before.
+    LOC_BANDS: Closed ``[low, high]`` bands of ``loc_bench`` (decision of the user of 13 November
+        2026); ``None`` = no limit.
+    SITE_BANDS: Site bands of PIPELINE §5.6 (bounds 13, 20, 32 of the table of §3.10.3).
+    CHANNEL_SETS: Allowed values of ``--channels``.
+    SINGLE_LETTER_MODES: Values of ``names.single_letter`` (multimark ``names.SINGLE_LETTER_MODES``,
+        point 9 of PIPELINE v1.2.6 §4.2); ``exclude`` is the library default and does not enter the
+        variant name.
+    LINKING_MODES: Bit linking modes (multimark ``linking.LINKING_MODES``, library 4ea0d43, MD20);
+        needed only by the conditions of the reader that depend on them.
+    NAME_VARIANTS: Names variants (multimark ``names.NAME_VARIANTS``, library 4ea0d43, MD23).
+    DEFAULT_LINKING: Library default of the linking; it does not enter the variant name.
+    DEFAULT_NAME_VARIANT: Library default of the names variant; it does not enter the variant name.
 """
 
 from __future__ import annotations
@@ -68,12 +91,8 @@ INPUT_FIELDS = (
     "split",
 )
 LOC_FIELD = "loc_bench"
-# Campi facoltativi dell'ingresso, copiati nella tabella e riassunti a parte se presenti (``role``
-# del pool CodeNet): i gruppi che non li hanno producono le stesse uscite di prima.
 OPTIONAL_FIELDS = ("role",)
-# Fasce chiuse [low, high] (decisione dell'utente del 13 novembre 2026); None = senza limite.
 LOC_BANDS: tuple[tuple[int, int | None], ...] = ((1, 5), (6, 10), (11, 20), (21, 40), (41, None))
-# Fasce di siti di PIPELINE_metodo.md §5.6 (confini 13, 20, 32 della tabella di §3.10.3).
 SITE_BANDS: tuple[tuple[int, int | None], ...] = (
     (1, 7),
     (8, 12),
@@ -85,14 +104,17 @@ SITE_BANDS: tuple[tuple[int, int | None], ...] = (
 
 
 class InventoryError(RuntimeError):
-    """Ingresso non valido o uscita già presente con contenuto diverso."""
+    """Invalid input, or output already present with a different content."""
 
 
 def import_library(library: Path) -> Any:
-    """Importa ``multimark.inventory`` da ``library`` (prima di ogni altro percorso).
+    """Imports ``multimark.inventory`` from ``library`` (before any other path).
+
+    Args:
+        library: Folder of the patched copy of the library.
 
     Raises:
-        InventoryError: se la cartella manca o il pacchetto importato viene da altrove.
+        InventoryError: If the folder is missing or the imported package comes from elsewhere.
     """
     library = library.resolve()
     if not (library / "multimark" / "__init__.py").is_file():
@@ -110,18 +132,17 @@ def import_library(library: Path) -> Any:
 
 
 def source_commit(library: Path) -> str:
-    """Commit del submodule copiato (``build/patched/multimark.source_commit``)."""
+    """Returns the commit of the copied submodule (``build/patched/multimark.source_commit``).
+
+    Args:
+        library: Folder of the patched copy of the library.
+    """
     path = library.with_name(library.name + ".source_commit")
     return path.read_text(encoding="utf-8").strip() if path.is_file() else "unknown"
 
 
 CHANNEL_SETS = ("mcss8", "extended")
-# Valori di ``names.single_letter`` (multimark ``names.SINGLE_LETTER_MODES``, PIPELINE v1.2.6
-# §4.2 punto 9); ``exclude`` è il default della libreria e non entra nel nome della variante.
 SINGLE_LETTER_MODES = ("exclude", "extend_except_loop", "extend_all")
-# Legame dei bit e variante dei nomi (multimark ``linking.LINKING_MODES`` e
-# ``names.NAME_VARIANTS``, libreria 4ea0d43, MD20 e MD23): servono solo alle condizioni del lettore
-# che ne dipendono. I default sono quelli della libreria e non entrano nel nome della variante.
 LINKING_MODES = ("function_channel", "function_single_run", "positional")
 NAME_VARIANTS = ("V0", "V1", "V1b", "V2", "V2b")
 DEFAULT_LINKING, DEFAULT_NAME_VARIANT = "function_channel", "V2"
@@ -139,10 +160,24 @@ def variant_name(
     same_kind: str = "off",
     natural_forms: str = "off",
 ) -> str:
-    """Nome della variante delle opzioni dell'inventario (``_modlevel-on``,
-    ``_singleletter-<valore>``, ``_linking-<valore>``, ``_names-<valore>``, ``_bpn-<valore>``,
-    ``_samekind-<valore>`` e ``_natural-<valore>`` solo se diversi dal default: con i default i
-    nomi restano quelli di P0/P1)."""
+    """Returns the variant name of the inventory options.
+
+    The suffixes ``_modlevel-on``, ``_singleletter-<value>``, ``_linking-<value>``,
+    ``_names-<value>``, ``_bpn-<value>``, ``_samekind-<value>`` and ``_natural-<value>`` appear only
+    if they differ from the default: with the defaults the names stay those of P0/P1.
+
+    Args:
+        canonical: Canonical form mode (``kind`` for the multimark base).
+        guards: Whether the guards are on.
+        include_params: Whether the function parameters count as variables.
+        module_level: Whether module-level code is read.
+        single_letter: Value of ``names.single_letter``.
+        linking: Bit linking mode.
+        name_variant: Names variant of the reader (``V0`` … ``V2b``).
+        bits_per_name: Bits carried by one name.
+        same_kind: Value of ``canonical.same_kind``.
+        natural_forms: Value of the natural forms option (MD29).
+    """
     return (
         f"canonical-{canonical}_guards-{'on' if guards else 'off'}"
         f"_params-{'on' if include_params else 'off'}"
@@ -157,7 +192,14 @@ def variant_name(
 
 
 def input_files(paths: Sequence[Path]) -> list[Path]:
-    """File JSONL da file o cartelle (``*.jsonl`` in ordine di nome)."""
+    """Returns the JSONL files from files or folders (``*.jsonl`` in name order).
+
+    Args:
+        paths: Files or folders given with ``--input``.
+
+    Raises:
+        InventoryError: If a path does not exist or no JSONL is found.
+    """
     out: list[Path] = []
     for path in paths:
         if path.is_dir():
@@ -172,7 +214,14 @@ def input_files(paths: Sequence[Path]) -> list[Path]:
 
 
 def read_records(path: Path) -> list[dict[str, Any]]:
-    """Righe del JSONL; ogni riga deve avere ``code`` (stringa) e i campi dell'esportazione."""
+    """Returns the rows of the JSONL; every row must have ``code`` (a string) and the export fields.
+
+    Args:
+        path: JSONL of one group.
+
+    Raises:
+        InventoryError: If a row lacks fields.
+    """
     records = []
     with path.open(encoding="utf-8") as fh:
         for lineno, line in enumerate(fh, start=1):
@@ -189,7 +238,13 @@ def read_records(path: Path) -> list[dict[str, Any]]:
 def inventory_rows(
     inventory: Any, records: Sequence[dict[str, Any]], options: dict[str, Any]
 ) -> list[dict[str, Any]]:
-    """Righe per campione: campi dell'ingresso più ``inventory_code`` della libreria."""
+    """Returns the rows per sample: input fields plus the library's ``inventory_code``.
+
+    Args:
+        inventory: Module ``multimark.inventory``.
+        records: Rows of the JSONL of a group.
+        options: Keyword arguments of ``inventory_code``.
+    """
     rows = []
     for rec in records:
         row: dict[str, Any] = {k: rec[k] for k in INPUT_FIELDS}
@@ -201,20 +256,37 @@ def inventory_rows(
 
 
 def in_band(value: int, band: tuple[int, int | None]) -> bool:
-    """``value`` nella fascia chiusa ``[low, high]`` (``high = None``: senza limite)."""
+    """Tells whether ``value`` is in the closed band ``[low, high]`` (``high = None``: no limit).
+
+    Args:
+        value: Lines of code or number of sites.
+        band: ``(low, high)`` of the band.
+    """
     low, high = band
     return value >= low and (high is None or value <= high)
 
 
 def band_label(field: str, band: tuple[int, int | None]) -> str:
+    """Returns the label of a band, ``<field> <low>-<high>`` or ``<field> <low>+``.
+
+    Args:
+        field: Column of the band.
+        band: ``(low, high)`` of the band.
+    """
     low, high = band
     return f"{field} {low}+" if high is None else f"{field} {low}-{high}"
 
 
 def strata(rows: Sequence[dict[str, Any]]) -> list[tuple[str, list[dict[str, Any]]]]:
-    """Sottoinsiemi riassunti oltre al gruppo intero: per dataset (se più di uno), per fascia di
-    ``loc_bench`` (``LOC_BANDS``) e per fascia di ``n_sites_total`` (``SITE_BANDS``, solo i
-    campioni analizzati). Fasce chiuse, decise dall'utente il 13 novembre 2026."""
+    """Returns the subsets summarized besides the whole group.
+
+    Per dataset (if more than one), per band of ``loc_bench`` (``LOC_BANDS``) and per band of
+    ``n_sites_total`` (``SITE_BANDS``, analysed samples only). Closed bands, decided by the user on
+    13 November 2026.
+
+    Args:
+        rows: Inventory rows of a group, one per sample.
+    """
     out: list[tuple[str, list[dict[str, Any]]]] = []
     datasets = sorted({str(r["dataset"]) for r in rows})
     if len(datasets) > 1:
@@ -232,10 +304,16 @@ def strata(rows: Sequence[dict[str, Any]]) -> list[tuple[str, list[dict[str, Any
 
 
 def outside_bands(rows: Sequence[dict[str, Any]]) -> tuple[int, int]:
-    """Campioni fuori da tutte le fasce: ``loc_bench`` = 0 e ``n_sites_total`` = 0 (analizzati).
+    """Returns the counts of samples with ``loc_bench`` = 0 and with ``n_sites_total`` = 0.
 
-    Non entrano in nessuna fascia ma si contano nel riepilogo (nessun campione sparisce in
-    silenzio); i campioni non analizzabili sono già nel conteggio ``parse_errors``."""
+    The second count is over the analysed samples only. These samples are outside every band.
+
+    They enter no band, but are counted in the summary (no sample disappears silently); the samples
+    that cannot be analysed are already in the ``parse_errors`` count.
+
+    Args:
+        rows: Inventory rows of a group, one per sample.
+    """
     loc_out = sum(1 for r in rows if not any(in_band(r[LOC_FIELD], b) for b in LOC_BANDS))
     parsed = [r for r in rows if r.get("parse_ok")]
     sites_out = sum(
@@ -245,6 +323,12 @@ def outside_bands(rows: Sequence[dict[str, Any]]) -> tuple[int, int]:
 
 
 def csv_bytes(rows: Sequence[dict[str, Any]], columns: Sequence[str]) -> bytes:
+    """Returns the CSV of the rows, with the given columns and ``\\n`` line endings.
+
+    Args:
+        rows: Inventory rows of a group, one per sample.
+        columns: Columns of the CSV, in order.
+    """
     buf = io.StringIO(newline="")
     writer = csv.DictWriter(
         buf, fieldnames=list(columns), extrasaction="ignore", lineterminator="\n"
@@ -255,17 +339,24 @@ def csv_bytes(rows: Sequence[dict[str, Any]], columns: Sequence[str]) -> bytes:
 
 
 def write_if_new(path: Path, data: bytes) -> str:
-    """Scrittura atomica; ``"unchanged"`` se c'è già lo stesso contenuto.
+    """Writes atomically; returns ``"unchanged"`` if the same content is already there.
+
+    Args:
+        path: CSV, summary or JSON summary to write.
+        data: Bytes to write.
+
+    Returns:
+        ``"written"`` or ``"unchanged"``.
 
     Raises:
-        InventoryError: se il file esiste con contenuto diverso (non si sovrascrive).
+        InventoryError: If the file exists with a different content (it is not overwritten).
     """
     if path.exists():
         if hashlib.sha256(path.read_bytes()).digest() == hashlib.sha256(data).digest():
             return "unchanged"
         raise InventoryError(f"{path} exists with different content: move it away and rerun")
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")  # un nome per processo
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")  # one name per process
     with tmp.open("wb") as fh:
         fh.write(data)
         fh.flush()
@@ -275,6 +366,7 @@ def write_if_new(path: Path, data: bytes) -> str:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Returns the parser of the command-line arguments."""
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--input", nargs="+", required=True, type=Path, help="JSONL files or dirs")
     p.add_argument("--out-dir", required=True, type=Path, help="per-sample tables")
@@ -314,8 +406,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_NAME_VARIANT,
         help="names channel variant, for the reader conditions that depend on it (mcss: V1)",
     )
-    # [multimark v1.3.2/v1.3.9] opzioni dei giri di P2: la libreria le accetta da a4c9f7f
-    # (bits_per_name, same_kind) e dal commit di MD29 (natural_forms)
+    # [multimark v1.3.2/v1.3.9] options of the P2 rounds: the library accepts them from a4c9f7f
+    # (bits_per_name, same_kind) and from the commit of MD29 (natural_forms)
     p.add_argument(
         "--bits-per-name",
         type=int,
@@ -339,7 +431,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def library_options(args: argparse.Namespace) -> dict[str, Any]:
-    """Argomenti di ``inventory_code``: le opzioni facoltative solo se diverse dal default."""
+    """Returns the arguments of ``inventory_code``, the optional ones only if not the default.
+
+    Args:
+        args: Command-line arguments.
+    """
     options = {
         "canonical": args.canonical,
         "guards": not args.no_guards,
@@ -347,16 +443,16 @@ def library_options(args: argparse.Namespace) -> dict[str, Any]:
         "module_level": args.module_level == "on",
         "channels": args.channels,
     }
-    # Solo se diverso dal default: con ``exclude`` riepiloghi e chiamate restano quelli di
-    # prima (stesse uscite, anche con una libreria senza l'opzione).
+    # Only if it differs from the default: with ``exclude`` summaries and calls stay as before
+    # (same outputs, also with a library without the option).
     if args.single_letter != "exclude":
         options["single_letter"] = args.single_letter
-    # Come sopra: solo se diversi dal default (la libreria li accetta dal commit 4ea0d43).
+    # As above: only if they differ from the default (the library accepts them from 4ea0d43).
     if args.linking != DEFAULT_LINKING:
         options["linking"] = args.linking
     if args.name_variant != DEFAULT_NAME_VARIANT:
         options["name_variant"] = args.name_variant
-    # Come sopra: solo se diversi dal default (riepiloghi e chiamate di prima invariati).
+    # As above: only if they differ from the default (summaries and calls as before).
     if args.bits_per_name != 1:
         options["bits_per_name"] = args.bits_per_name
     if args.same_kind != "off":
@@ -367,6 +463,11 @@ def library_options(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Writes the tables and the summaries; returns 0, or 1 on an ``InventoryError``.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     args = build_parser().parse_args(argv)
     try:
         inventory = import_library(args.library)

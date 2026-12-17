@@ -1,33 +1,37 @@
-"""Esempi prima/dopo l'inserimento di ``mcss`` e ``multimark`` (PIPELINE_metodo.md di multimark,
-P2, regola 12): ``docs/reports/P2_esempi_bench.md``.
+"""Before/after examples of the embedding of ``mcss`` and ``multimark`` (``P2_esempi_bench.md``).
 
-Per ogni esempio e per ogni profilo (gli stessi di ``scripts/mcss_paper_attacks.py``, cioè degli
-adapter del benchmark) si scrivono in Markdown:
+The report is ``docs/reports/P2_esempi_bench.md`` (rule 12 of phase P2 of ``PIPELINE_metodo.md``,
+the specification of the MultiMark library). For every example and every profile (the same as
+``scripts/mcss_paper_attacks.py``, that is the profiles of the adapters of the benchmark) the report
+writes in Markdown:
 
-- stato dell'inserimento e siti per canale;
-- differenza unificata fra il codice d'ingresso e quello marcato;
-- tabella dei voti letti sul codice marcato: funzione, canale, sito (rango o nome della
-  variabile), posizione nella parola di codice, valore letto, voto (dopo la maschera), bit atteso
-  della parola di codice;
-- rilevazione con il messaggio atteso: voti, concordanza ``A``, punteggio principale
-  ``-log10 P[Bin(N, 1/2) >= A]``, punteggi con il registro (16 e 1024), decodifica aperta.
+- embedding status and sites per channel;
+- unified diff between the input code and the marked one;
+- table of the votes read on the marked code: function, channel, site (rank or variable name),
+  position in the codeword, value read, vote (after the mask), expected bit of the codeword;
+- detection with the expected message: votes, agreement ``A``, main score ``-log10 P[Bin(N, 1/2) >=
+  A]``, scores with the registry (16 and 1024), open decoding.
 
-Esempi:
+Examples:
 
-- ``--input`` JSONL e ``--ids``: righe con ``sample_id`` e ``code``, oppure righe di HumanEval(+)
-  con ``task_id``, ``prompt`` e ``canonical_solution`` (codice = prompt + soluzione canonica, come
-  le canoniche di L1);
-- ``--synthetic SEED:STATEMENTS:FUNCTIONS``: frammento sintetico della libreria
-  (``multimark.synthetic.generate``), per mostrare un caso con N >= B quando non c'è codice lungo
-  del benchmark a portata di mano.
+- ``--input`` JSONL and ``--ids``: rows with ``sample_id`` and ``code``, or HumanEval(+) rows with
+  ``task_id``, ``prompt`` and ``canonical_solution`` (code = prompt + canonical solution, as the
+  canonical solutions of L1);
+- ``--synthetic SEED:STATEMENTS:FUNCTIONS``: synthetic fragment of the library
+  (``multimark.synthetic.generate``), to show a case with N >= B when no long benchmark code is at
+  hand.
 
-Messaggio e chiave: ``derive_seed(global_seed, "posthoc-examples-msg" | "posthoc-examples-key",
-sample_id)``. ``--out`` non deve esistere.
+Message and key: ``derive_seed(global_seed, "posthoc-examples-msg" | "posthoc-examples-key",
+sample_id)``. ``--out`` must not exist.
 
-Uso (dati locali, come per il report di P2)::
+Usage (local data, as for the P2 report)::
 
     python scripts/posthoc_examples.py --input tests/fixtures/tiny/humanevalplus.jsonl \\
         --ids HumanEval/1 HumanEval/2 --synthetic 4:30:2 --out docs/reports/P2_esempi_bench.md
+
+Attributes:
+    MSG_LABEL: ``derive_seed`` label of the message of an example.
+    KEY_LABEL: ``derive_seed`` label of the key of an example.
 """
 
 from __future__ import annotations
@@ -59,7 +63,15 @@ MSG_LABEL, KEY_LABEL = "posthoc-examples-msg", "posthoc-examples-key"
 
 
 def read_examples(path: Path, ids: Sequence[str]) -> list[tuple[str, str, str]]:
-    """``(sample_id, origine, codice)`` per gli ``ids`` richiesti, nell'ordine dato."""
+    """Returns ``(sample_id, origin, code)`` for the requested ``ids``, in the given order.
+
+    Args:
+        path: JSONL with ``sample_id`` and ``code``, or HumanEval(+) rows.
+        ids: ``sample_id`` or ``task_id`` of the examples to show.
+
+    Raises:
+        AttackError: If an id is not in the file.
+    """
     found: dict[str, tuple[str, str]] = {}
     with path.open(encoding="utf-8") as fh:
         for line in fh:
@@ -80,6 +92,11 @@ def read_examples(path: Path, ids: Sequence[str]) -> list[tuple[str, str, str]]:
 
 
 def synthetic(spec: str) -> tuple[str, str, str]:
+    """Returns ``(sample_id, origin, code)`` of a synthetic fragment of the library.
+
+    Args:
+        spec: ``SEED:STATEMENTS:FUNCTIONS`` for ``multimark.synthetic.generate``.
+    """
     from multimark.synthetic import generate  # type: ignore[import-not-found]
 
     seed, statements, functions = (int(x) for x in spec.split(":"))
@@ -88,6 +105,12 @@ def synthetic(spec: str) -> tuple[str, str, str]:
 
 
 def seeds(global_seed: int, sample_id: str) -> tuple[list[int], int]:
+    """Returns message bits and key of an example, derived from global seed and ``sample_id``.
+
+    Args:
+        global_seed: Global seed of the examples.
+        sample_id: ``sample_id``/``task_id`` of the example, or ``synthetic-<seed>``.
+    """
     value = derive_seed(global_seed, MSG_LABEL, sample_id) % (2**MESSAGE_BITS)
     return [int(b) for b in format(value, f"0{MESSAGE_BITS}b")], derive_seed(
         global_seed, KEY_LABEL, sample_id
@@ -95,11 +118,24 @@ def seeds(global_seed: int, sample_id: str) -> tuple[list[int], int]:
 
 
 def _fence(code: str, lang: str = "python") -> list[str]:
+    """Returns the lines of a Markdown code block.
+
+    Args:
+        code: Code shown in the block.
+        lang: Language tag of the block.
+    """
     return [f"```{lang}", code.rstrip("\n"), "```"]
 
 
 def vote_rows(code: str, cfg: Any, key: int, message: list[int]) -> list[str]:
-    """Tabella Markdown dei voti letti su ``code``."""
+    """Returns the Markdown table of the votes read on ``code``.
+
+    Args:
+        code: Marked code whose sites are read.
+        cfg: ``multimark.config.Config`` of the profile of the method.
+        key: Watermark key of the example.
+        message: Expected message bits.
+    """
     from multimark._astindex import AstIndex  # type: ignore[import-not-found]
     from multimark.codec import encode  # type: ignore[import-not-found]
     from multimark.layout import build_layout, read_votes  # type: ignore[import-not-found]
@@ -127,6 +163,16 @@ def vote_rows(code: str, cfg: Any, key: int, message: list[int]) -> list[str]:
 def method_section(
     method: str, cfg: Any, code: str, message: list[int], key: int, global_seed: int
 ) -> list[str]:
+    """Returns the Markdown section of one method: embedding, diff, votes and detection.
+
+    Args:
+        method: Name of the post-hoc method (``mcss`` or ``multimark``).
+        cfg: ``multimark.config.Config`` of the profile of the method.
+        code: Input code of the example.
+        message: Message bits to embed.
+        key: Watermark key of the example.
+        global_seed: Global seed of the examples.
+    """
     from multimark.detect import detect  # type: ignore[import-not-found]
     from multimark.embed import embed  # type: ignore[import-not-found]
 
@@ -167,6 +213,13 @@ def method_section(
 
 
 def render(examples: list[tuple[str, str, str]], global_seed: int, commit: str) -> str:
+    """Returns the whole Markdown report of the examples.
+
+    Args:
+        examples: ``(sample_id, origin, code)`` of every example.
+        global_seed: Global seed of the examples.
+        commit: Commit of the ``multimark`` library, written in the header.
+    """
     cfgs = profiles()
     out = [
         "# Esempi di inserimento di `mcss` e `multimark` nel benchmark (P2)",
@@ -193,6 +246,11 @@ def render(examples: list[tuple[str, str, str]], global_seed: int, commit: str) 
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Writes the report; returns 0, or 1 on an ``AttackError``.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--input", type=Path, help="JSONL with sample_id+code or HumanEval rows")
     p.add_argument("--ids", nargs="*", default=[], help="sample_id / task_id to show")

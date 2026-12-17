@@ -1,23 +1,28 @@
-"""``config_hash`` delle configurazioni di ``mcss`` e ``multimark`` con la libreria corrente.
+"""``config_hash`` of the ``mcss`` and ``multimark`` configurations with the current library.
 
-Il ``config_hash`` è lo SHA-256 troncato di iperparametri nativi, versione del contratto e commit
-del submodule della copia patchata (``build/patched/multimark.source_commit``, ADR-003): con la
-libreria nuova ogni cella del secondo giro di P2 ha un hash diverso da quello del primo giro, e
-quindi percorsi diversi in ``watermarked/``, ``execution/``, ``detection/``, ``thresholds/`` e
-``metrics*/``. Lo script stampa, per ogni metodo, il default (``default``) e i punti della griglia
-``configs/hpo/<metodo>.yaml`` (``grid:<iperparametri>``), una riga per configurazione::
+The ``config_hash`` is the truncated SHA-256 of native hyperparameters, contract version and
+submodule commit of the patched copy (``build/patched/multimark.source_commit``, ADR-003): with the
+new library every cell of the second round of P2 has a hash different from that of the first round,
+and so different paths in ``watermarked/``, ``execution/``, ``detection/``, ``thresholds/`` and
+``metrics*/``. P2 is a phase of ``PIPELINE_metodo.md``, the specification of the MultiMark library.
 
-    <metodo> <config_hash> <etichetta>
+For every method the script prints the default (``default``) and the points of the grid
+``configs/hpo/<method>.yaml`` (``grid:<hyperparameters>``), one line per configuration::
 
-Con ``--only default`` o ``--only grid`` stampa solo l'hash (una riga per configurazione), per gli
-script: ``scripts/run_p2_round2.sh`` lo passa a ``report_metrics.py --config`` e
-``report_capacity.py --config-hash``. ``--expect-commit`` ferma lo script se la copia patchata è a
-un altro commit (copia vecchia: gli hash sarebbero quelli del primo giro).
+    <method> <config_hash> <label>
 
-Gira in **bench-core**, legge solo la configurazione::
+With ``--only default`` or ``--only grid`` it prints only the hash (one line per configuration), for
+the scripts: ``scripts/run_p2_round2.sh`` passes it to ``report_metrics.py --config`` and
+``report_capacity.py --config-hash``. ``--expect-commit`` stops the script if the patched copy is at
+another commit (old copy: the hashes would be those of the first round).
+
+It runs in **bench-core** and reads only the configuration::
 
     python scripts/posthoc_config_hashes.py [--methods mcss multimark] [--only default|grid]
-        [--expect-commit SHA] [override Hydra ...]
+        [--expect-commit SHA] [Hydra overrides ...]
+
+Attributes:
+    METHODS: Post-hoc methods whose hashes are printed.
 """
 
 from __future__ import annotations
@@ -31,7 +36,12 @@ METHODS = ("mcss", "multimark")
 
 
 def rows(cfg: object, method: str) -> list[tuple[str, str, str]]:
-    """(metodo, hash, etichetta) del default e dei punti della griglia, senza hash ripetuti."""
+    """Returns (method, hash, label) of the default and of the grid points, without repeated hashes.
+
+    Args:
+        cfg: Configuration of the experiment (``stage=watermark``).
+        method: Name of the post-hoc method (``mcss`` or ``multimark``).
+    """
     from bench.hpo.grid import grid_path, load_grid
     from bench.pipeline.stages.watermark import make_adapter
 
@@ -47,6 +57,11 @@ def rows(cfg: object, method: str) -> list[tuple[str, str, str]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Prints the hashes; returns 0, or 1 on a configuration error or a wrong commit.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--methods", nargs="+", default=list(METHODS), choices=METHODS)
     p.add_argument("--only", choices=("default", "grid"), help="print only these hashes")

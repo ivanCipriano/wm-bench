@@ -1,16 +1,18 @@
-"""Dettaglio del profilo ``mcss_mod`` nella fascia 32-39 bit e sui file ammessi (PIPELINE §4.4.2).
+"""Detail of the ``mcss_mod`` profile in the 32-39 bit band and on the eligible files.
 
-Richiesta dell'utente del 15 novembre 2026, dai file già sul cluster (nessun nuovo inventario):
-per i file ammessi del pool CodeNet (stessi filtri di ``select_mcss_selftest.eligible``: niente
-``split == "test"``, niente problemi nello stesso cluster di un problema di test, niente errori
-di parsing) e per quelli fra essi con ``n_bits_v1`` in 32-39, la media di ``n_bits_v1``, delle
-variabili, dei siti strutturali, il rapporto strutturali/variabili (rapporto delle medie, accanto
-a quello della Tabella 3 di MCSS, 10,9 / 11,9) e la media per canale dei siti strutturali.
+PIPELINE is ``PIPELINE_metodo.md``, the specification of the MultiMark library; this is point 2 of
+its §4.4. Request of the user of 15 November 2026, from the files already on the cluster (no new
+inventory): for the eligible files of the CodeNet pool (same filters as
+``select_mcss_selftest.eligible``: no ``split == "test"``, no problems in the same cluster as a test
+problem, no parse errors) and for those among them with ``n_bits_v1`` in 32-39, the mean of
+``n_bits_v1``, of the variables, of the structural sites, the structural/variables ratio (ratio of
+the means, next to that of Table 3 of the MCSS paper, 10.9 / 11.9) and the mean per channel of the
+structural sites.
 
-Gira nell'ambiente **posthoc** (libreria standard e ``bench_contracts``, tramite
-``select_mcss_selftest``). Il riepilogo va su stdout o in ``--report`` (che non deve esistere).
+It runs in the **posthoc** environment (standard library and ``bench_contracts``, through
+``select_mcss_selftest``). The summary goes to stdout or to ``--report`` (which must not exist).
 
-Uso::
+Usage::
 
     <posthoc>/bin/python scripts/mcss_band_detail.py --pool L2_codenet_pool.jsonl \\
         --mcss-table L2_codenet_pool.canonical-paper_guards-on_params-on_modlevel-on.csv \\
@@ -18,9 +20,12 @@ Uso::
         [--single-letter exclude|extend_except_loop|extend_all] \\
         [--linking positional] [--name-variant V1]
 
-``--single-letter``, ``--linking`` e ``--name-variant`` dicono come è stata letta la tabella (per
-le tabelle della pipeline v1.3.0: ``extend_except_loop``, ``positional``, ``V1``) e finiscono solo
-nell'intestazione.
+``--single-letter``, ``--linking`` and ``--name-variant`` tell how the table was read (for the
+tables of the pipeline v1.3.0: ``extend_except_loop``, ``positional``, ``V1``) and end up only in
+the header.
+
+Attributes:
+    NON_CHANNEL: Count columns that are not a structural channel.
 """
 
 from __future__ import annotations
@@ -36,30 +41,50 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # select_mcss_selftest accanto
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # select_mcss_selftest is next to it
 import select_mcss_selftest as sel
 
-# Colonne di conteggio che non sono un canale strutturale.
 NON_CHANNEL = frozenset({"n_sites_total", "n_sites_structural"})
 
 
 def channel_columns(path: Path) -> list[str]:
-    """Colonne ``n_sites_<canale>`` della tabella, nell'ordine del file."""
+    """Returns the ``n_sites_<channel>`` columns of the table, in the order of the file.
+
+    Args:
+        path: CSV of the ``mcss_mod`` table.
+    """
     with path.open(encoding="utf-8", newline="") as fh:
         header = next(csv.reader(fh))
     return [c for c in header if c.startswith("n_sites_") and c not in NON_CHANNEL]
 
 
 def _mean(rows: Sequence[dict[str, str]], key: str) -> float:
+    """Returns the mean of an integer column (empty cells count as 0; NaN without rows).
+
+    Args:
+        rows: Rows of the ``mcss_mod`` table of one set of files.
+        key: Column to average.
+    """
     values = [int(r.get(key) or 0) for r in rows]
     return sum(values) / len(values) if values else float("nan")
 
 
 def _fmt(value: float) -> str:
+    """Formats a value with 2 decimals, ``n/a`` if it is NaN.
+
+    Args:
+        value: Mean or ratio to print.
+    """
     return "n/a" if math.isnan(value) else f"{value:.2f}"
 
 
 def _ratio(num: float, den: float) -> float:
+    """Returns ``num / den``, or NaN if the denominator is zero or NaN.
+
+    Args:
+        num: Numerator (mean of the structural sites).
+        den: Denominator (mean of the variables).
+    """
     return num / den if den and not math.isnan(den) else float("nan")
 
 
@@ -72,9 +97,18 @@ def detail(
     linking: str = "function_channel",
     name_variant: str = "V2",
 ) -> str:
-    """Testo del riepilogo (vedi docstring del modulo); ``single_letter`` è la lettura di
-    ``names.single_letter`` della tabella (PIPELINE v1.2.6 §4.2 punto 9), solo per
-    l'intestazione."""
+    """Returns the text of the summary (see the module docstring).
+
+    Args:
+        pool: Rows of the CodeNet pool by ``sample_id``.
+        mcss: Rows of the ``mcss_mod`` table by ``sample_id``.
+        cluster_pids: Test problems and problems in the same cluster as a test problem.
+        channels: ``n_sites_<channel>`` columns of the table.
+        single_letter: Reading of ``names.single_letter`` of the table (point 9 of §4.2 of
+            ``PIPELINE_metodo.md`` v1.2.6), for the header only.
+        linking: Bit linking of the table, for the header only.
+        name_variant: Names variant of the table, for the header only.
+    """
     ids, excluded = sel.eligible(pool, mcss, cluster_pids)
     band = sel.in_band(mcss, ids)
     sets = [(f"band {sel.BAND[0]}-{sel.BAND[1]}", band), ("eligible", ids)]
@@ -134,7 +168,11 @@ def detail(
 
 
 def header(paths: Sequence[Path]) -> str:
-    """Intestazione del log: data, nodo e SHA-256 degli ingressi."""
+    """Returns the header of the log: date, node and SHA-256 of the inputs.
+
+    Args:
+        paths: Input files whose SHA-256 is written.
+    """
     lines = [
         "# mcss band detail (scripts/mcss_band_detail.py; PIPELINE v1.2 §4.4 point 2)",
         f"# date {datetime.now().astimezone().isoformat(timespec='seconds')}, "
@@ -147,6 +185,11 @@ def header(paths: Sequence[Path]) -> str:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Writes the summary; returns 0, or 1 on a ``SelectionError``.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--pool", required=True, type=Path, help="L2_codenet_pool[_extra].jsonl")
     p.add_argument("--mcss-table", required=True, type=Path, help="pool table, mcss_mod profile")

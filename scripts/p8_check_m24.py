@@ -1,33 +1,37 @@
-"""Controllo a 24 bit di P8 (ADR-020, fase 1): ``multimark_m24`` con i nomi = ``multimark`` (P6).
+"""24-bit check of P8 (ADR-020, phase 1): ``multimark_m24`` with names = ``multimark`` (P6).
 
-A 24 bit, B e D con i nomi hanno gli iperparametri nativi di P6 e lo stesso commit del submodule,
-quindi gli stessi ``config_hash`` (``e52b040770df``, ``3fed1f1c1e24``) sotto un altro nome di
-metodo; la sola differenza è la libreria, la copia ``build/patched/multimark_p8`` (3ffc8ff) al
-posto di quella di P6. Il controllo dice se la libreria nuova, con ``parity_bits`` omesso (4t = 8),
-rifà P6 esattamente.
+P6 and P8 are phases of ``PIPELINE_metodo.md``, the specification of the MultiMark library. At 24
+bits, B and D with names have the native hyperparameters of P6 and the same submodule commit, so the
+same ``config_hash`` (``e52b040770df``, ``3fed1f1c1e24``) under another method name; the only
+difference is the library, the copy ``build/patched/multimark_p8`` (3ffc8ff) instead of the P6 one.
+The check tells whether the new library, with ``parity_bits`` omitted (4t = 8), redoes P6 exactly.
 
-Per ogni configurazione, modello e livello (default: L1 test, Python) legge le celle dei due
-metodi e confronta:
+For every configuration, model and level (default: L1 test, Python) it reads the cells of the two
+methods and compares:
 
-- campioni marcati (``watermarked/<metodo>/<modello>/<hash>/…``), appaiati per ``parent_id``
-  (``sample_id`` contiene il metodo): codice byte per byte, ``embed_status``,
-  ``expected_message``;
-- rilevazione dei positivi, appaiata per ``parent_id``, e di ``neg_human``, appaiata per
-  ``sample_id``: ``status``, ``score``, ``native_decision``, ``decoded_message``,
-  ``bits_correct``, ``embed_status`` e tutto ``extra`` (``n_sites``, ``agreement``,
-  ``score_nreg*``, siti, …);
-- decisioni con la soglia di P6 (``calibration/multimark/…`` L1+L2), con la regola delle metriche
+- marked samples (``watermarked/<method>/<model>/<hash>/…``), paired by ``parent_id`` (``sample_id``
+  contains the method): code byte by byte, ``embed_status``, ``expected_message``;
+- detection of the positives, paired by ``parent_id``, and of ``neg_human``, paired by
+  ``sample_id``: ``status``, ``score``, ``native_decision``, ``decoded_message``, ``bits_correct``,
+  ``embed_status`` and the whole ``extra`` (``n_sites``, ``agreement``, ``score_nreg*``, sites, …);
+- decisions with the P6 threshold (``calibration/multimark/…`` L1+L2), with the rule of the metrics
   (:func:`bench.metrics.calibration.detected`).
 
-Stampa una riga per cella con i conteggi e ``IDENTICAL`` solo se tutto coincide (campioni presenti
-in una sola cella compresi), più il primo campo diverso. Esce con 1 se qualcosa differisce o manca:
-in quel caso P8 si ferma (piano, fase 1).
+It prints one line per cell with the counts and ``IDENTICAL`` only if everything matches (samples
+present in one cell only included), plus the first differing field. It exits with 1 if something
+differs or is missing: in that case P8 stops (plan, phase 1).
 
-Gira in **bench-core**, solo lettura degli artefatti::
+It runs in **bench-core**, reading the artifacts only::
 
     python scripts/p8_check_m24.py [--levels L1] [--split test] [--report FILE] [override ...]
 
-``--report`` non deve esistere (i log non si sovrascrivono).
+``--report`` must not exist (logs are never overwritten).
+
+Attributes:
+    P6: Method of P6 (``multimark``).
+    P8: P8 method at 24 bits (``multimark_m24``).
+    SAMPLE_FIELDS: Fields compared on the marked samples.
+    DETECT_FIELDS: Fields compared on the detections.
 """
 
 from __future__ import annotations
@@ -50,7 +54,11 @@ DETECT_FIELDS = ("status", "score", "native_decision", "decoded_message", "bits_
 
 
 def _norm(value: Any) -> Any:
-    """Valori confrontabili: NaN/NA di pandas → ``None``, ``extra_json`` → dizionario."""
+    """Returns a comparable value: pandas NaN/NA → ``None``, numpy scalars → Python values.
+
+    Args:
+        value: Value of a table cell.
+    """
     if value is None:
         return None
     try:
@@ -60,12 +68,18 @@ def _norm(value: Any) -> Any:
         pass
     if type(value).__name__ in ("NAType", "NaTType"):
         return None
-    if hasattr(value, "item"):  # scalari numpy
+    if hasattr(value, "item"):  # numpy scalars
         return value.item()
     return value
 
 
 def _rows(table: Any, key: str) -> dict[str, dict[str, Any]]:
+    """Returns the normalized rows of a table by ``key``, with ``extra_json`` decoded as ``extra``.
+
+    Args:
+        table: Table of marked samples or detections.
+        key: Column used as the key (``parent_id`` or ``sample_id``).
+    """
     out: dict[str, dict[str, Any]] = {}
     for r in table.to_dict(orient="records"):
         row = {k: _norm(v) for k, v in r.items()}
@@ -76,6 +90,11 @@ def _rows(table: Any, key: str) -> dict[str, dict[str, Any]]:
 
 
 def _digest(values: Sequence[str]) -> str:
+    """Returns the sha256 of the values, each followed by a NUL byte.
+
+    Args:
+        values: Codes in key order.
+    """
     h = hashlib.sha256()
     for v in values:
         h.update(v.encode("utf-8"))
@@ -84,7 +103,14 @@ def _digest(values: Sequence[str]) -> str:
 
 
 def compare(p6: Any, p8: Any, key: str, fields: Sequence[str]) -> dict[str, Any]:
-    """Confronto di due tabelle appaiate per ``key``: conteggi, campi uguali, primo diverso."""
+    """Compares two tables paired by ``key``: counts, equal fields, first difference.
+
+    Args:
+        p6: Table of the P6 cell.
+        p8: Table of the P8 cell.
+        key: Column that pairs the rows.
+        fields: Fields compared between the two cells.
+    """
     a, b = _rows(p6, key), _rows(p8, key)
     common = sorted(set(a) & set(b))
     out: dict[str, Any] = {
@@ -117,7 +143,12 @@ def compare(p6: Any, p8: Any, key: str, fields: Sequence[str]) -> dict[str, Any]
 
 
 def decisions(table: Any, threshold: float) -> list[bool]:
-    """Decisioni con la regola delle metriche, in ordine di ``parent_id``/``sample_id``."""
+    """Returns the decisions with the rule of the metrics, in ``parent_id``/``sample_id`` order.
+
+    Args:
+        table: Detection table of positives or ``neg_human``.
+        threshold: P6 threshold of the configuration and model.
+    """
     from bench.metrics.calibration import detected
 
     rows = _rows(table, "sample_id")
@@ -131,6 +162,13 @@ def decisions(table: Any, threshold: float) -> list[bool]:
 
 
 def _line(name: str, c: dict[str, Any], fields: Sequence[str]) -> list[str]:
+    """Returns the printed lines of a comparison.
+
+    Args:
+        name: Name of the compared table (``watermarked``, ``positives``, ``neg_human``).
+        c: Result of :func:`compare`.
+        fields: Fields compared between the two cells.
+    """
     verdict = "IDENTICAL" if c["identical"] else "DIFFERENT"
     same = ", ".join(f"{f} {c[f'same_{f}']}" for f in fields)
     lines = [
@@ -147,7 +185,17 @@ def _line(name: str, c: dict[str, Any], fields: Sequence[str]) -> list[str]:
 
 def cell(store: Any, label: str, h: str, model: str, level: str, lang: str, split: str
          ) -> tuple[list[str], bool]:  # fmt: skip
-    """Righe e esito di una cella (configurazione, modello, livello)."""
+    """Returns lines and outcome of a cell (configuration, model, level).
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        label: Label of the configuration (``B`` or ``D``).
+        h: ``config_hash`` shared by the two methods.
+        model: Generator model of the cell (``model_id``).
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        lang: Language of the cell.
+        split: Data split of the cell (``dev`` or ``test``).
+    """
     from bench.domain.models import ThresholdSet
     from bench.hpo.freeze import FINAL_LEVELS
     from bench.pipeline.stages.calibrate import threshold_ref
@@ -192,6 +240,16 @@ def cell(store: Any, label: str, h: str, model: str, level: str, lang: str, spli
 
 def run(store: Any, models: Sequence[str], levels: Sequence[str], lang: str, split: str,
         hashes: dict[str, str]) -> tuple[list[str], bool]:  # fmt: skip
+    """Returns the lines of all the cells and whether they are all identical.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        models: Generator models to check (``model_id``).
+        levels: Data levels to check (default ``L1``).
+        lang: Language of the cells.
+        split: Data split of the cells (default ``test``).
+        hashes: ``config_hash`` of every label.
+    """
     lines: list[str] = []
     ok = True
     for label, h in hashes.items():
@@ -213,6 +271,11 @@ def run(store: Any, models: Sequence[str], levels: Sequence[str], lang: str, spl
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Prints or writes the check; returns 0 if everything is identical, else 1.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     p = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     p.add_argument("--models", nargs="+", help="default: models of the configuration")
     p.add_argument("--levels", nargs="+", default=["L1"])

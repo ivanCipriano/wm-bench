@@ -1,21 +1,25 @@
-"""Controlli sulle copie della libreria MultiMark per P8 (ADR-020). Solo libreria standard.
+"""Checks on the copies of the MultiMark library for P8 (ADR-020). Standard library only.
 
-Due comandi:
+P8 and P6 are phases of ``PIPELINE_metodo.md``, the specification of the MultiMark library. Two
+commands:
 
-- ``tree <copia> <elenco>``: la copia (es. ``build/patched/multimark_p8``) deve contenere
-  esattamente i file di ``<elenco>`` (``git ls-tree -r 3ffc8ff``, in
-  ``patches/multimark_p8/tree_3ffc8ff.txt``) con lo stesso blob git: per ogni file si calcola
-  lo SHA-1 di ``b"blob <dimensione>\\0" + contenuto``, come ``git hash-object``. File mancanti, in
-  più o diversi fermano il controllo (uscita 1). ``__pycache__`` e ``*.pyc`` non contano;
-- ``fingerprint <copia>``: impronta della copia (sha256 dell'elenco ordinato ``percorso
-  sha256``, senza ``__pycache__`` e ``*.pyc``), per controllare che ``build/patched/multimark``
-  (la copia di P6) resti identica prima e dopo ogni fase di P8.
+- ``tree <copy> <listing>``: the copy (for example ``build/patched/multimark_p8``) must hold exactly
+  the files of ``<listing>`` (``git ls-tree -r 3ffc8ff``, in
+  ``patches/multimark_p8/tree_3ffc8ff.txt``) with the same git blob: for every file the SHA-1 of
+  ``b"blob <size>\\0" + content`` is computed, as ``git hash-object`` does. Missing, extra or
+  different files stop the check (exit 1). ``__pycache__`` and ``*.pyc`` do not count;
+- ``fingerprint <copy>``: fingerprint of the copy (sha256 of the sorted list ``path sha256``,
+  without ``__pycache__`` and ``*.pyc``), to check that ``build/patched/multimark`` (the copy of P6)
+  stays identical before and after every phase of P8.
 
-Uso::
+Usage::
 
     python scripts/p8_copy_check.py tree build/patched/multimark_p8 \\
         patches/multimark_p8/tree_3ffc8ff.txt
     python scripts/p8_copy_check.py fingerprint build/patched/multimark
+
+Attributes:
+    LS_TREE_FIELDS: Fields of a ``git ls-tree -r`` line before the tab (``<mode> blob <sha>``).
 """
 
 from __future__ import annotations
@@ -25,30 +29,48 @@ import hashlib
 import sys
 from pathlib import Path
 
-LS_TREE_FIELDS = 3  # `<modo> blob <sha>` prima del tab
+LS_TREE_FIELDS = 3
 
 
 def _ignored(rel: Path) -> bool:
+    """Tells whether a file does not count (``__pycache__`` and ``*.pyc``).
+
+    Args:
+        rel: Path of the file relative to the copy.
+    """
     return "__pycache__" in rel.parts or rel.suffix == ".pyc"
 
 
 def files_of(root: Path) -> list[Path]:
-    """File della copia (percorsi relativi, ordinati), senza ``__pycache__`` e ``*.pyc``."""
+    """Returns the files of the copy as sorted relative paths, except ``__pycache__`` and ``*.pyc``.
+
+    Args:
+        root: Folder of the copy of the library.
+    """
     out = [p.relative_to(root) for p in root.rglob("*") if p.is_file()]
     return sorted((p for p in out if not _ignored(p)), key=lambda p: p.as_posix())
 
 
 def git_blob_sha1(path: Path) -> str:
-    """SHA-1 del blob git del file (come ``git hash-object``, senza filtri)."""
+    """Returns the SHA-1 of the git blob of the file (as ``git hash-object``, without filters).
+
+    Args:
+        path: File whose bytes are hashed.
+    """
     data = path.read_bytes()
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
 def read_tree(listing: Path) -> dict[str, str]:
-    """``percorso -> blob`` da un elenco di ``git ls-tree -r`` (``<modo> blob <sha>\\t<percorso>``).
+    """Returns ``path -> blob`` from a ``git ls-tree -r`` listing.
+
+    Every line is ``<mode> blob <sha>\\t<path>``.
+
+    Args:
+        listing: Text file with the output of ``git ls-tree -r``.
 
     Raises:
-        ValueError: riga malformata o oggetto che non è un blob.
+        ValueError: If a line is malformed or names an object that is not a blob.
     """
     out: dict[str, str] = {}
     for n, line in enumerate(listing.read_text(encoding="utf-8").splitlines(), start=1):
@@ -63,7 +85,12 @@ def read_tree(listing: Path) -> dict[str, str]:
 
 
 def compare_tree(root: Path, listing: Path) -> list[str]:
-    """Differenze fra la copia e l'elenco (vuota se sono identiche)."""
+    """Returns the differences between the copy and the listing (empty if they are identical).
+
+    Args:
+        root: Folder of the copy of the library.
+        listing: Text file with the output of ``git ls-tree -r``.
+    """
     expected = read_tree(listing)
     present = {p.as_posix() for p in files_of(root)}
     problems = [f"missing: {p}" for p in sorted(set(expected) - present)]
@@ -76,7 +103,11 @@ def compare_tree(root: Path, listing: Path) -> list[str]:
 
 
 def fingerprint(root: Path) -> str:
-    """sha256 dell'elenco ordinato ``percorso sha256`` dei file della copia."""
+    """Returns the sha256 of the sorted list ``path sha256`` of the files of the copy.
+
+    Args:
+        root: Folder of the copy of the library.
+    """
     lines = [
         f"{rel.as_posix()} {hashlib.sha256((root / rel).read_bytes()).hexdigest()}\n"
         for rel in files_of(root)
@@ -85,6 +116,11 @@ def fingerprint(root: Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Runs ``tree`` or ``fingerprint``; returns 0, 1 if the copy differs, 2 if it is not a folder.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     tree = sub.add_parser("tree", help="copy identical to a `git ls-tree -r` listing")

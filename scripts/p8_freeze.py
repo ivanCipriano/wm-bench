@@ -1,17 +1,22 @@
-"""Congelamento dei metodi di P8 (``multimark_m4`` … ``multimark_m24``, ADR-020).
+"""Freeze of the P8 methods (``multimark_m4`` … ``multimark_m24``, ADR-020).
 
-Uso (con bench-core, nodo di login, nessun job; pochi secondi; dopo la calibrazione L1+L2 su
-sviluppo, fase 2 di ``scripts/run_p8.sh``)::
+P8 is a phase of ``PIPELINE_metodo.md``, the specification of the MultiMark library.
 
-    python scripts/p8_freeze.py [METODO ...] > "$OUT/P8_freeze.txt"   # default: tutti e sei
+Usage (with bench-core, login node, no job; a few seconds; after the L1+L2 calibration on dev, phase
+2 of ``scripts/run_p8.sh``)::
 
-Per ogni metodo lancia la fase ``freeze`` (solo Python, i due modelli della configurazione): il
-ramo di P8 di :class:`bench.pipeline.stages.freeze.FreezeStage` controlla le soglie L1+L2 di ogni
-configurazione della campagna (definitive, non ``underpowered``), il commit e le patch della copia
-``build/patched/multimark_p8``, poi scrive ``freeze/<metodo>.json`` con una cella con etichetta
-per configurazione. Un metodo già congelato non si tocca (si stampa il record esistente): un nuovo
-congelamento sarebbe una deviazione (ADR-013). Si ferma prima se il repository ha modifiche non
-committate (il record porta il commit del repository). Esce con 1 se un metodo non si congela.
+    python scripts/p8_freeze.py [METHOD ...] > "$OUT/P8_freeze.txt"   # default: all six
+
+For every method it runs the ``freeze`` stage (Python only, the two models of the configuration):
+the P8 branch of :class:`bench.pipeline.stages.freeze.FreezeStage` checks the L1+L2 thresholds of
+every configuration of the campaign (final, not ``underpowered``), the commit and the patches of the
+copy ``build/patched/multimark_p8``, then writes ``freeze/<method>.json`` with one labelled cell per
+configuration. A method already frozen is not touched (the existing record is printed): a new freeze
+would be a deviation (ADR-013). It stops first if the repository has uncommitted changes (the record
+carries the commit of the repository). It exits with 1 if a method is not frozen.
+
+Attributes:
+    ORDER: P8 methods sorted by message length (``m4`` first).
 """
 
 from __future__ import annotations
@@ -29,7 +34,12 @@ ORDER = tuple(sorted(P8_METHODS, key=lambda m: int(m.rsplit("m", 1)[1])))
 
 
 def freeze_one(method: str, base: list[str]) -> bool:
-    """Congela un metodo (o stampa il record che c'è già); ``False`` se non si congela."""
+    """Freezes a method (or prints the record already there); ``False`` if it is not frozen.
+
+    Args:
+        method: P8 method to freeze (for example ``multimark_m8``).
+        base: Base Hydra overrides (``paths=cluster``, or ``paths=local`` in the tests).
+    """
     cfg = load_experiment([*base, "stage=freeze", f"methods=[{method}]", "languages=[python]"])
     facade = BenchmarkFacade(cfg)
     prov = facade.provenance.provenance
@@ -70,6 +80,11 @@ def freeze_one(method: str, base: list[str]) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Freezes the requested P8 methods; returns 0, or 1 if a method is not frozen.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("methods", nargs="*", help=f"default: all of {list(ORDER)}")
     parser.add_argument("--base", nargs="*", default=["paths=cluster"],

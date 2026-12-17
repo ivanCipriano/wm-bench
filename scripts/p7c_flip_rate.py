@@ -1,82 +1,123 @@
-"""P7.c(1): flip rate per canale dei post-hoc (PIPELINE di multimark v1.3.18 §5.8, tabella T5.7).
+"""P7.c(1): flip rate per channel of the post-hoc methods (table T5.7, §5.8 of PIPELINE v1.3.18).
 
-Uso (bench-core, qualunque nodo; sola lettura dello store, nessuna esecuzione):
-    python scripts/p7c_flip_rate.py --check-sites                    # passo 0
-    WMB_WRITE_ROOT=$WMB/p7c_flip_rate \
+PIPELINE is ``PIPELINE_metodo.md``, the specification of the MultiMark library; P6, P7.b and P7.c
+are its phases. T1.x-T4.x are the attacks of the benchmark (``bench.attacks``).
+
+Usage (bench-core, any node; read only from the store, no execution):
+    python scripts/p7c_flip_rate.py --check-sites                    # step 0
+    WMB_WRITE_ROOT=$WMB/p7c_flip_rate \\
         python scripts/p7c_flip_rate.py --out $WMB/p7c_flip_rate     # flip rate
-    python scripts/p7c_flip_rate.py --inspect                        # ispezione 3b-3d
-    WMB_WRITE_ROOT=$WMB/p7c_t2_1_by_type_v2 \
-        python scripts/p7c_flip_rate.py --by-type $WMB/p7c_t2_1_by_type_v2   # T2.1 per tipo
+    python scripts/p7c_flip_rate.py --inspect                        # inspection 3b-3d
+    WMB_WRITE_ROOT=$WMB/p7c_t2_1_by_type_v2 \\
+        python scripts/p7c_flip_rate.py --by-type $WMB/p7c_t2_1_by_type_v2   # T2.1 by type
 
-**T2.1 per tipo** (``--by-type``; P7.c(2), opzione 0; log ``P7c_t2_1_by_type.txt`` della prima
-versione, ``P7c_t2_1_by_type_v2.txt`` di questa). Nelle celle T2.1 b = 1 di P6 su L1 test ogni
-campione ``APPLIED`` ha ricevuto un solo tipo di regola, estratto fra quelli applicabili e
-registrato in ``attack_detail["applied"]``: i campioni si raggruppano per tipo, senza celle nuove.
+**T2.1 by type** (``--by-type``; P7.c(2), option 0; log ``P7c_t2_1_by_type.txt`` of the first
+version, ``P7c_t2_1_by_type_v2.txt`` of this one). In the T2.1 b = 1 cells of P6 on L1 test every
+``APPLIED`` sample received a single rule type, drawn among the applicable ones and recorded in
+``attack_detail["applied"]``: the samples are grouped by type, without new cells.
 
-- Controlli (se uno non passa ci si ferma): celle presenti per le tre configurazioni e i due
-  modelli; un solo tipo per ogni ``APPLIED``; somma per tipo = ``APPLIED``; TPR dell'intera cella
-  uguale a quella di P6; vista congelata trovata; ogni ``APPLIED`` ha la rilevazione pulita del
-  genitore; i voti ricalcolati con la libreria danno l'``agreement`` registrato nella rilevazione.
-- Per tipo, configurazione e modello, più la media dei due modelli (``n`` della media = minimo dei
-  due modelli): TPR del marcato pulito e dell'attaccato **sugli stessi campioni** con la soglia
-  congelata e ΔTPR = pulita − attaccata, con bootstrap appaiato per problema (stessi
-  ricampionamenti per le tre misure e per i modelli); flip per canale, ``flip_aligned``, spariti e
-  comparsi; meno di :data:`FEW_SAMPLES` campioni = «pochi campioni». Per i tipi di
-  :data:`SPLIT_MODELS` la tabella riporta anche i due modelli separati.
-- Siti nuovi (presenti solo nella rilevazione attaccata): frazione dei loro voti che concorda con
-  il bit atteso della parola di codice, ricalcolata con ``multimark`` (``build_layout``,
-  ``read_votes``, ``encode``: gli stessi passi di ``detect``, sola lettura), con bootstrap per
-  problema; per confronto la stessa frazione sui siti comuni. Intervallo che contiene 0,5 = i siti
-  nuovi votano a caso.
-- Limite (nel log): i sottoinsiemi cambiano da tipo a tipo, quindi le TPR attaccate per tipo non
-  si confrontano fra loro; ΔTPR sugli stessi campioni e il flip per canale sì.
+- Checks (if one fails the script stops): cells present for the three configurations and the two
+  models; one type only for every ``APPLIED``; sum by type = ``APPLIED``; TPR of the whole cell
+  equal to that of P6; frozen view found; every ``APPLIED`` has the clean detection of its parent;
+  the votes recomputed with the library give the ``agreement`` recorded in the detection.
+- Per type, configuration and model, plus the mean of the two models (``n`` of the mean = minimum of
+  the two models): TPR of the clean marked code and of the attacked code **on the same samples**
+  with the frozen threshold, and ΔTPR = clean − attacked, with a paired bootstrap per problem (same
+  resamples for the three measures and for the models); flip per channel, ``flip_aligned``, gone and
+  new; fewer than :data:`FEW_SAMPLES` samples = «few samples». For the types of :data:`SPLIT_MODELS`
+  the table also reports the two models separately.
+- New sites (present only in the attacked detection): fraction of their votes that agrees with the
+  expected bit of the codeword, recomputed with ``multimark`` (``build_layout``, ``read_votes``,
+  ``encode``: the same steps as ``detect``, read only), with a bootstrap per problem; for comparison
+  the same fraction on the common sites. An interval containing 0.5 = the new sites vote at random.
+- Limit (in the log): the subsets change from type to type, so the attacked TPRs per type are not
+  compared with each other; ΔTPR on the same samples and the flip per channel are.
 
-**Ispezione** (``--inspect``, log ``P7c_flip_rate_inspect.txt``; sola lettura, niente si scrive).
-Per tre casi (T1.4 natural r = 1,0 su ``names`` su L1, L2 e L3; T1.5 k = 5 su ``names`` su L1;
-T2.1 b = all su ``compare_dir`` su L1), in ogni cella, i voti comuni e i flip divisi fra gruppi
-(funzione, canale) **allineati** (stesso numero di siti nelle due rilevazioni) e **spostati**
-(numero diverso, quindi ranghi spostati), e fra modulo e funzioni; per Qwen pochi campioni con i
-siti delle due rilevazioni e la diff fra marcato e attaccato.
+**Inspection** (``--inspect``, log ``P7c_flip_rate_inspect.txt``; read only, nothing is written).
+For three cases (T1.4 natural r = 1.0 on ``names`` on L1, L2 and L3; T1.5 k = 5 on ``names`` on L1;
+T2.1 b = all on ``compare_dir`` on L1), in every cell, the common votes and the flips split between
+(function, channel) groups that are **aligned** (same number of sites in the two detections) and
+**shifted** (different number, so shifted ranks), and between module and functions; for Qwen a few
+samples with the sites of the two detections and the diff between marked and attacked code.
 
-**Passo 0, controllo dei siti** (``--check-sites``, log ``P7c_sites_check.txt``). Per ogni tabella
-di rilevazione delle celle di test di P6 dei post-hoc (``mcss`` main, ``multimark`` prudent e
-high_capacity dal record di congelamento; due modelli; python; L1, L2 e L3 = ClassEval): i
-positivi puliti e ogni punto d'attacco calcolato in P6 (:data:`bench.chains.POSTHOC_ATTACKS` con
-i punti di :data:`bench.chains.POSTHOC_POINTS`; su L1 T3.1 con la chiave k1 e con k2: il percorso
-canonico è la v3, perché v1 e v2 sono state spostate con un suffisso da
-``set_aside_t3_1_posthoc.py``). Per tabella: righe totali, righe con ``extra["sites"]`` non vuoto
-(e quante di queste senza alcun voto non nullo), righe senza siti con il motivo (``FAILED`` con il
-motivo del rilevatore, ``NOT_APPLICABLE``, altro). In fondo il riassunto.
+**Step 0, check of the sites** (``--check-sites``, log ``P7c_sites_check.txt``). For every detection
+table of the P6 test cells of the post-hoc methods (``mcss`` main, ``multimark`` prudent and
+high_capacity from the freeze record; two models; python; L1, L2 and L3 = ClassEval): the clean
+positives and every attack point computed in P6 (:data:`bench.chains.POSTHOC_ATTACKS` with the
+points of :data:`bench.chains.POSTHOC_POINTS`; on L1 T3.1 with key k1 and with k2: the canonical
+path is v3, because v1 and v2 were moved aside with a suffix by ``set_aside_t3_1_posthoc.py``). Per
+table: total rows, rows with a non-empty ``extra["sites"]`` (and how many of them without any
+non-null vote), rows without sites with the reason (``FAILED`` with the reason of the detector,
+``NOT_APPLICABLE``, other). The summary is at the end.
 
-**Flip rate** (``--out``, log ``P7c_flip_rate.txt``). Stesse celle, senza T3.1 con k2 (chiave
-diversa da quella della rilevazione pulita).
-- **Accoppiamento:** ogni attaccato con il marcato da cui deriva (``parent_id`` dell'attaccato =
-  ``sample_id`` del positivo), nella stessa cella. Entrano solo gli attaccati ``APPLIED`` con siti
-  in entrambe le rilevazioni; ``UNCHANGED``, ``TOOL_ERROR``, rilevazione pulita senza siti e
-  rilevazione attaccata senza siti si contano a parte.
-- **Identità del sito:** ``(fid_name, n_params, channel, rank)``, i primi quattro campi di ogni
-  record di ``sites`` (``multimark.detect._site_records``); ``names`` e ``names_b1`` restano
-  canali distinti. Le chiavi ripetute nello stesso campione si escludono dai due lati e si contano
-  (``dup``).
-- **Categorie per canale:** comuni con voto in entrambe (``flip`` = voti diversi / comuni con
-  voto); comuni con un voto nullo (``erased`` / comuni); spariti (``gone`` / siti della pulita);
-  comparsi (``new`` / siti dell'attaccata). Rapporti di somme sui siti. ``flip_aligned``: il
-  flip dei soli gruppi (funzione, canale) con lo stesso numero di siti nelle due rilevazioni,
-  dove i ranghi non si spostano (aggiunto dopo ``P7c_flip_rate_inspect.txt``; seconda tabella).
-- **Intervalli:** bootstrap per problema (1.000 ricampionamenti, percentile 95 %), seme
-  ``bootstrap_seed(global_seed, "flip_rate|<misura>", <cella>)``; nella media dei due modelli
-  (T5.7) gli stessi ricampionamenti dei problemi per i due modelli.
-- **Limiti (dichiarati nel log):** il rango è posizionale, quindi un attacco che aggiunge o toglie
-  un sito dello stesso canale prima di un altro sposta i ranghi e lo spostamento conta come flip o
-  come sparito e comparso; T4.1 ``rename=true`` rinomina le funzioni e cambia i fid, quindi i suoi
-  siti risultano quasi tutti spariti e comparsi.
-- **Controllo:** la pulita accoppiata con sé stessa dà 0 flip, 0 spariti, 0 comparsi.
+**Flip rate** (``--out``, log ``P7c_flip_rate.txt``). Same cells, without T3.1 with k2 (key
+different from that of the clean detection).
 
-Uscite in ``--out`` (cartella nuova o vuota; nessun file si sovrascrive): ``flip_rate_long.csv``
-(tutte le celle, i due modelli e la loro media), ``T5_7_flip_rate.md`` e ``.tex`` (canale ×
-attacco, media semplice dei due modelli, per configurazione e livello; ``flip`` e
-``flip_aligned``), ``T5_7_heatmap_L1.png`` e
-``.pdf`` (L1, un pannello per configurazione).
+- **Pairing:** every attacked sample with the marked sample it derives from (``parent_id`` of the
+  attacked sample = ``sample_id`` of the positive), in the same cell. Only the ``APPLIED`` attacked
+  samples with sites in both detections enter; ``UNCHANGED``, ``TOOL_ERROR``, clean detection
+  without sites and attacked detection without sites are counted apart.
+- **Site identity:** ``(fid_name, n_params, channel, rank)``, the first four fields of every record
+  of ``sites`` (``multimark.detect._site_records``); ``names`` and ``names_b1`` stay distinct
+  channels. Keys repeated in the same sample are excluded on both sides and counted (``dup``).
+- **Categories per channel:** common with a vote in both (``flip`` = different votes / common with a
+  vote); common with a null vote (``erased`` / common); gone (``gone`` / sites of the clean
+  detection); new (``new`` / sites of the attacked detection). Ratios of sums over the sites.
+  ``flip_aligned``: the flip of the (function, channel) groups only with the same number of sites in
+  the two detections, where the ranks do not move (added after ``P7c_flip_rate_inspect.txt``; second
+  table).
+- **Intervals:** bootstrap per problem (1,000 resamples, 95% percentile), seed
+  ``bootstrap_seed(global_seed, "flip_rate|<measure>", <cell>)``; in the mean of the two models
+  (T5.7) the same resamples of the problems for the two models.
+- **Limits (stated in the log):** the rank is positional, so an attack that adds or removes a site
+  of the same channel before another shifts the ranks and the shift counts as a flip or as gone and
+  new; T4.1 ``rename=true`` renames the functions and changes the fids, so almost all its sites
+  appear gone and new.
+- **Check:** the clean detection paired with itself gives 0 flips, 0 gone, 0 new.
+
+Outputs in ``--out`` (new or empty folder; no file is overwritten): ``flip_rate_long.csv`` (all the
+cells, the two models and their mean), ``T5_7_flip_rate.md`` and ``.tex`` (channel × attack, simple
+mean of the two models, per configuration and level; ``flip`` and ``flip_aligned``),
+``T5_7_heatmap_L1.png`` and ``.pdf`` (L1, one panel per configuration).
+
+Attributes:
+    LANGUAGE: Language of the cells read (Python only).
+    SPLIT: Data split of the cells read (the test split of P6).
+    METHODS: Post-hoc methods.
+    LEVELS: Data levels of the cells.
+    REMARK_LEVEL: Level of the post-hoc T3.1 cells (L1 only, P6).
+    UNEXPLAINED: Categories of rows without sites and without a reason.
+    VOTE: Position of the vote in a record of ``sites``.
+    COUNTS: Counts per (problem, channel) of a cell.
+    RATIOS: Measure → (numerator, denominator) among :data:`COUNTS`. ``flip_aligned`` keeps only the
+        (function, channel) groups with the same number of sites in the two detections, where the
+        ranks do not move (inspection ``P7c_flip_rate_inspect.txt``).
+    TABLE_VALUES: Measures of the T5.7 tables, with their description.
+    ALL_CHANNELS: Name of the channel that sums all the channels.
+    PANEL_TITLES: Title of the heatmap panel of every configuration.
+    DARK_CELL: Value above which the text in a heatmap cell is white.
+    DROP_PARAMS: Attack parameters left out of the short label of a point.
+    T5_7_POINTS: Points of table T5.7 (approved plan): (level, attack, parameters to contain).
+    T2_2_VARIANTS: Name of the T2.2 prompt variants by the start of their SHA-256.
+    LIMITS: Limits of the flip rate, written in the log.
+    INSPECT_CASES: Cases of the inspection (3b, 3c, 3d of the comment to the log): (name, levels,
+        attack, parameters, channels). For 3b also L1 and L3 as a comparison.
+    SAMPLES_PER_CONFIG: Samples shown per configuration in the inspection.
+    SAMPLE_DIFF_LINES: Maximum diff lines of a sample shown in the inspection.
+    BY_TYPE_ATTACK: Attack of the by-type analysis.
+    BY_TYPE_LEVEL: Level of the by-type analysis.
+    BY_TYPE_B: Parameter ``b`` of the T2.1 cells of the by-type analysis.
+    FEW_SAMPLES: Below this number of samples a type has «few samples».
+    FEW_MARK: Mark of the rows with few samples.
+    SAME_TPR: Tolerance on the TPR of the whole cell, which must equal that of P6.
+    SPLIT_MODELS: Types whose two models are also shown separately in the table.
+    TPR_MEASURES: TPR measures of the by-type analysis.
+    CHANCE: Vote agreement expected at random.
+    BY_TYPE_LIMIT: Limit of the by-type analysis, written in the log.
+    MEAN_N_NOTE: Note on the ``n`` of the mean rows, written in the log.
+    BY_TYPE_FILES: Output files of the by-type analysis.
+    LIBRARY: Copy of the MultiMark library in ``third_party``.
+    AGREE_COUNTS: Vote counts of the new and common sites.
 """
 
 from __future__ import annotations
@@ -98,24 +139,33 @@ import pandas as pd
 LANGUAGE, SPLIT = "python", "test"
 METHODS = ("mcss", "multimark")
 LEVELS = ("L1", "L2", "L3")
-REMARK_LEVEL = "L1"  # T3.1 dei post-hoc solo su L1 (P6)
+REMARK_LEVEL = "L1"
 UNEXPLAINED = ("OK_no_sites", "no_extra", "other_status")
-VOTE = 5  # posizione del voto in un record di ``sites``
+VOTE = 5
 
 
 def out(line: str = "") -> None:
+    """Prints a line on stdout and flushes it.
+
+    Args:
+        line: Text to print, without the newline.
+    """
     sys.stdout.write(line + "\n")
     sys.stdout.flush()
 
 
-# ---------------------------------------------------------------------------- classificazione
 def row_category(status: Any, extra_json: Any) -> tuple[str, bool]:
-    """Categoria di una riga di rilevazione e se ha almeno un voto non nullo.
+    """Returns the category of a detection row and whether it has at least one non-null vote.
 
-    Categorie: ``sites`` (lista ``sites`` non vuota); ``FAILED:<motivo>`` (motivo da ``reason``
-    o ``error`` di ``extra``, ``unknown`` se manca); ``NOT_APPLICABLE``; senza motivo:
-    ``OK_no_sites`` (stato ``OK`` ma nessun sito), ``no_extra`` (``extra_json`` vuoto o non
-    leggibile con stato ``OK``), ``other_status`` (stato sconosciuto)."""
+    Categories: ``sites`` (non-empty ``sites`` list); ``FAILED:<reason>`` (reason from ``reason`` or
+    ``error`` of ``extra``, ``unknown`` if missing); ``NOT_APPLICABLE``; without a reason:
+    ``OK_no_sites`` (status ``OK`` but no site), ``no_extra`` (``extra_json`` empty or unreadable
+    with status ``OK``), ``other_status`` (unknown status).
+
+    Args:
+        status: Detection status of the row.
+        extra_json: ``extra_json`` of the row.
+    """
     try:
         extra = json.loads(extra_json) if isinstance(extra_json, str) and extra_json else None
     except json.JSONDecodeError:
@@ -136,7 +186,11 @@ def row_category(status: Any, extra_json: Any) -> tuple[str, bool]:
 
 
 def count_table(table: Any) -> dict[str, Any]:
-    """Conteggi di una tabella di rilevazione (colonne ``status`` ed ``extra_json``)."""
+    """Returns the counts of a detection table (columns ``status`` and ``extra_json``).
+
+    Args:
+        table: Detection table of a cell, with ``status`` and ``extra_json``.
+    """
     cats: Counter[str] = Counter()
     no_votes = 0
     for status, extra in zip(table["status"], table["extra_json"], strict=True):
@@ -148,35 +202,60 @@ def count_table(table: Any) -> dict[str, Any]:
 
 
 def unexplained(counts: dict[str, Any]) -> int:
-    """Righe senza siti e senza motivo."""
+    """Returns the number of rows without sites and without a reason.
+
+    Args:
+        counts: Counts of :func:`count_table`.
+    """
     return sum(n for k, n in counts["reasons"].items() if k in UNEXPLAINED)
 
 
-# ---------------------------------------------------------------------------- tabelle
 @dataclass(frozen=True)
 class Table:
-    """Una tabella di rilevazione da controllare."""
+    """A detection table to check.
+
+    Attributes:
+        method: Name of the post-hoc method (``mcss`` or ``multimark``).
+        label: Label of the frozen configuration.
+        cfg_hash: ``config_hash`` of the configuration.
+        model_id: Generator model of the cell.
+        level: Data level of the cell.
+        subject: ``positives`` or ``attacked/<attack>/<hash>``.
+        point: Readable description of the attack point (``clean`` for the positives).
+        key_id: Watermark key of the detection (``k1``, or ``k2`` for T3.1).
+        attack_id: Attack of the point (empty for the positives).
+        params_hash: Hash of the attack parameters.
+        params: Attack parameters.
+    """
 
     method: str
     label: str
     cfg_hash: str
     model_id: str
     level: str
-    subject: str  # positives oppure attacked/<attacco>/<hash>
-    point: str  # descrizione leggibile del punto d'attacco ("clean" per i positivi)
+    subject: str
+    point: str
     key_id: str = "k1"
     attack_id: str = ""
     params_hash: str = ""
     params: dict[str, Any] = field(default_factory=dict, compare=False, hash=False)
 
     def name(self) -> str:
+        """Returns the name of the table for the log."""
         key = "" if self.key_id == "k1" else f" [{self.key_id}]"
         return f"{self.method}/{self.label} {self.model_id} {self.level} {self.point}{key}"
 
 
 def chosen(level: str, attack_id: str, params_hash: str) -> bool:
-    """Punto calcolato in P6: su L1 tutti; su L2 e L3 quelli di ``POSTHOC_POINTS`` (un attacco
-    senza punti elencati li tiene tutti, come le catene)."""
+    """Tells whether P6 computed a point: on L1 all; on L2 and L3 those of ``POSTHOC_POINTS``.
+
+    An attack without listed points keeps all of them, as the chains do.
+
+    Args:
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        attack_id: Benchmark attack of the point (for example ``T1.4``).
+        params_hash: Hash of the attack parameters.
+    """
     from bench.chains import POSTHOC_POINTS
 
     if level == "L1":
@@ -186,7 +265,11 @@ def chosen(level: str, attack_id: str, params_hash: str) -> bool:
 
 
 def tables(store: Any) -> list[Table]:
-    """Tabelle di rilevazione delle celle di test di P6 dei post-hoc."""
+    """Returns the detection tables of the P6 test cells of the post-hoc methods.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+    """
     from bench.attacks.base import grid_attacks
     from bench.chains import POSTHOC_ATTACKS
     from bench.hpo.freeze import load_freeze
@@ -225,6 +308,11 @@ def tables(store: Any) -> list[Table]:
 
 
 def check_sites(store: Any) -> int:
+    """Prints step 0, the sites available in every detection table; returns 0.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+    """
     from bench.pipeline.stages.detect import detection_ref
 
     out("# 0. Sites available in the P6 test detections of the post-hoc methods (read only)")
@@ -266,25 +354,21 @@ def check_sites(store: Any) -> int:
     return 0
 
 
-# ---------------------------------------------------------------------------- flip rate
 COUNTS = ("common", "voted", "flips", "erased", "clean_sites", "gone", "attacked_sites", "new",
           "dup", "voted_aligned", "flips_aligned")  # fmt: skip
-RATIOS = {  # misura: (numeratore, denominatore)
+RATIOS = {
     "flip": ("flips", "voted"),
     "erased": ("erased", "common"),
     "gone": ("gone", "clean_sites"),
     "new": ("new", "attacked_sites"),
-    # solo i gruppi (funzione, canale) con lo stesso numero di siti nelle due rilevazioni, dove i
-    # ranghi non si spostano (ispezione P7c_flip_rate_inspect.txt)
     "flip_aligned": ("flips_aligned", "voted_aligned"),
 }
 TABLE_VALUES = {"flip": "flip rate", "flip_aligned": "flip rate, aligned groups only"}
 ALL_CHANNELS = "ALL"
 PANEL_TITLES = {"main": "mcss (main)", "prudent": "multimark prudent",
                 "high_capacity": "multimark high_capacity"}  # fmt: skip
-DARK_CELL = 0.55  # sopra questo valore il testo nella cella è bianco
+DARK_CELL = 0.55
 DROP_PARAMS = ("ruff_rules", "attacker", "batch_size", "max_new_tokens", "system_sha256")
-# Punti della tabella T5.7 (piano approvato): (livello, attacco, parametri da contenere)
 T5_7_POINTS: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("L1", "T1.1", {}),
     ("L1", "T1.2", {}),
@@ -333,9 +417,14 @@ LIMITS = (
 
 
 def short_point(attack_id: str, params: dict[str, Any]) -> str:
-    """Etichetta breve di un punto d'attacco (senza le regole di ruff e i campi fissi di T2.2)."""
+    """Returns the short label of an attack point (no ruff rules and no fixed T2.2 fields).
+
+    Args:
+        attack_id: Benchmark attack of the point (for example ``T1.4``).
+        params: Attack parameters.
+    """
     kept: dict[str, Any] = {k: v for k, v in params.items() if k not in DROP_PARAMS}
-    if attack_id == "T3.1":  # il prompt di T3.1 non è una variante di T2.2: solo l'attacco
+    if attack_id == "T3.1":  # the T3.1 prompt is not a T2.2 variant: only the attack
         return attack_id
     sha = kept.pop("prompt_sha256", None)
     if sha is not None:
@@ -346,6 +435,13 @@ def short_point(attack_id: str, params: dict[str, Any]) -> str:
 
 
 def in_t5_7(level: str, attack_id: str, params: dict[str, Any]) -> bool:
+    """Tells whether a point is one of :data:`T5_7_POINTS`.
+
+    Args:
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        attack_id: Benchmark attack of the point (for example ``T1.4``).
+        params: Attack parameters.
+    """
     return any(
         lv == level and a == attack_id and match.items() <= params.items()
         for lv, a, match in T5_7_POINTS
@@ -353,7 +449,11 @@ def in_t5_7(level: str, attack_id: str, params: dict[str, Any]) -> bool:
 
 
 def site_map(sites: Any) -> tuple[dict[tuple[Any, ...], Any], set[tuple[Any, ...]]]:
-    """Voto per chiave ``(fid_name, n_params, channel, rank)`` e chiavi ripetute."""
+    """Returns the vote by key ``(fid_name, n_params, channel, rank)`` and the repeated keys.
+
+    Args:
+        sites: ``sites`` list of a detection.
+    """
     votes: dict[tuple[Any, ...], Any] = {}
     dups: set[tuple[Any, ...]] = set()
     for s in sites or []:
@@ -365,13 +465,19 @@ def site_map(sites: Any) -> tuple[dict[tuple[Any, ...], Any], set[tuple[Any, ...
 
 
 def compare_sites(clean: Any, attacked: Any) -> dict[str, np.ndarray]:
-    """Conteggi :data:`COUNTS` per canale fra le due rilevazioni di un campione."""
+    """Returns the :data:`COUNTS` per channel between the two detections of a sample.
+
+    Args:
+        clean: ``sites`` of the clean detection.
+        attacked: ``sites`` of the attacked detection.
+    """
     a, da = site_map(clean)
     b, db = site_map(attacked)
     dups = da | db
     out: dict[str, np.ndarray] = {}
 
     def row(channel: str) -> np.ndarray:
+        """Returns the count row of a channel, created at zero on first use."""
         return out.setdefault(channel, np.zeros(len(COUNTS), dtype=np.int64))
 
     idx = {name: i for i, name in enumerate(COUNTS)}
@@ -407,7 +513,11 @@ def compare_sites(clean: Any, attacked: Any) -> dict[str, np.ndarray]:
 
 
 def parse_sites(extra_json: Any) -> list[Any] | None:
-    """Lista ``sites`` di una riga (``None`` se manca o è vuota)."""
+    """Returns the ``sites`` list of a row (``None`` if missing or empty).
+
+    Args:
+        extra_json: ``extra_json`` of the row.
+    """
     if not isinstance(extra_json, str) or not extra_json:
         return None
     try:
@@ -420,11 +530,14 @@ def parse_sites(extra_json: Any) -> list[Any] | None:
 def pair_counts(
     clean: pd.DataFrame, attacked: pd.DataFrame, status: dict[str, str] | None
 ) -> tuple[dict[tuple[str, str], np.ndarray], Counter[str]]:
-    """Conteggi per (problema, canale) e stati delle coppie di una cella.
+    """Returns the counts per (problem, channel) and the statuses of the pairs of a cell.
 
-    ``clean``: ``sample_id``, ``problem_key``, ``sites``; ``attacked``: ``sample_id``,
-    ``parent_id``, ``sites``; ``status``: ``attack_status`` per ``sample_id`` dell'attaccato
-    (``None`` = tutti ``APPLIED``, per il controllo della pulita con sé stessa)."""
+    Args:
+        clean: Clean detection with ``sample_id``, ``problem_key``, ``sites``.
+        attacked: Attacked detection with ``sample_id``, ``parent_id``, ``sites``.
+        status: ``attack_status`` by ``sample_id`` of the attacked sample (``None`` = all
+            ``APPLIED``, for the check of the clean detection with itself).
+    """
     base = clean.set_index("sample_id")
     per: dict[tuple[str, str], np.ndarray] = {}
     states: Counter[str] = Counter()
@@ -455,12 +568,25 @@ def pair_counts(
 def ratio_ci(
     num: np.ndarray, den: np.ndarray, seed: int, n_boot: int, alpha: float = 0.05
 ) -> tuple[float, float, float]:
-    """Media sui modelli (righe) di ``sum(num) / sum(den)`` con bootstrap per problema (colonne):
-    gli stessi ricampionamenti dei problemi per tutte le righe."""
+    """Returns the mean over models (rows) of ``sum(num) / sum(den)``, bootstrapped per problem.
+
+    The problems are the columns; the same resamples of the problems are used for all the rows.
+
+    Args:
+        num: Numerators, models × problems.
+        den: Denominators, models × problems.
+        seed: Seed of the bootstrap, from ``bootstrap_seed``.
+        n_boot: Number of bootstrap resamples of the problems.
+        alpha: Level of the percentile interval.
+
+    Returns:
+        Value and interval bounds (NaN bounds if they cannot be computed).
+    """
     num = np.atleast_2d(np.asarray(num, dtype=float))
     den = np.atleast_2d(np.asarray(den, dtype=float))
 
     def mean_ratio(n: np.ndarray, d: np.ndarray) -> np.ndarray:
+        """Returns the mean over the rows of the valid ratios ``n / d``, per column."""
         with np.errstate(invalid="ignore", divide="ignore"):
             r = np.where(d > 0, n / np.where(d > 0, d, 1), np.nan)
         valid = ~np.isnan(r)
@@ -482,7 +608,11 @@ def ratio_ci(
 
 
 def with_all(per: dict[tuple[str, str], np.ndarray]) -> dict[tuple[str, str], np.ndarray]:
-    """Aggiunge il canale :data:`ALL_CHANNELS` (somma dei canali) per problema."""
+    """Adds the :data:`ALL_CHANNELS` channel (sum of the channels) per problem.
+
+    Args:
+        per: Counts per (problem, channel).
+    """
     total = dict(per)
     for (problem, _), row in per.items():
         key = (problem, ALL_CHANNELS)
@@ -493,12 +623,24 @@ def with_all(per: dict[tuple[str, str], np.ndarray]) -> dict[tuple[str, str], np
 def matrices(
     pers: list[dict[tuple[str, str], np.ndarray]], channel: str, problems: list[str]
 ) -> np.ndarray:
-    """Matrice modelli × problemi × :data:`COUNTS` di un canale."""
+    """Returns the models × problems × :data:`COUNTS` matrix of a channel.
+
+    Args:
+        pers: Counts per (problem, channel) of every model.
+        channel: Channel whose counts are taken (or :data:`ALL_CHANNELS`).
+        problems: Problems, in column order.
+    """
     zero = np.zeros(len(COUNTS), dtype=np.int64)
     return np.array([[per.get((p, channel), zero) for p in problems] for per in pers])
 
 
 def load_detection(store: Any, t: Table) -> pd.DataFrame:
+    """Returns the detection of a table with the parsed ``sites`` and ``agreement``.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        t: Detection table of a cell (:class:`Table`).
+    """
     from bench.pipeline.stages.detect import detection_ref
 
     ref = detection_ref(t.method, t.model_id, t.cfg_hash, t.subject, t.level, LANGUAGE, SPLIT,
@@ -513,7 +655,12 @@ def load_detection(store: Any, t: Table) -> pd.DataFrame:
 
 
 def extra_field(extra_json: Any, name: str) -> Any:
-    """Un campo di ``extra_json`` (``None`` se manca o non si legge)."""
+    """Returns a field of ``extra_json`` (``None`` if it is missing or unreadable).
+
+    Args:
+        extra_json: ``extra_json`` of a row.
+        name: Field to read.
+    """
     if not isinstance(extra_json, str) or not extra_json:
         return None
     try:
@@ -523,6 +670,12 @@ def extra_field(extra_json: Any, name: str) -> Any:
 
 
 def attack_status(store: Any, t: Table) -> dict[str, str]:
+    """Returns the ``attack_status`` of the attacked samples of a table, by ``sample_id``.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        t: Detection table of a cell (:class:`Table`).
+    """
     from bench.pipeline.stages.attack import attacked_ref
 
     ref = attacked_ref(t.attack_id, t.params_hash, t.method, t.model_id, t.cfg_hash, t.level,
@@ -532,12 +685,26 @@ def attack_status(store: Any, t: Table) -> dict[str, str]:
 
 
 def fmt_ci(v: float, lo: float, hi: float) -> str:
+    """Formats a value with its interval, ``-`` if it is NaN.
+
+    Args:
+        v: Value of the measure (NaN if it cannot be computed).
+        lo: Lower bound.
+        hi: Upper bound.
+    """
     if np.isnan(v):
         return "-"
     return f"{v:.3f} [{lo:.3f}; {hi:.3f}]" if not np.isnan(lo) else f"{v:.3f}"
 
 
 def flip_rate(store: Any, cfg: Any, out_dir: Path) -> int:
+    """Computes the flip rate of all the cells, writes the outputs and returns 0.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        cfg: Configuration of the experiment (``stage=detect``).
+        out_dir: New or empty output folder, inside ``WMB_WRITE_ROOT``.
+    """
     from bench.metrics.uncertainty import bootstrap_seed
 
     if out_dir.exists() and any(out_dir.iterdir()):
@@ -613,8 +780,16 @@ def mean_rows(
     n_boot: int,
     seed_fn: Any,
 ) -> pd.DataFrame:
-    """Righe lunghe: per cella, punto e canale i due modelli e la loro media semplice (stessi
-    ricampionamenti dei problemi)."""
+    """Returns the long rows: per cell, point and channel the two models and their simple mean.
+
+    The same resamples of the problems are used for the two models.
+
+    Args:
+        groups: Counts per model, grouped by cell and point.
+        seed0: ``global_seed`` of the configuration.
+        n_boot: Number of bootstrap resamples.
+        seed_fn: ``bench.metrics.uncertainty.bootstrap_seed``.
+    """
     rows: list[dict[str, Any]] = []
     for (method, label, cfg_hash, level, params_hash, point), g in groups.items():
         models = sorted(g["models"])
@@ -648,7 +823,12 @@ def mean_rows(
 
 
 def t5_7_tables(rows: pd.DataFrame, value: str = "flip") -> dict[tuple[str, str], pd.DataFrame]:
-    """Canale × attacco (``value``, media dei due modelli) per (configurazione, livello)."""
+    """Returns channel × attack (``value``, mean of the two models) per (configuration, level).
+
+    Args:
+        rows: Long rows of :func:`mean_rows`.
+        value: Measure of the table (``flip`` or ``flip_aligned``).
+    """
     sel = rows[(rows["model"] == "mean") & rows["t5_7"]]
     order = {p: i for i, p in enumerate(dict.fromkeys(sel["point"]))}
     tabs: dict[tuple[str, str], pd.DataFrame] = {}
@@ -661,7 +841,11 @@ def t5_7_tables(rows: pd.DataFrame, value: str = "flip") -> dict[tuple[str, str]
 
 
 def md_table(tab: pd.DataFrame) -> str:
-    """Tabella Markdown (senza ``tabulate``, che non è nell'ambiente bench-core)."""
+    """Returns a Markdown table (without ``tabulate``, which is not in the bench-core environment).
+
+    Args:
+        tab: Table to render.
+    """
     head = ["channel", *map(str, tab.columns)]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for channel, row in tab.iterrows():
@@ -671,6 +855,12 @@ def md_table(tab: pd.DataFrame) -> str:
 
 
 def write_outputs(rows: pd.DataFrame, out_dir: Path) -> None:
+    """Writes CSV, T5.7 tables and heatmap; stops if an output file exists.
+
+    Args:
+        rows: Long rows of :func:`mean_rows`.
+        out_dir: Folder where the output files are written.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     names = ("flip_rate_long.csv", "T5_7_flip_rate.md", "T5_7_flip_rate.tex",
              "T5_7_heatmap_L1.png", "T5_7_heatmap_L1.pdf")  # fmt: skip
@@ -700,8 +890,15 @@ def write_outputs(rows: pd.DataFrame, out_dir: Path) -> None:
 
 
 def heatmap(tabs: dict[str, pd.DataFrame], png: Path, pdf: Path) -> None:
-    """Heatmap di L1, un pannello per configurazione; rampa blu sequenziale, valori nelle celle,
-    celle senza dato in grigio."""
+    """Draws the L1 heatmap, one panel per configuration.
+
+    Sequential blue ramp, values in the cells, cells without data in grey.
+
+    Args:
+        tabs: T5.7 tables by (configuration, level).
+        png: PNG file to write.
+        pdf: PDF file to write.
+    """
     import matplotlib
 
     matplotlib.use("Agg")
@@ -744,9 +941,6 @@ def heatmap(tabs: dict[str, pd.DataFrame], png: Path, pdf: Path) -> None:
     plt.close(fig)
 
 
-# ---------------------------------------------------------------------------- ispezione
-# Casi dell'ispezione (3b, 3c, 3d del commento al log): (nome, livelli, attacco, parametri,
-# canali). Per 3b anche L1 e L3 come confronto.
 INSPECT_CASES: tuple[tuple[str, tuple[str, ...], str, dict[str, Any], tuple[str, ...]], ...] = (
     ("3b", ("L1", "L2", "L3"), "T1.4", {"name_kind": "natural", "ratio": 1.0},
      ("names", "names_b1")),
@@ -758,7 +952,12 @@ SAMPLE_DIFF_LINES = 40
 
 
 def site_groups(sites: Any, channels: Sequence[str]) -> dict[tuple[str, int, str], dict[int, Any]]:
-    """Siti dei canali scelti per (fid_name, n_params, canale): rango → (letto, voto)."""
+    """Returns the sites of the channels per (fid_name, n_params, channel): rank → (read, vote).
+
+    Args:
+        sites: ``sites`` list of a detection.
+        channels: Channels whose sites are compared.
+    """
     groups: dict[tuple[str, int, str], dict[int, Any]] = {}
     for s in sites or []:
         if str(s[2]) in channels:
@@ -769,10 +968,17 @@ def site_groups(sites: Any, channels: Sequence[str]) -> dict[tuple[str, int, str
 
 
 def split_flips(clean: Any, attacked: Any, channels: Sequence[str]) -> Counter[str]:
-    """Voti comuni e flip divisi fra gruppi (funzione, canale) **allineati** (stesso numero di
-    siti nelle due rilevazioni: lo stesso rango è con buona probabilità lo stesso costrutto) e
-    **spostati** (numero diverso: un sito aggiunto o tolto sposta i ranghi successivi), e fra
-    unità di modulo (fid ``("", 0)``) e funzioni."""
+    """Returns common votes and flips, split by aligned/shifted group and by module/function.
+
+    A (function, channel) group is **aligned** with the same number of sites in the two detections
+    (the same rank is then most likely the same construct), and **shifted** otherwise (a site added
+    or removed shifts the following ranks). Module units have fid ``("", 0)``.
+
+    Args:
+        clean: ``sites`` of the clean detection.
+        attacked: ``sites`` of the attacked detection.
+        channels: Channels whose sites are compared.
+    """
     a = site_groups(clean, channels)
     b = site_groups(attacked, channels)
     c: Counter[str] = Counter()
@@ -793,7 +999,13 @@ def split_flips(clean: Any, attacked: Any, channels: Sequence[str]) -> Counter[s
 
 
 def show_groups(clean: Any, attacked: Any, channels: Sequence[str]) -> list[str]:
-    """Righe dei gruppi con flip o con numero di siti cambiato: (rango, letto, voto) per lato."""
+    """Returns the groups with flips or a changed site count: (rank, read, vote) per side.
+
+    Args:
+        clean: ``sites`` of the clean detection.
+        attacked: ``sites`` of the attacked detection.
+        channels: Channels whose sites are compared.
+    """
     a = site_groups(clean, channels)
     b = site_groups(attacked, channels)
     lines = []
@@ -812,13 +1024,25 @@ def show_groups(clean: Any, attacked: Any, channels: Sequence[str]) -> list[str]
 
 
 def ratio(c: Counter[str], tag: str) -> str:
+    """Returns ``flips / voted`` of a group kind, with the counts.
+
+    Args:
+        c: Counts of :func:`split_flips`.
+        tag: Group kind (``aligned``, ``shifted``, ``module``, ``function``).
+    """
     v = c[f"voted_{tag}"]
     return f"{c[f'flips_{tag}'] / v:.3f} ({c[f'flips_{tag}']}/{v})" if v else "- (0/0)"
 
 
 def inspect(store: Any) -> int:
-    """Ispezione dei punti 3b-3d: spostamento dei ranghi contro voti cambiati sullo stesso
-    costrutto, su tutta la cella e su pochi campioni con il codice."""
+    """Prints the inspection of points 3b-3d and returns 0.
+
+    It compares rank shifts with votes changed on the same construct, on the whole cell and on a few
+    samples with their code.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+    """
     from bench.pipeline.stages.attack import attacked_ref
     from bench.pipeline.stages.watermark import watermarked_ref
 
@@ -890,8 +1114,14 @@ def inspect(store: Any) -> int:
 def sample_picks(
     flagged: list[tuple[str, str, Counter[str]]],
 ) -> list[tuple[str, str, Counter[str]]]:
-    """Campioni deterministici (ordine di ``sample_id``): fino a due con flip in gruppi spostati e
-    uno con flip in gruppi allineati, poi altri fino a :data:`SAMPLES_PER_CONFIG`."""
+    """Returns deterministic samples (``sample_id`` order) to show.
+
+    Up to two with flips in shifted groups and one with flips in aligned groups, then others up to
+    :data:`SAMPLES_PER_CONFIG`.
+
+    Args:
+        flagged: (sample, parent, counts) of the samples with flips.
+    """
     flagged = sorted(flagged, key=lambda x: x[0])
     shifted = [f for f in flagged if f[2]["flips_shifted"]][:2]
     aligned = [f for f in flagged if f[2]["flips_aligned"] and f not in shifted][:1]
@@ -900,12 +1130,11 @@ def sample_picks(
     return picks
 
 
-# ---------------------------------------------------------------------------- T2.1 per tipo
 BY_TYPE_ATTACK, BY_TYPE_LEVEL, BY_TYPE_B = "T2.1", "L1", 1
 FEW_SAMPLES = 30
 FEW_MARK = "*"
-SAME_TPR = 1e-9  # TPR dell'intera cella uguale a quella di P6
-SPLIT_MODELS = ("ruff:inline-immediately-returned-variable",)  # i due modelli anche in tabella
+SAME_TPR = 1e-9
+SPLIT_MODELS = ("ruff:inline-immediately-returned-variable",)
 TPR_MEASURES = ("tpr_clean", "tpr_attacked", "delta_tpr")
 CHANCE = 0.5
 BY_TYPE_LIMIT = (
@@ -925,7 +1154,11 @@ AGREE_COUNTS = ("new_votes", "new_agree", "common_votes", "common_agree")
 
 
 def applied_type(detail_json: Any) -> str | None:
-    """Tipo applicato (``attack_detail["applied"]``) se è uno solo, altrimenti ``None``."""
+    """Returns the applied type (``attack_detail["applied"]``) if there is only one, else ``None``.
+
+    Args:
+        detail_json: ``attack_detail`` of an attacked sample.
+    """
     try:
         applied = json.loads(detail_json).get("applied") if isinstance(detail_json, str) else None
     except (json.JSONDecodeError, AttributeError):
@@ -934,7 +1167,12 @@ def applied_type(detail_json: Any) -> str | None:
 
 
 def hits(table: pd.DataFrame, threshold: float) -> np.ndarray:
-    """Decisioni della fase ``metrics`` (``bench.metrics.calibration.detected``)."""
+    """Returns the decisions of the ``metrics`` stage (``bench.metrics.calibration.detected``).
+
+    Args:
+        table: Detections with ``score``, ``status`` and ``embed_status``.
+        threshold: Frozen threshold of the view.
+    """
     from bench.metrics.calibration import detected
 
     return np.array([
@@ -947,7 +1185,13 @@ def hits(table: pd.DataFrame, threshold: float) -> np.ndarray:
 
 
 def per_problem(problems: Sequence[str], values: np.ndarray, order: list[str]) -> np.ndarray:
-    """Matrice 2 × problemi: somma dei valori e numero di campioni per problema."""
+    """Returns a 2 × problems matrix: sum of the values and number of samples per problem.
+
+    Args:
+        problems: Problem of every sample.
+        values: Value of every sample.
+        order: Problems, in column order.
+    """
     pos = {p: i for i, p in enumerate(order)}
     out_m = np.zeros((2, len(order)))
     for p, v in zip(problems, values, strict=True):
@@ -956,9 +1200,13 @@ def per_problem(problems: Sequence[str], values: np.ndarray, order: list[str]) -
     return out_m
 
 
-# ------------------------------------------------------------ voti contro il bit atteso
 def library_config(adapter: Any, hp: dict[str, Any]) -> tuple[Any, int]:
-    """``Config`` della libreria e chiave k1 come le costruisce lo shim (``shim_base.setup``)."""
+    """Returns the library ``Config`` and key k1 as the shim builds them (``shim_base.setup``).
+
+    Args:
+        adapter: Benchmark adapter of the post-hoc method of the view.
+        hp: Hyperparameters of the frozen configuration.
+    """
     try:
         from multimark.config import Config
     except ImportError:
@@ -973,14 +1221,21 @@ def library_config(adapter: Any, hp: dict[str, Any]) -> tuple[Any, int]:
 def vote_agreement(
     code: str, expected: str, key: int, lib_cfg: Any
 ) -> tuple[dict[tuple, int], float] | None:
-    """Voti del codice contro il bit atteso della parola di codice, con gli stessi passi di
-    ``multimark.detect.detect`` (sola lettura, il codice non si esegue).
+    """Returns the votes of the code against the expected bit of the codeword.
+
+    It follows the same steps as ``multimark.detect.detect`` (read only, the code is not run).
+
+    Args:
+        code: Marked or attacked code.
+        expected: Expected message bits.
+        key: Watermark key k1 of the cell.
+        lib_cfg: Library ``Config``.
 
     Returns:
-        ``None`` se il codice non si analizza; altrimenti (per ogni chiave come i record di
-        ``sites``, con ``names_b1`` per il secondo bit di un nome, 1 se il voto concorda e 0
-        altrimenti, senza le chiavi ripetute; accordo pesato su tutti i voti, da confrontare con
-        ``extra["agreement"]`` della rilevazione).
+        ``None`` if the code does not parse; otherwise, per key as the ``sites`` records (with
+        ``names_b1`` for the second bit of a name), 1 if the vote agrees and 0 otherwise, without
+        the repeated keys; and the agreement weighted on all the votes, to compare with
+        ``extra["agreement"]`` of the detection.
     """
     from multimark._astindex import AstIndex
     from multimark.codec import encode
@@ -1014,8 +1269,15 @@ def vote_agreement(
 
 
 def agreement_split(clean_sites: Any, agree: dict[tuple, int]) -> np.ndarray:
-    """Conteggi :data:`AGREE_COUNTS`: voti dei siti nuovi (assenti nella pulita) e dei siti
-    comuni, e quanti concordano con il bit atteso. Le chiavi ripetute si escludono."""
+    """Returns the :data:`AGREE_COUNTS`: votes of new and common sites and how many agree.
+
+    New sites are absent from the clean detection; agreement is with the expected bit. Repeated keys
+    are excluded.
+
+    Args:
+        clean_sites: ``sites`` of the clean detection.
+        agree: Agreement per key of :func:`vote_agreement`.
+    """
     keys, dups = site_map(clean_sites)
     out_a = np.zeros(len(AGREE_COUNTS), dtype=np.int64)
     for key, ok in agree.items():
@@ -1027,8 +1289,14 @@ def agreement_split(clean_sites: Any, agree: dict[tuple, int]) -> np.ndarray:
     return out_a
 
 
-# ------------------------------------------------------------ analisi
 def by_type(store: Any, cfg: Any, out_dir: Path) -> int:  # noqa: PLR0915
+    """Runs the T2.1 by-type analysis, writes its outputs and returns 0.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        cfg: Configuration of the experiment (``stage=detect``).
+        out_dir: New or empty output folder, inside ``WMB_WRITE_ROOT``.
+    """
     from bench.domain.models import ThresholdSet
     from bench.hpo.freeze import FINAL_LEVELS
     from bench.metrics.uncertainty import bootstrap_seed
@@ -1161,7 +1429,7 @@ def by_type(store: Any, cfg: Any, out_dir: Path) -> int:  # noqa: PLR0915
 
 
 def load_hce() -> Any:
-    """``scripts/human_code_experiment.py`` (viste congelate di P7.b, con il controllo sul test)."""
+    """Returns ``scripts/human_code_experiment.py`` (frozen views of P7.b, with the test check)."""
     import importlib.util
 
     path = Path(__file__).resolve().parent / "human_code_experiment.py"
@@ -1177,9 +1445,17 @@ def tpr_table(
     parts: dict[tuple[str, str, str], dict[str, np.ndarray]], seed0: int, n_boot: int,
     seed_fn: Any,
 ) -> pd.DataFrame:  # fmt: skip
-    """Per (configurazione, tipo): TPR pulita e attaccata sugli stessi campioni e ΔTPR = pulita −
-    attaccata, per i due modelli e la media; stessi ricampionamenti dei problemi per le tre misure
-    e per i modelli (bootstrap appaiato). Righe ``(problema, colpo attaccato, colpo pulito)``."""
+    """Returns, per (configuration, type), clean and attacked TPR on the same samples and ΔTPR.
+
+    ΔTPR = clean − attacked, for the two models and their mean; the same resamples of the problems
+    for the three measures and for the models (paired bootstrap).
+
+    Args:
+        parts: Rows ``(problem, attacked hit, clean hit)`` per (method, label, type) and model.
+        seed0: ``global_seed`` of the configuration.
+        n_boot: Number of bootstrap resamples.
+        seed_fn: ``bench.metrics.uncertainty.bootstrap_seed``.
+    """
     rows = []
     for (method, label, type_name), by_model in sorted(parts.items()):
         models = sorted(by_model)
@@ -1206,7 +1482,12 @@ def tpr_table(
 
 
 def values(arr: np.ndarray, measure: str) -> np.ndarray:
-    """Valore per campione di una misura: colpo attaccato, colpo pulito o loro differenza."""
+    """Returns the per-sample value of a measure: attacked hit, clean hit or their difference.
+
+    Args:
+        arr: Rows ``(problem, attacked hit, clean hit)``.
+        measure: One of :data:`TPR_MEASURES`.
+    """
     attacked = arr[:, 1].astype(float)
     clean = arr[:, 2].astype(float)
     return {"tpr_attacked": attacked, "tpr_clean": clean, "delta_tpr": clean - attacked}[measure]
@@ -1216,9 +1497,17 @@ def agreement_table(
     parts: dict[tuple[str, str, str], dict[str, dict[str, np.ndarray]]], seed0: int,
     n_boot: int, seed_fn: Any,
 ) -> pd.DataFrame:  # fmt: skip
-    """Frazione dei voti dei siti nuovi (e, per confronto, dei comuni) che concorda con il bit
-    atteso, per modello e media, con bootstrap per problema; ``chance`` = l'intervallo dei nuovi
-    contiene 0,5."""
+    """Returns the fraction of the votes of the new sites (and of the common ones) that agree.
+
+    Agreement is with the expected bit, per model and mean, with a bootstrap per problem; ``chance``
+    = the interval of the new sites contains 0.5.
+
+    Args:
+        parts: :data:`AGREE_COUNTS` per problem, per (method, label, type) and model.
+        seed0: ``global_seed`` of the configuration.
+        n_boot: Number of bootstrap resamples.
+        seed_fn: ``bench.metrics.uncertainty.bootstrap_seed``.
+    """
     rows = []
     for (method, label, type_name), by_model in sorted(parts.items()):
         models = sorted(by_model)
@@ -1242,6 +1531,11 @@ def agreement_table(
 
 
 def check_out_dir(out_dir: Path) -> None:
+    """Stops if the output folder is not empty or is outside ``WMB_WRITE_ROOT``.
+
+    Args:
+        out_dir: Folder where the output files are written.
+    """
     if out_dir.exists() and any(out_dir.iterdir()):
         raise SystemExit(f"{out_dir} is not empty: nothing is overwritten")
     root = os.environ.get("WMB_WRITE_ROOT")
@@ -1252,10 +1546,16 @@ def check_out_dir(out_dir: Path) -> None:
 def by_type_tables(
     rows: pd.DataFrame, tpr: pd.DataFrame
 ) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
-    """Tipo × canale (``flip_aligned``, media dei modelli) per configurazione; tipo ×
-    (configurazione, misura) con TPR pulita, attaccata e ΔTPR (media dei modelli; per i tipi di
-    :data:`SPLIT_MODELS` anche una riga per modello; ``*`` = pochi campioni con almeno un
-    modello)."""
+    """Returns the by-type tables.
+
+    Type × channel (``flip_aligned``, mean of the models) per configuration; type × (configuration,
+    measure) with clean TPR, attacked TPR and ΔTPR (mean of the models; for the types of
+    :data:`SPLIT_MODELS` also one row per model; ``*`` = few samples with at least one model).
+
+    Args:
+        rows: Long flip rows per type.
+        tpr: Rows of :func:`tpr_table`.
+    """
     flip: dict[str, pd.DataFrame] = {}
     few = tpr[tpr["model"] != "mean"].groupby(["config", "type"])["few"].any()
     for cfg, g in rows[rows["model"] == "mean"].groupby("config", sort=False):
@@ -1288,6 +1588,14 @@ def by_type_tables(
 def write_by_type(
     rows: pd.DataFrame, tpr: pd.DataFrame, new_sites: pd.DataFrame, out_dir: Path
 ) -> None:
+    """Writes the by-type outputs (:data:`BY_TYPE_FILES`); stops if one exists.
+
+    Args:
+        rows: Long flip rows per type.
+        tpr: Rows of :func:`tpr_table`.
+        new_sites: Rows of :func:`agreement_table`.
+        out_dir: Folder where the output files are written.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     targets = [out_dir / n for n in BY_TYPE_FILES]
     if any(p.exists() for p in targets):
@@ -1354,6 +1662,11 @@ def write_by_type(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Runs the requested mode and returns its exit code.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--check-sites", action="store_true", help="step 0: sites availability")

@@ -1,24 +1,35 @@
-"""P7.b, ispezione in sola lettura del ΔPass@1 di P6 (log ``P7b_inspect_p6_delta.txt``).
+"""P7.b, read-only inspection of the ΔPass@1 of P6 (log ``P7b_inspect_p6_delta.txt``).
 
-Uso (bench-core, qualunque nodo; nessuna esecuzione, nessuna scrittura):
+P6 and P7.b are phases of ``PIPELINE_metodo.md``, the specification of the MultiMark library; D
+numbers are rows of ``docs/deviations.md``.
+
+Usage (bench-core, any node; no execution, no write):
     python scripts/p7b_inspect_p6_delta.py
 
-Per ogni vista congelata (mcss main, multimark prudent e high_capacity; due modelli), sul codice
-generato di P6 della parte di test di L3 (solo ClassEval, come ``metrics``):
+For every frozen view (mcss main, multimark prudent and high_capacity; two models), on the P6
+generated code of the test split of L3 (ClassEval only, as ``metrics``):
 
-- conteggi accoppiati campione per campione dalle esecuzioni di P6 nello store: rotti (baseline
-  ``PASSED``, marcato no) e riparati (baseline non ``PASSED``, marcato sì), dentro e fuori dalle
-  classi escluse da Pass@1 (D41); ΔPass@1 ricalcolato con la formula di ``MetricsStage`` (media
-  per problema di baseline − marcato, in punti percentuali, senza le classi di D41);
-- parametri rinominati **davvero**: firme delle funzioni dell'originale e del marcato confrontate
-  posizione per posizione (stesso ordine delle funzioni nell'AST), con il tipo di funzione (metodo,
-  funzione di modulo, funzione annidata, lambda); il conteggio del log ``P7b_inspect.txt`` (punto
-  1e) prendeva invece ogni coppia di nomi sostituiti il cui vecchio nome compariva come parametro
-  in una funzione qualsiasi;
-- per ogni campione rotto: diff, parametri rinominati con l'uso nei test, stato e stderr
-  dell'esecuzione di P6 del marcato, classi di test che falliscono e loro sorgente.
+- paired counts sample by sample from the P6 executions in the store: broken (baseline ``PASSED``,
+  marked not) and fixed (baseline not ``PASSED``, marked yes), inside and outside the classes
+  excluded from Pass@1 (D41); ΔPass@1 recomputed with the formula of ``MetricsStage`` (mean per
+  problem of baseline − marked, in percentage points, without the classes of D41);
+- parameters **really** renamed: signatures of the functions of the original and of the marked code
+  compared position by position (same order of the functions in the AST), with the kind of function
+  (method, module function, nested function, lambda); the count of the log ``P7b_inspect.txt``
+  (point 1e) took instead every pair of replaced names whose old name appeared as a parameter in any
+  function;
+- for every broken sample: diff, renamed parameters with their use in the tests, status and stderr
+  of the P6 execution of the marked sample, failing test classes and their source.
 
-Infine gli stessi conteggi rotti/riparati su L1 e L2 (Pass@1 su tutti i problemi con test).
+Finally the same broken/fixed counts on L1 and L2 (Pass@1 on all the problems with tests).
+
+Attributes:
+    SCRIPTS: Folder of this script, where the other scripts are loaded from.
+    LEVELS: Data levels of the benchmark (``L1``, ``L2``, ``L3``).
+    FUNCTION_NODES: AST nodes counted as functions.
+    ins: Module ``p7b_inspect.py``, loaded from its file.
+    hce: Module ``human_code_experiment.py``, as loaded by ``ins``.
+    out: ``human_code_experiment.out``: prints a line on stdout.
 """
 
 from __future__ import annotations
@@ -41,6 +52,12 @@ FUNCTION_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
 def _load(name: str, file: str) -> Any:
+    """Loads a script of the folder as a module, under the given name.
+
+    Args:
+        name: Name of the module in ``sys.modules``.
+        file: File name of the script.
+    """
     spec = importlib.util.spec_from_file_location(name, SCRIPTS / file)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -54,11 +71,15 @@ hce = ins.hce
 out = hce.out
 
 
-# ---------------------------------------------------------------------------- firme
 def functions(code: str) -> list[tuple[str, str, list[str]]]:
-    """(tipo, nome, parametri senza self/cls) di ogni funzione e lambda, in ordine di AST;
-    tipo = ``method``, ``function`` (di modulo), ``nested`` o ``lambda``. Vuoto se non si
-    analizza."""
+    """Returns (kind, name, parameters without self/cls) of every function and lambda, in AST order.
+
+    The kind is ``method``, ``function`` (module level), ``nested`` or ``lambda``. Empty if the code
+    does not parse.
+
+    Args:
+        code: Python code to analyse.
+    """
     try:
         tree = ast.parse(code)
     except SyntaxError:
@@ -66,6 +87,7 @@ def functions(code: str) -> list[tuple[str, str, list[str]]]:
     found: list[tuple[str, str, list[str]]] = []
 
     def visit(node: ast.AST, parent: str) -> None:
+        """Adds the functions under ``node`` to the result, with their kind."""
         for child in ast.iter_child_nodes(node):
             if isinstance(child, FUNCTION_NODES):
                 a = child.args
@@ -91,8 +113,15 @@ def functions(code: str) -> list[tuple[str, str, list[str]]]:
 
 
 def signature_renames(original: str, marked: str) -> list[dict[str, Any]]:
-    """Parametri rinominati: funzioni appaiate per posizione (se il numero coincide) e parametri
-    confrontati per posizione. Ogni voce: tipo e nome della funzione originale, vecchio, nuovo."""
+    """Returns the renamed parameters.
+
+    Functions are paired by position (if their number matches) and parameters compared by position.
+    Every entry: kind and name of the original function, old name, new name.
+
+    Args:
+        original: Baseline code of P6.
+        marked: Marked code of P6.
+    """
     a, b = functions(original), functions(marked)
     if len(a) != len(b):
         return [{"kind": "unpaired", "function": f"{len(a)} vs {len(b)}", "old": "", "new": ""}]
@@ -108,9 +137,19 @@ def signature_renames(original: str, marked: str) -> list[dict[str, Any]]:
     return found
 
 
-# ---------------------------------------------------------------------------- tabelle di P6
 def p6_tables(store: Any, view: Any, level: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Marcati e baseline di P6 (test, python) con lo stato d'esecuzione, uniti per parent_id."""
+    """Returns marked and baseline samples of P6 (test, python) with their execution status.
+
+    They are joined by ``parent_id``.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        view: Frozen view whose cell is read.
+        level: Data level (``L1``, ``L2`` or ``L3``).
+
+    Returns:
+        The marked samples with their baseline, and the baseline samples.
+    """
     from bench.pipeline.stage import Cell
     from bench.pipeline.stages.execute import execution_ref
     from bench.pipeline.stages.generate_baseline import baseline_ref
@@ -148,8 +187,15 @@ def p6_tables(store: Any, view: Any, level: str) -> tuple[pd.DataFrame, pd.DataF
 
 
 def delta_pp(pairs: pd.DataFrame, base: pd.DataFrame) -> float:
-    """ΔPass@1 come ``MetricsStage._pass_metrics``: media sui problemi comuni di
-    (frazione PASSED della baseline − frazione PASSED del marcato) · 100."""
+    """Returns ΔPass@1 as ``MetricsStage._pass_metrics`` computes it.
+
+    It is the mean over the common problems of (PASSED fraction of the baseline − PASSED fraction of
+    the marked samples) · 100.
+
+    Args:
+        pairs: Marked samples with their baseline (``p6_tables``).
+        base: Baseline samples with their execution status.
+    """
     m = pairs["wm_status"].eq(hce.PASSED).astype(float).groupby(pairs["problem_key"]).mean()
     b = base["base_status"].eq(hce.PASSED).astype(float).groupby(base["problem_key"]).mean()
     common = m.index.intersection(b.index)
@@ -157,13 +203,24 @@ def delta_pp(pairs: pd.DataFrame, base: pd.DataFrame) -> float:
 
 
 def flips(pairs: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(rotti, riparati) campione per campione."""
+    """Returns (broken, fixed) sample by sample.
+
+    Args:
+        pairs: Marked samples with their baseline (``p6_tables``).
+    """
     bp, wp = pairs["base_status"].eq(hce.PASSED), pairs["wm_status"].eq(hce.PASSED)
     return pairs[bp & ~wp], pairs[~bp & wp]
 
 
-# ---------------------------------------------------------------------------- sezioni
 def section_l3(cfg: Any, store: Any, views: list[Any], summary: list[str]) -> None:
+    """Prints section 1: flips, delta and renamed parameters on L3 (ClassEval).
+
+    Args:
+        cfg: Base configuration of the experiment.
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        views: Frozen views of P7.b (``human_code_experiment.View``).
+        summary: Lines of the final summary, extended here.
+    """
     out("# 1. L3 (ClassEval), P6 generated code: flips, delta, renamed parameters")
     level_cfg = hce.load_level("L3")
     tests = ins.classeval_tests(level_cfg)
@@ -204,6 +261,13 @@ def section_l3(cfg: Any, store: Any, views: list[Any], summary: list[str]) -> No
 
 
 def describe(r: Any, test_src: str, excluded: set[str]) -> None:
+    """Prints a broken sample: renamed parameters, embedding, stderr, failing test classes and diff.
+
+    Args:
+        r: Row of the broken sample.
+        test_src: Source of the ClassEval tests of the problem.
+        excluded: Problems excluded from Pass@1 (D41).
+    """
     out(f"\n     broken {r.problem_key} marked {r.sample_id[:12]} parent {r.parent_id[:12]}"
         f"  in D41 {r.problem_key in excluded}  P6 marked status {r.wm_status}")  # fmt: skip
     for x in signature_renames(str(r.base_code), str(r.code)):
@@ -228,6 +292,14 @@ def describe(r: Any, test_src: str, excluded: set[str]) -> None:
 
 
 def section_l12(cfg: Any, store: Any, views: list[Any], summary: list[str]) -> None:
+    """Prints section 2: flips and delta on L1 and L2.
+
+    Args:
+        cfg: Base configuration of the experiment.
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        views: Frozen views of P7.b (``human_code_experiment.View``).
+        summary: Lines of the final summary, extended here.
+    """
     out("\n# 2. L1 and L2, P6 generated code: flips and delta")
     for level in ("L1", "L2"):
         excluded = set(hce.pass1_excluded(cfg, level))
@@ -245,6 +317,11 @@ def section_l12(cfg: Any, store: Any, views: list[Any], summary: list[str]) -> N
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Prints the inspection and returns 0.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     argparse.ArgumentParser(description=__doc__.split("\n\n")[0]).parse_args(argv)
     cfg, store = hce.load(argparse.Namespace(artifacts=None))
     out(f"# P7.b inspection of P6 delta  HEAD {hce.git_head()}  (read only)")

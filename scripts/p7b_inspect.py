@@ -1,31 +1,47 @@
-"""P7.b, ispezione in sola lettura dei risultati (log ``P7b_inspect.txt``).
+"""P7.b, read-only inspection of the results (log ``P7b_inspect.txt``).
 
-Uso (bench-core, su un nodo defq con Apptainer, ``WMB_WRITE_ROOT`` = ``--out``):
-    python scripts/p7b_inspect.py --v1 $WMB/p7b_human_code --v2 $WMB/p7b_human_code_v2 \
+P6 and P7.b are phases of ``PIPELINE_metodo.md``, the specification of the MultiMark library.
+
+Usage (bench-core, on a defq node with Apptainer, ``WMB_WRITE_ROOT`` = ``--out``):
+    python scripts/p7b_inspect.py --v1 $WMB/p7b_human_code --v2 $WMB/p7b_human_code_v2 \\
         --out $WMB/p7b_inspect
 
-Risponde a quattro domande:
+It answers four questions:
 
-1. **ClassEval, classi rotte dalla marcatura** (area v2, L3): elenco per vista e classi in comune;
-   per ogni classe rotta il diff originale → marcato, i nomi rinominati (vecchio → nuovo, se il
-   vecchio è un parametro della funzione originale, se i test lo usano come argomento per nome,
-   come attributo o in una stringa), i siti per canale letti dalla rilevazione, le classi di test
-   che falliscono con lo stderr e il loro sorgente; 3 riesecuzioni del marcato e dell'originale.
-   Poi gli stessi conteggi sul codice **generato** di P6 (ClassEval, campioni marcati e baseline,
-   sola lettura dallo store): quanti campioni hanno un parametro rinominato, quanti lo vedono usato
-   per nome nei test, quanti sono rotti dalla marcatura.
-2. **L2, item rotti e riparati dalla marcatura** (area v1): quali sono, se sono gli stessi nelle
-   viste, stato e stderr; 3 riesecuzioni di originale e marcato.
-3. **TPR di prudent uguale fra i modelli**: punteggi del codice marcato fra le due soglie,
-   punteggi uguali fra le viste dei due modelli, frazione di positivi con tutti i voti concordi
-   (``agreement == n_votes``: il punteggio è allora ``n · log10 2``, funzione dei soli siti).
-4. **bit_accuracy**: righe di codice che la calcolano (fase ``metrics``, questo esperimento,
-   libreria) e verifica sui dati che i bit cancellati non contano come giusti.
+1. **ClassEval, classes broken by the marking** (v2 area, L3): list per view and classes in common;
+   for every broken class the diff original → marked, the renamed names (old → new, whether the old
+   one is a parameter of the original function, whether the tests use it as a keyword argument, as
+   an attribute or in a string), the sites per channel read by the detection, the failing test
+   classes with the stderr and their source; 3 reruns of the marked and of the original code. Then
+   the same counts on the **generated** code of P6 (ClassEval, marked and baseline samples, read
+   only from the store): how many samples have a renamed parameter, how many see it used by name in
+   the tests, how many are broken by the marking.
+2. **L2, items broken and fixed by the marking** (v1 area): which they are, whether they are the
+   same in the views, status and stderr; 3 reruns of original and marked code.
+3. **Same prudent TPR across the models**: scores of the marked code between the two thresholds,
+   equal scores between the views of the two models, fraction of positives with all the votes in
+   agreement (``agreement == n_votes``: the score is then ``n · log10 2``, a function of the sites
+   only).
+4. **bit_accuracy**: lines of code that compute it (``metrics`` stage, this experiment, library) and
+   check on the data that erased bits do not count as correct.
 
-Le riesecuzioni usano gli executor delle celle con l'immagine del livello
-(``human_code_experiment.load_level``, ``check_image``), cartelle di lavoro sul disco locale del
-nodo (``execution.node_local``); le uniche scritture sono ``<out>/reexec_L3.parquet`` e
-``<out>/reexec_L2.parquet`` (mai sovrascritte).
+The reruns use the executors of the cells with the image of the level
+(``human_code_experiment.load_level``, ``check_image``), work folders on the local disk of the node
+(``execution.node_local``); the only writes are ``<out>/reexec_L3.parquet`` and
+``<out>/reexec_L2.parquet`` (never overwritten).
+
+Attributes:
+    SCRIPTS: Folder of this script, where the other scripts are loaded from.
+    REPO: Root of the repository.
+    LIBRARY_DETECT: ``detect.py`` of the MultiMark library in ``third_party`` (read for question 4).
+    REPEATS: Reruns of every original and marked sample.
+    DIFF_LINES: Maximum diff lines printed.
+    TEST_SOURCE_LINES: Maximum lines printed of the source of a test class.
+    MESSAGE_BITS: Length of the message of the post-hoc methods, in bits.
+    NEAR: Interval of the scores printed near the prudent thresholds.
+    NATIVE_KEYS: Native hyperparameters printed for the channels of the configurations.
+    hce: Module ``human_code_experiment.py``, loaded from its file.
+    out: ``human_code_experiment.out``: prints a line on stdout.
 """
 
 from __future__ import annotations
@@ -55,11 +71,12 @@ REPEATS = 3
 DIFF_LINES = 60
 TEST_SOURCE_LINES = 40
 MESSAGE_BITS = 24
-NEAR = (1.0, 1.7)  # intervallo dei punteggi stampati vicino alle soglie di prudent
+NEAR = (1.0, 1.7)
 NATIVE_KEYS = ("include_params", "single_letter", "same_kind", "module_level", "variant", "bits")
 
 
 def _load_hce() -> Any:
+    """Loads ``human_code_experiment.py`` as a module."""
     spec = importlib.util.spec_from_file_location(
         "wmb_human_code_experiment", SCRIPTS / "human_code_experiment.py"
     )
@@ -74,9 +91,12 @@ hce = _load_hce()
 out = hce.out
 
 
-# ---------------------------------------------------------------------------- analisi del codice
 def name_tokens(code: str) -> list[str]:
-    """Nomi (token NAME non parole chiave) del codice; lista vuota se non si tokenizza."""
+    """Returns the names of the code (NAME tokens, no keywords); empty if it does not tokenize.
+
+    Args:
+        code: Original or marked Python code of a sample.
+    """
     try:
         toks = tokenize.generate_tokens(io.StringIO(code).readline)
         return [t.string for t in toks if t.type == tokenize.NAME and not iskeyword(t.string)]
@@ -85,8 +105,14 @@ def name_tokens(code: str) -> list[str]:
 
 
 def renames(original: str, marked: str) -> list[tuple[str, str, int]]:
-    """Coppie (vecchio, nuovo, occorrenze) dei nomi sostituiti uno a uno fra originale e marcato
-    (allineamento dei token NAME; le modifiche strutturali non formano coppie)."""
+    """Returns the pairs (old, new, occurrences) of the names replaced one to one.
+
+    The NAME tokens of original and marked code are aligned; structural changes do not form pairs.
+
+    Args:
+        original: Original code (human or baseline).
+        marked: Code after the marking.
+    """
     a, b = name_tokens(original), name_tokens(marked)
     pairs: Counter[tuple[str, str]] = Counter()
     matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
@@ -99,7 +125,11 @@ def renames(original: str, marked: str) -> list[tuple[str, str, int]]:
 
 
 def parameters(code: str) -> set[str]:
-    """Parametri delle funzioni (senza ``self`` e ``cls``); vuoto se il codice non si analizza."""
+    """Returns the function parameters (without ``self`` and ``cls``); empty if it does not parse.
+
+    Args:
+        code: Original or marked Python code of a sample.
+    """
     try:
         tree = ast.parse(code)
     except SyntaxError:
@@ -115,7 +145,12 @@ def parameters(code: str) -> set[str]:
 
 
 def test_uses(name: str, test_source: str) -> list[str]:
-    """Come i test usano ``name``: argomento per nome, attributo, stringa."""
+    """Returns how the tests use ``name``: keyword argument, attribute, string.
+
+    Args:
+        name: Old name of a renamed variable.
+        test_source: Source of the ClassEval tests of the problem.
+    """
     found = []
     if re.search(rf"[(,]\s*{re.escape(name)}\s*=(?!=)", test_source):
         found.append("keyword")
@@ -127,7 +162,13 @@ def test_uses(name: str, test_source: str) -> list[str]:
 
 
 def rename_report(original: str, marked: str, test_source: str) -> list[dict[str, Any]]:
-    """Nomi rinominati con il ruolo nell'originale e l'uso nei test."""
+    """Returns the renamed names with their role in the original and their use in the tests.
+
+    Args:
+        original: Original code (human or baseline).
+        marked: Code after the marking.
+        test_source: Source of the ClassEval tests of the problem.
+    """
     params = parameters(original)
     return [
         {
@@ -142,14 +183,24 @@ def rename_report(original: str, marked: str, test_source: str) -> list[dict[str
 
 
 def failing_test_classes(stderr: str | None) -> list[str]:
-    """Classi di test non passate dalla riga ``Assertion: ...`` di ``classeval_check.py``."""
+    """Returns the failing test classes from the ``Assertion: ...`` line of ``classeval_check.py``.
+
+    Args:
+        stderr: Standard error of the execution.
+    """
     text = str(stderr or "")
     line = next((x for x in text.splitlines() if x.startswith("Assertion:")), "")
     return re.findall(r"(\w+): run \d+", line)
 
 
 def class_source(test_source: str, name: str, limit: int = TEST_SOURCE_LINES) -> str:
-    """Sorgente della classe di test ``name`` (al massimo ``limit`` righe)."""
+    """Returns the source of the test class ``name`` (at most ``limit`` lines).
+
+    Args:
+        test_source: Source of the ClassEval tests of the problem.
+        name: Name of the test class.
+        limit: Maximum number of lines.
+    """
     try:
         tree = ast.parse(test_source)
     except SyntaxError:
@@ -163,6 +214,13 @@ def class_source(test_source: str, name: str, limit: int = TEST_SOURCE_LINES) ->
 
 
 def unified_diff(original: str, marked: str, limit: int = DIFF_LINES) -> list[str]:
+    """Returns the unified diff between original and marked code, at most ``limit`` lines.
+
+    Args:
+        original: Original code (human or baseline).
+        marked: Code after the marking.
+        limit: Maximum number of diff lines.
+    """
     lines = list(
         difflib.unified_diff(
             original.splitlines(), marked.splitlines(), "original", "marked", lineterm="", n=1
@@ -174,7 +232,12 @@ def unified_diff(original: str, marked: str, limit: int = DIFF_LINES) -> list[st
 
 
 def broken_rows(items: pd.DataFrame, orig: pd.DataFrame) -> pd.DataFrame:
-    """Item con test il cui originale passa e il marcato no."""
+    """Returns the items with tests whose original passes and the marked one does not.
+
+    Args:
+        items: Items of a view (``items.parquet``).
+        orig: Executions of the originals (``originals_exec.parquet``).
+    """
     passed = orig.set_index("sample_id")["status"].eq(hce.PASSED)
     tested = items[items["has_tests"]].copy()
     tested["orig_pass"] = tested["parent_id"].map(passed).fillna(False).astype(bool)
@@ -183,7 +246,12 @@ def broken_rows(items: pd.DataFrame, orig: pd.DataFrame) -> pd.DataFrame:
 
 
 def fixed_rows(items: pd.DataFrame, orig: pd.DataFrame) -> pd.DataFrame:
-    """Item con test il cui originale fallisce e il marcato passa."""
+    """Returns the items with tests whose original fails and the marked one passes.
+
+    Args:
+        items: Items of a view (``items.parquet``).
+        orig: Executions of the originals (``originals_exec.parquet``).
+    """
     passed = orig.set_index("sample_id")["status"].eq(hce.PASSED)
     tested = items[items["has_tests"]].copy()
     tested["orig_pass"] = tested["parent_id"].map(passed).fillna(False).astype(bool)
@@ -192,7 +260,12 @@ def fixed_rows(items: pd.DataFrame, orig: pd.DataFrame) -> pd.DataFrame:
 
 
 def all_agree(extra_json: str) -> bool | None:
-    """Tutti i voti concordano con il messaggio atteso (``agreement == n_votes``)."""
+    """Tells whether all the votes agree with the expected message (``agreement == n_votes``).
+
+    Args:
+        extra_json: ``extra_json`` of the detection; ``None`` is returned without agreement or
+            votes.
+    """
     extra = json.loads(extra_json or "{}")
     if extra.get("agreement") is None or not extra.get("n_votes"):
         return None
@@ -200,21 +273,45 @@ def all_agree(extra_json: str) -> bool | None:
 
 
 def between(scores: pd.Series, low: float, high: float) -> int:
-    """Punteggi con ``low <= s < high`` (decisione diversa fra le due soglie)."""
+    """Returns how many scores have ``low <= s < high`` (decisions differ at the two thresholds).
+
+    Args:
+        scores: Scores of the marked code of a view.
+        low: Lower threshold.
+        high: Higher threshold.
+    """
     s = pd.to_numeric(scores, errors="coerce")
     return int(((s >= low) & (s < high)).sum())
 
 
 def tail(text: Any, n: int = 6) -> str:
+    """Returns the last ``n`` non-empty lines of a text, joined by `` | ``.
+
+    Args:
+        text: Standard error or other text (``None`` gives an empty string).
+        n: Number of lines kept.
+    """
     lines = [x for x in str(text or "").strip().splitlines() if x.strip()]
     return " | ".join(lines[-n:])
 
 
-# ---------------------------------------------------------------------------- riesecuzioni
 class Rerun:
-    """Riesecuzioni con gli executor delle celle di un livello (immagine del livello)."""
+    """Reruns with the executors of the cells of a level (image of the level).
+
+    Attributes:
+        cfg: Configuration with the execution environment of the level.
+        level: Data level of the reruns.
+        executor: ``human_code_experiment.LevelExecutor`` of the level.
+        rows: One record per rerun, written at the end of the section.
+    """
 
     def __init__(self, store: Any, level: str) -> None:
+        """Checks the image of the level and builds its executor.
+
+        Args:
+            store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+            level: Data level (``L2`` or ``L3``).
+        """
         self.cfg = hce.load_level(level)
         out(f"  [{level}] execution environment of the cells:")
         hce.check_image(self.cfg, store, level)
@@ -223,7 +320,12 @@ class Rerun:
         self.rows: list[dict[str, Any]] = []
 
     def last(self, label: str, sample_id: str) -> dict[str, Any]:
-        """Ultima riesecuzione registrata di ``sample_id`` con l'etichetta ``label``."""
+        """Returns the last recorded rerun of ``sample_id`` with the label ``label``.
+
+        Args:
+            label: ``original`` or ``marked`` with the view.
+            sample_id: Sample that was rerun.
+        """
         return next(
             r for r in self.rows[::-1] if r["label"] == label and r["sample_id"] == sample_id
         )
@@ -231,6 +333,15 @@ class Rerun:
     def repeat(
         self, label: str, sample_id: str, problem_key: str, index: Any, code: str
     ) -> list[str]:
+        """Runs a sample ``REPEATS`` times and returns the statuses.
+
+        Args:
+            label: ``original`` or ``marked`` with the view.
+            sample_id: ``sample_id`` of the original or marked item to rerun.
+            problem_key: Key of the problem whose tests are run.
+            index: ``sample_index`` of the sample.
+            code: Original or marked code to run against the tests.
+        """
         from bench.execution.executors import SampleToRun
 
         statuses = []
@@ -249,10 +360,17 @@ class Rerun:
         return statuses
 
 
-# ---------------------------------------------------------------------------- 1. ClassEval
 def describe_break(row: Any, original: str, test_src: str) -> bool:
-    """Siti per canale, nomi rinominati con l'uso nei test e diff; ``True`` se un parametro
-    rinominato è usato dai test come argomento per nome."""
+    """Prints sites per channel, renamed names with their use in the tests, and diff.
+
+    Args:
+        row: Row of the broken marked item.
+        original: Original code of the item.
+        test_src: Source of the ClassEval tests of the problem.
+
+    Returns:
+        ``True`` if a renamed parameter is used by the tests as a keyword argument.
+    """
     out(f"     embed {row.embed_status}  n_sites {row.n_sites}")
     extra = json.loads(row.extra_json or "{}")
     channels = Counter(str(s[2]) for s in (extra.get("sites") or []))
@@ -269,7 +387,12 @@ def describe_break(row: Any, original: str, test_src: str) -> bool:
 
 
 def show_failing(record: dict[str, Any], test_src: str) -> None:
-    """Classi di test che falliscono nell'ultima riesecuzione e il loro sorgente."""
+    """Prints the failing test classes of the last rerun and their source.
+
+    Args:
+        record: Last rerun record.
+        test_src: Source of the ClassEval tests of the problem.
+    """
     failing = failing_test_classes(record["stderr_tail"])
     out(f"     failing test classes: {failing or '-'}")
     for name in failing[:3]:
@@ -279,6 +402,11 @@ def show_failing(record: dict[str, Any], test_src: str) -> None:
 
 
 def classeval_tests(cfg: Any) -> dict[str, dict[str, Any]]:
+    """Returns the ClassEval tests by reference.
+
+    Args:
+        cfg: Configuration with the ClassEval dataset.
+    """
     from bench.data.loaders.classeval import ClassEvalLoader
 
     return ClassEvalLoader(cfg.datasets["classeval"]).tests()
@@ -287,6 +415,15 @@ def classeval_tests(cfg: Any) -> dict[str, dict[str, Any]]:
 def section_classeval(
     store: Any, views: list[Any], v2: Path, out_dir: Path, summary: list[str]
 ) -> None:
+    """Prints question 1: the ClassEval classes broken by the marking, with reruns.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        views: Frozen views of P7.b (``human_code_experiment.View``).
+        v2: Area of the second P7.b run (L3 with ``sandbox_l3``).
+        out_dir: Area where the rerun records are written (``--out``).
+        summary: Lines of the final summary, extended here.
+    """
     out("# 1. ClassEval: classes broken by marking (v2 area, L3)")
     level = "L3"
     rerun = Rerun(store, level)
@@ -309,6 +446,7 @@ def section_classeval(
         out(f"     {method}/{label}: common to both models {sorted(set.intersection(*sets))}")
 
     def union(method: str, label: str) -> set[str]:
+        """Returns the broken classes of a configuration, over both models."""
         return set().union(
             *[by_view[v.name()] for v in views if (v.method, v.label) == (method, label)]
         )
@@ -358,7 +496,15 @@ def section_generated(
     problems: dict[str, Any],
     summary: list[str],
 ) -> None:
-    """1d-e: canali nelle configurazioni e parametri rinominati nel codice generato di P6."""
+    """1d-e: channels in the configurations and renamed parameters in the P6 generated code.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        views: Frozen views of P7.b (``human_code_experiment.View``).
+        tests: ClassEval tests by reference.
+        problems: Test problems by key.
+        summary: Lines of the final summary, extended here.
+    """
     from bench.pipeline.stage import Cell
     from bench.pipeline.stages.execute import execution_ref
     from bench.pipeline.stages.generate_baseline import baseline_ref
@@ -417,8 +563,16 @@ def section_generated(
     )
 
 
-# ---------------------------------------------------------------------------- 2. L2
 def section_l2(store: Any, views: list[Any], v1: Path, out_dir: Path, summary: list[str]) -> None:
+    """Prints question 2: the L2 items broken and fixed by the marking, with reruns.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        views: Frozen views of P7.b (``human_code_experiment.View``).
+        v1: Area of the first P7.b run (L1, L2).
+        out_dir: Area where the rerun records are written (``--out``).
+        summary: Lines of the final summary, extended here.
+    """
     out("\n# 2. L2: items broken and fixed by marking (v1 area)")
     level = "L2"
     orig = pd.read_parquet(v1 / level / hce.ORIGINALS_FILE)
@@ -468,8 +622,16 @@ def section_l2(store: Any, views: list[Any], v1: Path, out_dir: Path, summary: l
     hce.write_new(out_dir / "reexec_L2.parquet", pd.DataFrame(rerun.rows))
 
 
-# ---------------------------------------------------------------------------- 3. prudent
 def section_prudent(store: Any, views: list[Any], v1: Path, v2: Path, summary: list[str]) -> None:
+    """Prints question 3: why the prudent TPR is the same with both models.
+
+    Args:
+        store: Store of the artifacts read (``paths.artifacts`` of the cluster).
+        views: Frozen views of P7.b (``human_code_experiment.View``).
+        v1: Area of the first P7.b run (L1, L2).
+        v2: Area of the second P7.b run (L3 with ``sandbox_l3``).
+        summary: Lines of the final summary, extended here.
+    """
     out("\n# 3. multimark prudent: same TPR with both models")
     prudent = [v for v in views if v.method == "multimark" and v.label == "prudent"]
     low, high = sorted(v.threshold for v in prudent)
@@ -502,8 +664,15 @@ def section_prudent(store: Any, views: list[Any], v1: Path, v2: Path, summary: l
     )
 
 
-# ---------------------------------------------------------------------------- 4. bit_accuracy
 def section_bits(views: list[Any], v1: Path, v2: Path, summary: list[str]) -> None:
+    """Prints question 4: the code that computes ``bit_accuracy`` and its check on the data.
+
+    Args:
+        views: Frozen views of P7.b (``human_code_experiment.View``).
+        v1: Area of the first P7.b run (L1, L2).
+        v2: Area of the second P7.b run (L3 with ``sandbox_l3``).
+        summary: Lines of the final summary, extended here.
+    """
     from bench.pipeline.stages.metrics import MetricsStage
 
     out("\n# 4. bit_accuracy")
@@ -551,8 +720,12 @@ def section_bits(views: list[Any], v1: Path, v2: Path, summary: list[str]) -> No
     )
 
 
-# ---------------------------------------------------------------------------- main
 def main(argv: Sequence[str] | None = None) -> int:
+    """Prints the four sections and the summary, and returns 0.
+
+    Args:
+        argv: Command-line arguments (``sys.argv`` if ``None``).
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--v1", required=True, help="first run area (L1, L2)")
     parser.add_argument("--v2", required=True, help="second run area (L3 with sandbox_l3)")
