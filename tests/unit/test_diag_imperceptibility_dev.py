@@ -1,5 +1,10 @@
-"""``scripts/diag_imperceptibility_dev.py``: stesse caratteristiche e stessa ``C`` della fase
-``adversarial_logreg``, caratteristiche verso "marcato", diff e suffissi dei nomi nuovi."""
+"""``scripts/diag_imperceptibility_dev.py``: same features and ``C`` as ``adversarial_logreg``.
+
+The tests also cover the features towards "marked", the diffs and the suffixes of the new names.
+
+Attributes:
+    script: Module ``scripts/diag_imperceptibility_dev.py``, loaded from its file.
+"""
 
 from __future__ import annotations
 
@@ -18,7 +23,11 @@ script = _load("diag_imperceptibility_dev")
 
 
 def _cell(n_problems: int = 12) -> pd.DataFrame:
-    """Cella sintetica: i marcati usano nomi con suffisso ``_data`` e ``range(0, n)``."""
+    """Returns a synthetic cell whose marked samples use the suffix ``_data`` and ``range(0, n)``.
+
+    Args:
+        n_problems: Number of problems, with two marked and two baseline samples each.
+    """
     rows = []
     for p in range(n_problems):
         for j in range(2):
@@ -36,6 +45,7 @@ def _cell(n_problems: int = 12) -> pd.DataFrame:
 
 @needs_library
 def test_suffixes_match_the_library() -> None:
+    """Checks that the suffixes and prefixes of the script are those of the library."""
     sys.path.insert(0, str(LIBRARY))
     try:
         from multimark import names
@@ -48,7 +58,7 @@ def test_suffixes_match_the_library() -> None:
 
 
 def test_same_predictions_as_the_stage() -> None:
-    """Featurizzazione, scelta di ``C`` e modello dello script = ``logreg_oof`` su un fold."""
+    """Checks that features, ``C`` and model of the script equal ``logreg_oof`` on a fold."""
     data = _cell()
     codes = data["code"].tolist()
     labels = data["label"].to_numpy()
@@ -68,6 +78,7 @@ def test_same_predictions_as_the_stage() -> None:
 
 
 def test_features_block_finds_the_marked_features() -> None:
+    """Checks the blocks of the report: features, samples, suffixes and features common to cells."""
     data = _cell()
     marked = data[data["label"] == 1].drop(columns="label")
     base = data[data["label"] == 0].drop(columns="label")
@@ -89,24 +100,26 @@ def test_features_block_finds_the_marked_features() -> None:
     suffix = diag.suffix_block(d, "python")
     assert "new names 24" in suffix[0] and "EXTRA_SUFFIXES 1.000" in suffix[0]
     assert "data 24" in suffix[1]
-    assert diag.common_lines()[1] == "  B x: none"  # un solo blocco: niente in 3 celle
+    assert diag.common_lines()[1] == "  B x: none"  # one block only: nothing in 3 cells
     for _ in range(2):
         diag.features_block(c, d, "m", "python")
     assert "ngram:'total_data' (3)" in diag.common_lines()[1]
 
 
 def test_suffix_kind_and_new_names() -> None:
+    """Checks the kinds of suffix, the new names of a marked code and their statistics."""
     assert script.suffix_kind("total_data")["extra"] and not script.suffix_kind("data")["extra"]
     assert script.suffix_kind("idx2")["digit"] and script.suffix_kind("x_1")["extra_or_digit"]
     assert script.suffix_kind("count_val")["base"] and script.suffix_kind("cur_x")["prefix"]
     before = "def f(a):\n    s = 0\n    return len(a) + s\n"
     after = "def f(a):\n    s_sum2 = 0\n    print(a)\n    return len(a) + s_sum2\n"
-    assert script.new_names(after, before, "python") == {"s_sum2"}  # print è un builtin
+    assert script.new_names(after, before, "python") == {"s_sum2"}  # print is a builtin
     stats = script.suffix_stats([(after, before), (before, before)], "python")
     assert stats["n"] == 1 and stats["digit"] == 1.0 and stats["extra"] == 0.0
 
 
 def test_diff_lines() -> None:
+    """Checks the diff lines: identical code, changed lines and the cut after ``limit`` lines."""
     assert script.diff_lines("a\n", "a\n") == ["(identical code)"]
     lines = script.diff_lines("x = 1\n", "x_val = 1\n")
     assert "-x = 1" in lines and "+x_val = 1" in lines
@@ -115,6 +128,11 @@ def test_diff_lines() -> None:
 
 
 def test_refuses_test_split_and_existing_report(tmp_path: object) -> None:
+    """Checks that the script refuses the test split and an existing report, left unchanged.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     from pathlib import Path
 
     out = Path(str(tmp_path)) / "r.txt"

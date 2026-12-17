@@ -1,6 +1,14 @@
-"""``scripts/human_code_experiment.py`` (P7.b, codice umano marcato con i post-hoc): controllo sul
-test delle soglie, selezione degli item, decisione, statistiche accoppiate, ripetizione dei
-``TIMEOUT`` e scritture senza sovrascrittura."""
+"""``scripts/human_code_experiment.py`` (P7.b, human code marked with the post-hoc methods).
+
+The tests cover the check of the thresholds on the test split, the selection of the items, the
+decision, the paired statistics, the retry of the ``TIMEOUT`` and the writes without overwrite.
+
+Attributes:
+    REPO_ROOT: Folder two levels above this file, where ``scripts/`` is.
+    QWEN: Identifier of the Qwen generator model.
+    DEEPSEEK: Identifier of the DeepSeek generator model.
+    hce: Module ``scripts/human_code_experiment.py``, loaded from its file.
+"""
 
 from __future__ import annotations
 
@@ -25,6 +33,7 @@ DEEPSEEK = "deepseek_coder_6p7b"
 
 
 def _load() -> ModuleType:
+    """Returns ``scripts/human_code_experiment.py`` loaded from its file."""
     spec = importlib.util.spec_from_file_location(
         "wmb_human_code_experiment", REPO_ROOT / "scripts" / "human_code_experiment.py"
     )
@@ -38,8 +47,13 @@ def _load() -> ModuleType:
 hce = _load()
 
 
-# ---------------------------------------------------------------------------- soglie congelate
 class _FakeAdapter:
+    """Fake ``multimark`` adapter: secondary scores, 24 message bits and the hash in the parameters.
+
+    Attributes:
+        secondary_scores: Column of every secondary score, by name.
+        message_bits: Length of the embedded payload, 24.
+    """
     secondary_scores: ClassVar[dict[str, str]] = {
         "nreg16": "score_nreg16",
         "decode": "score_decode",
@@ -47,24 +61,59 @@ class _FakeAdapter:
     message_bits: ClassVar[int] = 24
 
     def config_hash(self, hp: dict[str, Any]) -> str:
+        """Returns the ``hash`` field of the parameters.
+
+        Args:
+            hp: Parameters resolved from the grid, with the ``hash`` field.
+        """
         return str(hp["hash"])
 
 
 class _FakeStore:
-    """Store con soglie e manifest in memoria (``read_model``, ``read_manifest``)."""
+    """Store with thresholds and manifests in memory (``read_model``, ``read_manifest``).
+
+    Attributes:
+        thresholds: Threshold set, by path.
+        shas: sha256 of the data in the manifest, by path.
+    """
 
     def __init__(self, thresholds: dict[str, ThresholdSet], shas: dict[str, str]) -> None:
+        """Keeps thresholds and hashes.
+
+        Args:
+            thresholds: Threshold set, by path.
+            shas: sha256 of the data in the manifest, by path.
+        """
         self.thresholds = thresholds
         self.shas = shas
 
     def read_model(self, ref: Any, cls: Any) -> ThresholdSet:
+        """Returns the threshold set at the path of the reference.
+
+        Args:
+            ref: Reference whose path is the key in ``thresholds``.
+            cls: Class of the model (not used).
+        """
         return self.thresholds[str(ref.path)]
 
     def read_manifest(self, ref: Any) -> Any:
+        """Returns a manifest with the sha256 of the data at the path of the reference.
+
+        Args:
+            ref: Reference whose path is the key in ``shas``.
+        """
         return SimpleNamespace(data_sha256=self.shas[str(ref.path)])
 
 
 def _threshold(model: str, cfg_hash: str, value: float, provisional: bool = False) -> ThresholdSet:
+    """Returns the L1+L2 threshold set of a ``multimark`` cell, with secondary thresholds.
+
+    Args:
+        model: Identifier of the LLM that wrote the code.
+        cfg_hash: ``config_hash`` of the configuration.
+        value: Main threshold.
+        provisional: Whether the threshold is provisional.
+    """
     return ThresholdSet(
         method="multimark", model_id=model, language="python", config_hash=cfg_hash,
         target_fpr=0.01, threshold=value, achieved_fpr_dev=0.009, n_negatives=1500,
@@ -78,6 +127,13 @@ def _threshold(model: str, cfg_hash: str, value: float, provisional: bool = Fals
 def _setup(
     monkeypatch: pytest.MonkeyPatch, *, sha: str = "abc", provisional: bool = False
 ) -> _FakeStore:
+    """Fakes the freeze of ``multimark`` (three cells) and returns a store with their thresholds.
+
+    Args:
+        monkeypatch: Pytest fixture used to replace freeze record, adapter and grid.
+        sha: sha256 of the threshold data in the manifests (``abc`` is the frozen one).
+        provisional: Whether the stored thresholds are provisional.
+    """
     cells = [
         FrozenCell(model_id=model, language="python", label=label, config_hash=h,
                    threshold=t, threshold_sha256="abc")
@@ -110,7 +166,11 @@ def _setup(
 
 
 def test_frozen_views_per_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Una vista per (configurazione, modello), con la soglia di quel modello (L1+L2)."""
+    """Checks one view per (configuration, model), with the threshold of that model (L1+L2).
+
+    Args:
+        monkeypatch: Pytest fixture used to replace freeze record, adapter, grid and store.
+    """
     views = hce.frozen_views(None, _setup(monkeypatch), None)
     assert [(v.label, v.model_id, v.threshold) for v in views] == [
         ("prudent", QWEN, 1.2274), ("prudent", DEEPSEEK, 1.3359),
@@ -125,15 +185,19 @@ def test_frozen_views_per_model(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_frozen_views_guard(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Soglia ricalibrata dopo il congelamento (sha256 diverso) o provvisoria: ci si ferma."""
+    """Checks the stop on a threshold recalibrated after the freeze (other sha256) or provisional.
+
+    Args:
+        monkeypatch: Pytest fixture used to replace freeze record, adapter, grid and store.
+    """
     with pytest.raises(ConfigError, match="sha256"):
         hce.frozen_views(None, _setup(monkeypatch, sha="recalibrated"), None)
     with pytest.raises(ConfigError, match="provisional"):
         hce.frozen_views(None, _setup(monkeypatch, provisional=True), None)
 
 
-# ---------------------------------------------------------------------------- item e scritture
 def test_limit_items_deterministic_and_spread() -> None:
+    """Checks that the item limit is deterministic and keeps every dataset."""
     table = pd.DataFrame({"dataset": ["humaneval"] * 140 + ["mbpp"] * 788})
     picked = hce.limit_items(table, 20)
     assert len(picked) == 20 and picked.equals(hce.limit_items(table, 20))
@@ -142,18 +206,35 @@ def test_limit_items_deterministic_and_spread() -> None:
 
 
 class _TableStore:
-    """Store che restituisce la stessa tabella dei nativi per ogni riferimento."""
+    """Store that returns the same table of natives for every reference.
+
+    Attributes:
+        table: Table of the human-written natives.
+    """
 
     def __init__(self, table: pd.DataFrame) -> None:
+        """Keeps the table.
+
+        Args:
+            table: Table of the human-written natives.
+        """
         self.table = table
 
     def read_table(self, ref: Any) -> pd.DataFrame:
+        """Returns the table of natives.
+
+        Args:
+            ref: Reference of the artifact (not used).
+        """
         return self.table
 
 
 def test_l3_only_classeval() -> None:
-    """Su L3 entrano solo le canoniche di ClassEval della parte di test (PIPELINE v1.3.18): mai
-    CodeSearchNet, né nei nativi né nel confronto con la rilevazione ``neg_human`` di P6."""
+    """Checks that L3 takes only the ClassEval canonical solutions of the test split.
+
+    ``PIPELINE_metodo.md`` v1.3.18 is the specification of the MultiMark library. CodeSearchNet is
+    never used, neither in the natives nor in the comparison with the ``neg_human`` detection of P6.
+    """
     natives = pd.DataFrame(
         {
             "sample_id": ["ce1", "ce2", "csn1", "csn2", "ce_dev"],
@@ -167,7 +248,7 @@ def test_l3_only_classeval() -> None:
     items = hce.human_table(cfg, _TableStore(natives), "L3")
     assert items["sample_id"].tolist() == ["ce1", "ce2"]
     assert set(items["dataset"]) == {"classeval"}
-    l2 = hce.human_table(cfg, _TableStore(natives), "L2")  # gli altri livelli: tutti i nativi
+    l2 = hce.human_table(cfg, _TableStore(natives), "L2")  # the other levels: all the natives
     assert len(l2) == 4
     p6 = natives[natives["split"] == "test"]
     assert set(hce.level_subset(p6, "L3")["sample_id"]) == set(items["sample_id"])
@@ -176,6 +257,10 @@ def test_l3_only_classeval() -> None:
 
 
 def test_with_tests_excludes_untested_and_d41() -> None:
+    """Checks that items without tests and those excluded by D41 are left out.
+
+    D41 is a row of ``docs/deviations.md``.
+    """
     items = pd.DataFrame({"problem_key": ["humaneval/0", "mbpp/2", "mbpp/999", "classeval/X"]})
     problems = {"humaneval/0": 1, "mbpp/2": 1, "classeval/X": 1}
     mask = hce.with_tests(items, problems, {"classeval/X": "D41"})
@@ -183,10 +268,16 @@ def test_with_tests_excludes_untested_and_d41() -> None:
 
 
 def test_as_index() -> None:
+    """Checks that a missing sample index becomes 0."""
     assert hce.as_index(None) == 0 and hce.as_index(float("nan")) == 0 and hce.as_index(3.0) == 3
 
 
 def test_write_new_never_overwrites(tmp_path: Path) -> None:
+    """Checks that ``write_new`` leaves no temporary file and never overwrites.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     path = tmp_path / "L1" / "items.parquet"
     hce.write_new(path, pd.DataFrame({"a": [1]}))
     assert not path.with_name(path.name + ".tmp").exists()
@@ -196,11 +287,17 @@ def test_write_new_never_overwrites(tmp_path: Path) -> None:
 
 
 def test_check_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Checks the output folder: never inside the artifacts, and only under the write root to write.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+        monkeypatch: Pytest fixture used to set the variable of the write root.
+    """
     artifacts, area = tmp_path / "artifacts", tmp_path / "p7b"
     with pytest.raises(ConfigError, match="inside the artifacts"):
         hce.check_out(artifacts / "p7b", artifacts, dry_run=True)
     monkeypatch.delenv(hce.WRITE_ROOT_ENV, raising=False)
-    hce.check_out(area, artifacts, dry_run=True)  # prova a vuoto: nessuna scrittura
+    hce.check_out(area, artifacts, dry_run=True)  # dry run: no write
     with pytest.raises(ConfigError, match=hce.WRITE_ROOT_ENV):
         hce.check_out(area, artifacts, dry_run=False)
     monkeypatch.setenv(hce.WRITE_ROOT_ENV, str(tmp_path))
@@ -210,8 +307,8 @@ def test_check_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     hce.check_out(area, artifacts, dry_run=False)
 
 
-# ------------------------------------------------------------------ decisione e statistiche
 def test_hits_matches_metrics_decision() -> None:
+    """Checks that the decision is that of the metrics, also without ``embed_status`` (P6)."""
     table = pd.DataFrame(
         {
             "score": [3.0, 3.0, 3.0, 1.0, None, 2.0],
@@ -220,11 +317,12 @@ def test_hits_matches_metrics_decision() -> None:
         }
     )
     assert hce.hits(table, 2.0).tolist() == [True, False, False, False, False, True]
-    neg = table.drop(columns="embed_status")  # P6 neg_human: nessuno stato d'inserimento
+    neg = table.drop(columns="embed_status")  # P6 neg_human: no embedding status
     assert hce.hits(neg, 2.0).tolist() == [True, True, False, False, False, True]
 
 
 def test_paired_delta_per_problem() -> None:
+    """Checks the paired difference of the pass rate per problem and its interval."""
     rows = pd.DataFrame(
         {
             "problem_key": ["a", "a", "b", "c"],
@@ -240,6 +338,7 @@ def test_paired_delta_per_problem() -> None:
 
 
 def test_pass_lines_counts() -> None:
+    """Checks the counts of the pass lines and of the failing originals."""
     rows = pd.DataFrame(
         {
             "problem_key": ["humaneval/0", "humaneval/1", "mbpp/2", "mbpp/3"],
@@ -249,7 +348,7 @@ def test_pass_lines_counts() -> None:
         }
     )
     lines = hce.pass_lines(rows, lambda metric: 7, n_boot=50)
-    assert len(lines) == 6  # due righe per dataset + ALL
+    assert len(lines) == 6  # two rows per dataset + ALL
     assert "orig passing     3" in lines[5] and "broken by marking 1" in lines[5]
     assert "fixed by marking 1" in lines[5]
     orig = pd.DataFrame(
@@ -261,11 +360,12 @@ def test_pass_lines_counts() -> None:
 
 
 def test_capacity_lines_as_metrics() -> None:
+    """Checks that the capacity lines count as the metrics do."""
     table = pd.DataFrame(
         {
             "problem_key": ["a", "b", "c", "d"],
             "bits_correct": [24, 24, 10, 24],
-            "status": ["OK", "OK", "OK", "FAILED"],  # rilevazione fallita = 0 bit
+            "status": ["OK", "OK", "OK", "FAILED"],  # failed detection = 0 bits
             "score": [5.0, 0.5, 5.0, 5.0],
             "embed_status": ["OK", "PARTIAL", "OK", "OK"],
         }
@@ -273,18 +373,25 @@ def test_capacity_lines_as_metrics() -> None:
     text = "\n".join(hce.capacity_lines(table, 24, 2.0, seed=3, n_boot=50))
     assert "2/4  wilson" in text  # message_accuracy
     assert "3/4  wilson" in text  # embedding_success_rate
-    assert "1/2  wilson" in text  # message_accuracy_detected: rilevati a e c, giusto solo a
+    assert "1/2  wilson" in text  # message_accuracy_detected: a and c detected, only a right
 
 
-# ---------------------------------------------------------------------------- esecuzione
 def test_level_executor_retries_timeouts_once() -> None:
+    """Checks that a ``TIMEOUT`` is run again once, alone, and that both statuses are kept."""
     from bench.execution.executors import SampleToRun
     from bench.pipeline.stages.execute import ExecuteStage
 
     calls: list[list[str]] = []
 
     class _Exec:
+        """Executor whose first run gives ``TIMEOUT`` for ``s2``."""
         def run_problem(self, problem: Any, samples: list[Any]) -> list[ExecutionRecord]:
+            """Records the samples run and returns their records.
+
+            Args:
+                problem: Problem of the samples (not used).
+                samples: Code to execute against the tests of the problem.
+            """
             calls.append([s.sample_id for s in samples])
             first = len(calls) == 1
             return [
@@ -308,7 +415,7 @@ def test_level_executor_retries_timeouts_once() -> None:
     runner.workers = 2
     samples = [SampleToRun("s1", "p", 0, "x"), SampleToRun("s2", "p", 1, "y")]
     records = runner.run(samples)
-    assert calls == [["s1", "s2"], ["s2"]]  # la ripetizione: da solo, una volta
+    assert calls == [["s1", "s2"], ["s2"]]  # the retry: alone, once
     assert str(records["s2"].status) == "PASSED"
     assert str(records["s2"].first_attempt_status) == "TIMEOUT"
     assert str(records["s2"].retry_status) == "PASSED"
@@ -317,9 +424,8 @@ def test_level_executor_retries_timeouts_once() -> None:
     assert table["sample_id"].tolist() == ["s1", "s2"]
 
 
-# ---------------------------------------------------------------------- ambiente delle celle
 def test_l3_uses_the_cells_image() -> None:
-    """Su L3 gli stessi override delle catene (immagine ``sandbox_l3``, ADR-016); L1, L2 nessuno."""
+    """Checks that only L3 uses the overrides of the chains (``sandbox_l3`` image, ADR-016)."""
     from bench.chains import _image
 
     assert hce.level_overrides("L3", "/w") == _image("/w")
@@ -328,6 +434,11 @@ def test_l3_uses_the_cells_image() -> None:
 
 
 def test_check_image_stops_on_other_image(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Checks the stop on a sandbox image other than the canonical one.
+
+    Args:
+        monkeypatch: Pytest fixture used to fake the image hashes of the canonical runs.
+    """
     cfg = SimpleNamespace(execution=SimpleNamespace(sandbox="local", image_sif="x.sif"))
     monkeypatch.setattr(hce, "canonical_image_hashes", lambda store, level: {"local"})
     assert hce.check_image(cfg, None, "L3") == "local"
@@ -337,8 +448,11 @@ def test_check_image_stops_on_other_image(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_canonical_mismatch_lists_environment_failures() -> None:
-    """Originale identico alla canonica che passa nello store ma qui no (es. pacchetto mancante):
-    nella lista; codice diverso, canonica che non passa sempre o originale che passa: no."""
+    """Checks the list of originals that fail here while equal to a passing canonical solution.
+
+    This happens, for example, with a missing package. A different code, a canonical solution that
+    does not always pass or a passing original are not listed.
+    """
     items = pd.DataFrame(
         {
             "sample_id": ["s34", "s51", "s58", "s99", "s1"],
@@ -369,6 +483,7 @@ def test_canonical_mismatch_lists_environment_failures() -> None:
 
 
 def test_compare_lines_identical_and_different() -> None:
+    """Checks the comparison with a previous run: identical, different values, different items."""
     base = pd.DataFrame(
         {
             "sample_id": ["a", "b"],

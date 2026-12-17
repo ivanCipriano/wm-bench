@@ -1,4 +1,4 @@
-"""Test dei modelli di dominio e delle eccezioni (SPEC §5.2, §17)."""
+"""Tests of the domain models and of the exceptions (SPEC §5.2, §17)."""
 
 from __future__ import annotations
 
@@ -29,6 +29,11 @@ from bench.domain.models import (
 
 
 def _problem(**kw: Any) -> Problem:
+    """Returns a valid L1 HumanEval+ problem, with the given fields changed.
+
+    Args:
+        **kw: Fields that replace those of the default problem.
+    """
     data: dict[str, Any] = {
         "problem_key": "humaneval/0",
         "dataset": "humanevalplus",
@@ -47,6 +52,7 @@ def _problem(**kw: Any) -> Problem:
 
 
 def test_problem_parses_enums_and_is_frozen() -> None:
+    """Checks that a problem parses language and level into enums and cannot be changed."""
     p = _problem()
     assert p.language is Language.PYTHON
     assert p.level is Level.L1
@@ -55,16 +61,19 @@ def test_problem_parses_enums_and_is_frozen() -> None:
 
 
 def test_extra_fields_rejected() -> None:
+    """Checks that a problem with an unknown field is rejected."""
     with pytest.raises(ValidationError):
         _problem(unexpected=1)
 
 
 def test_invalid_enum_rejected() -> None:
+    """Checks that a problem with an unknown language is rejected."""
     with pytest.raises(ValidationError):
         _problem(language="cobol")
 
 
 def test_code_sample_embed_status_validated() -> None:
+    """Checks that an unknown ``embed_status`` of a code sample is rejected."""
     base: dict[str, Any] = dict.fromkeys(CodeSample.model_fields)
     base.update(
         sample_id="s",
@@ -86,6 +95,7 @@ def test_code_sample_embed_status_validated() -> None:
 
 
 def test_detection_status_validated() -> None:
+    """Checks that an unknown status of a detection record is rejected."""
     data: dict[str, Any] = {
         "sample_id": "s",
         "method": "sweet",
@@ -105,6 +115,7 @@ def test_detection_status_validated() -> None:
 
 
 def test_worker_models_validate_contract_values() -> None:
+    """Checks that the worker models reject a non-binary message, an unknown status and schema."""
     with pytest.raises(ValidationError):
         WorkerItemModel.model_validate(
             {
@@ -139,14 +150,16 @@ def test_worker_models_validate_contract_values() -> None:
 
 
 def test_known_methods_are_the_five_of_the_benchmark() -> None:
+    """Checks the five methods of the benchmark, the two of the thesis and the six of P8."""
     assert {"sweet", "acw", "stone", "promptmark", "mcgmark"} == BENCHMARK_METHODS
-    # i due metodi post-hoc della tesi (PIPELINE di multimark, P2) si aggiungono a parte, e così
-    # i sei metodi di P8 (ADR-020: uno per lunghezza del messaggio, solo per P8)
+    # the two post-hoc methods of the thesis (PIPELINE_metodo.md, the MultiMark specification, P2)
+    # are added apart, and so are the six P8 methods (ADR-020: one per message length, P8 only)
     assert {f"multimark_m{m}" for m in (4, 8, 12, 16, 20, 24)} == P8_METHODS
     assert BENCHMARK_METHODS | {"mcss", "multimark"} == KNOWN_METHODS - P8_METHODS
 
 
 def test_error_hierarchy() -> None:
+    """Checks that every error is a ``BenchError``, and the message of ``MissingInputError``."""
     for exc in (
         ConfigError,
         MissingInputError,

@@ -1,5 +1,12 @@
-"""``scripts/check_rename_t1_4.py``: celle T1.4 dello store, etichette dei punti, conteggi sui
-soli applicati, celle superate saltate, log che non si sovrascrive (``check_renaming`` finto)."""
+"""``scripts/check_rename_t1_4.py``: T1.4 cells of the store, point labels and counts.
+
+The tests cover the T1.4 cells of the store, the labels of the points, the counts on the applied
+samples only, the superseded cells that are skipped and the log that is never overwritten (with a
+fake ``check_renaming``).
+
+Attributes:
+    script: Module ``scripts/check_rename_t1_4.py``, loaded from its file.
+"""
 
 from __future__ import annotations
 
@@ -17,20 +24,31 @@ script = _load("check_rename_t1_4")
 
 
 def _touch(root: Path, rel: str) -> None:
+    """Creates an empty file and its folders.
+
+    Args:
+        root: Root of the fake store.
+        rel: Path of the file, relative to ``root``.
+    """
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"")
 
 
 def test_find_cells_and_labels(tmp_path: Path) -> None:
+    """Checks the eight point labels and that only the Python T1.4 tables are cells.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+    """
     labels = script.point_labels()
     assert len(labels) == 8 and "ratio=1.0 name_kind=natural" in labels.values()
     h = next(k for k, v in labels.items() if v == "ratio=1.0 name_kind=natural")
     _touch(tmp_path, f"attacked/T1.4/{h}/sweet/qwen/abc/L1_python_test.parquet")
     _touch(tmp_path, f"attacked/T1.4/{h}/mcss/qwen/def/L2_python_dev.parquet")
-    _touch(tmp_path, f"attacked/T1.4/{h}/sweet/qwen/abc/L1_java_test.parquet")  # non Python
+    _touch(tmp_path, f"attacked/T1.4/{h}/sweet/qwen/abc/L1_java_test.parquet")  # not Python
     _touch(tmp_path, f"attacked/T1.4/{h}/sweet/qwen/abc/L1_python_test.parquet.manifest.json")
-    _touch(tmp_path, f"attacked/T1.5/{h}/sweet/qwen/abc/L1_python_test.parquet")  # altro attacco
+    _touch(tmp_path, f"attacked/T1.5/{h}/sweet/qwen/abc/L1_python_test.parquet")  # another attack
     cells = script.find_cells(tmp_path)
     assert [(c.method, c.split, c.level, c.config_hash) for c in cells] == [
         ("mcss", "dev", "L2", "def"), ("sweet", "test", "L1", "abc")
@@ -39,6 +57,13 @@ def test_find_cells_and_labels(tmp_path: Path) -> None:
 
 
 def test_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Checks the log of ``main``: counts per method, superseded cells skipped and no overwrite.
+
+    Args:
+        tmp_path: Temporary directory of the test.
+        monkeypatch: Pytest fixture used to fake the configuration, the cells and the superseded
+            ones.
+    """
     from bench.config import builder
 
     repo, commit = _fake_copy(tmp_path / "copy")
@@ -59,6 +84,7 @@ def test_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     marked = pd.DataFrame({"sample_id": ["m1", "m2", "m3"], "code": ["o", "o", "o"]})
 
     def read_cell(store: Any, c: Any) -> Any:
+        """Returns the same attacked and marked tables for every cell."""
         return attacked, marked, {"a1": "FAILED"}, {"m1": "PASSED"}
 
     monkeypatch.setattr(script, "read_cell", read_cell)
@@ -69,9 +95,9 @@ def test_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     text = out.read_text(encoding="utf-8")
     assert f"at commit {commit}" in text and "T1.4 not corrected" in text
     sweet = next(ln for ln in text.splitlines() if ln.startswith("  sweet"))
-    # 3 campioni, 2 applicati e controllati, 1 violazione (50%) che fallisce mentre il marcato passa
+    # 3 samples, 2 applied and checked, 1 violation (50%) that fails while the marked sample passes
     assert sweet.split()[-6:] == ["3", "2", "2", "1", "50.00%", "1"]
     assert labels[h] in sweet and "params 0123456789ab" in text
     assert "stone" not in text.split("## totals")[0] and "(1 superseded cells skipped)" in text
     assert "acw        dev  checked       2  violations      1 (50.00%)" in text
-    assert script.main(argv) == 1  # il log esiste già
+    assert script.main(argv) == 1  # the log already exists

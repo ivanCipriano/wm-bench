@@ -1,8 +1,15 @@
-"""T1.6 nomi in ``snake_case`` (ADR-018): conversione, collisioni, candidati, esiti, semantica.
+"""T1.6, names in ``snake_case`` (ADR-018): conversion, collisions, candidates, outcomes, semantics.
 
-Si verifica anche che l'aggiunta non cambi nulla degli attacchi esistenti: gli
-``attack_params_hash`` di tutte le altre griglie sono quelli di prima (le celle già calcolate
-si ritrovano con le stesse chiavi; per esempio quelli di S nel log ``P2_round3.txt``).
+The tests also check that the new attack changes nothing in the existing ones: the
+``attack_params_hash`` of all the other grids are those of before (the cells already computed are
+found with the same keys; for example those of S in the log ``P2_round3.txt``).
+
+Attributes:
+    EXISTING_HASHES: ``attack_params_hash`` on Python of the grids that existed before T1.6 (they
+        must not change).
+    NAMES: Identifiers in different styles, normalized as the library does.
+    PROGRAM: Program with names to convert, module constants, collisions and a lambda.
+    CONVERT: ``PROGRAM`` after T1.6 with ``caps=convert``.
 """
 
 from __future__ import annotations
@@ -23,7 +30,6 @@ from bench.domain.models import Problem
 from bench.lang.parsers import default_parsers
 from tests.unit.test_inventory_scripts import LIBRARY, needs_library
 
-# attack_params_hash su Python delle griglie già presenti prima di T1.6 (non devono cambiare)
 EXISTING_HASHES = {
     "T1.1": ["64c5926a3776"],
     "T1.2": ["099e4625be84"],
@@ -103,6 +109,12 @@ print(solve(n_1), [aB for aB in range(n)], Box().area(n_1), Box.sizeX)
 
 
 def _ctx(seed: int = 0, entry: str | None = None) -> AttackContext:
+    """Returns the context of an attack, with a problem only if an entry point is given.
+
+    Args:
+        seed: Seed of the random generator of the attack.
+        entry: Entry point of the problem (a name that must not be renamed).
+    """
     problem = None
     if entry is not None:
         problem = Problem(
@@ -114,20 +126,31 @@ def _ctx(seed: int = 0, entry: str | None = None) -> AttackContext:
 
 
 def _apply(code: str, caps: str = "convert", **kw: Any) -> Any:
+    """Applies T1.6 to Python code and returns the outcome.
+
+    Args:
+        code: Python program to attack.
+        caps: Point of the grid (``convert`` or ``keep``).
+        **kw: Arguments of ``_ctx``.
+    """
     return make_attack("T1.6", {"caps": caps}).safe_apply(code, Language.PYTHON, _ctx(**kw))
 
 
 def _run(code: str) -> str:
+    """Runs a program as ``__main__`` and returns what it prints.
+
+    Args:
+        code: Python program to run.
+    """
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         exec(compile(code, "<t16>", "exec"), {"__name__": "__main__"})
     return out.getvalue()
 
 
-# ---------------------------------------------------------------------- conversione
 @needs_library
 def test_norm_matches_the_library() -> None:
-    """``norm`` è ``multimark.names.normalize_name`` (§3.6.2), sugli stessi casi."""
+    """Checks that ``norm`` is ``multimark.names.normalize_name`` (§3.6.2) on the same cases."""
     sys.path.insert(0, str(LIBRARY))
     try:
         from multimark.names import normalize_name
@@ -137,6 +160,7 @@ def test_norm_matches_the_library() -> None:
 
 
 def test_norm_and_snake_name() -> None:
+    """Checks ``norm`` and ``snake_name`` on affixes, non-ASCII names and double underscores."""
     assert norm("totalCount") == norm("TotalCount") == norm("TOTAL_COUNT") == "total_count"
     assert norm("HTTPResponse") == "http_response"
     assert snake_name("_tmpVal") == "_tmp_val"
@@ -144,18 +168,19 @@ def test_norm_and_snake_name() -> None:
     assert snake_name("list_") == "list_"
     assert snake_name("fooBar_") == "foo_bar_"
     assert snake_name("_") == "_"
-    assert snake_name("già") == "già"  # caratteri fuori da [A-Za-z0-9_]: invariato
+    assert snake_name("già") == "già"  # characters outside [A-Za-z0-9_]: unchanged
     assert snake_name("already_snake") == "already_snake"
     assert snake_name("x__y") == "x_y"
 
 
 def test_all_caps() -> None:
+    """Checks which names count as ALL_CAPS."""
     assert all(is_all_caps(n) for n in ("MOD", "N", "MAX_N", "INF2", "_PRIVATE"))
     assert not any(is_all_caps(n) for n in ("maxN", "Mod", "n", "_1", "X_y"))
 
 
-# ---------------------------------------------------------------------- rinomine
 def test_convert_renames_locals_parameters_and_module_names() -> None:
+    """Checks that ``convert`` renames locals, parameters and module names, with the same output."""
     out = _apply(PROGRAM)
     assert out.status is AttackStatus.APPLIED
     assert out.code == CONVERT
@@ -167,6 +192,7 @@ def test_convert_renames_locals_parameters_and_module_names() -> None:
 
 
 def test_keep_leaves_module_constants_in_all_caps() -> None:
+    """Checks that ``keep`` leaves ALL_CAPS module constants but converts them in functions."""
     out = _apply(PROGRAM, caps="keep")
     assert out.status is AttackStatus.APPLIED
     lines = out.code.splitlines()
@@ -174,15 +200,16 @@ def test_keep_leaves_module_constants_in_all_caps() -> None:
     assert "total_sum + N" in out.code and "idx * max_val + MOD" in out.code
     assert out.detail["n_caps_kept"] == 2 and out.detail["n_module_renamed"] == 1
     assert _run(out.code) == _run(PROGRAM)
-    # dentro le funzioni ALL_CAPS si converte comunque
+    # inside the functions ALL_CAPS is converted anyway
     inside = _apply("def f(K):\n    LIMIT_X = K + 1\n    return LIMIT_X\n", caps="keep")
     assert inside.code == "def f(k):\n    limit_x = k + 1\n    return limit_x\n"
     assert inside.detail["n_caps_kept"] == 0
 
 
 def test_collisions() -> None:
+    """Checks the suffixes for collisions with names of the file, keywords, builtins and strings."""
     out = _apply("def f(maxVal):\n    MaxVal = 1\n    max_val_1 = 2\n    return maxVal + MaxVal\n")
-    # max_val libero per il primo; max_val_1 già nel file: il secondo prende max_val_2
+    # max_val is free for the first; max_val_1 is already in the file: the second gets max_val_2
     assert out.code == (
         "def f(max_val):\n    max_val_2 = 1\n    max_val_1 = 2\n    return max_val + max_val_2\n"
     )
@@ -195,29 +222,31 @@ def test_collisions() -> None:
         "    return if_1, input_1, list_1\n"
     )
     words = _apply('def f():\n    fooBar = 1\n    return fooBar, "foo_bar"\n')
-    assert "foo_bar_1 = 1" in words.code  # una parola del file, anche in una stringa
+    assert "foo_bar_1 = 1" in words.code  # a word of the file, also inside a string
 
 
 def test_same_name_in_two_functions_gets_the_same_new_name() -> None:
+    """Checks that the same name in two functions gets the same new name."""
     code = "def f():\n    myVal = 1\n    return myVal\n\n\ndef g(myVal):\n    return myVal\n"
     out = _apply(code)
     assert out.code == code.replace("myVal", "my_val")
 
 
 def test_exclusions() -> None:
+    """Checks the names that are never renamed (``__all__``, ``global``, ``eval``, imports...)."""
     cases = [
         '__all__ = ["fooBar"]\nfooBar = 1\n',  # in __all__
         "fooBar = 1\n\ndef f():\n    global fooBar\n    fooBar = 2\n",  # global
-        "def f(fooBar):\n    return fooBar\n\nf(fooBar=1)\n",  # argomento con nome
-        "def f():\n    aB = 1\n    return eval('aB')\n",  # funzione con eval
-        "fooBar = 1\nprint(globals()['fooBar'])\n",  # modulo con globals
+        "def f(fooBar):\n    return fooBar\n\nf(fooBar=1)\n",  # keyword argument
+        "def f():\n    aB = 1\n    return eval('aB')\n",  # function with eval
+        "fooBar = 1\nprint(globals()['fooBar'])\n",  # module with globals
         "print([aB for aB in range(3)])\n",  # comprehension
-        "class A:\n    sizeX = 1\n",  # attributo di classe
+        "class A:\n    sizeX = 1\n",  # class attribute
         "import os.path as osPath\nfrom math import gcd as myGcd\n",  # import
-        "def myFunc():\n    pass\n\nclass MyClass:\n    pass\n",  # def e class
+        "def myFunc():\n    pass\n\nclass MyClass:\n    pass\n",  # def and class
         "def f(self, cls):\n    return self, cls\n",
         "__myDunder__ = 1\n",
-        "x = 1\n\ndef f(y):\n    return x.fooBar + y\n",  # attributo
+        "x = 1\n\ndef f(y):\n    return x.fooBar + y\n",  # attribute
     ]
     for code in cases:
         out = _apply(code)
@@ -228,6 +257,7 @@ def test_exclusions() -> None:
 
 
 def test_module_names_read_in_functions_and_classes() -> None:
+    """Checks that module names read in functions, classes and loops are renamed everywhere."""
     code = (
         "totalCount = 0\nstepSize = 2\n\n\ndef bump():\n    return totalCount + stepSize\n\n\n"
         "class C:\n    base = stepSize\n\n\nfor rowIdx in range(3):\n    totalCount += rowIdx\n"
@@ -241,6 +271,7 @@ def test_module_names_read_in_functions_and_classes() -> None:
 
 
 def test_unchanged_not_applicable_tool_error_and_determinism() -> None:
+    """Checks the UNCHANGED, NOT_APPLICABLE and TOOL_ERROR outcomes and the determinism."""
     snake = "def f(total_count, n):\n    my_val = total_count + n\n    return my_val\n"
     out = _apply(snake)
     assert out.status is AttackStatus.UNCHANGED and out.detail["n_renamed"] == 0
@@ -253,8 +284,8 @@ def test_unchanged_not_applicable_tool_error_and_determinism() -> None:
     assert {_apply(PROGRAM, seed=s).code for s in range(5)} == {CONVERT}
 
 
-# ---------------------------------------------------------------------- griglia
 def test_grid_and_parameters() -> None:
+    """Checks the two points of the grid, their hashes and the refusal of an unknown ``caps``."""
     grid = attack_grid("T1.6")
     assert [p["caps"] for p in grid.points] == ["convert", "keep"]
     hashes = grid_attacks("T1.6", language="python")
@@ -264,5 +295,6 @@ def test_grid_and_parameters() -> None:
 
 
 def test_existing_attack_hashes_are_unchanged() -> None:
+    """Checks that the ``attack_params_hash`` of the grids older than T1.6 are unchanged."""
     for attack_id, want in EXISTING_HASHES.items():
         assert sorted(grid_attacks(attack_id, language="python")) == want, attack_id

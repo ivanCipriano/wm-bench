@@ -1,4 +1,8 @@
-"""Test di bench doctor con file system temporaneo ed esecutore di comandi finto."""
+"""Tests of ``bench doctor`` with a temporary file system and a fake command runner.
+
+Attributes:
+    PROFILES: Real cluster profiles of ``configs/cluster``.
+"""
 
 from __future__ import annotations
 
@@ -46,6 +50,16 @@ def _ctx(
     environ: dict[str, str] | None = None,
     profiles: dict[str, object] | None = None,
 ) -> DoctorContext:
+    """Returns the context of the checks, with a fake runner and the real profiles by default.
+
+    Args:
+        cfg: Configuration of the checks.
+        runner: Runner of the commands; a new ``FakeRunner`` if ``None``.
+        repo: Root of the repository; ``cfg.paths.repo`` if ``None``.
+        gpu: Whether the GPU checks are requested.
+        environ: Environment variables seen by the checks.
+        profiles: Cluster profiles; ``PROFILES`` if ``None``.
+    """
     return DoctorContext(
         cfg=cfg,
         repo=repo or cfg.paths.repo,
@@ -57,13 +71,23 @@ def _ctx(
 
 
 def _statuses(results: list[CheckResult]) -> dict[str, Status]:
+    """Returns the status of every result, by name.
+
+    Args:
+        results: Output of a check, one entry per checked item.
+    """
     return {r.name: r.status for r in results}
 
 
-# ----------------------------------------------------------------------------- ambienti
 
 
 def _fake_envs(cfg: ExperimentConfig, tmp_path: Path) -> ExperimentConfig:
+    """Returns the configuration with an empty ``python`` file for every environment.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        tmp_path: Temporary directory of the test.
+    """
     envs = {}
     for name in cfg.envs:
         exe = tmp_path / "envs" / name / "python"
@@ -76,6 +100,13 @@ def _fake_envs(cfg: ExperimentConfig, tmp_path: Path) -> ExperimentConfig:
 def _probe(
     version: list[int], contracts_file: Path, contracts_version: str | None = None
 ) -> CommandResult:
+    """Returns the answer of the probe of an environment: Python version and ``bench_contracts``.
+
+    Args:
+        version: Version of Python, as a list of numbers.
+        contracts_file: File from which ``bench_contracts`` is imported.
+        contracts_version: Version of ``bench_contracts``; the installed one if ``None``.
+    """
     payload = {
         "python": version,
         "contracts_version": contracts_version or bench_contracts.__version__,
@@ -85,6 +116,11 @@ def _probe(
 
 
 def test_environments_missing_interpreters(cfg: ExperimentConfig) -> None:
+    """Checks that every environment without interpreter fails.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+    """
     cfg = rebuild(cfg, envs={k: {"python": f"/nonexistent/{k}/python"} for k in cfg.envs})
     results = EnvironmentsCheck().run(_ctx(cfg))
     assert len(results) == 7
@@ -92,6 +128,12 @@ def test_environments_missing_interpreters(cfg: ExperimentConfig) -> None:
 
 
 def test_environments_ok_and_wrong(cfg: ExperimentConfig, tmp_path: Path) -> None:
+    """Checks the environments with a wrong Python, installation or contracts version.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        tmp_path: Temporary directory of the test.
+    """
     cfg = _fake_envs(cfg, tmp_path)
     good_file = REPO_ROOT / "packages" / "bench-contracts" / "bench_contracts" / "__init__.py"
     runner = FakeRunner(
@@ -112,14 +154,20 @@ def test_environments_ok_and_wrong(cfg: ExperimentConfig, tmp_path: Path) -> Non
     assert results["bench-core"] is Status.OK
     assert results["sweet"] is Status.OK
     assert results["acw"] is Status.FAIL  # Python 3.8
-    assert results["stone"] is Status.FAIL  # installazione da un altro percorso
-    assert results["promptmark"] is Status.FAIL  # versione dei contratti diversa
+    assert results["stone"] is Status.FAIL  # installation from another path
+    assert results["promptmark"] is Status.FAIL  # different contracts version
     assert results["mcgmark"] is Status.FAIL
-    # I sottoprocessi girano senza PYTHONPATH.
+    # The subprocesses run without PYTHONPATH.
     assert all(call[1] == "-c" for call in runner.calls)
 
 
 def test_bench_core_must_be_311(cfg: ExperimentConfig, tmp_path: Path) -> None:
+    """Checks that ``bench-core`` needs Python 3.11, while the methods accept 3.10.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        tmp_path: Temporary directory of the test.
+    """
     cfg = _fake_envs(cfg, tmp_path)
     good_file = REPO_ROOT / "packages" / "bench-contracts" / "bench_contracts" / "__init__.py"
     runner = FakeRunner(fallback=lambda cmd: _probe([3, 10, 21], good_file))
@@ -128,12 +176,19 @@ def test_bench_core_must_be_311(cfg: ExperimentConfig, tmp_path: Path) -> None:
     assert results["sweet"] is Status.OK
 
 
-# ----------------------------------------------------------------------------- submodule e copie
 
 
 def _git_runner(
     repo: Path, links: dict[str, str], heads: dict[str, str], dirty: set[str] = frozenset()
 ) -> FakeRunner:  # type: ignore[assignment]
+    """Returns a fake runner that answers the Git commands of the submodule checks.
+
+    Args:
+        repo: Root of the repository.
+        links: Commit recorded by the repository, by submodule path.
+        heads: Commit checked out, by submodule path, when it differs from the recorded one.
+        dirty: Submodules with local changes.
+    """
     responses: dict[tuple[str, ...], CommandResult] = {
         ("git", "rev-parse", "HEAD"): CommandResult(0, "a" * 40 + "\n", ""),
         ("git", "--no-optional-locks", "status", "--porcelain", "--untracked-files=no"): (
@@ -157,6 +212,12 @@ def _git_runner(
 
 
 def _make_submodules(repo: Path, n: int) -> dict[str, str]:
+    """Creates ``n`` fake submodules under ``third_party`` and returns their recorded commits.
+
+    Args:
+        repo: Root of the repository.
+        n: How many submodules to create.
+    """
     links = {}
     for i in range(n):
         path = f"third_party/sub{i}"
@@ -167,6 +228,12 @@ def _make_submodules(repo: Path, n: int) -> dict[str, str]:
 
 
 def test_submodules_ok_and_problems(cfg: ExperimentConfig, tmp_path: Path) -> None:
+    """Checks a submodule on another commit and one with local changes.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        tmp_path: Temporary directory of the test.
+    """
     repo = tmp_path / "repo"
     links = _make_submodules(repo, 9)
     paths = sorted(links)
@@ -180,13 +247,28 @@ def test_submodules_ok_and_problems(cfg: ExperimentConfig, tmp_path: Path) -> No
 
 
 def test_submodule_count_mismatch(cfg: ExperimentConfig, tmp_path: Path) -> None:
+    """Checks that a wrong number of submodules fails.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        tmp_path: Temporary directory of the test.
+    """
     repo = tmp_path / "repo"
-    links = _make_submodules(repo, 8)  # prima di third_party/multimark
+    links = _make_submodules(repo, 8)  # before third_party/multimark
     results = _statuses(SubmodulesCheck().run(_ctx(cfg, _git_runner(repo, links, {}), repo=repo)))
     assert results["count"] is Status.FAIL
 
 
 def _make_patched(repo: Path, method: str, submodule: str, commit: str, patch_text: str) -> None:
+    """Creates a patch of the method and its patched copy, with commit and patch hashes.
+
+    Args:
+        repo: Root of the repository.
+        method: Name of the copy and of the patch folder.
+        submodule: Submodule of the method (not used).
+        commit: Commit from which the copy is made.
+        patch_text: Content of the only patch.
+    """
     patch = repo / "patches" / method / "0000-x.patch"
     patch.parent.mkdir(parents=True, exist_ok=True)
     patch.write_text(patch_text, encoding="utf-8")
@@ -200,14 +282,20 @@ def _make_patched(repo: Path, method: str, submodule: str, commit: str, patch_te
 
 
 def test_patched_copies(cfg: ExperimentConfig, tmp_path: Path) -> None:
+    """Checks the patched copies: changed patch, other commit, missing copy and the shared one.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        tmp_path: Temporary directory of the test.
+    """
     repo = tmp_path / "repo"
     links = {
         m.submodule: hashlib.sha1(m.name.encode()).hexdigest() for m in cfg.methods_catalog.values()
     }
     for m in cfg.methods_catalog.values():
-        if m.name not in ("mcgmark", "mcss"):  # mcss non ha una copia sua
+        if m.name not in ("mcgmark", "mcss"):  # mcss has no copy of its own
             _make_patched(repo, m.name, m.submodule, links[m.submodule], f"patch {m.name}\n")
-    # sweet: patch modificata dopo la copia; stone: copia da un commit diverso.
+    # sweet: patch changed after the copy; stone: copy from another commit.
     (repo / "patches" / "sweet" / "0000-x.patch").write_text("changed\n", encoding="utf-8")
     (repo / "build" / "patched" / "stone.source_commit").write_text("0" * 40, encoding="utf-8")
     results = _statuses(
@@ -219,13 +307,20 @@ def test_patched_copies(cfg: ExperimentConfig, tmp_path: Path) -> None:
     assert results["stone"] is Status.FAIL
     assert results["mcgmark"] is Status.FAIL
     assert results["multimark"] is Status.OK
-    assert results["mcss"] is Status.OK  # copia condivisa build/patched/multimark
+    assert results["mcss"] is Status.OK  # shared copy build/patched/multimark
     assert not (repo / "build" / "patched" / "mcss").exists()
 
 
 def test_mcss_follows_the_multimark_copy(cfg: ExperimentConfig, tmp_path: Path) -> None:
-    """``mcss`` (``patched_dir: build/patched/multimark``): doctor e adapter usano la copia di
-    ``multimark``; se manca o è vecchia, il messaggio indica ``apply_patches.sh multimark``."""
+    """Checks that ``mcss`` (``patched_dir: build/patched/multimark``) follows that copy.
+
+    Doctor and adapter use the ``multimark`` copy; if it is missing or old, the message points to
+    ``apply_patches.sh multimark``.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        tmp_path: Temporary directory of the test.
+    """
     from bench.methods.base import MethodAdapter
     from bench.pipeline.stages.watermark import make_adapter
 
@@ -252,16 +347,23 @@ def test_mcss_follows_the_multimark_copy(cfg: ExperimentConfig, tmp_path: Path) 
         for r in PatchedCopiesCheck().run(_ctx(cfg, _git_runner(repo, links, {}), repo=repo))
     }
     assert by_name["mcss"].status is Status.FAIL and "multimark" in by_name["mcss"].detail
-    # le fasi: l'adapter di mcss legge build/patched/multimark.source_commit
+    # the stages: the mcss adapter reads build/patched/multimark.source_commit
     mcss, mm = make_adapter(cfg, "mcss"), make_adapter(cfg, "multimark")
     assert mcss.source() == mm.source()
     assert isinstance(mcss, MethodAdapter)
 
 
 def test_p8_copy_is_optional_unless_requested(cfg: ExperimentConfig, tmp_path: Path) -> None:
-    """Copia ``multimark_p8`` (ADR-020) assente o vecchia: WARN sui sei metodi di P8 se non sono
-    fra quelli richiesti, e righe ed exit code degli altri metodi identici a quelli del catalogo
-    senza P8 (b0ecb03); FAIL solo se un metodo di P8 è richiesto."""
+    """Checks that the ``multimark_p8`` copy (ADR-020) is needed only for a requested P8 method.
+
+    A missing or old copy gives WARN on the six P8 methods when none is requested, and the rows and
+    exit code of the other methods are those of the catalog without P8 (b0ecb03); it gives FAIL only
+    if a P8 method is requested.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        tmp_path: Temporary directory of the test.
+    """
     from bench.domain.enums import P8_METHODS
 
     repo = tmp_path / "repo"
@@ -279,14 +381,24 @@ def test_p8_copy_is_optional_unless_requested(cfg: ExperimentConfig, tmp_path: P
     })  # fmt: skip
 
     def run(c: ExperimentConfig) -> list[CheckResult]:
+        """Runs the check of the patched copies with this configuration.
+
+        Args:
+            c: Configuration of the run.
+        """
         return PatchedCopiesCheck().run(_ctx(c, runner, repo=repo))
 
     def report(results: list[CheckResult]) -> DoctorReport:
+        """Returns the report of these results.
+
+        Args:
+            results: Output of the check of the patched copies.
+        """
         return DoctorReport(results=results)
 
     assert P8_METHODS and not P8_METHODS & set(cfg.methods)
     before, after = run(old), run(cfg)
-    assert [r for r in after if r.name not in P8_METHODS] == before  # metodi esistenti invariati
+    assert [r for r in after if r.name not in P8_METHODS] == before  # existing methods unchanged
     assert all(r.status is Status.OK for r in before)
     p8 = {r.name: r for r in after if r.name in P8_METHODS}
     assert set(p8) == P8_METHODS
@@ -294,13 +406,13 @@ def test_p8_copy_is_optional_unless_requested(cfg: ExperimentConfig, tmp_path: P
         assert r.status is Status.WARN, r
         assert "apply_patches.sh multimark_p8" in r.detail and "not requested" in r.detail
     assert report(after).exit_code == report(before).exit_code == 0
-    # copia vecchia (patch cambiate dopo la copia): ancora WARN se P8 non è richiesto
+    # old copy (patches changed after the copy): still WARN if P8 is not requested
     _make_patched(repo, "multimark_p8", "third_party/multimark", links["third_party/multimark"],
                   "p8\n")  # fmt: skip
     assert all(r.status is Status.OK for r in run(cfg) if r.name in P8_METHODS)
     (repo / "patches" / "multimark_p8" / "0000-x.patch").write_text("changed\n", encoding="utf-8")
     assert all(r.status is Status.WARN for r in run(cfg) if r.name in P8_METHODS)
-    # P8 richiesto: la copia vecchia blocca il metodo richiesto
+    # P8 requested: the old copy blocks the requested method
     p8_run = rebuild(cfg, methods=["multimark_m4"], languages=["python"])
     by_name = {r.name: r for r in run(p8_run)}
     assert by_name["multimark_m4"].status is Status.FAIL
@@ -308,7 +420,6 @@ def test_p8_copy_is_optional_unless_requested(cfg: ExperimentConfig, tmp_path: P
     assert report(run(p8_run)).exit_code == 1
 
 
-# --------------------------------------------------- apptainer, modelli, dataset
 
 
 @pytest.mark.parametrize(
@@ -320,13 +431,25 @@ def test_p8_copy_is_optional_unless_requested(cfg: ExperimentConfig, tmp_path: P
     ],
 )
 def test_apptainer(cfg: ExperimentConfig, result: CommandResult, expected: Status) -> None:
+    """Checks the accepted Apptainer version and the missing sandbox image.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        result: Answer of ``apptainer --version``.
+        expected: Expected status of the version.
+    """
     runner = FakeRunner(responses={("apptainer", "--version"): result})
     results = _statuses(ApptainerCheck().run(_ctx(cfg, runner)))
     assert results["version"] is expected
-    assert results["sandbox image"] is Status.FAIL  # immagine non costruita
+    assert results["sandbox image"] is Status.FAIL  # image not built
 
 
 def test_apptainer_image(cfg: ExperimentConfig) -> None:
+    """Checks the sandbox image: hash, runner, and execution without network.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+    """
     sif, image_dir = cfg.execution.image_sif, cfg.execution.image_dir
     sif.parent.mkdir(parents=True, exist_ok=True)
     sif.write_bytes(b"fake image")
@@ -337,6 +460,11 @@ def test_apptainer_image(cfg: ExperimentConfig) -> None:
     output = {"exec": "no-network\n"}
 
     def fallback(cmd: tuple[str, ...]) -> CommandResult | None:
+        """Answers ``apptainer exec`` with the current output and checks that the network is off.
+
+        Args:
+            cmd: Command run.
+        """
         if cmd[:2] == ("apptainer", "exec"):
             assert cmd[5:8] == ("--net", "--network", "none")
             return CommandResult(0, output["exec"], "")
@@ -353,6 +481,11 @@ def test_apptainer_image(cfg: ExperimentConfig) -> None:
 
 
 def test_models(cfg: ExperimentConfig) -> None:
+    """Checks the models: complete snapshot, snapshot without ``config.json`` and missing one.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+    """
     qwen = cfg.models_catalog["qwen25_coder_7b"]
     qwen.path.mkdir(parents=True)
     (qwen.path / "config.json").write_text("{}", encoding="utf-8")
@@ -360,11 +493,16 @@ def test_models(cfg: ExperimentConfig) -> None:
     llama.path.mkdir(parents=True)
     results = _statuses(ModelsCheck().run(_ctx(cfg)))
     assert results["qwen25_coder_7b"] is Status.OK
-    assert results["llama31_8b_attacker"] is Status.FAIL  # manca config.json
+    assert results["llama31_8b_attacker"] is Status.FAIL  # config.json is missing
     assert results["starcoder2_7b"] is Status.FAIL
 
 
 def test_datasets(cfg: ExperimentConfig) -> None:
+    """Checks the datasets: present, missing, skipped, and ClassEval from the submodule.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+    """
     for path in cfg.datasets["humanevalplus"].files.values():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("{}", encoding="utf-8")
@@ -372,7 +510,7 @@ def test_datasets(cfg: ExperimentConfig) -> None:
     assert results["humanevalplus"] is Status.OK
     assert results["codesearchnet"] is Status.FAIL
     assert results["tests4py"] is Status.SKIP
-    # ClassEval sta nel submodule del repository.
+    # ClassEval is in the submodule of the repository.
     assert results["classeval"] is (
         Status.OK
         if (cfg.paths.repo / "third_party/ClassEval/data/ClassEval_data.json").is_file()
@@ -380,10 +518,14 @@ def test_datasets(cfg: ExperimentConfig) -> None:
     )
 
 
-# --------------------------------------------------- segreti, slurm, percorsi, gpu
 
 
 def test_sourcery_token_presence_only(cfg: ExperimentConfig) -> None:
+    """Checks that the Sourcery token is only looked for and never printed.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+    """
     secret = "super-secret-token-value"
     ctx = _ctx(cfg, environ={"SOURCERY_TOKEN": secret})
     results = SourceryTokenCheck().run(ctx)
@@ -395,6 +537,11 @@ def test_sourcery_token_presence_only(cfg: ExperimentConfig) -> None:
 
 
 def test_slurm_real_profiles_are_coherent(cfg: ExperimentConfig) -> None:
+    """Checks that the real SLURM profiles and timeouts pass.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+    """
     results = SlurmProfilesCheck().run(_ctx(cfg))
     assert not [r for r in results if r.status is Status.FAIL], results
     names = _statuses(results)
@@ -405,6 +552,11 @@ def test_slurm_real_profiles_are_coherent(cfg: ExperimentConfig) -> None:
 
 
 def test_slurm_detects_bad_profiles_and_timeouts(cfg: ExperimentConfig) -> None:
+    """Checks that a CPU profile with GPU and a too long worker timeout fail.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+    """
     profiles = dict(PROFILES)
     profiles["slurm_cpu"] = profiles["slurm_cpu"].model_copy(update={"gres": "gpu:1"})
     profiles["slurm_gpu"] = profiles["slurm_gpu"].model_copy(update={"timeout_min": 200})
@@ -418,12 +570,23 @@ def test_slurm_detects_bad_profiles_and_timeouts(cfg: ExperimentConfig) -> None:
 
 
 def test_paths_writable(cfg: ExperimentConfig) -> None:
+    """Checks that the artifact and temporary folders are created and writable.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+    """
     results = _statuses(PathsCheck().run(_ctx(cfg)))
     assert results == {"artifacts": Status.OK, "tmp": Status.OK}
     assert cfg.paths.artifacts.is_dir()
 
 
 def test_gpu_checks_only_on_request(cfg: ExperimentConfig, tmp_path: Path) -> None:
+    """Checks that the GPU is checked only on request, and only for the GPU methods.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+        tmp_path: Temporary directory of the test.
+    """
     runner = FakeRunner()
     assert GpuCheck().run(_ctx(cfg, runner))[0].status is Status.SKIP
     assert runner.calls == []
@@ -437,32 +600,56 @@ def test_gpu_checks_only_on_request(cfg: ExperimentConfig, tmp_path: Path) -> No
     no_torch = CommandResult(1, "", "ModuleNotFoundError: No module named 'torch'")
 
     def answer(cmd: tuple[str, ...]) -> CommandResult:
+        """Answers the probe: ``acw`` without torch, ``mcgmark`` without CUDA, the others ok.
+
+        Args:
+            cmd: Command run.
+        """
         if "acw" in cmd[0]:
-            return no_torch  # come sul cluster: l'ambiente acw non ha torch
+            return no_torch  # as on the cluster: the acw environment has no torch
         return no if "mcgmark" in cmd[0] else ok
 
     runner = FakeRunner(fallback=answer)
     results = _statuses(GpuCheck().run(_ctx(cfg, runner, gpu=True)))
     assert results["bench-core"] is Status.OK
     assert results["sweet"] is Status.OK
-    assert results["mcgmark"] is Status.FAIL  # metodo GPU senza CUDA
-    # ACW è solo CPU (resources): non si prova nemmeno a importare torch.
+    assert results["mcgmark"] is Status.FAIL  # GPU method without CUDA
+    # ACW is CPU only (resources): there is no attempt to import torch.
     assert results["acw"] is Status.SKIP
     assert not any("acw" in call[0] for call in runner.calls)
 
 
 def test_gpu_envs_follow_resource_rules(cfg: ExperimentConfig) -> None:
+    """Checks the environments that need a GPU.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+    """
     assert gpu_envs(cfg) == {"bench-core", "sweet", "stone", "promptmark", "mcgmark"}
 
 
-# ----------------------------------------------------------------------------- report
 
 
 def test_report_render_and_exit_code(cfg: ExperimentConfig) -> None:
+    """Checks the text, JSON and exit code of a report with a crashed check.
+
+    Args:
+        cfg: Real configuration (``paths=local`` under the temporary directory of the test).
+    """
     class Crashing(DoctorCheck):
+        """Check that always crashes.
+
+        Attributes:
+            category: Category shown in the report.
+        """
         category = "broken"
 
         def run(self, ctx: DoctorContext) -> list[CheckResult]:
+            """Raises a ``RuntimeError``.
+
+            Args:
+                ctx: Context of the checks (not used).
+            """
             raise RuntimeError("bug")
 
     report = Doctor(_ctx(cfg), checks=[PathsCheck, AttackToolsCheck, Crashing]).run()
@@ -477,6 +664,7 @@ def test_report_render_and_exit_code(cfg: ExperimentConfig) -> None:
 
 
 def test_report_ok_exit_code() -> None:
+    """Checks that a report with only OK and WARN exits with 0."""
     report = DoctorReport([CheckResult("c", "n", Status.OK), CheckResult("c", "w", Status.WARN)])
     assert report.exit_code == 0
     assert report.render().rstrip().endswith("-> OK")
