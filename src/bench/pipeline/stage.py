@@ -1,4 +1,8 @@
-"""Fase astratta, cella di lavoro, contesto e pianificazione delle celle (SPEC §7.10)."""
+"""Abstract stage, work cell, context and planning of the cells (SPEC §7.10).
+
+Attributes:
+    _UNSAFE: Characters replaced by ``_`` when a cell key becomes a file name.
+"""
 
 from __future__ import annotations
 
@@ -28,8 +32,15 @@ _UNSAFE = re.compile(r"[^A-Za-z0-9._=-]+")
 
 @functools.lru_cache(maxsize=1)
 def hardware() -> dict[str, str | None]:
-    """Nodo, partizione SLURM e GPU del processo (decisione dell'utente del 30 ottobre 2026: il
-    tipo di GPU va nel manifest di ogni cella, perché A100 e H100 non danno numeri identici)."""
+    """Returns node, SLURM partition and GPU of the process.
+
+    Decision of the user of 30 October 2026: the GPU type goes in the manifest of every cell,
+    because A100 and H100 do not give identical numbers. The value is computed once per process.
+
+    Returns:
+        ``node``, ``slurm_partition``, ``slurm_job_id`` and ``gpu`` (``None`` without a visible GPU
+        or ``nvidia-smi``).
+    """
     gpu = None
     if os.environ.get("CUDA_VISIBLE_DEVICES") not in (None, "", "-1") and shutil.which(
         "nvidia-smi"
@@ -52,7 +63,20 @@ def hardware() -> dict[str, str | None]:
 
 @dataclass(frozen=True)
 class Cell:
-    """Unità minima di lavoro; i campi assenti valgono ``None``."""
+    """Smallest unit of work; the missing fields are ``None``.
+
+    Attributes:
+        method: Name of the method, if the stage varies by method.
+        model_id: Identifier of the generator model.
+        language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+        level: Data level (``L1``, ``L2`` or ``L3``).
+        split: Split (``dev`` or ``test``).
+        config_hash: ``config_hash`` of the configuration of the method (sweep or frozen one).
+        attack_id: ID of the attack in the catalog (for example ``T2.2``).
+        attack_params_hash: ``attack_params_hash`` of the point of the attack grid.
+        source: Origin of the samples in the stage ``execute``: ``canonical``, ``llm_baseline``, and
+            so on.
+    """
 
     method: str | None = None
     model_id: str | None = None
@@ -62,31 +86,32 @@ class Cell:
     config_hash: str | None = None
     attack_id: str | None = None
     attack_params_hash: str | None = None
-    source: str | None = None  # origine dei campioni (fase execute): canonical, llm_baseline
+    source: str | None = None
 
     def as_dict(self) -> dict[str, str | None]:
-        """Campi della cella come dizionario."""
+        """Returns the fields of the cell as a dictionary, in declaration order."""
         return {f.name: getattr(self, f.name) for f in fields(self)}
 
     def key(self) -> str:
-        """Chiave canonica: solo i campi valorizzati, in ordine fisso; ``"all"`` se vuota."""
+        """Returns the canonical key: only the set fields, in a fixed order; ``"all"`` if empty."""
         parts = [f"{k}={v}" for k, v in self.as_dict().items() if v is not None]
         return "__".join(parts) if parts else "all"
 
     def slug(self) -> str:
-        """Chiave utilizzabile come nome di file."""
+        """Returns the key with the characters unsafe for file names replaced by ``_``."""
         return _UNSAFE.sub("_", self.key())
 
 
 class StageContext:
-    """Dipendenze e metadati passati a ``Stage.run`` per una coppia (fase, cella).
+    """Dependencies and metadata passed to ``Stage.run`` for one (stage, cell) pair.
 
-    Args:
-        config: configurazione validata.
-        store: repository degli artefatti.
-        provenance: raccoglitore della provenienza.
-        stage_name: nome della fase in esecuzione.
-        cell: cella in esecuzione.
+    Attributes:
+        config: Validated configuration of the run.
+        store: Artifact store where the stage reads and writes.
+        provenance: Collector of the provenance written in every manifest.
+        stage_name: Name of the running stage.
+        cell: Cell being run; its fields go in the manifests.
+        started_at: Start time of the cell, written in the manifests.
     """
 
     def __init__(
@@ -97,6 +122,15 @@ class StageContext:
         stage_name: str,
         cell: Cell,
     ) -> None:
+        """Initializes the context and records the start time.
+
+        Args:
+            config: Validated configuration of the run.
+            store: Artifact store where the stage reads and writes.
+            provenance: Collector of the provenance written in every manifest.
+            stage_name: Name of the running stage.
+            cell: Cell being run; its fields go in the manifests.
+        """
         self.config = config
         self.store = store
         self.provenance = provenance
@@ -115,7 +149,20 @@ class StageContext:
         config_hash: str | None = None,
         extra: dict[str, Any] | None = None,
     ) -> Manifest:
-        """Prepara il manifest di un output; lo store aggiunge hash, dimensione e stato."""
+        """Prepares the manifest of an output; the store adds hash, size and status.
+
+        Args:
+            ref: Artifact to write (kind and path).
+            n_rows_in: Number of input rows, if meaningful.
+            n_rows_out: Number of rows written.
+            n_rows_expected: Number of rows expected (invariant I1), if known.
+            inputs: Input artifacts; their data sha256 are recorded.
+            config_hash: ``config_hash`` of the method configuration, if any.
+            extra: Diagnostics of the stage; the hardware of :func:`hardware` is always added.
+
+        Returns:
+            The manifest, with status ``running``.
+        """
         config_dump = self.config.model_dump(mode="json")
         input_hashes: dict[str, str] = {}
         for inp in inputs:
@@ -140,77 +187,91 @@ class StageContext:
 
 
 class Stage(ABC):
-    """Fase della pipeline.
+    """Stage of the pipeline.
 
     Attributes:
-        name: nome registrato della fase.
-        resources: classe di risorse di default (la ``ResourcePolicy`` può raffinarla).
-        output_kinds: tipi di artefatto prodotti, per risalire al produttore di un input.
-        cell_axes: campi di ``Cell`` su cui la fase varia (prodotto cartesiano).
+        name: Registered name of the stage.
+        resources: Default class of resources (the ``ResourcePolicy`` can refine it).
+        output_kinds: Kinds of artifact produced, used to find the producer of an input.
+        cell_axes: Fields of ``Cell`` along which the stage varies (cartesian product).
+        sweep_roles: HPO sweep (``hpo.grid``): roles of the grid points for which the stage has one
+            cell per configuration (``Cell.config_hash``); empty means that the stage does not take
+            part in the sweep.
+        sweep_default_unhashed: In the sweep, the point with the hash of the default becomes the
+            default cell (``config_hash = None``), that is the one planned without ``hpo.grid``:
+            same key and therefore same bootstrap seeds (ADR-017 §5). Set for ``metrics`` and the
+            imperceptibility stages (ADR-017 §7); the cells with an attack do so in every stage
+            (ADR-017 §6).
+        attack_points: Points of the attack grid: all (``grid``) or only those with the negative
+            control on the baseline (``negative_control``, D34, a row of ``docs/deviations.md``).
+        frozen_config: Whether the stage uses the frozen configuration also outside the test split
+            (second key, T3.1): for the post-hoc methods of the registry the cells expand into the
+            registered configurations on every split (phase P6 of ``PIPELINE_metodo.md``, the
+            specification of the MultiMark library; :mod:`bench.hpo.posthoc_freeze`).
     """
 
     name: ClassVar[str]
     resources: ClassVar[ResourceClass]
     output_kinds: ClassVar[frozenset[str]]
     cell_axes: ClassVar[tuple[str, ...]] = ()
-    # Sweep dell'HPO (``hpo.grid``): ruoli dei punti della griglia per cui la fase ha una cella
-    # per configurazione (``Cell.config_hash``); vuoto = la fase non partecipa allo sweep.
     sweep_roles: ClassVar[tuple[str, ...]] = ()
-    # Nello sweep, il punto con l'hash del default diventa la cella di default
-    # (``config_hash = None``), cioè quella pianificata senza ``hpo.grid``: stessa chiave e quindi
-    # stessi semi del bootstrap (ADR-017 §5). Per ``metrics`` e le fasi dell'impercettibilità
-    # (ADR-017 §7); le celle con attacco lo fanno in ogni fase (ADR-017 §6).
     sweep_default_unhashed: ClassVar[bool] = False
-    # Punti della griglia degli attacchi: tutti (``grid``) o solo quelli con il controllo negativo
-    # sulla baseline (``negative_control``, D34).
     attack_points: ClassVar[str] = "grid"
-    # Fasi che usano la configurazione congelata anche fuori dalla parte di test (seconda chiave,
-    # T3.1): per i metodi post-hoc del registro le celle si espandono nelle configurazioni
-    # registrate su ogni parte (P6, :mod:`bench.hpo.posthoc_freeze`).
     frozen_config: ClassVar[bool] = False
 
     @classmethod
     def create(cls, config: ExperimentConfig) -> Stage:
-        """Istanzia la fase; le fasi che dipendono dalla configurazione lo ridefiniscono."""
+        """Creates the stage; the stages that depend on the configuration override it."""
         return cls()
 
     @classmethod
     def normalize_cell(cls, cell: Cell) -> Cell | None:
-        """Adatta una cella del prodotto cartesiano (es. azzera gli assi che non servono).
+        """Adapts a cell of the cartesian product (for example clears the axes not needed).
 
-        ``None`` scarta la cella; le celle uguali dopo la normalizzazione si contano una volta.
+        ``None`` drops the cell; cells equal after the normalization count once.
         """
         return cell
 
     @classmethod
     def sweep_cell(cls, cell: Cell) -> bool:
-        """Se la cella (di un metodo) si espande per configurazione nello sweep."""
+        """Tells whether a cell (of a method) expands per configuration in the sweep."""
         return True
 
     @abstractmethod
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
-        """Artefatti richiesti dalla fase per la cella."""
+        """Returns the artifacts that the stage needs for the cell."""
 
     @abstractmethod
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
-        """Artefatti prodotti dalla fase per la cella."""
+        """Returns the artifacts that the stage produces for the cell."""
 
     @abstractmethod
     def run(self, cell: Cell, ctx: StageContext) -> None:
-        """Esegue la fase: deve scrivere tutti gli ``outputs`` tramite ``ctx.store``."""
+        """Runs the stage on the cell; it must write all the ``outputs`` through ``ctx.store``."""
 
 
 class CellPlanner:
-    """Costruisce le celle di una fase dalle liste della configurazione.
+    """Builds the cells of a stage from the lists of the configuration.
 
-    Args:
-        config: configurazione validata.
+    Attributes:
+        config: Validated configuration of the run.
+        posthoc_guard: ``False`` only for read-only estimates (``estimate_closing_cost.py``): the
+            test cells of the post-hoc methods are planned with the hashes of the registry even
+            before the freeze.
     """
 
     def __init__(self, config: ExperimentConfig, posthoc_guard: bool = True) -> None:
+        """Initializes the planner with the axes of the configuration.
+
+        Without attacks the axis ``attack_id`` is ``None``: the stages that have it (execute,
+        detect, metrics) plan the cells without an attack as before milestone M10.
+
+        Args:
+            config: Validated configuration of the run.
+            posthoc_guard: ``False`` to skip the freeze checks of the post-hoc methods (read-only
+                estimates).
+        """
         self.config = config
-        # False solo per le stime in sola lettura (estimate_closing_cost.py): le celle di test
-        # dei post-hoc si pianificano con gli hash del registro anche prima del congelamento.
         self.posthoc_guard = posthoc_guard
         self._axes: dict[str, list[str]] = {
             "method": list(config.methods),
@@ -218,17 +279,26 @@ class CellPlanner:
             "language": [str(x) for x in config.languages],
             "level": [str(x) for x in config.levels],
             "split": [str(x) for x in config.splits],
-            # Senza attacchi l'asse vale None: le fasi che lo hanno (execute, detect, metrics)
-            # pianificano le celle senza attacco come prima della M10.
             "attack_id": list(config.attacks) or [None],  # type: ignore[list-item]
             "source": list(config.execution.sources),
         }
 
     def cells_for(self, stage: type[Stage]) -> list[Cell]:
-        """Prodotto cartesiano degli assi della fase (una sola cella vuota se non ha assi).
+        """Returns the cells of a stage.
+
+        The cartesian product of the axes of the stage (a single empty cell if it has none),
+        normalized, then expanded by HPO sweep, attack grid, post-hoc registry and frozen
+        configuration.
+
+        Args:
+            stage: Stage class to plan.
+
+        Returns:
+            The cells, without duplicates.
 
         Raises:
-            ConfigError: se un asse non è pianificabile dalla configurazione.
+            ConfigError: If an axis cannot be planned from the configuration, or a later step
+                refuses the cells.
         """
         unknown = [a for a in stage.cell_axes if a not in self._axes]
         if unknown:
@@ -243,9 +313,17 @@ class CellPlanner:
         return self._selected(stage, self._posthoc(stage, cells))
 
     def _attack_grid(self, stage: type[Stage], cells: list[Cell]) -> list[Cell]:
-        """Una cella per combinazione dei parametri di ogni attacco (``configs/attack/*.yaml``):
-        ``Cell.attack_params_hash``, come lo sweep dell'HPO per i metodi (ADR-012). Con
-        ``attack_points`` solo quei punti per gli attacchi che ne hanno almeno uno nella lista."""
+        """Expands the cells with an attack into one cell per point of the attack grid.
+
+        One cell per combination of the parameters of each attack (``configs/attack/*.yaml``), with
+        ``Cell.attack_params_hash``, as the HPO sweep does for the methods (ADR-012). With
+        ``attack_points`` only those points, for the attacks that have at least one of them in the
+        list. There are no cells for the languages that the attack does not support (T4: Python and
+        JavaScript only).
+
+        Raises:
+            ConfigError: If ``attack_points`` has hashes that are not points of the planned attacks.
+        """
         if "attack_id" not in stage.cell_axes:
             return cells
         from bench.attacks.base import grid_attacks, negative_control_attacks
@@ -263,7 +341,6 @@ class CellPlanner:
             known.update(found)
             if wanted is not None and set(found) & set(wanted):
                 found = {h: a for h, a in found.items() if h in set(wanted)}
-            # niente celle per i linguaggi che l'attacco non supporta (T4: solo py e js)
             out.extend(
                 replace(cell, attack_params_hash=h)
                 for h, attack in found.items()
@@ -277,19 +354,21 @@ class CellPlanner:
         return out
 
     def _posthoc(self, stage: type[Stage], cells: list[Cell]) -> list[Cell]:
-        """Metodi post-hoc del registro ``configs/freeze/posthoc.yaml`` (P6, ADR-019): sulla
-        parte di test solo le configurazioni congelate, con i controlli di
-        :func:`bench.hpo.posthoc_freeze.plan_cells`; gli altri metodi non cambiano."""
+        """Plans the post-hoc methods of the registry ``configs/freeze/posthoc.yaml`` (P6, ADR-019).
+
+        On the test split only the frozen configurations, with the checks of
+        :func:`bench.hpo.posthoc_freeze.plan_cells`; the other methods do not change.
+        """
         from bench.hpo.posthoc_freeze import plan_cells
 
         return plan_cells(self.config, stage, cells, guard=self.posthoc_guard)
 
     def _selected(self, stage: type[Stage], cells: list[Cell]) -> list[Cell]:
-        """Sulla parte di test: la configurazione congelata del metodo (ADR-013).
+        """On the test split, gives the cells the frozen configuration of the method (ADR-013).
 
-        Con ``hpo.use_selected`` (e fuori da uno sweep) ogni cella con metodo, ``split=test`` e
-        senza ``config_hash`` prende l'hash da ``freeze/<metodo>.json``; un metodo non congelato
-        ferma la pianificazione. I linguaggi non applicabili restano senza hash.
+        With ``hpo.use_selected`` (and outside a sweep) every cell with a method, ``split=test`` and
+        no ``config_hash`` takes the hash from ``freeze/<method>.json``; a method that is not frozen
+        stops the planning. The languages that are not applicable stay without a hash.
         """
         cfg = self.config
         if not cfg.hpo.use_selected or cfg.hpo.grid is not None:
@@ -309,12 +388,17 @@ class CellPlanner:
         return out
 
     def _sweep(self, stage: type[Stage], cells: list[Cell]) -> list[Cell]:
-        """Con ``hpo.grid``: una cella per configurazione della griglia, per le celle del metodo.
+        """With ``hpo.grid``, expands the cells of the method into one cell per configuration of the
+        grid.
 
-        Le celle senza metodo (es. esecuzione della baseline) restano come sono; quelle di altri
-        metodi si scartano. Le fasi senza ``sweep_roles`` non si espandono. I punti di ``local``
-        si espandono solo nelle loro celle (modello, linguaggio). Con ``hpo.points`` solo i punti
-        con quegli hash.
+        The cells without a method (for example the execution of the baseline) stay as they are;
+        those of other methods are dropped. The stages without ``sweep_roles`` do not expand. The
+        points of ``local`` expand only into their own (model, language) cells. With ``hpo.points``
+        only the points with those hashes. For the cells with an attack (ADR-017 §6) the default
+        stays the default cell in every stage.
+
+        Raises:
+            ConfigError: If ``hpo.points`` has hashes that are not in the grid.
         """
         method = self.config.hpo.grid
         if method is None or not stage.sweep_roles:
@@ -339,7 +423,6 @@ class CellPlanner:
             if cell.method is None or not stage.sweep_cell(cell):
                 out.append(cell)
             elif cell.method == method:
-                # celle con attacco (ADR-017 §6): il default resta la cella di default in ogni fase
                 unhashed = stage.sweep_default_unhashed or cell.attack_id is not None
                 out.extend(
                     replace(cell, config_hash=None if unhashed and h == default else h)

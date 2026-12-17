@@ -1,23 +1,32 @@
-"""Seconda chiave di T3.1 (ri-marcatura con k2; ADR-014 §3; decisioni dell'utente del 27 ottobre
-2026). La ri-marcatura vera e propria è l'attacco ``T3.1`` della fase ``attack``; qui le fasi che
-servono a rilevare e valutare la seconda chiave, tutte con la configurazione **congelata** del
-metodo per k1 (``freeze/<metodo>.json``) su ogni parte:
+"""Second key of T3.1 (re-marking with k2; ADR-014 §3; decisions of the user of 27 October 2026).
 
-- ``detect_k2``: rilevazione con k2. Celle senza attacco: sulla parte dev i negativi umani di L1 e
-  L2 e l'integrazione combinata (celle L2 dev), come la calibrazione definitiva di k1; sulla parte
-  di test solo i negativi umani (verifica dell'FPR). Celle con attacco: i campioni attaccati
-  (T3.1). Output ``detection/<metodo>/<modello>/<cfg>/k2/<soggetto>/...``;
-- ``calibrate_k2``: soglia di k2 sui negativi umani di sviluppo L1+L2, stessa procedura di k1.
-  Output ``thresholds/<metodo>/<modello>/<lang>/L1L2/k2/<cfg>.json``;
-- ``freeze_k2``: congelamento delle soglie di k2 prima di rilevare il test (I3),
-  ``freeze/<metodo>.k2.json``; dopo, ``calibrate_k2`` rifiuta il metodo;
-- ``metrics_remark``: per le celle T3.1, le quattro categorie per campione (solo k1, solo k2,
-  entrambi, nessuno) con le soglie congelate delle due chiavi, TPR e AUROC con k2, FPR dei negativi
-  umani di test con le due chiavi, frazioni di ``UNCHANGED``, ``NOT_APPLICABLE`` e
-  ``TOOL_ERROR``, le due soglie; per ACW la sovrapposizione fra i sottoinsiemi di regole di k1 e
-  k2 e le categorie per numero di regole applicate da k2 che stanno anche nel sottoinsieme di k1.
-  TPR con k1, AUROC, Pass@1 e ΔPass@1 restano nella fase ``metrics`` della cella (metrica
-  principale). Output ``metrics_<livelli>/remark/<attacco>/<params_hash>/<metodo>/...``.
+The re-marking itself is the attack ``T3.1`` of the stage ``attack``; here are the stages that
+detect and evaluate the second key, all with the **frozen** configuration of the method for k1
+(``freeze/<method>.json``) on every split:
+
+- ``detect_k2``: detection with k2. Cells without an attack: on the dev split the human negatives of
+  L1 and L2 and the combined integration (L2 dev cells), as the final calibration of k1; on the test
+  split only the human negatives (check of the FPR). Cells with an attack: the attacked samples
+  (T3.1). Output ``detection/<method>/<model>/<cfg>/k2/<subject>/...``;
+- ``calibrate_k2``: threshold of k2 on the human development negatives of L1+L2, same procedure as
+  k1. Output ``thresholds/<method>/<model>/<lang>/L1L2/k2/<cfg>.json``;
+- ``freeze_k2``: freeze of the k2 thresholds before detecting the test split (invariant I3),
+  ``freeze/<method>.k2.json``; afterwards ``calibrate_k2`` refuses the method;
+- ``metrics_remark``: for the T3.1 cells, the four categories per sample (only k1, only k2, both,
+  none) with the frozen thresholds of the two keys, TPR and AUROC with k2, FPR of the human test
+  negatives with the two keys, fractions of ``UNCHANGED``, ``NOT_APPLICABLE`` and ``TOOL_ERROR``,
+  the two thresholds; for ACW the overlap between the rule subsets of k1 and k2 and the categories
+  by number of rules applied by k2 that are also in the subset of k1. TPR with k1, AUROC, Pass@1 and
+  ΔPass@1 stay in the stage ``metrics`` of the cell (main metric). Output
+  ``metrics_<levels>/remark/<attack>/<params_hash>/<method>/...``.
+
+Attributes:
+    logger: Logger of the module.
+    ALT_KEY_ID: Identifier of the second watermark key.
+    REMARK_ATTACK: ID of the re-marking attack whose cells ``metrics_remark`` evaluates.
+    CATEGORIES: Categories of a sample by the keys that detect it.
+    OVERLAP_BINS: For ACW, bins of the number of rules applied by k2 that are also in the subset of
+        k1.
 """
 
 from __future__ import annotations
@@ -65,15 +74,23 @@ logger = logging.getLogger(__name__)
 ALT_KEY_ID = "k2"
 REMARK_ATTACK = "T3.1"
 CATEGORIES = ("only_k1", "only_k2", "both", "none")
-# ACW: categorie per numero di regole applicate da k2 che stanno anche nel sottoinsieme di k1.
 OVERLAP_BINS = ("0", "1", "2", "3+")
 
 
 def frozen_config_hash(store: ArtifactStore, method: str, model_id: str, language: str) -> str:
-    """Configurazione congelata (k1) di (metodo, modello, linguaggio).
+    """Returns the frozen configuration (k1) of a (method, model, language) triple.
+
+    Args:
+        store: Artifact store that holds the freeze records.
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        model_id: Identifier of the generator model.
+        language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+
+    Returns:
+        The ``config_hash`` of the frozen configuration.
 
     Raises:
-        ConfigError: metodo non congelato o linguaggio non applicabile.
+        ConfigError: If the method is not frozen or the language is not applicable.
     """
     record = load_freeze(store, method)
     frozen = record.cell(model_id, language) if record is not None else None
@@ -92,7 +109,21 @@ def remark_metrics_ref(
     threshold_levels: list[str],
     attack: tuple[str, str],
 ) -> ArtifactRef:
-    """Metriche della ri-marcatura di una cella T3.1."""
+    """Returns the reference of the re-marking metrics of a T3.1 cell.
+
+    Args:
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        model_id: Identifier of the generator model.
+        cfg_hash: ``config_hash`` of the frozen configuration of the method.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+        split: Split of the cell (``dev`` or ``test``).
+        threshold_levels: Levels of the thresholds used; they give the folder ``metrics_<levels>``.
+        attack: ID of the attack and ``attack_params_hash``.
+
+    Returns:
+        The reference of the parquet file.
+    """
     tag = levels_tag(threshold_levels)
     folder = "metrics" + (f"_{tag}" if tag else "")
     return ArtifactRef.of(
@@ -103,11 +134,18 @@ def remark_metrics_ref(
 
 
 class _FrozenConfig:
-    """Configurazione congelata di k1 anche fuori dalla parte di test (dev)."""
+    """Mixin that gives the cells the frozen configuration of k1 also outside the test split.
+
+    Attributes:
+        config: Configuration of the experiment, provided by the stage.
+    """
 
     config: Any
 
     def _frozen(self, cell: Cell) -> Cell:
+        """Returns the cell with the frozen ``config_hash``, if it has none and has method, model
+        and language.
+        """
         if cell.config_hash is not None or not (cell.method and cell.model_id and cell.language):
             return cell
         store = ArtifactStore(self.config.paths.artifacts)
@@ -117,7 +155,7 @@ class _FrozenConfig:
 
 @STAGES.register("detect_k2")
 class DetectK2Stage(_FrozenConfig, DetectStage):
-    """Rilevazione con la seconda chiave (negativi umani e campioni T3.1)."""
+    """Detection with the second key (human negatives and T3.1 samples)."""
 
     name: ClassVar[str] = "detect_k2"
     output_kinds: ClassVar[frozenset[str]] = frozenset({f"detection_{ALT_KEY_ID}"})
@@ -126,15 +164,21 @@ class DetectK2Stage(_FrozenConfig, DetectStage):
     frozen_config: ClassVar[bool] = True
 
     def cell_config(self, cell: Cell) -> tuple[dict[str, Any], str]:
+        """Returns the configuration of the cell, resolved on the frozen ``config_hash``."""
         return super().cell_config(self._frozen(cell))
 
     def subjects(self, method: str, level: str = "L1", split: str = "dev") -> tuple[str, ...]:
-        """Negativi umani; sulla parte dev anche l'integrazione combinata (celle L2)."""
+        """Returns the subjects without an attack: human negatives, and on the dev split of L2
+        also the combined integration.
+        """
         if split != "dev":
             return ("neg_human",)
         return ("neg_human", "neg_integration") if level == "L2" else ("neg_human",)
 
     def _sample_refs(self, cell: Cell) -> dict[str, list[ArtifactRef]]:
+        """Returns the samples to detect: all of them with an attack, otherwise only the
+        :meth:`subjects`.
+        """
         refs = super()._sample_refs(cell)
         if cell.attack_id:
             return refs
@@ -144,7 +188,7 @@ class DetectK2Stage(_FrozenConfig, DetectStage):
 
 @STAGES.register("calibrate_k2")
 class CalibrateK2Stage(_FrozenConfig, CalibrateStage):
-    """Soglia della seconda chiave sui negativi umani di sviluppo L1+L2."""
+    """Threshold of the second key on the human development negatives of L1+L2."""
 
     name: ClassVar[str] = "calibrate_k2"
     output_kinds: ClassVar[frozenset[str]] = frozenset({f"threshold_{ALT_KEY_ID}"})
@@ -153,17 +197,23 @@ class CalibrateK2Stage(_FrozenConfig, CalibrateStage):
     frozen_config: ClassVar[bool] = True
 
     def config_hash(self, cell: Cell | str) -> str:
+        """Returns the frozen ``config_hash`` of a cell or of a method name."""
         if isinstance(cell, str):
             cell = Cell(method=cell)
         return super().config_hash(self._frozen(cell))
 
     def levels(self) -> list[str]:
-        return list(FINAL_LEVELS)  # come le soglie definitive di k1 (ADR-011)
+        """Returns the final levels L1+L2, as the final thresholds of k1 (ADR-011)."""
+        return list(FINAL_LEVELS)
 
 
 @STAGES.register("freeze_k2")
 class FreezeK2Stage(Stage):
-    """Congela le soglie della seconda chiave di un metodo congelato (I3, prima del test)."""
+    """Freezes the thresholds of the second key of a frozen method (I3, before the test split).
+
+    Attributes:
+        config: Validated configuration, if given.
+    """
 
     name: ClassVar[str] = "freeze_k2"
     resources: ClassVar[ResourceClass] = ResourceClass.CPU
@@ -171,27 +221,45 @@ class FreezeK2Stage(Stage):
     cell_axes: ClassVar[tuple[str, ...]] = ("method",)
 
     def __init__(self, config: Any = None) -> None:
+        """Initializes the stage.
+
+        Args:
+            config: Validated configuration; required by ``run``.
+        """
         self.config = config
 
     @classmethod
     def create(cls, config: Any) -> Stage:
+        """Creates the stage with the configuration."""
         return cls(config)
 
     @staticmethod
     def _require(cell: Cell) -> str:
+        """Returns the method of the cell.
+
+        Raises:
+            ConfigError: If the cell has no method.
+        """
         if not cell.method:
             raise ConfigError(f"freeze_k2 needs method: {cell.key()}")
         return cell.method
 
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
-        """I controlli sono in ``run`` (elenco completo di quello che manca)."""
+        """Returns no inputs: the checks are in ``run``, which lists everything that is missing."""
         self._require(cell)
         return []
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the k2 freeze record of the method."""
         return [freeze_ref(self._require(cell), ALT_KEY_ID)]
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Freezes the final k2 thresholds of every applicable cell of the k1 freeze record.
+
+        Raises:
+            ConfigError: If the method is not frozen for k1, its k2 thresholds are already frozen,
+                or a k2 threshold is missing or provisional (all the problems are listed).
+        """
         method = self._require(cell)
         record = load_freeze(ctx.store, method)
         if record is None:
@@ -257,16 +325,27 @@ class FreezeK2Stage(Stage):
 
 @STAGES.register("metrics_remark")
 class MetricsRemarkStage(MetricsStage):
-    """Categorie k1/k2 della ri-marcatura e metriche della seconda chiave (celle T3.1)."""
+    """k1/k2 categories of the re-marking and metrics of the second key (T3.1 cells)."""
 
     name: ClassVar[str] = "metrics_remark"
     output_kinds: ClassVar[frozenset[str]] = frozenset({"metrics_remark"})
 
     @classmethod
     def normalize_cell(cls, cell: Cell) -> Cell | None:
+        """Keeps only the T3.1 cells."""
         return cell if cell.attack_id == REMARK_ATTACK else None
 
     def _refs(self, cell: Cell) -> dict[str, ArtifactRef]:
+        """Returns the inputs of the cell by role.
+
+        The roles are the thresholds of the two keys, the k2 freeze record, the detections of the
+        attacked samples and of the human negatives with the two keys and the attacked samples; for
+        PromptMark also the marked samples, whose manifest holds the correctness loop (D27, a row of
+        ``docs/deviations.md``).
+
+        Raises:
+            ConfigError: If the cell has no attack.
+        """
         method, model_id, level, language, split = self._require(cell)
         if not cell.attack_id:
             raise ConfigError(f"metrics_remark needs a T3.1 cell: {cell.key()}")
@@ -275,6 +354,7 @@ class MetricsRemarkStage(MetricsStage):
         levels = self.levels()
 
         def det(subject: str, key_id: str) -> ArtifactRef:
+            """Returns the detection reference of one subject with one key."""
             return detection_ref(
                 method, model_id, cfg_hash, subject, level, language, split, key_id
             )
@@ -292,13 +372,14 @@ class MetricsRemarkStage(MetricsStage):
                 attack_id, params_hash, method, model_id, cfg_hash, level, language, split
             ),
         }
-        if method == "promptmark":  # ciclo di correttezza nel manifest (D27)
+        if method == "promptmark":
             refs["watermarked"] = watermarked_ref(
                 method, model_id, cfg_hash, level, language, split
             )
         return refs
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the re-marking metrics of the cell."""
         method, model_id, level, language, split = self._require(cell)
         attack = (str(cell.attack_id), str(cell.attack_params_hash))
         return [
@@ -317,7 +398,11 @@ class MetricsRemarkStage(MetricsStage):
     def _check_k2(
         self, ctx: StageContext, cell: Cell, ref: ArtifactRef, thresholds: ThresholdSet
     ) -> None:
-        """Soglia di k2 definitiva e congelata prima del test (I3)."""
+        """Checks that the k2 threshold is final and frozen before the test split (I3).
+
+        Raises:
+            ConfigError: If the threshold is provisional or is not the frozen one.
+        """
         if thresholds.provisional:
             raise ConfigError(f"{cell.key()}: k2 threshold is provisional")
         record = load_freeze(ctx.store, str(cell.method), ALT_KEY_ID)
@@ -327,6 +412,11 @@ class MetricsRemarkStage(MetricsStage):
             raise ConfigError(f"{cell.key()}: k2 threshold {ref.path} is not the frozen one")
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Computes the metrics of the re-marking of the cell and writes them.
+
+        For k2 the embedding that matters is not that of k1, so the ``embed_status`` of the marked
+        sample is cleared before scoring.
+        """
         cfg = self._cfg()
         method, model_id, level, language, split = self._require(cell)
         cfg_hash = self.config_hash(cell)
@@ -345,6 +435,7 @@ class MetricsRemarkStage(MetricsStage):
         rows: list[MetricValue] = []
 
         def add(name: str, value: float, ci: tuple[float, float], how: str, n: int) -> None:
+            """Appends a metric of the cell to the rows to write; NaN bounds become ``None``."""
             rows.append(
                 MetricValue(
                     name=name,
@@ -364,7 +455,6 @@ class MetricsRemarkStage(MetricsStage):
             self._write(ctx, cell, rows, cfg_hash, thresholds, not_applicable=True)
             return
         det2 = det2.set_index("sample_id").loc[det1["sample_id"]].reset_index()
-        # k2: l'inserimento che conta non è quello di k1 (embed_status del campione marcato).
         det2 = det2.assign(embed_status=None)
         hit1 = _detected(det1, tau1).to_numpy(dtype=bool)
         hit2 = _detected(det2, tau2).to_numpy(dtype=bool)
@@ -381,6 +471,7 @@ class MetricsRemarkStage(MetricsStage):
         )
 
         def seed(name: str) -> int:
+            """Returns the bootstrap seed of a metric of the cell."""
             return bootstrap_seed(cfg.global_seed, name, cell.key())
 
         for category in CATEGORIES:
@@ -422,9 +513,20 @@ class MetricsRemarkStage(MetricsStage):
         det1: pd.DataFrame,
         samples: pd.DataFrame,
     ) -> None:
-        """ACW: regole in comune fra i sottoinsiemi di k1 (dalla rilevazione con k1) e di k2
-        (dal dettaglio dell'attacco) e categorie per numero di regole applicate da k2 che stanno
-        anche nel sottoinsieme di k1 (0, 1, 2, 3+)."""
+        """Adds the ACW overlap metrics between the rule subsets of the two keys.
+
+        The rules of k1 come from the detection with k1, those of k2 from the detail of the attack;
+        the categories are computed by number of rules applied by k2 that are also in the subset of
+        k1 (0, 1, 2, 3+), one row per sample of the detection.
+
+        Args:
+            add: Function that appends a metric row.
+            seed: Function that returns the bootstrap seed of a metric.
+            n_boot: Number of bootstrap resamples.
+            table: Categories per attacked sample.
+            det1: Detection of the attacked samples with k1.
+            samples: Attacked samples, with ``attack_detail``.
+        """
         k1_rules: set[str] = set()
         for raw in det1["extra_json"]:
             extra = json.loads(raw) if isinstance(raw, str) and raw else {}
@@ -437,7 +539,7 @@ class MetricsRemarkStage(MetricsStage):
         common = k1_rules & k2_rules
         add("acw_rule_overlap", float(len(common)), (math.nan, math.nan), "count", len(k2_rules))
         counts = []
-        for sid in table["sample_id"]:  # righe della rilevazione: id dei campioni attaccati
+        for sid in table["sample_id"]:
             applied = {str(r) for r in details.get(sid, {}).get("applicable_rules") or []}
             counts.append(len(applied & k1_rules))
         bins = [OVERLAP_BINS[min(c, len(OVERLAP_BINS) - 1)] for c in counts]

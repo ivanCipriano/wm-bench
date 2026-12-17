@@ -1,28 +1,32 @@
-"""Fase ``watermark``: campioni marcati dai metodi in generazione (SPEC §15.2; ADR-008).
+"""Stage ``watermark``: samples marked by the methods during generation (SPEC §15.2; ADR-008).
 
-Una cella = (metodo, modello, livello, linguaggio, parte), con la configurazione di default
-del metodo (fino all'HPO). Output:
-``watermarked/<metodo>/<modello>/<config_hash>/<livello>_<linguaggio>_<parte>.parquet``
-con N campioni ``CodeSample`` per problema (``source=llm_watermarked``), stesso prompt e
-stesso seme della baseline; i linguaggi non supportati dal metodo danno N righe
-``NOT_APPLICABLE`` (I1).
+One cell = (method, model, level, language, split), with the default configuration of the method
+(until the HPO). Output
+``watermarked/<method>/<model>/<config_hash>/<level>_<language>_<split>.parquet`` with N
+``CodeSample`` samples per problem (``source=llm_watermarked``), same prompt and same seed as the
+baseline; the languages not supported by the method give N ``NOT_APPLICABLE`` rows (invariant I1).
 
-**Ripresa:** la cartella di lavoro del worker è stabile per cella
-(``_runs/watermark/<metodo>/<modello>/<cfg>/<cella>/``): rilanciando la fase, il runner dello
-shim salta gli item già scritti in ``results.jsonl``.
+**Resume:** the work folder of the worker is stable per cell
+(``_runs/watermark/<method>/<model>/<cfg>/<cell>/``): when the stage is run again, the runner of the
+shim skips the items already written in ``results.jsonl``.
 
-**Sweep dell'HPO** (``hpo.grid``, Milestone 8): una cella per configurazione della griglia
-(``Cell.config_hash``, iperparametri da :func:`bench.hpo.grid.resolve`). I candidati di PromptMark
-ricostruiti (ADR-009) non chiamano il worker: si ricavano dai risultati della traiettoria
-(``_runs/watermark/.../<hash della traiettoria>/<cella>/results.jsonl``), input della cella.
+**HPO sweep** (``hpo.grid``, milestone M8): one cell per configuration of the grid
+(``Cell.config_hash``, hyperparameters from :func:`bench.hpo.grid.resolve`). The rebuilt PromptMark
+candidates (ADR-009) do not call the worker: they are derived from the results of the trajectory
+(``_runs/watermark/.../<trajectory hash>/<cell>/results.jsonl``), an input of the cell.
 
-Fase ``generate_baseline_twin`` (D20): per i metodi con ``twin_baseline`` (MCGMark), la stessa
-generazione del metodo con il watermark disattivato (stesso worker e ambiente, stesso prompt e
-prefill, stessi semi per campione). Output
-``baseline/<modello>/twin/<metodo>/<config_hash>/<livello>_<linguaggio>_<parte>.parquet``,
-campioni ``llm_baseline`` con ``method`` valorizzato. È la baseline di riferimento del metodo
-per ΔPass@1, CodeBLEU, ΔPPL e classificatore avversario; il confronto con la baseline normale è
-secondario.
+Stage ``generate_baseline_twin`` (D20; D numbers are rows of ``docs/deviations.md``): for the
+methods with ``twin_baseline`` (MCGMark), the same generation as the method with the watermark
+turned off (same worker and environment, same prompt and prefill, same seeds per sample). Output
+``baseline/<model>/twin/<method>/<config_hash>/<level>_<language>_<split>.parquet``,
+``llm_baseline`` samples with ``method`` set. It is the reference baseline of the method for
+ΔPass@1, CodeBLEU, ΔPPL and the adversarial classifier; the comparison with the normal baseline is
+secondary.
+
+Attributes:
+    logger: Logger of the module.
+    KEY_ID: Main watermark key (SPEC §9.6).
+    WORKER_FACTORY: Factory of the worker client; the tests replace it to use local interpreters.
 """
 
 from __future__ import annotations
@@ -58,27 +62,46 @@ from bench.store.refs import ArtifactRef
 
 logger = logging.getLogger(__name__)
 
-KEY_ID = "k1"  # chiave principale (SPEC §9.6)
+KEY_ID = "k1"
 
 
 def make_worker_client(cfg: ExperimentConfig, timeout_s: float) -> WorkerClient:
-    """Client dei worker con gli interpreti di ``configs/envs/envs.yaml``."""
+    """Creates the worker client with the interpreters of ``configs/envs/envs.yaml``.
+
+    The workers get ``WMB_TMP``, a temporary folder outside repository, artifacts and datasets, for
+    the code that the methods run (for example the examples of the PromptMark loop).
+
+    Args:
+        cfg: Configuration of the experiment (environments and paths).
+        timeout_s: Timeout of one worker call, in seconds.
+
+    Returns:
+        The client.
+    """
     return WorkerClient(
         envs={name: spec.python for name, spec in cfg.envs.items()},
         shims_root=repo_root() / "shims",
         timeout_s=timeout_s,
-        # Cartella temporanea fuori da repository, artefatti e dataset (codice eseguito dai
-        # metodi, es. gli esempi del ciclo di PromptMark).
         env={"WMB_TMP": str(cfg.paths.tmp)},
     )
 
 
-# Fabbrica del client: sostituibile nei test (interpreti locali).
 WORKER_FACTORY: Callable[[ExperimentConfig, float], WorkerClient] = make_worker_client
 
 
 def make_adapter(cfg: ExperimentConfig, method: str) -> MethodAdapter:
-    """Adapter registrato del metodo, con il suo client dei worker."""
+    """Creates the registered adapter of a method, with its worker client.
+
+    Args:
+        cfg: Configuration of the experiment, with the catalog of the methods.
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+
+    Returns:
+        The adapter.
+
+    Raises:
+        ConfigError: If the method has no ``configs/method/<method>.yaml``.
+    """
     import bench.methods.adapters  # noqa: F401  (popola METHODS)
 
     if method not in cfg.methods_catalog:
@@ -88,8 +111,19 @@ def make_adapter(cfg: ExperimentConfig, method: str) -> MethodAdapter:
 
 
 def twin_config_hash(cfg: ExperimentConfig, adapter: MethodAdapter, cfg_hash: str | None) -> str:
-    """Hash della baseline gemella usata dalla configurazione ``cfg_hash``: quello dei soli
-    iperparametri che contano per la gemella (:meth:`MethodAdapter.twin_hparams`, D32)."""
+    """Returns the hash of the twin baseline used by the configuration ``cfg_hash``.
+
+    It is the hash of the hyperparameters that matter for the twin only
+    (:meth:`MethodAdapter.twin_hparams`, D32).
+
+    Args:
+        cfg: Configuration of the experiment.
+        adapter: Adapter of the method, which hashes the twin hyperparameters.
+        cfg_hash: ``config_hash`` of the configuration, or ``None`` for the default.
+
+    Returns:
+        The ``config_hash`` of the twin.
+    """
     hp = resolve(cfg, adapter, cfg_hash)[0]
     return adapter.config_hash(adapter.twin_hparams(hp))
 
@@ -97,7 +131,19 @@ def twin_config_hash(cfg: ExperimentConfig, adapter: MethodAdapter, cfg_hash: st
 def watermarked_ref(
     method: str, model_id: str, cfg_hash: str, level: str, language: str, split: str
 ) -> ArtifactRef:
-    """Campioni marcati di una cella."""
+    """Returns the reference of the marked samples of a cell.
+
+    Args:
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        model_id: Identifier of the generator model.
+        cfg_hash: ``config_hash`` of the configuration of the method.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+        split: Split of the cell (``dev`` or ``test``).
+
+    Returns:
+        The reference of the parquet file.
+    """
     return ArtifactRef.of(
         "watermarked",
         f"watermarked/{method}/{model_id}/{cfg_hash}/{level}_{language}_{split}.parquet",
@@ -105,13 +151,16 @@ def watermarked_ref(
 
 
 def _success_rate(statuses: Counter[str]) -> float | None:
-    """Inserimento riuscito: OK / (OK + PARTIAL + FAILED), escluso NOT_APPLICABLE."""
+    """Returns the embedding success rate: OK / (OK + PARTIAL + FAILED), without NOT_APPLICABLE.
+
+    ``None`` if no sample is applicable.
+    """
     applicable = sum(n for status, n in statuses.items() if status != "NOT_APPLICABLE")
     return round(statuses.get("OK", 0) / applicable, 6) if applicable else None
 
 
 def _summary(values: list[Any]) -> dict[str, Any] | None:
-    """Media, mediana, minimo e massimo dei valori misurati (``None`` se nessuno)."""
+    """Returns mean, median, minimum and maximum of the measured values (``None`` if none)."""
     data = sorted(float(v) for v in values if v is not None)
     if not data:
         return None
@@ -127,7 +176,19 @@ def _summary(values: list[Any]) -> dict[str, Any] | None:
 def baseline_twin_ref(
     method: str, model_id: str, cfg_hash: str, level: str, language: str, split: str
 ) -> ArtifactRef:
-    """Baseline gemella di un metodo (D20)."""
+    """Returns the reference of the twin baseline of a method (D20).
+
+    Args:
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        model_id: Identifier of the generator model.
+        cfg_hash: ``config_hash`` of the twin.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+        split: Split of the cell (``dev`` or ``test``).
+
+    Returns:
+        The reference of the parquet file.
+    """
     return ArtifactRef.of(
         "baseline_twin",
         f"baseline/{model_id}/twin/{method}/{cfg_hash}/{level}_{language}_{split}.parquet",
@@ -136,36 +197,59 @@ def baseline_twin_ref(
 
 @STAGES.register("watermark")
 class WatermarkStage(Stage):
-    """Inserimento del watermark in generazione (metodi ``PromptEmbedder``)."""
+    """Embedding of the watermark during generation (``PromptEmbedder`` methods).
+
+    Post-hoc methods (``CodeEmbedder``) mark the baseline instead.
+
+    Attributes:
+        config: Validated configuration, if given.
+        watermark: ``False`` in the twin baseline stage, which generates without watermark.
+    """
 
     name: ClassVar[str] = "watermark"
     resources: ClassVar[ResourceClass] = ResourceClass.GPU_NVIDIA
     output_kinds: ClassVar[frozenset[str]] = frozenset({"watermarked"})
     cell_axes: ClassVar[tuple[str, ...]] = ("method", "model_id", "level", "language", "split")
     sweep_roles: ClassVar[tuple[str, ...]] = ("trajectory", "candidate")
-    watermark: ClassVar[bool] = True  # False: baseline gemella
+    watermark: ClassVar[bool] = True
 
     def __init__(self, config: ExperimentConfig | None = None) -> None:
+        """Initializes the stage with an empty adapter cache.
+
+        Args:
+            config: Validated configuration; required by ``run``.
+        """
         self.config = config
         self._adapters: dict[str, MethodAdapter] = {}
 
     @classmethod
     def create(cls, config: ExperimentConfig) -> Stage:
+        """Creates the stage with the configuration."""
         return cls(config)
 
     def _cfg(self) -> ExperimentConfig:
+        """Returns the configuration.
+
+        Raises:
+            ConfigError: If the stage has no configuration.
+        """
         if self.config is None:
             raise ConfigError("watermark needs the experiment configuration")
         return self.config
 
     def adapter(self, method: str) -> MethodAdapter:
-        """Adapter del metodo (uno per fase)."""
+        """Returns the adapter of a method, created once per stage."""
         if method not in self._adapters:
             self._adapters[method] = make_adapter(self._cfg(), method)
         return self._adapters[method]
 
     @staticmethod
     def _require(cell: Cell) -> tuple[str, str, str, str, str]:
+        """Returns method, model, level, language and split of the cell.
+
+        Raises:
+            ConfigError: If one of them is missing.
+        """
         if not (cell.method and cell.model_id and cell.level and cell.language and cell.split):
             raise ConfigError(
                 f"watermark needs method, model_id, level, language, split: {cell.key()}"
@@ -173,19 +257,18 @@ class WatermarkStage(Stage):
         return cell.method, cell.model_id, cell.level, cell.language, cell.split
 
     def cell_config(self, cell: Cell) -> tuple[dict[str, Any], str, GridPoint]:
-        """Iperparametri, hash e punto della griglia della cella (default senza hash)."""
+        """Returns hyperparameters, hash and grid point of the cell (the default without a hash)."""
         return resolve(self._cfg(), self.adapter(str(cell.method)), cell.config_hash)
 
     def config_hash(self, cell: Cell | str) -> str:
-        """Hash della configurazione della cella (con un nome di metodo: il default)."""
+        """Returns the configuration hash of the cell (with a method name: the default one)."""
         return self.cell_config(Cell(method=cell) if isinstance(cell, str) else cell)[1]
 
     def trajectory_hash(self, cell: Cell) -> str | None:
-        """Hash della traiettoria da cui si ricostruisce la cella (ADR-009), se c'è.
+        """Returns the hash of the trajectory from which the cell is rebuilt (ADR-009), if any.
 
-        Sulla parte di test la configurazione congelata si esegue direttamente (ADR-013): la
-        ricostruzione serve solo a risparmiare lo sweep su dev, e l'ADR-009 ne garantisce
-        l'equivalenza con l'esecuzione diretta.
+        On the test split the frozen configuration runs directly (ADR-013): the rebuild only saves
+        the sweep on dev, and ADR-009 guarantees its equivalence with the direct run.
         """
         point = self.cell_config(cell)[2]
         if point.trajectory is None or cell.split == "test":
@@ -193,9 +276,10 @@ class WatermarkStage(Stage):
         return self.adapter(str(cell.method)).config_hash(point.trajectory)
 
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the problems, the baseline for post-hoc methods and the trajectory, if any."""
         method, model_id, level, language, split = self._require(cell)
         refs = [problems_ref(level, language)]
-        if isinstance(self.adapter(method), CodeEmbedder):  # post-hoc: parte dalla baseline
+        if isinstance(self.adapter(method), CodeEmbedder):  # post-hoc: starts from the baseline
             refs.append(baseline_ref(model_id, level, language, split))
         trajectory = self.trajectory_hash(cell) if self.watermark else None
         if trajectory is not None:
@@ -203,11 +287,20 @@ class WatermarkStage(Stage):
         return refs
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the marked samples of the cell."""
         method, model_id, level, language, split = self._require(cell)
         return [watermarked_ref(method, model_id, self.config_hash(cell), level, language, split)]
 
-    # ------------------------------------------------------------------ esecuzione
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Generates (or rebuilds from the trajectory) the marked samples of the cell and writes
+        them.
+
+        ClassEval problems use the decoding override of their dataset (2,048 tokens, D40).
+
+        Raises:
+            ConfigError: If the method does not embed from prompts, or has no twin baseline in the
+                twin stage.
+        """
         cfg = self._cfg()
         method, model_id, level, language, split = self._require(cell)
         adapter = self.adapter(method)
@@ -239,7 +332,7 @@ class WatermarkStage(Stage):
             / f"{level}_{language}_{split}"
         )
         request_decoding = {**neutral_settings(decoding), "torch_dtype": model.dtype}
-        by_dataset = {  # D40: ClassEval con 2.048 token
+        by_dataset = {
             d: {**neutral_settings(dec), "torch_dtype": model.dtype}
             for d, dec in decoding_overrides(cfg, level, problems).items()
         }
@@ -254,7 +347,7 @@ class WatermarkStage(Stage):
         )
         trajectory_hash = self.trajectory_hash(cell) if self.watermark else None
         if trajectory_hash is not None:
-            # Candidato ricostruito dalla traiettoria (ADR-009): nessuna generazione.
+            # Candidate rebuilt from the trajectory (ADR-009): no generation.
             trajectory_dir = run_dir.parent.parent / trajectory_hash / run_dir.name
             result = adapter.embed_from_trajectory(  # type: ignore[attr-defined]
                 problems, hp, model, KEY_ID, decoding.n, trajectory_dir
@@ -288,7 +381,11 @@ class WatermarkStage(Stage):
         )
 
     def _run_post_hoc(self, cell: Cell, ctx: StageContext, adapter: CodeEmbedder) -> None:
-        """Metodi post-hoc (ACW, SPEC §9.2): un campione marcato per campione della baseline."""
+        """Runs a post-hoc method (ACW, SPEC §9.2): one marked sample per baseline sample.
+
+        With ``posthoc_datasets`` only the problems of those datasets are kept (P6: L3 = ClassEval
+        only, decision of 24 November 2026).
+        """
         cfg = self._cfg()
         method, model_id, level, language, split = self._require(cell)
         model = cfg.models_catalog[model_id]
@@ -304,7 +401,7 @@ class WatermarkStage(Stage):
             (CodeSample.model_validate(r) for r in baseline.to_dict(orient="records")),
             key=lambda s: (s.problem_key, s.sample_index or 0),
         )
-        if cfg.posthoc_datasets is not None:  # P6: L3 = solo ClassEval (24 novembre 2026)
+        if cfg.posthoc_datasets is not None:
             problems, parents = only_datasets(problems, parents, cfg.posthoc_datasets, cell.key())
         run_dir = (
             ctx.store.root / "_runs" / "watermark" / method / model_id / cfg_hash
@@ -350,12 +447,30 @@ class WatermarkStage(Stage):
         prompts: PromptBuilder,
         seed_scheme: str,
     ) -> None:
+        """Writes the samples of the cell with the manifest and the diagnostics of the embedding.
+
+        The samples of the twin baseline have an empty ``embed_status`` (as the baseline); here it
+        counts as OK.
+
+        Args:
+            ctx: Context of the cell.
+            cell: Cell of the samples; it gives the output path.
+            problems: Problems of the cell, sorted by key.
+            samples: Marked (or twin) samples, one per row.
+            n: Expected samples per problem.
+            hp: Configuration of the method with the protocol names.
+            cfg_hash: ``config_hash`` of the configuration.
+            result: Result of the embedding (samples, metrics, request and worker run).
+            introspect: Description of the worker environment (empty if the language is not
+                supported).
+            prompts: Builder of the prompts, for their hashes.
+            seed_scheme: Seeding scheme of the method.
+        """
         metrics = result.metrics or [dict.fromkeys(EMBED_COLUMNS) for _ in samples]
         df = pd.DataFrame(
             [s.model_dump(mode="json") | m for s, m in zip(samples, metrics, strict=True)],
             columns=[*CodeSample.model_fields, *EMBED_COLUMNS],
         )
-        # Baseline gemella: embed_status vuoto sui campioni generati (come la baseline), qui OK.
         statuses = Counter(s.embed_status or "OK" for s in samples)
         extracted = sum(1 for s in samples if s.extraction_ok)
         generation = next(
@@ -387,7 +502,7 @@ class WatermarkStage(Stage):
             },
             "worker_env": introspect,
             "prompt_hashes": prompts.prompt_hashes(),
-            # Candidato ricostruito da una traiettoria (ADR-009): hash della traiettoria.
+            # Candidate rebuilt from a trajectory (ADR-009): hash of the trajectory.
             "replayed_from": getattr(result, "replayed_from", None),
         }
         ref = self.outputs(cell)[0]
@@ -421,10 +536,20 @@ class WatermarkStage(Stage):
 def only_datasets(
     problems: list[Problem], parents: list[CodeSample], datasets: Sequence[str], where: str
 ) -> tuple[list[Problem], list[CodeSample]]:
-    """Problemi e campioni della baseline dei soli ``datasets`` (``posthoc_datasets``, P6).
+    """Keeps the problems and baseline samples of the given ``datasets`` only (``posthoc_datasets``,
+    P6).
+
+    Args:
+        problems: Problems of the cell, sorted by key.
+        parents: Baseline samples of the cell.
+        datasets: Names of the datasets to keep.
+        where: Key of the cell, for the messages.
+
+    Returns:
+        The problems and samples kept.
 
     Raises:
-        ConfigError: se non resta nessun problema o nessun campione.
+        ConfigError: If no problem or no sample is left.
     """
     keep = set(datasets)
     problems = [p for p in problems if p.dataset in keep]
@@ -437,8 +562,9 @@ def only_datasets(
 
 @STAGES.register("generate_baseline_twin")
 class BaselineTwinStage(WatermarkStage):
-    """Baseline gemella dei metodi con ``twin_baseline`` (D20): generazione del metodo senza
-    watermark."""
+    """Twin baseline of the methods with ``twin_baseline`` (D20): the generation of the method
+    without watermark.
+    """
 
     name: ClassVar[str] = "generate_baseline_twin"
     output_kinds: ClassVar[frozenset[str]] = frozenset({"baseline_twin"})
@@ -446,13 +572,17 @@ class BaselineTwinStage(WatermarkStage):
     watermark: ClassVar[bool] = False
 
     def cell_config(self, cell: Cell) -> tuple[dict[str, Any], str, GridPoint]:
-        """Iperparametri e hash della gemella della configurazione (D32): comune a tutte le
-        configurazioni che differiscono solo per iperparametri senza effetto sulla gemella."""
+        """Returns hyperparameters and hash of the twin of the configuration (D32).
+
+        The twin is shared by all the configurations that differ only in hyperparameters without
+        effect on the twin.
+        """
         hp, _, point = super().cell_config(cell)
         adapter = self.adapter(str(cell.method))
         twin_hp = adapter.twin_hparams(hp)
         return twin_hp, adapter.config_hash(twin_hp), point
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the twin baseline of the cell."""
         method, model_id, level, language, split = self._require(cell)
         return [baseline_twin_ref(method, model_id, self.config_hash(cell), level, language, split)]

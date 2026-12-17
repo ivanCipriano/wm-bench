@@ -1,27 +1,29 @@
-"""Controllo negativo degli attacchi: lo stesso attacco sulla baseline senza watermark (D34).
+"""Negative control of the attacks: the same attack on the baseline without watermark (D34).
 
-Misura aggiuntiva rispetto al protocollo (decisione dell'utente del 26 ottobre 2026), per i punti
-della griglia con ``negative_control`` (``configs/attack/*.yaml``; oggi solo T2.2 full_rewrite).
-Un TPR che resta dopo una riscrittura completa può venire dal watermark sopravvissuto oppure dallo
-stile dell'attaccante, se il rilevatore scambia per marcato il codice scritto dall'LLM: la
-rilevazione della baseline riscritta li separa. Tre fasi:
+D numbers are rows of ``docs/deviations.md``. This is an additional measure with respect to the
+protocol (decision of the user of 26 October 2026), for the points of the grid with
+``negative_control`` (``configs/attack/*.yaml``; today only T2.2 full_rewrite). A TPR that remains
+after a complete rewrite can come from the watermark that survived or from the style of the
+attacker, if the detector takes the code written by the LLM for marked code: the detection of the
+rewritten baseline separates the two. Three stages:
 
-- ``attack_baseline``: l'attacco sulla baseline di ogni modello, **una volta** per (modello,
-  livello, linguaggio, parte), comune a tutti i metodi. Output
-  ``attacked_baseline/<attacco>/<params_hash>/<modello>/<L>_<lang>_<parte>.parquet`` con lo stesso
-  formato degli attaccati (fase ``attack``);
-- ``detect_attack_control``: rilevazione della baseline riscritta con la configurazione congelata
-  del metodo; soggetto ``neg_attacked/<attacco>/<params_hash>`` (messaggio atteso dagli
-  identificativi, come per i negativi);
-- ``metrics_attack_control``: con la soglia congelata della cella, ``fpr_llm_rewritten`` (baseline
-  riscritta sopra soglia, Clopper-Pearson) accanto a ``fpr_llm_original`` (la stessa baseline prima
-  dell'attacco) e a ``tpr_at_fpr`` dei marcati riscritti; ``auroc_rewritten`` fra marcati
-  riscritti e baseline riscritta (bootstrap per problema sui positivi e ricampionamento dei
-  negativi), da leggere accanto all'``auroc`` della cella con attacco (contro i negativi umani).
-  Output ``metrics_<livelli>/attack_control/<attacco>/<params_hash>/<metodo>/...``.
+- ``attack_baseline``: the attack on the baseline of every model, **once** per (model, level,
+  language, split), shared by all the methods. Output
+  ``attacked_baseline/<attack>/<params_hash>/<model>/<L>_<lang>_<split>.parquet``, with the same
+  format as the attacked samples (stage ``attack``);
+- ``detect_attack_control``: detection of the rewritten baseline with the frozen configuration of
+  the method; subject ``neg_attacked/<attack>/<params_hash>`` (expected message from the
+  identifiers, as for the negatives);
+- ``metrics_attack_control``: with the frozen threshold of the cell, ``fpr_llm_rewritten``
+  (rewritten baseline above the threshold, Clopper-Pearson) next to ``fpr_llm_original`` (the same
+  baseline before the attack) and to ``tpr_at_fpr`` of the rewritten marked samples;
+  ``auroc_rewritten`` between rewritten marked samples and rewritten baseline (per-problem bootstrap
+  on the positives and resampling of the negatives), to be read next to the ``auroc`` of the cell
+  with the attack (against the human negatives). Output
+  ``metrics_<levels>/attack_control/<attack>/<params_hash>/<method>/...``.
 
-Per MCGMark il riferimento è la baseline normale, non la gemella: la riscrittura completa toglie il
-formato del prompt che le distingue (D34).
+For MCGMark the reference is the normal baseline, not the twin: the complete rewrite removes the
+format of the prompt that tells them apart (D34).
 """
 
 from __future__ import annotations
@@ -50,7 +52,19 @@ from bench.store.refs import ArtifactRef
 def attacked_baseline_ref(
     attack_id: str, params_hash: str, model_id: str, level: str, language: str, split: str
 ) -> ArtifactRef:
-    """Baseline attaccata di un modello (comune a tutti i metodi)."""
+    """Returns the reference of the attacked baseline of a model (shared by all the methods).
+
+    Args:
+        attack_id: ID of the attack (for example ``T2.2``).
+        params_hash: ``attack_params_hash`` of the point of the grid.
+        model_id: Identifier of the generator model of the baseline.
+        level: Data level (``L1``, ``L2`` or ``L3``).
+        language: Language of the baseline (``python``, ``java``, ``cpp`` or ``javascript``).
+        split: Split of the baseline (``dev`` or ``test``).
+
+    Returns:
+        The reference of the parquet file.
+    """
     return ArtifactRef.of(
         "attacked_baseline",
         f"attacked_baseline/{attack_id}/{params_hash}/{model_id}/{level}_{language}_{split}.parquet",
@@ -58,7 +72,7 @@ def attacked_baseline_ref(
 
 
 def control_subject(attack_id: str, params_hash: str) -> str:
-    """Soggetto della rilevazione della baseline attaccata."""
+    """Returns the detection subject of the attacked baseline (``neg_attacked/<attack>/<hash>``)."""
     return f"neg_attacked/{attack_id}/{params_hash}"
 
 
@@ -72,7 +86,23 @@ def control_detection_ref(
     language: str,
     split: str,
 ) -> ArtifactRef:
-    """Punteggi della baseline attaccata con un metodo (accanto ai soggetti di ``detect``)."""
+    """Returns the reference of the scores of the attacked baseline with one method.
+
+    The file sits next to the subjects of the stage ``detect``.
+
+    Args:
+        method: Name of the method that detects (for example ``multimark``).
+        model_id: Identifier of the generator model.
+        cfg_hash: ``config_hash`` of the frozen configuration of the method.
+        attack_id: ID of the attack in the catalog (for example ``T2.2``).
+        params_hash: ``attack_params_hash`` of the point of the grid.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+        split: Split of the cell (``dev`` or ``test``).
+
+    Returns:
+        The reference of the parquet file.
+    """
     return ArtifactRef.of(
         "detection_control",
         f"detection/{method}/{model_id}/{cfg_hash}/{control_subject(attack_id, params_hash)}/"
@@ -90,7 +120,21 @@ def control_metrics_ref(
     threshold_levels: list[str],
     attack: tuple[str, str],
 ) -> ArtifactRef:
-    """Metriche del controllo negativo di una cella con attacco."""
+    """Returns the reference of the negative-control metrics of a cell with an attack.
+
+    Args:
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        model_id: Identifier of the generator model.
+        cfg_hash: ``config_hash`` of the frozen configuration of the method.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+        split: Split of the cell (``dev`` or ``test``).
+        threshold_levels: Levels of the thresholds used; they give the folder ``metrics_<levels>``.
+        attack: ID of the attack and ``attack_params_hash``.
+
+    Returns:
+        The reference of the parquet file.
+    """
     tag = levels_tag(threshold_levels)
     folder = "metrics" + (f"_{tag}" if tag else "")
     return ArtifactRef.of(
@@ -101,6 +145,11 @@ def control_metrics_ref(
 
 
 def _attack_key(cell: Cell) -> tuple[str, str]:
+    """Returns ID and parameter hash of the attack of a cell.
+
+    Raises:
+        ConfigError: If the cell has no attack or no parameter hash.
+    """
     if not (cell.attack_id and cell.attack_params_hash):
         raise ConfigError(f"the attack control needs attack_id and its params hash: {cell.key()}")
     return cell.attack_id, cell.attack_params_hash
@@ -108,7 +157,7 @@ def _attack_key(cell: Cell) -> tuple[str, str]:
 
 @STAGES.register("attack_baseline")
 class AttackBaselineStage(AttackStage):
-    """L'attacco sulla baseline senza watermark di un modello (controllo negativo, D34)."""
+    """The attack on the baseline without watermark of a model (negative control, D34)."""
 
     name: ClassVar[str] = "attack_baseline"
     resources: ClassVar[ResourceClass] = ResourceClass.CPU
@@ -118,15 +167,22 @@ class AttackBaselineStage(AttackStage):
 
     @staticmethod
     def _cell(cell: Cell) -> tuple[str, str, str, str, str, str]:
+        """Returns model, level, language, split, attack ID and parameter hash of a cell.
+
+        Raises:
+            ConfigError: If one of them is missing.
+        """
         attack_id, params_hash = _attack_key(cell)
         if not (cell.model_id and cell.level and cell.language and cell.split):
             raise ConfigError(f"attack_baseline needs model, level, language, split: {cell.key()}")
         return cell.model_id, cell.level, cell.language, cell.split, attack_id, params_hash
 
     def config_hash(self, cell: Cell) -> str:
-        return ""  # nessun metodo: la baseline non ha configurazione
+        """Returns an empty hash: there is no method, the baseline has no configuration."""
+        return ""
 
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns problems and baseline of the cell, plus the pools that the attack uses."""
         model_id, level, language, split, _, _ = self._cell(cell)
         refs = [problems_ref(level, language), baseline_ref(model_id, level, language, split)]
         if self.attack(cell).needs_pools:
@@ -136,10 +192,12 @@ class AttackBaselineStage(AttackStage):
         return refs
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the attacked baseline of the cell."""
         model_id, level, language, split, attack_id, params_hash = self._cell(cell)
         return [attacked_baseline_ref(attack_id, params_hash, model_id, level, language, split)]
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Attacks the baseline of the cell and writes it with its manifest."""
         model_id, level, language, split, _, _ = self._cell(cell)
         parents = baseline_ref(model_id, level, language, split)
         self.attack_and_write(ctx, cell, parents, self.outputs(cell)[0], None)
@@ -147,7 +205,7 @@ class AttackBaselineStage(AttackStage):
 
 @STAGES.register("detect_attack_control")
 class DetectAttackControlStage(DetectStage):
-    """Rilevazione della baseline attaccata con la configurazione (congelata) del metodo."""
+    """Detection of the attacked baseline with the (frozen) configuration of the method."""
 
     name: ClassVar[str] = "detect_attack_control"
     output_kinds: ClassVar[frozenset[str]] = frozenset({"detection_control"})
@@ -156,18 +214,22 @@ class DetectAttackControlStage(DetectStage):
 
     @classmethod
     def normalize_cell(cls, cell: Cell) -> Cell | None:
+        """Keeps only the cells with an attack."""
         return cell if cell.attack_id else None
 
     def cell_subjects(self, cell: Cell) -> tuple[str, ...]:
+        """Returns the only subject of the cell: the attacked baseline."""
         return (control_subject(*_attack_key(cell)),)
 
     def _sample_refs(self, cell: Cell) -> dict[str, list[ArtifactRef]]:
+        """Returns the attacked baseline of the cell under its subject."""
         _, model_id, level, language, split = self._require(cell)
         attack_id, params_hash = _attack_key(cell)
         ref = attacked_baseline_ref(attack_id, params_hash, model_id, level, language, split)
         return {control_subject(attack_id, params_hash): [ref]}
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the scores of the attacked baseline for the method of the cell."""
         method, model_id, level, language, split = self._require(cell)
         attack_id, params_hash = _attack_key(cell)
         return [
@@ -186,7 +248,9 @@ class DetectAttackControlStage(DetectStage):
 
 @STAGES.register("metrics_attack_control")
 class MetricsAttackControlStage(MetricsStage):
-    """Falsi positivi sulla baseline attaccata e AUROC fra marcati e baseline attaccati."""
+    """False positives on the attacked baseline and AUROC between attacked marked and baseline
+    samples.
+    """
 
     name: ClassVar[str] = "metrics_attack_control"
     output_kinds: ClassVar[frozenset[str]] = frozenset({"metrics_control"})
@@ -194,14 +258,22 @@ class MetricsAttackControlStage(MetricsStage):
 
     @classmethod
     def normalize_cell(cls, cell: Cell) -> Cell | None:
+        """Keeps only the cells with an attack."""
         return cell if cell.attack_id else None
 
     def _refs(self, cell: Cell) -> dict[str, ArtifactRef]:
+        """Returns the inputs of the cell by role.
+
+        The roles are the threshold, the detections of the attacked marked samples, of the attacked
+        baseline and of the original baseline (``neg_llm``); for PromptMark also the marked samples,
+        whose manifest holds the correctness loop (D27, ``_correctness_loop``).
+        """
         method, model_id, level, language, split = self._require(cell)
         attack_id, params_hash = _attack_key(cell)
         cfg_hash = self.config_hash(cell)
 
         def det(subject: str) -> ArtifactRef:
+            """Returns the detection reference of one subject of the cell."""
             return detection_ref(method, model_id, cfg_hash, subject, level, language, split)
 
         refs = {
@@ -212,13 +284,14 @@ class MetricsAttackControlStage(MetricsStage):
             ),
             "neg_llm": det("neg_llm"),
         }
-        if method == "promptmark":  # ciclo di correttezza nel manifest (D27, ``_correctness_loop``)
+        if method == "promptmark":
             refs["watermarked"] = watermarked_ref(
                 method, model_id, cfg_hash, level, language, split
             )
         return refs
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the negative-control metrics of the cell."""
         method, model_id, level, language, split = self._require(cell)
         return [
             control_metrics_ref(
@@ -234,6 +307,7 @@ class MetricsAttackControlStage(MetricsStage):
         ]
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Computes TPR, the two false positive rates and ``auroc_rewritten`` and writes them."""
         cfg = self._cfg()
         method, model_id, level, language, split = self._require(cell)
         cfg_hash = self.config_hash(cell)
@@ -250,6 +324,7 @@ class MetricsAttackControlStage(MetricsStage):
         rows: list[MetricValue] = []
 
         def add(name: str, value: float, ci: tuple[float, float], how: str, n: int) -> None:
+            """Appends a metric of the cell to the rows to write; NaN bounds become ``None``."""
             rows.append(
                 MetricValue(
                     name=name,

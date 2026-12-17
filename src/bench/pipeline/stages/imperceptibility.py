@@ -1,20 +1,34 @@
-"""Fasi dell'impercettibilità (Milestone 12; SPEC §13.4; ADR-015; D37).
+"""Imperceptibility stages (milestone M12; SPEC §13.4; ADR-015; D37, a row of
+``docs/deviations.md``).
 
-- ``perplexity`` (GPU): NLL per token con ``StarCoder2-7B`` di ogni campione di una sorgente
-  (``llm_baseline``, ``llm_watermarked``, ``baseline_twin``), come ``execute`` per le sorgenti;
-- ``adversarial_logreg`` (CPU) e ``adversarial_unixcoder`` (GPU): predizioni out-of-fold dei due
-  classificatori avversari per ogni riferimento del metodo (baseline; per MCGMark la gemella e, come
-  confronto secondario, la baseline normale);
-- ``adversarial_logreg_fmtfree`` e ``adversarial_unixcoder_fmtfree``: gli stessi classificatori sul
-  codice senza la formattazione di ACW (``imp.format_free``), misura secondaria solo per ACW;
-- ``metrics_imperceptibility`` (CPU): CodeBLEU, ΔNLL e ΔPPL e AUROC dei classificatori con IC,
-  campioni vuoti per parte (``bench.metrics.imperceptibility``).
+- ``perplexity`` (GPU): NLL per token with ``StarCoder2-7B`` of every sample of a source
+  (``llm_baseline``, ``llm_watermarked``, ``baseline_twin``), as ``execute`` does for the sources;
+- ``adversarial_logreg`` (CPU) and ``adversarial_unixcoder`` (GPU): out-of-fold predictions of the
+  two adversarial classifiers for every reference of the method (the baseline; for MCGMark the twin
+  and, as a secondary comparison, the normal baseline);
+- ``adversarial_logreg_fmtfree`` and ``adversarial_unixcoder_fmtfree``: the same classifiers on the
+  code without the formatting of ACW (``imp.format_free``), a secondary measure for ACW only;
+- ``metrics_imperceptibility`` (CPU): CodeBLEU, ΔNLL and ΔPPL and AUROC of the classifiers with CIs,
+  empty samples per side (``bench.metrics.imperceptibility``).
 
-Output sotto ``imperceptibility/`` negli artefatti. Celle sulla parte di test con la
-configurazione congelata del metodo (``hpo.use_selected``, ADR-013). Con ``hpo.grid`` le quattro
-fasi si espandono per i candidati della griglia **solo sulle celle di sviluppo** (ADR-017 §7,
-impercettibilità di sviluppo di mcss e multimark): il punto di default resta la cella di default;
-senza ``hpo.grid`` nulla cambia.
+Output under ``imperceptibility/`` in the artifacts. Cells on the test split with the frozen
+configuration of the method (``hpo.use_selected``, ADR-013). With ``hpo.grid`` the four stages
+expand into the candidates of the grid **only on the development cells** (ADR-017 §7, development
+imperceptibility of mcss and multimark): the default point stays the default cell; without
+``hpo.grid`` nothing changes.
+
+Attributes:
+    logger: Logger of the module.
+    OBSERVER: Model that computes the NLL (``configs/model/starcoder2_7b.yaml``).
+    CLASSIFIER: Model fine-tuned by the UniXcoder classifier.
+    PPL_SOURCES: Sources whose samples get an NLL.
+    VARIANTS: Adversarial classifiers whose metrics are computed.
+    FORMAT_FREE_METHODS: Methods with the classifiers on code "net of the formatting"
+        (``imp.format_free``), a secondary measure for ACW only (decision of the user of 29 October
+        2026: rules 44 and 45).
+    FORMAT_FREE: Suffix of the format-free classifier variants.
+    EMPTY_GAP: Difference of the fractions of empty samples above which the manifest flags it
+        (decision of the user).
 """
 
 from __future__ import annotations
@@ -55,18 +69,29 @@ OBSERVER = "starcoder2_7b"
 CLASSIFIER = "unixcoder_base"
 PPL_SOURCES = ("llm_baseline", "llm_watermarked", "baseline_twin")
 VARIANTS = ("logreg", "unixcoder")
-# Classificatori sul codice "al netto della formattazione" (``imp.format_free``), misura
-# secondaria solo per ACW (decisione dell'utente del 29 ottobre 2026: regole 44 e 45).
 FORMAT_FREE_METHODS = frozenset({"acw"})
 FORMAT_FREE = "_fmtfree"
-EMPTY_GAP = 0.02  # differenza delle frazioni di vuoti da segnalare (decisione dell'utente)
+EMPTY_GAP = 0.02
 
 
 def ppl_ref(
     source: str, method: str | None, model_id: str, cfg_hash: str | None, level: str,
     language: str, split: str,
 ) -> ArtifactRef:  # fmt: skip
-    """NLL per campione di una sorgente (``cfg_hash``: del marcato, o della gemella)."""
+    """Returns the reference of the NLL per sample of a source.
+
+    Args:
+        source: Source of the samples (one of ``PPL_SOURCES``).
+        method: Name of the method, ``None`` for the baseline.
+        model_id: Identifier of the generator model.
+        cfg_hash: ``config_hash`` of the marked samples or of the twin; ``None`` for the baseline.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+        split: Split of the cell (``dev`` or ``test``).
+
+    Returns:
+        The reference of the parquet file.
+    """
     tail = f"{level}_{language}_{split}.parquet"
     if source == "llm_baseline":
         return ArtifactRef.of("ppl", f"imperceptibility/ppl/baseline/{model_id}/{tail}")
@@ -80,7 +105,21 @@ def adversarial_ref(
     variant: str, method: str, model_id: str, cfg_hash: str, reference: str, level: str,
     language: str, split: str,
 ) -> ArtifactRef:  # fmt: skip
-    """Predizioni out-of-fold di un classificatore contro un riferimento (``baseline``/``twin``)."""
+    """Returns the reference of the out-of-fold predictions of a classifier against a reference.
+
+    Args:
+        variant: Classifier variant (for example ``logreg`` or ``unixcoder_fmtfree``).
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        model_id: Identifier of the generator model.
+        cfg_hash: ``config_hash`` of the configuration of the method.
+        reference: Negatives of the classifier (``baseline`` or ``twin``).
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+        split: Split of the cell (``dev`` or ``test``).
+
+    Returns:
+        The reference of the parquet file.
+    """
     return ArtifactRef.of(
         "adversarial",
         f"imperceptibility/adversarial/{variant}/{method}/{model_id}/{cfg_hash}/{reference}/"
@@ -91,7 +130,19 @@ def adversarial_ref(
 def imperceptibility_ref(
     method: str, model_id: str, cfg_hash: str, level: str, language: str, split: str
 ) -> ArtifactRef:
-    """Metriche d'impercettibilità di una cella."""
+    """Returns the reference of the imperceptibility metrics of a cell.
+
+    Args:
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        model_id: Identifier of the generator model.
+        cfg_hash: ``config_hash`` of the configuration of the method.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+        split: Split of the cell (``dev`` or ``test``).
+
+    Returns:
+        The reference of the parquet file.
+    """
     return ArtifactRef.of(
         "imperceptibility_metrics",
         f"imperceptibility/metrics/{method}/{model_id}/{cfg_hash}/{level}_{language}_{split}.parquet",
@@ -99,63 +150,90 @@ def imperceptibility_ref(
 
 
 def _has_twin(method: str) -> bool:
+    """Tells whether a method has a twin baseline."""
     import bench.methods.adapters  # noqa: F401  (popola METHODS)
 
     return bool(getattr(METHODS.get(method), "twin_baseline", False))
 
 
 def references(method: str) -> list[str]:
-    """Riferimenti del metodo, il principale per primo (TODO 10: gemella per MCGMark)."""
+    """Returns the references of a method, the main one first (TODO 10: the twin for MCGMark)."""
     return ["twin", "baseline"] if _has_twin(method) else ["baseline"]
 
 
 class _MethodStage(Stage):
-    """Base delle fasi con una cella per (metodo, modello, livello, linguaggio, parte)."""
+    """Base of the stages with one cell per (method, model, level, language, split).
+
+    Attributes:
+        config: Validated configuration, if given.
+        sweep_roles: HPO sweep (``hpo.grid``, ADR-017 §7): one cell per candidate of the grid, on
+            the development split only; the default stays the default cell (same key, same bootstrap
+            seeds).
+    """
 
     cell_axes: ClassVar[tuple[str, ...]] = ("method", "model_id", "level", "language", "split")
-    # Sweep (``hpo.grid``, ADR-017 §7): una cella per candidato della griglia, solo su sviluppo;
-    # il default resta la cella di default (stessa chiave, stessi semi del bootstrap).
     sweep_roles: ClassVar[tuple[str, ...]] = ("candidate",)
     sweep_default_unhashed: ClassVar[bool] = True
 
     @classmethod
     def sweep_cell(cls, cell: Cell) -> bool:
-        """Nello sweep si espandono solo le celle di sviluppo: il test usa solo la configurazione
-        congelata (ADR-013)."""
+        """Tells whether a cell expands in the sweep: only the development cells do.
+
+        The test split uses only the frozen configuration (ADR-013).
+        """
         return cell.split != "test"
 
     def __init__(self, config: ExperimentConfig | None = None) -> None:
+        """Initializes the stage with an empty adapter cache.
+
+        Args:
+            config: Validated configuration; required by ``run``.
+        """
         self.config = config
         self._adapters: dict[str, Any] = {}
 
     @classmethod
     def create(cls, config: ExperimentConfig) -> Stage:
+        """Creates the stage with the configuration."""
         return cls(config)
 
     def _cfg(self) -> ExperimentConfig:
+        """Returns the configuration.
+
+        Raises:
+            ConfigError: If the stage has no configuration.
+        """
         if self.config is None:
             raise ConfigError(f"{self.name} needs the experiment configuration")
         return self.config
 
     def adapter(self, method: str) -> Any:
+        """Returns the adapter of a method, created once per stage."""
         if method not in self._adapters:
             self._adapters[method] = make_adapter(self._cfg(), method)
         return self._adapters[method]
 
     def cfg_hash(self, cell: Cell) -> str:
+        """Returns the configuration hash of the marked samples of the cell."""
         return str(resolve(self._cfg(), self.adapter(str(cell.method)), cell.config_hash)[1])
 
     def twin_hash(self, cell: Cell) -> str:
+        """Returns the configuration hash of the twin baseline of the cell."""
         return twin_config_hash(self._cfg(), self.adapter(str(cell.method)), self.cfg_hash(cell))
 
     @staticmethod
     def parts(cell: Cell) -> tuple[str, str, str, str, str]:
+        """Returns method, model, level, language and split of the cell.
+
+        Raises:
+            ConfigError: If one of them is missing.
+        """
         if not (cell.method and cell.model_id and cell.level and cell.language and cell.split):
             raise ConfigError(f"needs method, model_id, level, language, split: {cell.key()}")
         return cell.method, cell.model_id, cell.level, cell.language, cell.split
 
     def samples(self, cell: Cell, reference: str | None) -> ArtifactRef:
-        """Campioni marcati (``reference=None``) o del riferimento."""
+        """Returns the marked samples (``reference=None``) or the samples of the reference."""
         method, model_id, level, language, split = self.parts(cell)
         if reference is None:
             return watermarked_ref(method, model_id, self.cfg_hash(cell), level, language, split)
@@ -164,6 +242,7 @@ class _MethodStage(Stage):
         return baseline_ref(model_id, level, language, split)
 
     def ppl(self, cell: Cell, reference: str | None) -> ArtifactRef:
+        """Returns the NLL file of the marked samples (``reference=None``) or of the reference."""
         method, model_id, level, language, split = self.parts(cell)
         if reference is None:
             return ppl_ref("llm_watermarked", method, model_id, self.cfg_hash(cell), level,
@@ -174,10 +253,9 @@ class _MethodStage(Stage):
         return ppl_ref("llm_baseline", None, model_id, None, level, language, split)
 
 
-# ---------------------------------------------------------------------------- perplexity
 @STAGES.register("perplexity")
 class PerplexityStage(_MethodStage):
-    """NLL per token dei campioni di una sorgente con l'osservatore ``StarCoder2-7B``."""
+    """NLL per token of the samples of a source with the observer ``StarCoder2-7B``."""
 
     name: ClassVar[str] = "perplexity"
     resources: ClassVar[ResourceClass] = ResourceClass.GPU_NVIDIA
@@ -188,11 +266,16 @@ class PerplexityStage(_MethodStage):
 
     @classmethod
     def sweep_cell(cls, cell: Cell) -> bool:
-        """Solo i marcati di sviluppo (la baseline non ha metodo, la gemella resta fuori)."""
+        """Expands only the marked development samples (the baseline has no method, the twin
+        stays out).
+        """
         return cell.source == "llm_watermarked" and cell.split != "test"
 
     @classmethod
     def normalize_cell(cls, cell: Cell) -> Cell | None:
+        """Keeps the sources of ``PPL_SOURCES``; the baseline loses the method; the twin only for
+        methods that have one.
+        """
         if cell.source not in PPL_SOURCES:
             return None
         if cell.source == "llm_baseline":
@@ -202,6 +285,11 @@ class PerplexityStage(_MethodStage):
         return cell
 
     def _source_refs(self, cell: Cell) -> tuple[ArtifactRef, ArtifactRef]:
+        """Returns the samples of the cell and the NLL file to write.
+
+        Raises:
+            ConfigError: If model, level, language or split are missing.
+        """
         if not (cell.model_id and cell.level and cell.language and cell.split):
             raise ConfigError(f"perplexity needs model_id, level, language, split: {cell.key()}")
         if cell.source == "llm_baseline":
@@ -214,12 +302,17 @@ class PerplexityStage(_MethodStage):
         return self.samples(cell, reference), self.ppl(cell, reference)
 
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the samples of the cell."""
         return [self._source_refs(cell)[0]]
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the NLL file of the cell."""
         return [self._source_refs(cell)[1]]
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Computes the NLL of every sample with the observer on the GPU and writes it (empty
+        samples get an empty code).
+        """
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -265,24 +358,33 @@ class PerplexityStage(_MethodStage):
         logger.info("%s: %d samples, %d empty", out.path, len(df), extra["n_empty"])
 
 
-# ---------------------------------------------------------------------------- classificatori
 class _AdversarialStage(_MethodStage):
+    """Base of the adversarial classifier stages: marked samples against each reference of the
+    method.
+
+    Attributes:
+        variant: Classifier variant, used in the output paths.
+        format_free: Whether the classifier sees the code normalized with ``imp.format_free``.
+    """
     variant: ClassVar[str]
     output_kinds: ClassVar[frozenset[str]] = frozenset({"adversarial"})
-    format_free: ClassVar[bool] = False  # codice normalizzato con ``imp.format_free``
+    format_free: ClassVar[bool] = False
 
     @classmethod
     def normalize_cell(cls, cell: Cell) -> Cell | None:
+        """Keeps the format-free cells only for the methods of ``FORMAT_FREE_METHODS``."""
         if cls.format_free and cell.method not in FORMAT_FREE_METHODS:
             return None
         return cell
 
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the marked samples and the samples of every reference."""
         refs = [self.samples(cell, None)]
         refs.extend(self.samples(cell, r) for r in references(str(cell.method)))
         return refs
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns one prediction file per reference of the method."""
         method, model_id, level, language, split = self.parts(cell)
         h = self.cfg_hash(cell)
         return [
@@ -294,9 +396,31 @@ class _AdversarialStage(_MethodStage):
         self, codes: list[str], labels: Array, groups: Array, splits: Splits,
         language: Language, seed: int,
     ) -> tuple[Array, list[dict[str, Any]]]:  # fmt: skip
+        """Trains the classifier on each fold and returns the out-of-fold scores.
+
+        Args:
+            codes: Codes, positives and negatives.
+            labels: 1 for marked samples, 0 for the reference.
+            groups: Problem of each code; the folds are disjoint by problem.
+            splits: Train and test indices of each fold.
+            language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+            seed: Seed of the folds and of the training.
+
+        Returns:
+            The out-of-fold scores and a log per fold.
+
+        Raises:
+            NotImplementedError: In the base class.
+        """
         raise NotImplementedError
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Trains the classifier against each reference with folds disjoint by problem and writes
+        the predictions.
+
+        The empty samples are left out. The fold seed does not depend on the classifier, so the two
+        variants use the same folds.
+        """
         cfg = self._cfg()
         method, model_id, level, language, split = self.parts(cell)
         marked = imp.non_empty(ctx.store.read_table(self.samples(cell, None)))
@@ -305,7 +429,7 @@ class _AdversarialStage(_MethodStage):
             data = pd.concat(
                 [marked.assign(label=1), negatives.assign(label=0)], ignore_index=True
             )[["sample_id", "problem_key", "code", "label"]]
-            # stessi fold per le due varianti: il seme non dipende dal classificatore
+            # same folds for the two variants: the seed does not depend on the classifier
             seed = derive_seed(cfg.global_seed, "adversarial-folds", method, model_id, language,
                                reference)  # fmt: skip
             splits = folds(data["problem_key"].astype(str), data["label"], seed)
@@ -330,7 +454,7 @@ class _AdversarialStage(_MethodStage):
                 "reference": reference,
                 "n_positives": int(labels.sum()),
                 "n_negatives": int((labels == 0).sum()),
-                "folds_disjoint_by_problem": True,  # check_folds non ha sollevato
+                "folds_disjoint_by_problem": True,  # check_folds did not raise
                 "format_free": self.format_free,
                 "fold_auroc": fold_auc,
                 "fold_log": log,
@@ -345,7 +469,7 @@ class _AdversarialStage(_MethodStage):
 
 @STAGES.register("adversarial_logreg")
 class AdversarialLogregStage(_AdversarialStage):
-    """Regressione logistica su feature esplicite."""
+    """Logistic regression on explicit features."""
 
     name: ClassVar[str] = "adversarial_logreg"
     resources: ClassVar[ResourceClass] = ResourceClass.CPU
@@ -355,12 +479,13 @@ class AdversarialLogregStage(_AdversarialStage):
         self, codes: list[str], labels: Array, groups: Array, splits: Splits,
         language: Language, seed: int,
     ) -> tuple[Array, list[dict[str, Any]]]:  # fmt: skip
+        """Returns the out-of-fold scores of the logistic regression."""
         return logreg_oof(codes, labels, groups, splits, language, seed)
 
 
 @STAGES.register("adversarial_unixcoder")
 class AdversarialUnixcoderStage(_AdversarialStage):
-    """UniXcoder con testa di classificazione."""
+    """UniXcoder with a classification head."""
 
     name: ClassVar[str] = "adversarial_unixcoder"
     resources: ClassVar[ResourceClass] = ResourceClass.GPU_NVIDIA
@@ -370,13 +495,14 @@ class AdversarialUnixcoderStage(_AdversarialStage):
         self, codes: list[str], labels: Array, groups: Array, splits: Splits,
         language: Language, seed: int,
     ) -> tuple[Array, list[dict[str, Any]]]:  # fmt: skip
+        """Returns the out-of-fold scores of the fine-tuned UniXcoder."""
         path = str(self._cfg().models_catalog[CLASSIFIER].path)
         return unixcoder_oof(codes, labels, groups, splits, path, seed)
 
 
 @STAGES.register("adversarial_logreg_fmtfree")
 class AdversarialLogregFormatFreeStage(AdversarialLogregStage):
-    """Regressione logistica sul codice senza la formattazione di ACW (secondaria)."""
+    """Logistic regression on the code without the formatting of ACW (secondary)."""
 
     name: ClassVar[str] = "adversarial_logreg_fmtfree"
     variant: ClassVar[str] = "logreg" + FORMAT_FREE
@@ -385,7 +511,7 @@ class AdversarialLogregFormatFreeStage(AdversarialLogregStage):
 
 @STAGES.register("adversarial_unixcoder_fmtfree")
 class AdversarialUnixcoderFormatFreeStage(AdversarialUnixcoderStage):
-    """UniXcoder sul codice senza la formattazione di ACW (secondaria)."""
+    """UniXcoder on the code without the formatting of ACW (secondary)."""
 
     name: ClassVar[str] = "adversarial_unixcoder_fmtfree"
     variant: ClassVar[str] = "unixcoder" + FORMAT_FREE
@@ -396,8 +522,19 @@ def adversarial_metrics(
     add: Callable[..., None], oof: pd.DataFrame, fold_auc: list[float], name: str, seed: int,
     n_boot: int,
 ) -> None:  # fmt: skip
-    """AUROC out-of-fold di un classificatore (IC bootstrap per problema) e media fra i fold
-    (media ± deviazione standard)."""
+    """Adds the out-of-fold AUROC of a classifier and the mean across the folds.
+
+    The out-of-fold AUROC has a per-problem bootstrap CI; the fold mean is reported as mean ±
+    standard deviation.
+
+    Args:
+        add: Function that appends a metric row.
+        oof: Out-of-fold predictions, with ``label``, ``score`` and ``problem_key``.
+        fold_auc: AUROC of each fold, from the manifest of the predictions.
+        name: Prefix of the metric names.
+        seed: Seed of the per-problem bootstrap.
+        n_boot: Number of bootstrap resamples.
+    """
     pos = oof.loc[oof["label"] == 1, "score"].to_numpy()
     neg = oof.loc[oof["label"] == 0, "score"].to_numpy()
     groups = {k: g for k, g in oof.groupby("problem_key", sort=True)}
@@ -419,16 +556,16 @@ def adversarial_metrics(
             len(fold_auc))  # fmt: skip
 
 
-# ---------------------------------------------------------------------------- metriche
 @STAGES.register("metrics_imperceptibility")
 class ImperceptibilityMetricsStage(_MethodStage):
-    """CodeBLEU, ΔNLL/ΔPPL e AUROC dei classificatori di una cella, con IC."""
+    """CodeBLEU, ΔNLL/ΔPPL and AUROC of the classifiers of a cell, with CIs."""
 
     name: ClassVar[str] = "metrics_imperceptibility"
     resources: ClassVar[ResourceClass] = ResourceClass.CPU
     output_kinds: ClassVar[frozenset[str]] = frozenset({"imperceptibility_metrics"})
 
     def _adv(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the prediction files of every variant and reference of the cell."""
         method, model_id, level, language, split = self.parts(cell)
         h = self.cfg_hash(cell)
         return [
@@ -438,6 +575,9 @@ class ImperceptibilityMetricsStage(_MethodStage):
         ]
 
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns samples and NLL of the marked samples and of every reference, plus the
+        predictions.
+        """
         method = str(cell.method)
         refs = [self.samples(cell, None), self.ppl(cell, None)]
         for r in references(method):
@@ -445,13 +585,20 @@ class ImperceptibilityMetricsStage(_MethodStage):
         return refs + self._adv(cell)
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the imperceptibility metrics of the cell."""
         method, model_id, level, language, split = self.parts(cell)
         return [imperceptibility_ref(method, model_id, self.cfg_hash(cell), level, language,
                                      split)]  # fmt: skip
 
     def secondary_pairing(self, method: str) -> tuple[str, tuple[str, str]] | None:
-        """Accoppiamento secondario: per indice (STONE, SWEET: un seme per problema) o esatto
-        (ACW: ``parent_id``); nessuno per i metodi con un seme per campione."""
+        """Returns the secondary pairing of a method, if any.
+
+        By index (STONE, SWEET: one seed per problem) or exact (ACW: ``parent_id``); none for the
+        methods with one seed per sample.
+
+        Returns:
+            The name of the pairing and the columns of marked and reference samples, or ``None``.
+        """
         from bench.methods.base import CodeEmbedder
 
         adapter = self.adapter(method)
@@ -462,6 +609,13 @@ class ImperceptibilityMetricsStage(_MethodStage):
         return None
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Computes the imperceptibility metrics of the cell against every reference and writes
+        them.
+
+        For each reference: empty samples per side (D37), CodeBLEU (main, natural variability and
+        difference), ΔNLL (main) and ΔPPL as difference of the per-problem means, and the
+        adversarial classifiers; for the main reference also the secondary pairing.
+        """
         cfg = self._cfg()
         method, model_id, level, language, split = self.parts(cell)
         cfg_hash = self.cfg_hash(cell)
@@ -471,6 +625,7 @@ class ImperceptibilityMetricsStage(_MethodStage):
         n_boot = cfg.detection.n_bootstrap
 
         def add(name: str, value: float, ci: tuple[float, float], how: str, n: int) -> None:
+            """Appends a metric of the cell to the rows to write; NaN bounds become ``None``."""
             rows.append(MetricValue(
                 name=name, value=float(value),
                 ci_low=None if math.isnan(ci[0]) else ci[0],
@@ -479,6 +634,7 @@ class ImperceptibilityMetricsStage(_MethodStage):
             ))  # fmt: skip
 
         def per_problem(name: str, values: pd.Series, median: bool = False) -> None:
+            """Adds a per-problem statistic (mean or median) with its bootstrap CI."""
             seed = derive_seed(cfg.global_seed, "bootstrap", name, cell.key())
             stat: Callable[[Any], float] = np.median if median else np.mean
             value, ci = imp.bootstrap_stat(values, stat, seed, n_boot)
@@ -494,26 +650,26 @@ class ImperceptibilityMetricsStage(_MethodStage):
             ref = ctx.store.read_table(self.samples(cell, reference))
             ref = ref.merge(ctx.store.read_table(self.ppl(cell, reference))[
                 ["sample_id", "nll", "ppl"]], on="sample_id")  # fmt: skip
-            # campioni vuoti per parte (D37)
+            # empty samples per side (D37)
             em, nm = imp.empty_counts(marked)
             er, nr = imp.empty_counts(ref)
             add(f"empty_fraction_marked{suffix}", em / max(1, nm), wilson(em, nm), "wilson", nm)
             add(f"empty_fraction_reference{suffix}", er / max(1, nr), wilson(er, nr), "wilson", nr)
             gap = abs(em / max(1, nm) - er / max(1, nr))
             flags[f"empty_gap{suffix}"] = {"gap": gap, "flag": gap > EMPTY_GAP}
-            # CodeBLEU: principale, variabilità naturale e differenza
+            # CodeBLEU: main, natural variability and difference
             cross = imp.cross_mean(marked, ref, score)
             natural = imp.within_mean(ref, score)
             common = cross.index.intersection(natural.index)
             per_problem(f"codebleu{suffix}", cross)
             per_problem(f"codebleu_natural{suffix}", natural)
             per_problem(f"codebleu_minus_natural{suffix}", cross.loc[common] - natural.loc[common])
-            # ΔNLL (principale) e ΔPPL: differenza delle medie per problema
+            # ΔNLL (main) and ΔPPL: difference of the per-problem means
             for col in ("nll", "ppl"):
                 diff = imp.difference_of_means(marked, ref, col)
                 per_problem(f"delta_{col}_mean{suffix}", diff)
                 per_problem(f"delta_{col}_median{suffix}", diff, median=True)
-            # classificatori avversari
+            # adversarial classifiers
             for variant in VARIANTS:
                 self._adversarial(ctx, cell, variant, reference, suffix, add, cfg_hash)
             if i == 0:
@@ -529,9 +685,11 @@ class ImperceptibilityMetricsStage(_MethodStage):
 
     @staticmethod
     def _scorer(language: str) -> Callable[[str, str], float]:
+        """Returns a CodeBLEU scorer for a language, with a cache of the pairs already scored."""
         cache: dict[tuple[str, str], float] = {}
 
         def score(reference: str, hypothesis: str) -> float:
+            """Returns the CodeBLEU of a hypothesis against a reference."""
             key = (reference, hypothesis)
             if key not in cache:
                 cache[key] = imp.codebleu_score(reference, hypothesis, language)
@@ -543,7 +701,17 @@ class ImperceptibilityMetricsStage(_MethodStage):
         self, marked: pd.DataFrame, ref: pd.DataFrame, method: str, language: str,
         score: Callable[[str, str], float], per_problem: Callable[..., None],
     ) -> None:  # fmt: skip
-        """Accoppiamento per indice (STONE, SWEET) o esatto (ACW), come misura secondaria."""
+        """Adds the metrics of the pairing by index (STONE, SWEET) or exact (ACW), as a secondary
+        measure.
+
+        Args:
+            marked: Marked samples with their NLL.
+            ref: Samples of the main reference with their NLL.
+            method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+            language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+            score: CodeBLEU scorer.
+            per_problem: Function that adds a per-problem statistic.
+        """
         pairing = self.secondary_pairing(method)
         if pairing is None:
             return
@@ -560,6 +728,17 @@ class ImperceptibilityMetricsStage(_MethodStage):
         self, ctx: StageContext, cell: Cell, variant: str, reference: str, suffix: str,
         add: Callable[..., None], cfg_hash: str,
     ) -> None:  # fmt: skip
+        """Adds the AUROC metrics of one classifier variant against one reference.
+
+        Args:
+            ctx: Context of the cell.
+            cell: Cell of the metrics; its key gives the bootstrap seeds.
+            variant: Classifier variant (``logreg`` or ``unixcoder``).
+            reference: Negatives of the classifier (``baseline`` or ``twin``).
+            suffix: Suffix of the metric names (empty for the main reference).
+            add: Function that appends a metric row.
+            cfg_hash: ``config_hash`` of the configuration.
+        """
         method, model_id, level, language, split = self.parts(cell)
         ref = adversarial_ref(variant, method, model_id, cfg_hash, reference, level, language,
                               split)  # fmt: skip
@@ -570,6 +749,7 @@ class ImperceptibilityMetricsStage(_MethodStage):
         seed = derive_seed(self._cfg().global_seed, "bootstrap", f"{name}{suffix}", cell.key())
 
         def add_suffixed(metric: str, *args: Any) -> None:
+            """Appends a metric with the suffix of the reference."""
             add(f"{metric}{suffix}", *args)
 
         adversarial_metrics(add_suffixed, oof, fold_auc, name, seed,

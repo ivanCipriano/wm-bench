@@ -1,24 +1,31 @@
-"""Fase ``attack``: attacchi di robustezza sui campioni marcati (SPEC §12, §15.2; ADR-012).
+"""Stage ``attack``: robustness attacks on the marked samples (SPEC §12, §15.2; ADR-012).
 
-Una cella = (metodo, modello, livello, linguaggio, parte, attacco, ``attack_params_hash``): il
-``CellPlanner`` espande ogni attacco sulla sua griglia (``configs/attack/*.yaml``) e, sulla parte
-di test, dà al metodo la configurazione congelata (ADR-013). Input: i campioni marcati della
-cella. Output:
-``attacked/<attacco>/<params_hash>/<metodo>/<modello>/<cfg>/<L>_<lang>_<parte>.parquet``, una riga
-per campione marcato (I1) con i campi di ``CodeSample`` (``source=attacked``, ``parent_id`` = il
-marcato, ``attack_status``; ``embed_status`` e ``expected_message`` del genitore, così un
-inserimento ``FAILED`` resta non rilevato, I2) più:
+One cell = (method, model, level, language, split, attack, ``attack_params_hash``): the
+``CellPlanner`` expands every attack on its grid (``configs/attack/*.yaml``) and, on the test split,
+gives the method its frozen configuration (ADR-013). Input: the marked samples of the cell. Output:
+``attacked/<attack>/<params_hash>/<method>/<model>/<cfg>/<L>_<lang>_<split>.parquet``, one row per
+marked sample (invariant I1) with the fields of ``CodeSample`` (``source=attacked``, ``parent_id`` =
+the marked sample, ``attack_status``; ``embed_status`` and ``expected_message`` of the parent, so
+that a ``FAILED`` embedding stays undetected, invariant I2) plus:
 
-- ``attack_detail``: JSON con i conteggi dell'attacco (es. ``n_comments``,
+- ``attack_detail``: JSON with the counts of the attack (for example ``n_comments``,
   ``added_token_fraction``, ``n_renamed``, ``edits``, ``tool``, ``error``);
-- ``codebleu_distance``: 1 − CodeBLEU fra marcato e attaccato (0 se il codice non cambia).
+- ``codebleu_distance``: 1 − CodeBLEU between marked and attacked sample (0 if the code does not
+  change).
 
-Il manifest riassume l'**intensità** dell'attacco: frazione di campioni modificati, distanza media,
-conteggi per stato, medie dei conteggi dell'attacco e versioni dei tool. Gli attacchi T1 girano
-su CPU; i tool esterni lavorano a lotti (``ToolRunner``). Gli attacchi T2 con LLM (T2.2, T2.3)
-girano su GPU (``gpu_attack_groups``) con l'attaccante caricato una volta per fase
-(:class:`~bench.attacks.llm.LocalLLM`); il manifest riporta anche modello, decoding e SHA-256 dei
-prompt.
+The manifest summarizes the **intensity** of the attack: fraction of changed samples, mean distance,
+counts by status, means of the counts of the attack and versions of the tools. The T1 attacks run on
+CPU; the external tools work in batches (``ToolRunner``). The T2 attacks with an LLM (T2.2, T2.3)
+run on GPU (``gpu_attack_groups``) with the attacker loaded once per stage
+(:class:`~bench.attacks.llm.LocalLLM`); the manifest also reports model, decoding and SHA-256 of the
+prompts.
+
+Attributes:
+    logger: Logger of the module.
+    CODEBLEU_LANG: Language name for ``codebleu`` of each language of the benchmark.
+    EXTRA_COLUMNS: Columns added to the fields of ``CodeSample`` in the output.
+    IN_PROCESS_TOOLS: Python tools that run in the process; their version comes from the installed
+        package.
 """
 
 from __future__ import annotations
@@ -62,7 +69,7 @@ logger = logging.getLogger(__name__)
 
 CODEBLEU_LANG = {"python": "python", "java": "java", "cpp": "cpp", "javascript": "javascript"}
 EXTRA_COLUMNS = ["attack_detail", "codebleu_distance"]
-IN_PROCESS_TOOLS = frozenset({"black", "python-minifier"})  # versione dal pacchetto installato
+IN_PROCESS_TOOLS = frozenset({"black", "python-minifier"})
 
 
 def attacked_ref(
@@ -75,7 +82,21 @@ def attacked_ref(
     language: str,
     split: str,
 ) -> ArtifactRef:
-    """Campioni attaccati di una cella."""
+    """Returns the reference of the attacked samples of a cell.
+
+    Args:
+        attack_id: ID of the attack (for example ``T1.4``).
+        params_hash: ``attack_params_hash`` of the point of the grid.
+        method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+        model_id: Identifier of the generator model.
+        cfg_hash: ``config_hash`` of the configuration of the method.
+        level: Data level of the cell (``L1``, ``L2`` or ``L3``).
+        language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+        split: Split of the cell (``dev`` or ``test``).
+
+    Returns:
+        The reference of the parquet file.
+    """
     return ArtifactRef.of(
         "attacked",
         f"attacked/{attack_id}/{params_hash}/{method}/{model_id}/{cfg_hash}/"
@@ -84,12 +105,21 @@ def attacked_ref(
 
 
 def attacked_subject(attack_id: str, params_hash: str) -> str:
-    """Soggetto della rilevazione dei campioni attaccati (SPEC §15.2)."""
+    """Returns the detection subject of the attacked samples (SPEC §15.2)."""
     return f"attacked/{attack_id}/{params_hash}"
 
 
 def codebleu_distance(original: str, attacked: str, language: str) -> float:
-    """1 − CodeBLEU (``codebleu==0.7.0``) fra codice di partenza e codice attaccato."""
+    """Returns 1 − CodeBLEU (``codebleu==0.7.0``) between the starting code and the attacked code.
+
+    Args:
+        original: Code before the attack.
+        attacked: Code after the attack.
+        language: Language of the code (``python``, ``java``, ``cpp`` or ``javascript``).
+
+    Returns:
+        The distance, rounded to 6 digits; 0 if the code did not change.
+    """
     if original == attacked:
         return 0.0
     from codebleu import calc_codebleu
@@ -100,7 +130,14 @@ def codebleu_distance(original: str, attacked: str, language: str) -> float:
 
 @STAGES.register("attack")
 class AttackStage(Stage):
-    """Attacchi sui campioni marcati di una cella."""
+    """Attacks on the marked samples of a cell.
+
+    Attributes:
+        config: Validated configuration, if given.
+        sweep_roles: In the HPO sweep (``hpo.grid``) the attacks run on the marked code of the
+            candidates, on the development split only; the default point stays the default cell
+            (ADR-017 §6).
+    """
 
     name: ClassVar[str] = "attack"
     resources: ClassVar[ResourceClass] = ResourceClass.CPU
@@ -113,31 +150,41 @@ class AttackStage(Stage):
         "split",
         "attack_id",
     )
-    # Sweep (``hpo.grid``): attacchi sul codice marcato dei candidati, solo su sviluppo; il punto
-    # di default resta la cella di default (ADR-017 §6).
     sweep_roles: ClassVar[tuple[str, ...]] = ("candidate",)
 
     @classmethod
     def sweep_cell(cls, cell: Cell) -> bool:
-        """Nello sweep si espandono solo le celle di sviluppo: il test usa solo la configurazione
-        congelata (ADR-013).
+        """Tells whether a cell expands in the sweep: only the development cells do.
 
-        Eccezione: i metodi di P8 (ADR-020 §7) hanno più configurazioni congelate e sul test si
-        pianificano con ``hpo.grid``, anche sotto attacco (ogni configurazione attacca il proprio
-        codice marcato); ``metrics`` rifiuta gli hash non congelati."""
+        The test split uses only the frozen configuration (ADR-013). Exception: the methods of phase
+        P8 of ``PIPELINE_metodo.md`` (the specification of the MultiMark library; ADR-020 §7) have
+        several frozen configurations and on the test split they are planned with ``hpo.grid``, also
+        under attack (every configuration attacks its own marked code); ``metrics`` refuses the
+        hashes that are not frozen.
+        """
         return cell.split != "test" or cell.method in P8_METHODS
 
     def __init__(self, config: ExperimentConfig | None = None) -> None:
+        """Initializes the stage with empty adapter and attacker caches.
+
+        Args:
+            config: Validated configuration; required by ``run``.
+        """
         self.config = config
         self._adapters: dict[str, Any] = {}
         self._llms: dict[tuple[str, int, int], LocalLLM] = {}
 
     @classmethod
     def create(cls, config: ExperimentConfig) -> Stage:
+        """Creates the stage with the configuration."""
         return cls(config)
 
     def llm(self, attack: Attack) -> LocalLLM:
-        """Attaccante di un attacco T2 (uno per modello e decoding, caricato una volta)."""
+        """Returns the attacker of a T2 attack: one per model and decoding, loaded once.
+
+        Raises:
+            ConfigError: If the attacker model has no ``configs/model/<name>.yaml``.
+        """
         p = attack.params
         key = (str(p["attacker"]), int(p["max_new_tokens"]), int(p["batch_size"]))
         if key not in self._llms:
@@ -149,15 +196,26 @@ class AttackStage(Stage):
 
     @classmethod
     def normalize_cell(cls, cell: Cell) -> Cell | None:
+        """Keeps only the cells with an attack."""
         return cell if cell.attack_id else None
 
     def _cfg(self) -> ExperimentConfig:
+        """Returns the configuration.
+
+        Raises:
+            ConfigError: If the stage has no configuration.
+        """
         if self.config is None:
             raise ConfigError("attack needs the experiment configuration")
         return self.config
 
     @staticmethod
     def _require(cell: Cell) -> tuple[str, str, str, str, str, str, str]:
+        """Returns method, model, level, language, split, attack ID and parameter hash of the cell.
+
+        Raises:
+            ConfigError: If one of them is missing.
+        """
         if not (
             cell.method and cell.model_id and cell.level and cell.language and cell.split
             and cell.attack_id and cell.attack_params_hash
@@ -172,16 +230,20 @@ class AttackStage(Stage):
         )  # fmt: skip
 
     def config_hash(self, cell: Cell) -> str:
-        """Configurazione del metodo (congelata sulla parte di test)."""
+        """Returns the configuration hash of the method of the cell (the frozen one on the test
+        split).
+        """
         method = str(cell.method)
         if method not in self._adapters:
             self._adapters[method] = make_adapter(self._cfg(), method)
         return resolve(self._cfg(), self._adapters[method], cell.config_hash)[1]
 
     def attack(self, cell: Cell) -> Attack:
+        """Returns the attack of the cell with the parameters of its grid point."""
         return resolve_attack(str(cell.attack_id), cell.attack_params_hash, cell.language)
 
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns problems and marked samples of the cell, plus the pools that the attack uses."""
         method, model_id, level, language, split, _, _ = self._require(cell)
         refs = [
             problems_ref(level, language),
@@ -194,14 +256,15 @@ class AttackStage(Stage):
         return refs
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the attacked samples of the cell."""
         method, model_id, level, language, split, attack_id, params_hash = self._require(cell)
         cfg_hash = self.config_hash(cell)
         return [
             attacked_ref(attack_id, params_hash, method, model_id, cfg_hash, level, language, split)
         ]
 
-    # ------------------------------------------------------------------ esecuzione
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Attacks the marked samples of the cell and writes them."""
         method, model_id, level, language, split, _, _ = self._require(cell)
         cfg_hash = self.config_hash(cell)
         marked_ref = watermarked_ref(method, model_id, cfg_hash, level, language, split)
@@ -215,7 +278,15 @@ class AttackStage(Stage):
         ref: ArtifactRef,
         cfg_hash: str | None,
     ) -> None:
-        """Attacca i campioni di ``parents_ref`` (una riga per campione, I1) e scrive ``ref``."""
+        """Attacks the samples of ``parents_ref`` (one row per sample, I1) and writes ``ref``.
+
+        Args:
+            ctx: Context of the cell.
+            cell: Cell with level, language, attack and parameter hash.
+            parents_ref: Samples to attack.
+            ref: Artifact to write (kind and path).
+            cfg_hash: ``config_hash`` recorded in the manifest, or ``None`` for the baseline.
+        """
         cfg = self._cfg()
         level, language = str(cell.level), str(cell.language)
         attack_id, params_hash = str(cell.attack_id), str(cell.attack_params_hash)
@@ -322,8 +393,19 @@ class AttackStage(Stage):
     def method_setup(
         self, ctx: StageContext, cell: Cell, problems: dict[str, Problem]
     ) -> MethodSetup:
-        """Generatore del metodo della cella per T3.1 (ADR-014 §3): configurazione congelata,
-        decoding di generazione del livello, cartella di lavoro stabile (ripresa del worker)."""
+        """Returns the generator of the method of the cell for T3.1 (ADR-014 §3).
+
+        It uses the frozen configuration, the generation decoding of the level and a stable work
+        folder (so the worker can resume).
+
+        Args:
+            ctx: Context of the cell.
+            cell: Cell with method, model, level, language, split and attack.
+            problems: Problems of the cell by key.
+
+        Returns:
+            The setup of the method.
+        """
         cfg = self._cfg()
         method, model_id, level, language, split, attack_id, params_hash = self._require(cell)
         if method not in self._adapters:
@@ -340,7 +422,9 @@ class AttackStage(Stage):
         return MethodSetup(adapter, hp, model, decoding, problems, run_dir, device)
 
     def method_uses_gpu(self, method: str) -> bool:
-        """Se il generatore del metodo usa la GPU (regola ``watermark`` delle risorse)."""
+        """Tells whether the generator of a method uses the GPU (``watermark`` rule of the
+        resources).
+        """
         rule = self._cfg().resources.gpu_methods_by_stage.get("watermark", {})
         return bool(rule.get(method, True))
 
@@ -352,7 +436,18 @@ class AttackStage(Stage):
         tools: ToolRunner | None,
         language: Language,
     ) -> dict[str, Any]:
-        """Intensità dell'attacco nella cella (confrontabile fra linguaggi)."""
+        """Returns the intensity of the attack in the cell, comparable across languages.
+
+        Args:
+            attack: Attack of the cell, with the parameters of its grid point.
+            outcomes: Outcome of the attack on each sample.
+            df: Rows written.
+            tools: Runner of the external tools, if the attack uses them.
+            language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+
+        Returns:
+            The ``extra`` fields of the manifest.
+        """
         statuses = Counter(str(o.status) for o in outcomes)
         applicable = len(outcomes) - statuses.get(AttackStatus.NOT_APPLICABLE.value, 0)
         changed = statuses.get(AttackStatus.APPLIED.value, 0)
@@ -394,13 +489,14 @@ class AttackStage(Stage):
 
 
 def _package_version(package: str) -> str:
-    """Versione di un tool Python che gira in processo (black, python-minifier)."""
+    """Returns the version of a Python tool that runs in the process (black, python-minifier)."""
     from importlib.metadata import version
 
     return version(package)
 
 
 def _clean(row: dict[Any, Any]) -> dict[str, Any]:
+    """Returns a table row with the missing values (NaN, NA) replaced by ``None``."""
     out: dict[str, Any] = {}
     for key, value in row.items():
         try:

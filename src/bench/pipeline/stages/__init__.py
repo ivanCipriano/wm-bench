@@ -1,6 +1,6 @@
-"""Fasi concrete; l'import di questo pacchetto popola ``bench.registry.STAGES``.
+"""Concrete stages; importing this package fills ``bench.registry.STAGES``.
 
-Gli import sono espliciti (niente scoperta dal filesystem, SPEC §7.1).
+The imports are explicit (no discovery from the file system, SPEC §7.1).
 """
 
 from bench.pipeline.stages import (

@@ -1,31 +1,34 @@
-"""Fase ``freeze``: congelamento della configurazione definitiva di un metodo (ADR-013, M10).
+"""Stage ``freeze``: freeze of the final configuration of a method (ADR-013, milestone M10).
 
-Una cella = un metodo; i modelli e i linguaggi sono quelli della configurazione (i linguaggi non
-supportati dal metodo si registrano come ``not_applicable``). Prima di scrivere
-``freeze/<metodo>.json`` controlla, per ogni (modello, linguaggio):
+One cell = one method; models and languages are those of the configuration (the languages not
+supported by the method are recorded as ``not_applicable``). Before writing ``freeze/<method>.json``
+it checks, for every (model, language):
 
-- la scelta definitiva ``hpo/selected_L1L2/...`` con livelli L1+L2 e non provvisoria;
-- la soglia L1+L2 della configurazione scelta, non provvisoria;
-- che i candidati della scelta (``hpo/candidates_L1L2/...``) siano quelli della griglia attuale.
+- the final choice ``hpo/selected_L1L2/...`` with levels L1+L2 and not provisional;
+- the L1+L2 threshold of the chosen configuration, not provisional;
+- that the candidates of the choice (``hpo/candidates_L1L2/...``) are those of the current grid.
 
-Se un controllo fallisce la fase si ferma con l'elenco di quello che manca e non scrive niente.
-Il record è idempotente: la pipeline lo salta se esiste già (``force`` lo rifiuta, ADR-013).
+If a check fails the stage stops with the list of what is missing and writes nothing. The record is
+idempotent: the pipeline skips it if it already exists (``force`` refuses it, ADR-013).
 
-**Metodi post-hoc del registro** ``configs/freeze/posthoc.yaml`` (P6, ADR-019): niente ``tune``;
-per ogni (modello, linguaggio) e ogni configurazione registrata (etichetta → hash) si controlla
-che l'hash ricalcolato dagli iperparametri coincida con la libreria del registro, che la soglia
-L1+L2 esista, non sia provvisoria e non sia ``underpowered``, e che ci siano le soglie della
-rilevazione aggregata (§5.10). Il record ha una cella con etichetta per configurazione, il commit
-e lo sha256 delle patch della libreria, gli sha256 dei file di configurazione e delle soglie
-aggregate (controllati poi da :func:`bench.hpo.posthoc_freeze.check_frozen` sul test).
+**Post-hoc methods of the registry** ``configs/freeze/posthoc.yaml`` (phase P6 of
+``PIPELINE_metodo.md``, the specification of the MultiMark library, ``third_party/multimark``;
+ADR-019): no ``tune``; for every (model, language) and every registered configuration (label → hash)
+the stage checks that the hash recomputed from the hyperparameters matches the library of the
+registry, that the L1+L2 threshold exists, is not provisional and is not ``underpowered``, and that
+the thresholds of the aggregated detection exist (§5.10 of ``PIPELINE_metodo.md``). The record has
+one labelled cell per configuration, the commit and the sha256 of the patches of the library, the
+sha256 of the configuration files and of the aggregated thresholds (checked later on the test split
+by :func:`bench.hpo.posthoc_freeze.check_frozen`).
 
-**Metodi di P8** (``multimark_m4`` … ``multimark_m24``, ADR-020): come i post-hoc del registro,
-senza registro e senza soglie aggregate. Le configurazioni sono le etichette della campagna
-(``P8_CAMPAIGN_LABELS``), con gli hash ricalcolati dagli iperparametri; per ognuna la soglia L1+L2
-definitiva e non ``underpowered``. La copia della libreria deve essere al commit del submodule con
-le patch attuali di ``patches/multimark_p8``. Il record ha commit e patch della copia e gli sha256
-dei file di configurazione del metodo (metodo, griglia, attacchi): ``metrics`` lo usa sul test
-(``_check_test``); il registro di P6 e il suo controllo non cambiano.
+**Methods of phase P8** (``multimark_m4`` … ``multimark_m24``, ADR-020): as the post-hoc methods of
+the registry, without registry and without aggregated thresholds. The configurations are the labels
+of the campaign (``P8_CAMPAIGN_LABELS``), with the hashes recomputed from the hyperparameters; for
+each one the final L1+L2 threshold, not ``underpowered``. The copy of the library must be at the
+commit of the submodule with the current patches of ``patches/multimark_p8``. The record has commit
+and patches of the copy and the sha256 of the configuration files of the method (method, grid,
+attacks): ``metrics`` uses it on the test split (``_check_test``); the P6 registry and its check do
+not change.
 """
 
 from __future__ import annotations
@@ -60,7 +63,11 @@ logger = logging.getLogger(__name__)
 
 @STAGES.register("freeze")
 class FreezeStage(Stage):
-    """Congela la scelta definitiva di un metodo prima della parte di test."""
+    """Freezes the final choice of a method before the test split.
+
+    Attributes:
+        config: Validated configuration, if given.
+    """
 
     name: ClassVar[str] = "freeze"
     resources: ClassVar[ResourceClass] = ResourceClass.CPU
@@ -68,43 +75,74 @@ class FreezeStage(Stage):
     cell_axes: ClassVar[tuple[str, ...]] = ("method",)
 
     def __init__(self, config: ExperimentConfig | None = None) -> None:
+        """Initializes the stage with an empty adapter cache.
+
+        Args:
+            config: Validated configuration; required by ``run``.
+        """
         self.config = config
         self._adapters: dict[str, Any] = {}
 
     @classmethod
     def create(cls, config: ExperimentConfig) -> Stage:
+        """Creates the stage with the configuration."""
         return cls(config)
 
     def _cfg(self) -> ExperimentConfig:
+        """Returns the configuration.
+
+        Raises:
+            ConfigError: If the stage has no configuration.
+        """
         if self.config is None:
             raise ConfigError("freeze needs the experiment configuration")
         return self.config
 
     def adapter(self, method: str) -> Any:
+        """Returns the adapter of a method, created once per stage."""
         if method not in self._adapters:
             self._adapters[method] = make_adapter(self._cfg(), method)
         return self._adapters[method]
 
     @staticmethod
     def _require(cell: Cell) -> str:
+        """Returns the method of the cell.
+
+        Raises:
+            ConfigError: If the cell has no method.
+        """
         if not cell.method:
             raise ConfigError(f"freeze needs method: {cell.key()}")
         return cell.method
 
     def _pairs(self) -> list[tuple[str, str]]:
+        """Returns the (model, language) pairs of the configuration."""
         cfg = self._cfg()
         return [(m, str(lang)) for m in cfg.models for lang in cfg.languages]
 
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
-        """Nessun input obbligatorio per la pipeline: i controlli sono in ``run``, così un
-        congelamento impossibile elenca **tutto** quello che manca invece del primo file."""
+        """Returns no inputs required by the pipeline.
+
+        The checks are in ``run``, so an impossible freeze lists **everything** that is missing
+        instead of the first file.
+        """
         self._require(cell)
         return []
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the freeze record of the method."""
         return [freeze_ref(self._require(cell))]
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Freezes the method of the cell after checking every (model, language).
+
+        Registered post-hoc methods and P8 methods go to their own procedures; for the other methods
+        the expected candidates are those of all the cells of ``tune``.
+
+        Raises:
+            ConfigError: If the method is already frozen, or a check fails (all the problems are
+                listed).
+        """
         cfg = self._cfg()
         method = self._require(cell)
         if load_freeze(ctx.store, method) is not None:
@@ -121,7 +159,7 @@ class FreezeStage(Stage):
             return
         adapter = self.adapter(method)
         tune = TuneStage(cfg)
-        expected = sorted(h for h, _ in tune.candidates(method))  # tutte le celle
+        expected = sorted(h for h, _ in tune.candidates(method))
         problems: list[str] = []
         cells: list[FrozenCell] = []
         refs: list[ArtifactRef] = []
@@ -161,7 +199,11 @@ class FreezeStage(Stage):
         logger.info("%s frozen: %d cells", method, len(cells))
 
     def _run_posthoc(self, ctx: StageContext, method: str) -> None:
-        """Congelamento delle configurazioni registrate di un metodo post-hoc (P6)."""
+        """Freezes the registered configurations of a post-hoc method (P6).
+
+        Raises:
+            ConfigError: If a check fails (all the problems are listed).
+        """
         from bench.hpo.grid import resolve
         from bench.hpo.posthoc_freeze import (
             aggregated_path,
@@ -230,7 +272,11 @@ class FreezeStage(Stage):
         )
 
     def _run_p8(self, ctx: StageContext, method: str) -> None:
-        """Congelamento delle configurazioni della campagna di un metodo di P8 (ADR-020)."""
+        """Freezes the configurations of the campaign of a P8 method (ADR-020).
+
+        Raises:
+            ConfigError: If a check fails (all the problems are listed).
+        """
         from bench.config.builder import config_dir
         from bench.hpo.posthoc_freeze import patches_sha256
         from bench.methods.adapters.multimark_p8 import P8_CAMPAIGN_LABELS, P8_CONFIGS
@@ -286,8 +332,19 @@ class FreezeStage(Stage):
         flag: str,
         message: str,
     ) -> None:
-        """Scrive il record e il manifest di un congelamento post-hoc (P6) o di P8 (stesso
-        formato; ``flag`` è la chiave ``posthoc``/``p8`` del manifest) e registra ``message``."""
+        """Writes record and manifest of a post-hoc (P6) or P8 freeze and logs ``message``.
+
+        The two records have the same format.
+
+        Args:
+            ctx: Context of the cell.
+            method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+            record: Freeze record to write.
+            refs: Threshold files recorded as inputs of the manifest.
+            labels: Hash of every frozen configuration by label.
+            flag: Key of the manifest that marks the freeze (``posthoc`` or ``p8``).
+            message: Log message, formatted with method and number of cells.
+        """
         cells = record.cells
         ref = freeze_ref(method)
         ctx.store.write_model(
@@ -319,7 +376,20 @@ class FreezeStage(Stage):
         cfg_hash: str,
         problems: list[str],
     ) -> FrozenCell | None:
-        """Cella congelata di una configurazione registrata; problemi in ``problems``."""
+        """Returns the frozen cell of a registered configuration.
+
+        Args:
+            ctx: Context of the cell.
+            method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+            model_id: Identifier of the generator model.
+            language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+            label: Label of the configuration in the registry.
+            cfg_hash: ``config_hash`` recorded for the label.
+            problems: List where the problems found are appended.
+
+        Returns:
+            The frozen cell, or ``None`` if a check failed.
+        """
         from bench.hpo.grid import resolve
 
         name = f"{model_id} {language} {label} {cfg_hash}"
@@ -356,7 +426,20 @@ class FreezeStage(Stage):
         problems: list[str],
         refs: list[ArtifactRef],
     ) -> FrozenCell | None:
-        """Cella congelata di (modello, linguaggio); i problemi trovati vanno in ``problems``."""
+        """Returns the frozen cell of a (model, language) pair.
+
+        Args:
+            ctx: Context of the cell.
+            method: Name of the method in the registry (for example ``mcgmark`` or ``multimark``).
+            model_id: Identifier of the generator model.
+            language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+            expected: Sorted candidate hashes of the current grid.
+            problems: List where the problems found are appended.
+            refs: List where the files read are appended, as inputs of the manifest.
+
+        Returns:
+            The frozen cell, or ``None`` if a check failed.
+        """
         name = f"{model_id} {language}"
         sel_ref = selected_ref(method, model_id, language, FINAL_LEVELS)
         cand_ref = candidates_ref(method, model_id, language, FINAL_LEVELS)
@@ -401,8 +484,19 @@ class FreezeStage(Stage):
 
 
 def p8_copy_problems(adapter: Any, commit: str, patches: str | None) -> list[str]:
-    """Copia della libreria di P8: commit del submodule (gitlink) e patch uguali a quelle di
-    ``patches/<copia>/`` (stesso controllo di ``bench doctor``, ``PatchedCopiesCheck``)."""
+    """Checks the copy of the library of P8 against the submodule and the patches.
+
+    The commit must be that of the submodule (gitlink) and the patches equal to those of
+    ``patches/<copy>/`` (the same check as ``bench doctor``, ``PatchedCopiesCheck``).
+
+    Args:
+        adapter: Adapter of the P8 method, which gives the folder of the copy.
+        commit: Commit recorded by the copy.
+        patches: sha256 list of the patches recorded by the copy, if any.
+
+    Returns:
+        The problems found; empty if the copy is up to date.
+    """
     import hashlib
 
     from bench.config.builder import repo_root

@@ -1,13 +1,18 @@
-"""Fase ``function_pools``: raccolta di funzioni Python per T2.5 (ADR-018 §4; PIPELINE di
-multimark §5.5).
+"""Stage ``function_pools``: pool of Python functions for T2.5 (ADR-018 §4).
 
-Una cella per linguaggio, solo Python (gli altri linguaggi fermano la fase: T2.5 è solo Python).
-Se la fonte finisce prima di ``MAX_FUNCTIONS`` funzioni (solo sulle fixture dei test) la raccolta
-ha quelle che ci sono e il manifest lo dice (``exhausted``). Output
-``data/function_pools/python.parquet`` (colonne ``bench.data.function_pools.COLUMNS``): funzioni
-di CodeSearchNet **train** lette in ordine casuale fissato dal seme
-``derive_seed(global_seed, "function_pool", "python")``, filtri e conteggi in
+The pool follows §5.5 of ``PIPELINE_metodo.md``, the specification of the MultiMark library
+(``third_party/multimark``); § numbers without a document refer to it.
+
+One cell per language, Python only (the other languages stop the stage: T2.5 is Python only). If the
+source runs out before ``MAX_FUNCTIONS`` functions (only on the test fixtures) the pool has the
+functions found and the manifest says so (``exhausted``). Output
+``data/function_pools/python.parquet`` (columns ``bench.data.function_pools.COLUMNS``): functions of
+the CodeSearchNet **train** split read in a random order fixed by the seed
+``derive_seed(global_seed, "function_pool", "python")``; filters and counts in
 ``bench.data.function_pools`` (manifest: ``stats``).
+
+Attributes:
+    logger: Logger of the module.
 """
 
 from __future__ import annotations
@@ -36,18 +41,44 @@ logger = logging.getLogger(__name__)
 
 
 def function_pool_ref(language: str) -> ArtifactRef:
-    """Raccolta di funzioni di un linguaggio (solo Python)."""
+    """Returns the reference of the function pool of a language (Python only).
+
+    Args:
+        language: Language of the pool; only ``python`` has one.
+
+    Returns:
+        The reference ``data/function_pools/<language>.parquet``.
+    """
     return ArtifactRef.of("function_pools", f"data/function_pools/{language}.parquet")
 
 
 def function_pool_seed(cfg: ExperimentConfig, language: str) -> int:
-    """Seme dell'ordine di lettura (§5.5)."""
+    """Derives the seed of the reading order of the source (§5.5).
+
+    Args:
+        cfg: Configuration of the experiment, for the global seed.
+        language: Language of the pool; only ``python`` has one.
+
+    Returns:
+        The seed.
+    """
     return derive_seed(cfg.global_seed, "function_pool", language)
 
 
 def load_attack_pools(store: ArtifactStore, attack: Attack, language: str) -> AttackPools:
-    """Raccolte che servono all'attacco: commenti e nomi (``attack_pools``, se ``needs_pools``)
-    e funzioni (``function_pools``, se ``needs_function_pool``)."""
+    """Loads the pools that an attack needs.
+
+    Comments and names come from ``attack_pools`` (if ``needs_pools``), functions from
+    ``function_pools`` (if ``needs_function_pool``), in the order of ``function_id``.
+
+    Args:
+        store: Artifact store with the pools.
+        attack: Attack whose ``needs_*`` flags choose the pools.
+        language: Language of the cell (``python``, ``java``, ``cpp`` or ``javascript``).
+
+    Returns:
+        The pools; those that the attack does not need are empty.
+    """
     comments: tuple[str, ...] = ()
     names: tuple[str, ...] = ()
     functions: tuple[str, ...] = ()
@@ -65,7 +96,11 @@ def load_attack_pools(store: ArtifactStore, attack: Attack, language: str) -> At
 
 @STAGES.register("function_pools")
 class FunctionPoolsStage(Stage):
-    """Funzioni Python di CodeSearchNet train per T2.5."""
+    """Python functions of CodeSearchNet train for T2.5.
+
+    Attributes:
+        config: Validated configuration, if given.
+    """
 
     name: ClassVar[str] = "function_pools"
     resources: ClassVar[ResourceClass] = ResourceClass.CPU
@@ -73,31 +108,57 @@ class FunctionPoolsStage(Stage):
     cell_axes: ClassVar[tuple[str, ...]] = ("language",)
 
     def __init__(self, config: ExperimentConfig | None = None) -> None:
+        """Initializes the stage.
+
+        Args:
+            config: Validated configuration; required by ``run``.
+        """
         self.config = config
 
     @classmethod
     def create(cls, config: ExperimentConfig) -> Stage:
+        """Creates the stage with the configuration."""
         return cls(config)
 
     def _cfg(self) -> ExperimentConfig:
+        """Returns the configuration.
+
+        Raises:
+            ConfigError: If the stage has no configuration.
+        """
         if self.config is None:
             raise ConfigError("function_pools needs the experiment configuration")
         return self.config
 
     @staticmethod
     def _language(cell: Cell) -> Language:
+        """Returns the language of a cell, which must be Python.
+
+        Raises:
+            ConfigError: If the language of the cell is not Python (T2.5 is Python only).
+        """
         lang = Language(str(cell.language))
         if lang is not Language.PYTHON:
             raise ConfigError(f"function_pools: Python only (T2.5), got {lang}")
         return lang
 
     def inputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns no inputs: the stage reads the dataset file directly."""
         return []
 
     def outputs(self, cell: Cell) -> list[ArtifactRef]:
+        """Returns the function pool of the language of the cell."""
         return [function_pool_ref(str(self._language(cell)))]
 
     def run(self, cell: Cell, ctx: StageContext) -> None:
+        """Builds the function pool of the cell and writes it with its manifest.
+
+        The expected rows of the manifest (I1) are ``MAX_FUNCTIONS``, or fewer only when the source
+        was read to the end (``exhausted``).
+
+        Raises:
+            DataError: If the source file is missing or no function passes the filters.
+        """
         lang = self._language(cell)
         cfg = self._cfg()
         spec = cfg.datasets["codesearchnet"]
@@ -132,7 +193,6 @@ class FunctionPoolsStage(Stage):
                 inputs=[],
                 n_rows_in=builder.scanned,
                 n_rows_out=len(frame),
-                # I1: MAX_FUNCTIONS, o meno solo se la fonte è stata letta tutta (exhausted)
                 n_rows_expected=MAX_FUNCTIONS if builder.full else len(frame),
                 extra={
                     "stats": stats,
