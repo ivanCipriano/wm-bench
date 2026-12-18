@@ -29,6 +29,9 @@ Attributes:
     M24_CHECK: ``hpo.points`` of the 24-bit check of phase 1 (``B_names``, ``D_names``).
     POINTS_L12: Points of the attacks on L1+L2 (ADR-020 §8; hashes of ``bench.chains``).
     POINTS_L3: Points of the attacks on L3.
+    FINAL: Override of the metrics steps: the final L1+L2 thresholds (ADR-020 §6), as the
+        chains of P6. The folder of the metrics depends on the levels of the thresholds, so
+        without it the metrics of L3 would be looked for under the L3 thresholds.
     SOURCES: Log or document that gives the arguments of each group of steps.
 """
 
@@ -53,6 +56,7 @@ POINTS_L3 = {
     "T1.6": ("9ad68973c317",),  # convert
     "T2.5": ("9528392ed687",),  # n = 2, position = around
 }
+FINAL = "detection.threshold_levels=[L1,L2]"
 SOURCES = {
     "check": "P8_phase0_v3.txt §7 (overrides) and P8_phase1_submit.txt (2 jobs, detect after "
     "watermark)",
@@ -151,13 +155,14 @@ def p8_steps(method: str, wmb: str) -> list:
         add(f"{group}/execute", "execute", (*clean, "execution.sources=[llm_watermarked]"), 1,
             (f"{group}/watermark",))  # fmt: skip
         add(f"{group}/detect", "detect", clean, 1, (f"{group}/watermark",))
-        add(f"{group}/metrics", "metrics", clean, 1, (f"{group}/execute", f"{group}/detect"))
+        add(f"{group}/metrics", "metrics", (*clean, FINAL), 1,
+            (f"{group}/execute", f"{group}/detect"))  # fmt: skip
         attacked = (*_base(method, "test", levels, campaign), *_attacks(points), *extra)
         prefix = f"{group}/attacks"
         add(f"{prefix}/attack", "attack", attacked, 1, (f"{group}/metrics",))
         add(f"{prefix}/execute", "execute", (*attacked, "execution.sources=[attacked]"), 2,
             (f"{prefix}/attack",))  # fmt: skip
         add(f"{prefix}/detect", "detect", attacked, 1, (f"{prefix}/attack",))
-        add(f"{prefix}/metrics", "metrics", attacked, 1,
+        add(f"{prefix}/metrics", "metrics", (*attacked, FINAL), 1,
             (f"{prefix}/execute", f"{prefix}/detect"))  # fmt: skip
     return steps
