@@ -162,13 +162,14 @@ posthoc_sbatch() {
 
 # ---------------------------------------------------------------- steps of the chains
 # Phases 130, 140 and 150 submit the steps of src/bench/chains.py, read (never changed) by
-# scripts/run/130_posthoc_test/chain_steps.py; phase 170 the steps of P8 reconstructed from its logs
-# (scripts/run/170_p8/p8_steps.py, family p8):
+# scripts/run/130_posthoc_test/chain_steps.py; phase 170 the steps of P8 reconstructed from its
+# logs (scripts/run/170_p8/p8_steps.py, family p8):
 #   posthoc_chain_step   <family> <method> <part> <key>   one step (posthoc_submit)
 #   posthoc_chain_list   <family> <method> <part>         steps in order (read only)
 #   posthoc_chain_status <family> <method> <part> <key>   scripts/check_stage_done.py (read only)
 #   posthoc_chain_verify <family> <method> <part>         plan and completeness of every step
-#                                                         (read only; format of the planning of R2/R4)
+#                                                         (read only; format of the planning
+#                                                         of R2/R4)
 POSTHOC_CHAIN_STEPS="$RUN_REPO_ROOT/scripts/run/130_posthoc_test/chain_steps.py"
 
 posthoc_chain_list() {
