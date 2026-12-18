@@ -12,7 +12,8 @@
 #                       P6 (build/patched/multimark) at the same commit and with the fingerprint
 #                       of P6/P8; the copy of P8 (build/patched/multimark_p8) identical to
 #                       patches/multimark_p8/tree_3ffc8ff.txt; config_hash of the frozen
-#                       configurations recomputed with this library (scripts/posthoc_config_hashes.py)
+#                       configurations recomputed with this library
+#                       (scripts/posthoc_config_hashes.py)
 # Step that writes files (only with --run):
 #   patches COPY        create build/patched/COPY with scripts/apply_patches.sh COPY, where COPY is
 #                       multimark (mcss and multimark, P6 and P7) or multimark_p8 (P8). Refused

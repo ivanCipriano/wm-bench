@@ -189,11 +189,11 @@ posthoc_chain_args() {
         ${BENCH_OVERRIDES[@]+"${BENCH_OVERRIDES[@]}"})" || run_die "cannot read the steps of $method"
     while IFS=$'\t' read -r k _; do
         [ "$k" = "$key" ] && found=yes
-    done <<< "$keys"
+    done <<< "${keys//$'\r'/}"
     [ "$found" = yes ] || run_die "no step '$key' for $method in phase $POSTHOC_PHASE; see the 'list' step"
     out="$(python "$POSTHOC_CHAIN_STEPS" args "$family" "$method" "$key" \
         ${BENCH_OVERRIDES[@]+"${BENCH_OVERRIDES[@]}"})" || run_die "cannot read the step $method/$key"
-    mapfile -t POSTHOC_STEP <<< "$out"
+    mapfile -t POSTHOC_STEP <<< "${out//$'\r'/}"
     [ "${#POSTHOC_STEP[@]}" -ge 3 ] || run_die "unexpected arguments of the step $method/$key"
 }
 

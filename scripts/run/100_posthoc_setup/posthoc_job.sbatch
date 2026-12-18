@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Job of the post-hoc phases for the steps that `bench submit` does not cover (aggregated
-# detection, P7.b, P7.c): one Python script of the checkout, in bench-core.
+# detection, P7.b, P7.c, reports): one Python script of the checkout, in bench-core.
 # Submitted by posthoc_sbatch (posthoc_lib.sh), which sets partition, account, QoS, time limit,
 # resources and job log.
 #
@@ -48,6 +48,7 @@ if [ "$APPTAINER" = yes ]; then
     command -v apptainer >/dev/null 2>&1 || die "apptainer not found"
 fi
 export PATH="$WMB/bench-core/bin:$PATH" WMB_REPO="$REPO" WMB PYTHONDONTWRITEBYTECODE=1
+export MPLBACKEND=Agg  # figures without a display, as scripts/cluster/report_tesi_v2.sh
 export PYTHONPATH="$REPO/src:$REPO/packages/bench-contracts"
 echo "##### node $(hostname)  HEAD $(git rev-parse --short=12 HEAD)  dirty $(git status --porcelain --untracked-files=no | wc -l)  job ${SLURM_JOB_ID:-none}  cpus ${SLURM_CPUS_PER_TASK:-?}  WMB_WRITE_ROOT=${WMB_WRITE_ROOT:-}"
 echo "##### python $*"
