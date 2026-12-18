@@ -241,11 +241,12 @@ and is not in the repository. Its `bench submit` commands are rebuilt in
 | `dev/*` | `levels=[L1,L2] splits=[dev]`; watermark, detect, calibrate, 1 job each | `P8_phase0_v3.txt` §7, `P8_phase2a_submit_A.txt`, `_B.txt` |
 | `L12/*`, `L3/*` | `splits=[test] attacks=[]`, `levels=[L1,L2]` or `[L3]`; 1 job per stage | **reconstructed**: phase 0 overrides with `splits=[test]`; job counts from `P8_phase3_<m>.txt` |
 | `L3/*` | `posthoc_datasets=[classeval]` and the L3 image | **reconstructed** from "L3 ClassEval" and the image check in `P8_phase3_<m>.txt`, as in P6 |
+| `*/execute` | `execution.sources=[llm_watermarked]` (clean) or `[attacked]` | **reconstructed**: the logs count only the marked or attacked programs (16 cells, not the canonical and baseline ones), as the chains of P6 |
 | `*/attacks/*` | `attacks=[...] attack_points=[...]`: 8 points on L1+L2, 3 on L3; attack 1 job, execute 2, detect 1, metrics 1 | **reconstructed** from ADR-020 §8 (points) with the hashes of `bench.chains`; job counts from `P8_phase4_<m>.txt` |
 
 The reconstruction is checked against the store: `verify` plans every step with the code of the
-checkout, and the planned cells must be among the cells of the P8 blocks of the reference
-planning, with the same `config_hash`, and complete. The counts of the logs are 16 clean cells on
+checkout; every step must plan the number of cells of the logs, with the `config_hash` of the
+campaign (`P8_phase2a_submit_A.txt`), and all of them must be complete in the store. The counts of the logs are 16 clean cells on
 L1+L2 and 8 on L3 per length (8 and 4 for `multimark_m24`), 128 attacked cells on L1+L2 and 24 on
 L3 (64 and 12).
 
