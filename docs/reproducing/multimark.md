@@ -241,6 +241,7 @@ and is not in the repository. Its `bench submit` commands are rebuilt in
 | `dev/*` | `levels=[L1,L2] splits=[dev]`; watermark, detect, calibrate, 1 job each | `P8_phase0_v3.txt` §7, `P8_phase2a_submit_A.txt`, `_B.txt` |
 | `L12/*`, `L3/*` | `splits=[test] attacks=[]`, `levels=[L1,L2]` or `[L3]`; 1 job per stage | **reconstructed**: phase 0 overrides with `splits=[test]`; job counts from `P8_phase3_<m>.txt` |
 | `L3/*` | `posthoc_datasets=[classeval]` and the L3 image | **reconstructed** from "L3 ClassEval" and the image check in `P8_phase3_<m>.txt`, as in P6 |
+| `*/metrics` | `detection.threshold_levels=[L1,L2]` | **reconstructed**: final L1+L2 thresholds (ADR-020 §6), as the chains of P6; the folder of the metrics depends on these levels, and the metrics of L3 are found complete in the store only with this override |
 | `*/execute` | `execution.sources=[llm_watermarked]` (clean) or `[attacked]` | **reconstructed**: the logs count only the marked or attacked programs (16 cells, not the canonical and baseline ones), as the chains of P6 |
 | `*/attacks/*` | `attacks=[...] attack_points=[...]`: 8 points on L1+L2, 3 on L3; attack 1 job, execute 2, detect 1, metrics 1 | **reconstructed** from ADR-020 §8 (points) with the hashes of `bench.chains`; job counts from `P8_phase4_<m>.txt` |
 
