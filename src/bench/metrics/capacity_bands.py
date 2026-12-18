@@ -19,8 +19,8 @@ bands go to a separate row (``<column>=0/none``).
 
 Attributes:
     Band: A closed band ``(low, high)``; ``high`` is ``None`` for an open band.
-    SITE_BANDS: Site bands of §3.10.3 and the D32 band (32-39 bits) of the MCSS paper, for the
-        post-hoc methods (checks on dev).
+    SITE_BANDS: Site bands of the post-hoc methods (checks on dev): the bounds of the table of
+        §3.10.3 and the lower bound 32 of the D32 band of the MCSS paper (files with 32-39 bits).
     MCGMARK_SITE_BANDS: MCGMark bands, in rounds of 24 positions (12 of information and 12 of
         correction). Below 24 positions there is no complete round and the message cannot be read
         (decision of the user of 28 November 2026).
