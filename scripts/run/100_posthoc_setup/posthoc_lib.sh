@@ -159,3 +159,71 @@ posthoc_sbatch() {
     fi
     run_sbatch "$partition" "$time" "wmb-${POSTHOC_PHASE}-${safe}" "$output" "$@"
 }
+
+# ---------------------------------------------------------------- steps of the chains
+# Phases 130, 140 and 150 submit the steps of src/bench/chains.py, read (never changed) by
+# scripts/run/130_posthoc_test/chain_steps.py:
+#   posthoc_chain_step   <family> <method> <part> <key>   one step (posthoc_submit)
+#   posthoc_chain_list   <family> <method> <part>         steps in order (read only)
+#   posthoc_chain_status <family> <method> <part> <key>   scripts/check_stage_done.py (read only)
+#   posthoc_chain_verify <family> <method> <part>         plan and completeness of every step
+#                                                         (read only; format of the planning of R2/R4)
+POSTHOC_CHAIN_STEPS="$RUN_REPO_ROOT/scripts/run/130_posthoc_test/chain_steps.py"
+
+posthoc_chain_list() {
+    local family="$1" method="$2" part="$3"
+    run_readonly python "$POSTHOC_CHAIN_STEPS" list "$family" "$method" --part "$part" \
+        ${BENCH_OVERRIDES[@]+"${BENCH_OVERRIDES[@]}"}
+}
+
+posthoc_chain_verify() {
+    local family="$1" method="$2" part="$3"
+    run_readonly python "$POSTHOC_CHAIN_STEPS" verify "$family" "$method" --part "$part" \
+        ${BENCH_OVERRIDES[@]+"${BENCH_OVERRIDES[@]}"}
+}
+
+# Print the arguments of a step (GPU, jobs, stage=..., overrides; one per line) into POSTHOC_STEP.
+posthoc_chain_args() {
+    local family="$1" method="$2" part="$3" key="$4" keys out k found=no
+    keys="$(python "$POSTHOC_CHAIN_STEPS" list "$family" "$method" --part "$part" \
+        ${BENCH_OVERRIDES[@]+"${BENCH_OVERRIDES[@]}"})" || run_die "cannot read the steps of $method"
+    while IFS=$'\t' read -r k _; do
+        [ "$k" = "$key" ] && found=yes
+    done <<< "$keys"
+    [ "$found" = yes ] || run_die "no step '$key' for $method in phase $POSTHOC_PHASE; see the 'list' step"
+    out="$(python "$POSTHOC_CHAIN_STEPS" args "$family" "$method" "$key" \
+        ${BENCH_OVERRIDES[@]+"${BENCH_OVERRIDES[@]}"})" || run_die "cannot read the step $method/$key"
+    mapfile -t POSTHOC_STEP <<< "$out"
+    [ "${#POSTHOC_STEP[@]}" -ge 3 ] || run_die "unexpected arguments of the step $method/$key"
+}
+
+posthoc_chain_step() {
+    local family="$1" method="$2" part="$3" key="$4"
+    posthoc_chain_args "$family" "$method" "$part" "$key"
+    posthoc_submit "$method/$key" "${POSTHOC_STEP[0]}" "${POSTHOC_STEP[1]}" "${POSTHOC_STEP[@]:2}"
+}
+
+posthoc_chain_status() {
+    local family="$1" method="$2" part="$3" key="$4"
+    posthoc_chain_args "$family" "$method" "$part" "$key"
+    run_readonly python scripts/check_stage_done.py --show 20 "${POSTHOC_STEP[@]:2}" \
+        ${BENCH_OVERRIDES[@]+"${BENCH_OVERRIDES[@]}"}
+}
+
+# ---------------------------------------------------------------- freeze records
+# 0 if the method has its freeze record (freeze/<method>.json, complete) in the store; read only.
+posthoc_frozen() {
+    python - "$1" ${BENCH_OVERRIDES[@]+"${BENCH_OVERRIDES[@]}"} <<'PYEOF'
+import sys
+
+from bench.config.builder import load_experiment
+from bench.hpo.freeze import load_freeze
+from bench.store.artifact_store import ArtifactStore
+
+cfg = load_experiment(["paths=cluster", *sys.argv[2:], "stage=freeze"])
+sys.exit(0 if load_freeze(ArtifactStore(cfg.paths.artifacts), sys.argv[1]) is not None else 1)
+PYEOF
+}
+
+# Job script of the post-hoc phases (see its header).
+POSTHOC_JOB="$RUN_REPO_ROOT/scripts/run/100_posthoc_setup/posthoc_job.sbatch"
