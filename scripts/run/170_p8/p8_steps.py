@@ -58,10 +58,13 @@ SOURCES = {
     "watermark)",
     "dev": "P8_phase0_v3.txt §7 (overrides), P8_phase2a_submit_A.txt and _B.txt (1 job per stage; "
     "calibrate after detect)",
-    "clean": "P8_phase3_<m>.txt (1 job per stage and level group; L3 on ClassEval with the L3 "
-    "image); overrides of the test split reconstructed as those of phase 0 with splits=[test]",
-    "attacks": "P8_phase4_<m>.txt (attack 1 job, execute 2, detect 1, metrics 1) and ADR-020 §8 "
-    "(points); the hashes are those of bench.chains (POSTHOC_POINTS, P7A_REDUCED)",
+    "clean": "P8_phase3_<m>.txt (1 job per stage and level group, 16 cells on L1+L2 and 8 on L3; "
+    "L3 on ClassEval with the L3 image); overrides of the test split reconstructed as those of "
+    "phase 0 with splits=[test]; execute on the marked code only (execution.sources, as the "
+    "chains), since the logs count 16 cells and not the canonical and baseline ones",
+    "attacks": "P8_phase4_<m>.txt (attack 1 job, execute 2, detect 1, metrics 1; 128 cells on "
+    "L1+L2 and 24 on L3) and ADR-020 §8 (points); the hashes are those of bench.chains "
+    "(POSTHOC_POINTS, P7A_REDUCED); execute on the attacked code only, as the chains",
 }
 
 
@@ -145,13 +148,15 @@ def p8_steps(method: str, wmb: str) -> list:
     ):
         clean = (*_base(method, "test", levels, campaign), "attacks=[]", *extra)
         add(f"{group}/watermark", "watermark", clean, 1, ("dev/calibrate",))
-        add(f"{group}/execute", "execute", clean, 1, (f"{group}/watermark",))
+        add(f"{group}/execute", "execute", (*clean, "execution.sources=[llm_watermarked]"), 1,
+            (f"{group}/watermark",))  # fmt: skip
         add(f"{group}/detect", "detect", clean, 1, (f"{group}/watermark",))
         add(f"{group}/metrics", "metrics", clean, 1, (f"{group}/execute", f"{group}/detect"))
         attacked = (*_base(method, "test", levels, campaign), *_attacks(points), *extra)
         prefix = f"{group}/attacks"
         add(f"{prefix}/attack", "attack", attacked, 1, (f"{group}/metrics",))
-        add(f"{prefix}/execute", "execute", attacked, 2, (f"{prefix}/attack",))
+        add(f"{prefix}/execute", "execute", (*attacked, "execution.sources=[attacked]"), 2,
+            (f"{prefix}/attack",))  # fmt: skip
         add(f"{prefix}/detect", "detect", attacked, 1, (f"{prefix}/attack",))
         add(f"{prefix}/metrics", "metrics", attacked, 1,
             (f"{prefix}/execute", f"{prefix}/detect"))  # fmt: skip
