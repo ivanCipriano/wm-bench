@@ -14,7 +14,8 @@
 #                            MCGMark (scripts/report.py --with-p7a --with-capacity --out DIR/report;
 #                            $WMB/report_tesi_20261128_v2)
 #   posthoc DIR              report of P6 with mcss and multimark
-#                            (scripts/report.py --with-posthoc --out DIR/report; P6_report_test_v3.txt)
+#                            (scripts/report.py --with-posthoc --out DIR/report;
+#                            P6_report_test_v3.txt)
 #   aggregated DIR           aggregated detection on the test split
 #                            (scripts/report_aggregated.py evaluate --split test --levels L1 L2 L3;
 #                            P6_aggregated_test.txt)

@@ -9,7 +9,10 @@ Families of steps:
 
 - ``posthoc``: :func:`bench.chains.posthoc_steps` of ``mcss`` and ``multimark`` (P6 test: clean
   test on L1, L2 and L3, attacks, T3.1, negative control of T2.2, imperceptibility);
-- ``p7a``: :func:`bench.chains.p7a_steps` of ``acw``, ``stone`` and ``mcgmark`` (P7.a).
+- ``p7a``: :func:`bench.chains.p7a_steps` of ``acw``, ``stone`` and ``mcgmark`` (P7.a);
+- ``p8``: the steps of ``multimark_m4`` … ``multimark_m24`` (P8, phase 170). P8 did not run
+  through the chains: its steps are reconstructed from the P8 logs in
+  ``scripts/run/170_p8/p8_steps.py``, read the same way.
 
 A step key is written without the method: ``L1/watermark``, ``L2/T1.4/attack``, ``M12/logreg``.
 Part ``clean`` holds the steps ``L1``-``L3`` ``watermark``, ``execute``, ``detect`` and
@@ -48,8 +51,13 @@ import argparse
 import re
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
-FAMILIES = {"posthoc": ("mcss", "multimark"), "p7a": ("acw", "stone", "mcgmark")}
+FAMILIES = {
+    "posthoc": ("mcss", "multimark"),
+    "p7a": ("acw", "stone", "mcgmark"),
+    "p8": tuple(f"multimark_m{m}" for m in (4, 8, 12, 16, 20, 24)),
+}
 CLEAN_KEY = re.compile(r"^L[123]/(watermark|execute|detect|metrics)$")
 
 
@@ -66,8 +74,10 @@ def base_overrides(overrides: Sequence[str]) -> list[str]:
 def load_steps(family: str, method: str, base: Sequence[str], wmb: str | None) -> list:
     """Returns the steps of a family for a method, as :mod:`bench.chains` defines them.
 
+    The steps of ``p8`` come from ``scripts/run/170_p8/p8_steps.py``.
+
     Args:
-        family: ``posthoc`` or ``p7a``.
+        family: ``posthoc``, ``p7a`` or ``p8``.
         method: Method of the family.
         base: Overrides of every configuration (see :func:`base_overrides`).
         wmb: Data folder of the steps; ``None`` reads ``paths.wmb`` of the configuration.
@@ -81,7 +91,13 @@ def load_steps(family: str, method: str, base: Sequence[str], wmb: str | None) -
         from bench.config.builder import load_experiment
 
         wmb = str(load_experiment([*base, "stage=selftest"]).paths.wmb)
-    steps = posthoc_steps(method, wmb) if family == "posthoc" else p7a_steps(method, wmb)
+    if family == "p8":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "170_p8"))
+        from p8_steps import p8_steps
+
+        steps = p8_steps(method, wmb)
+    else:
+        steps = posthoc_steps(method, wmb) if family == "posthoc" else p7a_steps(method, wmb)
     for step in steps:
         forced = any(o.split("=", 1)[0].lstrip("+") == "force" for o in step.overrides)
         if step.owner != "ivan" or forced:

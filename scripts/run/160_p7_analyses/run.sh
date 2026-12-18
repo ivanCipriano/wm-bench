@@ -14,7 +14,8 @@
 #   human_code_status LEVEL AREA   plan of P7.b on a level and the views already in AREA
 #                                  (scripts/human_code_experiment.py --dry-run)
 #   human_code_report LEVEL AREA   report of P7.b from the views in AREA (... --report)
-#   flip_check_sites               sites availability of P7.c (scripts/p7c_flip_rate.py --check-sites)
+#   flip_check_sites               sites availability of P7.c
+#                                  (scripts/p7c_flip_rate.py --check-sites)
 # Steps that submit one CPU job on defq (only with --run):
 #   human_code LEVEL OUT [LIMIT]   P7.b on L1, L2 or L3 (scripts/human_code_experiment.py
 #                                  --level LEVEL --out OUT [--limit LIMIT]; Apptainer; 16 CPUs,
